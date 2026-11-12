@@ -84,7 +84,7 @@ Verifier: independent
 Verify: npx vitest run tests/goals/todos.test.ts && npm run typecheck && npm run lint
 Deps: 1, 2
 Owns: src/lib/todos/**, src/app/api/todos/**, tests/goals/todos.test.ts
-Status: todo
+Status: done (48ab1aa after one fix round, verifier PASS; getTodayView hides done Unscheduled items but keeps done items in session and Carried over groups)
 
 ### 4. Goals pages UI
 Goal: replace the Goals placeholder: tabs Goals/Necessities/Jobs/Work, list of goal cards, add/edit dialog form (kind, title, duration, frequency picker, preferred days/time windows, deadline, priority, hard boundaries builder, notes, active toggle), delete with confirm, empty states.
@@ -100,7 +100,7 @@ Verifier: standard
 Verify: npx vitest run tests/goals && npm run typecheck && npm run lint && npm run build
 Deps: 1
 Owns: src/app/(app)/goals/**, src/components/goals/**, tests/goals/goals-ui.test.tsx
-Status: todo
+Status: done (c804aa3, branch goals-step4b; auditor blockers fixed)
 
 ### 5. To-do page and streak UI
 Goal: replace the To-do placeholder: today view grouped by session, check-off with optimistic update, quick-add, carried-over badge, expandable task cards, and the streak widget (custom flame SVG with count, milestone badges 3/7/30, freeze indicator, per-goal streak chips, celebration animation on increment).
