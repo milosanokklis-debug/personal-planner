@@ -83,7 +83,7 @@ Verify: npm run typecheck && npm run lint && npx vitest run tests/core/calendar-
 Deps: 3
 Owns: src/components/calendar/left-rail.tsx, src/components/calendar/mini-month.tsx, src/components/calendar/calendar-shell.tsx, src/components/calendar/rail-filter.ts, src/components/calendar/data.ts, src/components/calendar/calendar-view.tsx, tests/core/calendar-rail.test.ts
 
-### 5. Logo mark and other-page check — status: todo
+### 5. Logo mark and other-page check — status: done (commit 3874818)
 Goal: D6–D7.
 Files: src/app/icon.svg (new), src/components/shell/brand.tsx, src/components/todo/** (styling only if a page still double-scrolls), src/app/(app)/layout.tsx (only if needed).
 Accept:
