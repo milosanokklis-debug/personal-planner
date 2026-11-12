@@ -1,6 +1,5 @@
 export interface PickerToken {
   accessToken: string;
-  expiresAt?: string;
   developerKey: string;
   appId: string;
 }
@@ -31,7 +30,7 @@ interface GoogleLike {
     Action: { PICKED: string };
   };
 }
-type W = { gapi?: { load(name: string, cb: () => void): void }; google?: GoogleLike };
+type W = { gapi?: { load(name: string, cb: unknown): void }; google?: GoogleLike };
 
 let loading: Promise<void> | null = null;
 
@@ -40,11 +39,21 @@ function loadPicker(): Promise<void> {
     const s = document.createElement("script");
     s.src = "https://apis.google.com/js/api.js";
     s.async = true;
-    s.onload = () => (window as unknown as W).gapi!.load("picker", () => resolve());
-    s.onerror = () => {
+    const fail = () => {
       loading = null;
+      s.remove();
       reject(new Error("Could not load Google Picker"));
     };
+    const timer = setTimeout(fail, 15_000);
+    s.onload = () => {
+      const gapi = (window as unknown as W).gapi;
+      if (!gapi) return (clearTimeout(timer), fail());
+      gapi.load("picker", {
+        callback: () => (clearTimeout(timer), resolve()),
+        onerror: () => (clearTimeout(timer), fail()),
+      });
+    };
+    s.onerror = () => (clearTimeout(timer), fail());
     document.head.appendChild(s);
   });
   return loading;

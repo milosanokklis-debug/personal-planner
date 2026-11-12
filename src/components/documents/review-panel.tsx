@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CheckIcon, XIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
 type Kind = "goal" | "scholarship" | "todo" | "commitment" | "profile_fact";
@@ -13,7 +14,6 @@ interface Item {
   payload: Record<string, unknown>;
 }
 interface Review {
-  document: { id: string; title: string };
   extraction: { status: string; error: string | null } | null;
   items: Item[];
 }
@@ -25,7 +25,13 @@ const GROUPS: { kind: Kind; title: string }[] = [
   { kind: "commitment", title: "Commitments" },
   { kind: "profile_fact", title: "About you" },
 ];
-const BADGE = { new: "New", changed: "Changed", removed: "Removed", same: "" } as const;
+const BADGE = {
+  new: { label: "New", cls: "bg-success/15 text-success" },
+  changed: { label: "Changed", cls: "bg-accent/15 text-accent" },
+  removed: { label: "Removed", cls: "bg-danger/15 text-danger" },
+  same: null,
+} as const;
+const STATUS_LABEL = { pending: "", accepted: "Accepted", rejected: "Rejected", superseded: "Superseded" } as const;
 const field = (k: Kind) => (k === "profile_fact" ? "text" : "title");
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -43,7 +49,7 @@ function Detail({ item }: { item: Item }) {
     <>
       {bits.length > 0 && <p className="text-sm text-muted">{bits.join(" · ")}</p>}
       {ms.length > 0 && (
-        <ul className="mt-1 list-disc pl-5 text-sm text-muted">
+        <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted marker:text-border-strong">
           {ms.map((m, i) => (
             <li key={i}>
               {m.title} ({m.due})
@@ -55,7 +61,7 @@ function Detail({ item }: { item: Item }) {
   );
 }
 
-export function ReviewPanel({ documentId, onChange }: { documentId: string; onChange?: (pending: number) => void }) {
+export function ReviewPanel({ documentId }: { documentId: string }) {
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,13 +69,22 @@ export function ReviewPanel({ documentId, onChange }: { documentId: string; onCh
   const [draft, setDraft] = useState("");
   const url = `/api/documents/${documentId}/review`;
 
-  const apply = useCallback(
-    (r: Review) => {
-      setReview(r);
-      onChange?.(r.items.filter((i) => i.status === "pending").length);
-    },
-    [onChange],
-  );
+  const focusId = useRef<string | null>(null);
+  const setFocusId = (id: string) => {
+    focusId.current = id;
+    setTick((n) => n + 1);
+  };
+  const [, setTick] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+
+  const apply = useCallback((r: Review) => setReview(r), []);
+
+  // After a decision the clicked button unmounts; put focus on the item row (or the summary) instead of <body>.
+  useEffect(() => {
+    if (!focusId.current) return;
+    document.getElementById(focusId.current)?.focus();
+    focusId.current = null;
+  });
 
   useEffect(() => {
     let live = true;
@@ -83,9 +98,9 @@ export function ReviewPanel({ documentId, onChange }: { documentId: string; onCh
     return () => {
       live = false;
     };
-  }, [url, apply]);
+  }, [url, apply, attempt]);
 
-  async function post(body: unknown) {
+  async function post(body: unknown, focusTarget: string) {
     setBusy(true);
     setError(null);
     try {
@@ -97,6 +112,7 @@ export function ReviewPanel({ documentId, onChange }: { documentId: string; onCh
       if (!res.ok) throw new Error("Could not save that decision.");
       apply((await res.json()) as Review);
       setEditing(null);
+      setFocusId(focusTarget);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -106,135 +122,187 @@ export function ReviewPanel({ documentId, onChange }: { documentId: string; onCh
 
   if (!review) {
     return error ? (
-      <p role="alert" className="text-sm text-danger">
-        {error}
-      </p>
+      <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+        <span>{error}</span>
+        <Button size="sm" variant="outline" className="min-h-11 md:min-h-8" onClick={() => (setError(null), setAttempt((n) => n + 1))}>
+          Retry
+        </Button>
+      </div>
     ) : (
-      <p className="text-muted">Loading…</p>
+      <p role="status" className="p-4 text-muted md:p-5">
+        Loading…
+      </p>
     );
   }
   const pending = review.items.filter((i) => i.status === "pending");
   const hasNew = pending.some((i) => i.change === "new");
   const btn = "min-h-11 md:min-h-8";
 
+  const counts = { new: 0, changed: 0, removed: 0 };
+  for (const i of pending) if (i.change !== "same") counts[i.change]++;
+
   return (
-    <div className="flex flex-col gap-6">
-      {review.extraction?.error && (
-        <p role="alert" className="rounded-md border border-danger p-3 text-sm text-danger">
-          Reading this document failed: {review.extraction.error}
-        </p>
+    <div className="flex flex-col">
+      {review.items.length > 0 && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 md:px-5">
+          <p id="review-summary" tabIndex={-1} aria-live="polite" className="rounded-sm text-sm text-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+            {pending.length === 0
+              ? "All reviewed"
+              : `${pending.length} to review · ${counts.new} new · ${counts.changed} changed · ${counts.removed} removed`}
+          </p>
+          <Button size="sm" className={btn} disabled={busy || !hasNew} onClick={() => post({ acceptAllNew: true }, "review-summary")}>
+            Accept all new
+          </Button>
+        </div>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {review.items.length === 0 ? (
-        <p className="text-muted">Nothing to review for this document.</p>
-      ) : (
-        <>
-          <div>
-            <Button size="sm" className={btn} disabled={busy || !hasNew} onClick={() => post({ acceptAllNew: true })}>
-              Accept all new
-            </Button>
-          </div>
-          {GROUPS.map((g) => {
+      <div className="flex flex-col gap-6 p-4 md:p-5">
+        {review.extraction?.error && (
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
+            Reading this document failed: {review.extraction.error}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {review.items.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-muted">
+            Nothing to review for this document.
+          </p>
+        ) : (
+          GROUPS.map((g) => {
             const items = review.items.filter((i) => i.kind === g.kind);
             if (!items.length) return null;
             return (
               <section key={g.kind} className="flex flex-col gap-2">
-                <h2 className="text-lg font-semibold">{g.title}</h2>
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-lg font-semibold">{g.title}</h2>
+                  <span className="text-sm text-muted">
+                    {items.length}
+                  </span>
+                </div>
                 <ul className="flex flex-col gap-2">
-                  {items.map((it) => (
-                    <li key={it.id} className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {BADGE[it.change] && (
-                          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium">
-                            {BADGE[it.change]}
-                          </span>
-                        )}
-                        {it.status !== "pending" && <span className="text-xs text-muted">{it.status}</span>}
-                      </div>
-                      {editing === it.id ? (
-                        <Input
-                          aria-label="Edit item"
-                          value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
-                          className="min-h-11 md:min-h-9"
-                        />
-                      ) : (
-                        <>
-                          <h3 className="font-medium">{str(it.payload[field(it.kind)])}</h3>
-                          <Detail item={it} />
-                        </>
-                      )}
-                      {it.status === "pending" && (
-                        <div className="flex flex-wrap gap-2">
-                          {editing === it.id ? (
-                            <>
-                              <Button
-                                size="sm"
-                                className={btn}
-                                disabled={busy || !draft.trim()}
-                                onClick={() =>
-                                  post({
-                                    decisions: [
-                                      { itemId: it.id, action: "edit", payload: { ...it.payload, [field(it.kind)]: draft } },
-                                    ],
-                                  })
-                                }
-                              >
-                                Save
-                              </Button>
-                              <Button size="sm" variant="ghost" className={btn} onClick={() => setEditing(null)}>
-                                Cancel
-                              </Button>
-                            </>
-                          ) : (
-                            <>
-                              <Button
-                                size="sm"
-                                className={btn}
-                                disabled={busy}
-                                onClick={() => post({ decisions: [{ itemId: it.id, action: "accept" }] })}
-                              >
-                                Accept
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className={btn}
-                                disabled={busy}
-                                onClick={() => post({ decisions: [{ itemId: it.id, action: "reject" }] })}
-                              >
-                                Reject
-                              </Button>
-                              {it.change !== "removed" && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className={btn}
-                                  disabled={busy}
-                                  onClick={() => {
-                                    setEditing(it.id);
-                                    setDraft(str(it.payload[field(it.kind)]));
-                                  }}
-                                >
-                                  Edit
-                                </Button>
-                              )}
-                            </>
+                  {items.map((it) => {
+                    const badge = BADGE[it.change];
+                    const done = it.status !== "pending";
+                    const title = str(it.payload[field(it.kind)]);
+                    const save = () =>
+                      post(
+                        { decisions: [{ itemId: it.id, action: "edit", payload: { ...it.payload, [field(it.kind)]: draft } }] },
+                        `review-item-${it.id}`,
+                      );
+                    return (
+                      <li
+                        key={it.id}
+                        id={`review-item-${it.id}`}
+                        tabIndex={-1}
+                        className="flex flex-col gap-2 rounded-xl border border-border bg-surface-2/40 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          {badge && (
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${badge.cls}`}>{badge.label}</span>
+                          )}
+                          {done && (
+                            <span className="inline-flex items-center gap-1 text-xs text-muted">
+                              {it.status === "accepted" ? (
+                                <CheckIcon className="size-3" aria-hidden />
+                              ) : it.status === "rejected" ? (
+                                <XIcon className="size-3" aria-hidden />
+                              ) : null}
+                              {STATUS_LABEL[it.status]}
+                            </span>
                           )}
                         </div>
-                      )}
-                    </li>
-                  ))}
+                        {editing === it.id ? (
+                          <Input
+                            aria-label={`Edit ${title}`}
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !busy && draft.trim()) {
+                                e.preventDefault();
+                                void save();
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setEditing(null);
+                                setFocusId(`review-item-${it.id}`);
+                              }
+                            }}
+                            autoFocus
+                            className="min-h-11 md:min-h-9"
+                          />
+                        ) : (
+                          <>
+                            <h3 className={`font-medium break-words ${it.change === "removed" ? "text-muted line-through" : ""}`}>
+                              {title}
+                            </h3>
+                            <Detail item={it} />
+                          </>
+                        )}
+                        {it.status === "pending" && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {editing === it.id ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className={btn}
+                                  disabled={busy || !draft.trim()}
+                                  onClick={() => void save()}
+                                >
+                                  Save
+                                </Button>
+                                <Button size="sm" variant="ghost" className={btn} onClick={() => (setEditing(null), setFocusId(`review-item-${it.id}`))}>
+                                  Cancel
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className={btn}
+                                  disabled={busy}
+                                  onClick={() => post({ decisions: [{ itemId: it.id, action: "accept" }] }, `review-item-${it.id}`)}
+                                >
+                                  Accept
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className={btn}
+                                  disabled={busy}
+                                  onClick={() => post({ decisions: [{ itemId: it.id, action: "reject" }] }, `review-item-${it.id}`)}
+                                >
+                                  Reject
+                                </Button>
+                                {it.change !== "removed" && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className={btn}
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setEditing(it.id);
+                                      setDraft(str(it.payload[field(it.kind)]));
+                                    }}
+                                  >
+                                    Edit
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             );
-          })}
-        </>
-      )}
+          })
+        )}
+      </div>
     </div>
   );
 }

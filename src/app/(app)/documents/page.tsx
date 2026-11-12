@@ -11,12 +11,12 @@ export default async function Page() {
   const user = await requireUser();
   const db = getDb();
   const google = loadAccounts(db, user.id).accounts.filter((a) => a.kind === "google");
-  const accounts = google.map((a) => ({ id: a.id, email: a.label, hasGrant: !!getGrant(db, user.id, a.id) }));
   const grantAccount = new Map<string, string>();
-  for (const a of google) {
+  const accounts = google.map((a) => {
     const g = getGrant(db, user.id, a.id);
     if (g) grantAccount.set(g.id, a.label);
-  }
+    return { id: a.id, email: a.label, hasGrant: !!g };
+  });
   const documents = listDocuments(db, user.id).map((d) => ({
     id: d.id,
     title: d.title,

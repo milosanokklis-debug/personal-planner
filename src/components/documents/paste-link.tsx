@@ -1,33 +1,60 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseDocId } from "./parse-doc-id";
 
+const PREFIX = "https://docs.google.com/document/d/";
+
 export function PasteLink({ onPick }: { onPick: (fileId: string) => void }) {
   const [error, setError] = useState(false);
   const [value, setValue] = useState("");
-  function change(v: string) {
-    setValue(v);
-    if (!v.trim()) return setError(false);
-    const id = parseDocId(v);
-    setError(!id);
-    if (id) onPick(id);
+  const lastSent = useRef<string | null>(null);
+
+  function validate(v: string, final: boolean) {
+    const t = v.trim();
+    if (!t) return setError(false);
+    const id = parseDocId(t);
+    if (id) {
+      setError(false);
+      if (id !== lastSent.current) {
+        lastSent.current = id;
+        onPick(id);
+      }
+      return;
+    }
+    // While typing, don't flag a link that is still being typed out.
+    setError(final || !(PREFIX.startsWith(t) || t.startsWith(PREFIX)));
   }
+
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="paste-doc-link">Paste a Google Docs link</Label>
       <Input
         id="paste-doc-link"
+        type="url"
+        autoComplete="off"
+        spellCheck={false}
         value={value}
-        onChange={(e) => change(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          validate(e.target.value, false);
+        }}
+        onBlur={(e) => validate(e.target.value, true)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            validate(e.currentTarget.value, true);
+          }
+        }}
         placeholder="https://docs.google.com/document/d/…"
         aria-invalid={error}
+        aria-describedby={error ? "paste-doc-link-error" : undefined}
         className="min-h-11 md:min-h-9"
       />
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p id="paste-doc-link-error" role="alert" className="text-sm text-danger">
           That does not look like a Google Docs link.
         </p>
       )}
