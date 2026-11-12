@@ -44,8 +44,18 @@ export default function PrivacyPage() {
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-semibold">Where your data lives</h2>
           <p>
-            Everything stays on the owner&rsquo;s server, in a SQLite database. Your data is never sold or shared with
-            anyone, and the app has no ads and no analytics. OAuth tokens are encrypted at rest with AES-256-GCM.
+            Your data is stored on the owner&rsquo;s server, in a SQLite database. Your data is never sold, and never
+            shared with anyone except Anthropic for the assistant feature described below. The app has no ads and no
+            analytics. OAuth tokens are encrypted at rest with AES-256-GCM.
+          </p>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">AI assistant</h2>
+          <p>
+            When the owner uses the planner&rsquo;s assistant, the relevant email and calendar details (such as email
+            subjects, senders and calendar events) are sent to Anthropic&rsquo;s Claude to produce plans. This happens
+            only when the assistant is run, and these details are not sent to anyone else.
           </p>
         </section>
 
@@ -60,20 +70,16 @@ export default function PrivacyPage() {
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-semibold">Google API Services User Data Policy</h2>
           <p>
-            Golem Planner&rsquo;s use and transfer of information received from Google APIs adheres to the{" "}
+            Use of information received from Google APIs follows the{" "}
             <a
               href="https://developers.google.com/terms/api-services-user-data-policy"
               className="underline underline-offset-4"
             >
               Google API Services User Data Policy
             </a>
-            , including the Limited Use requirements.
+            , including the Limited Use requirements. Google data is used only to provide the planner&rsquo;s
+            user-facing features, not for ads, and is not sold.
           </p>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <h2 className="text-lg font-semibold">Contact</h2>
-          <p>Questions about privacy: contact {who}.</p>
         </section>
       </article>
     </main>
