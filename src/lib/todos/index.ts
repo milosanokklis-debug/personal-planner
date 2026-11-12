@@ -65,7 +65,9 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
       end: string;
     }[]
   ).filter((s) => etDay(s.start) === today);
-  const todos = db.prepare("SELECT * FROM todos WHERE user_id=? ORDER BY created_at, rowid").all(userId) as TodoRow[];
+  const todos = db
+    .prepare("SELECT * FROM todos WHERE user_id=? ORDER BY created_at, rowid")
+    .all(userId) as (TodoRow & { created_at: string })[];
   const groups: TodayGroup[] = sessions.map((s) => ({
     key: s.id,
     title: s.title,
@@ -74,13 +76,28 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   }));
   const loose = todos.filter((t) => !t.session_id);
   const carried = loose.filter((t) => t.carried_from && t.due === today);
-  const unsched = loose.filter((t) => !t.carried_from && !t.done_at && (t.due ? t.due === today : true));
+  const copied = new Set(todos.map((t) => t.carried_from).filter((x): x is string => x !== null));
+  const unsched = loose.filter(
+    (t) =>
+      !t.carried_from &&
+      !t.done_at &&
+      !copied.has(t.id) &&
+      (t.due ? t.due === today : etDay(t.created_at) === today),
+  );
   if (unsched.length) groups.push({ key: "unscheduled", title: "Unscheduled", session: null, todos: unsched });
   if (carried.length) groups.push({ key: "carried", title: "Carried over", session: null, todos: carried });
   return { today, groups };
 }
 
 const STR = (v: unknown, max: number) => typeof v === "string" && v.length >= 1 && v.length <= max;
+
+/** True for a real calendar date in YYYY-MM-DD form (rejects e.g. 2026-02-30). */
+function isCalendarDate(v: unknown): boolean {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const [y, m, d] = v.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
 
 export type TodoInput = {
   title: string;
@@ -96,12 +113,14 @@ export function validateTodoInput(
   b: Record<string, unknown>,
 ): { ok: true; value: TodoInput } | { ok: false; error: string } {
   const nul = (v: unknown) => v === undefined || v === null;
-  if (!STR(b.title, 200)) return { ok: false, error: "title must be 1-200 chars" };
+  const title = typeof b.title === "string" ? b.title.trim() : b.title;
+  if (!STR(title, 200)) return { ok: false, error: "title must be 1-200 chars" };
   if (!nul(b.priority) && !(Number.isInteger(b.priority) && (b.priority as number) >= 0 && (b.priority as number) <= 3))
     return { ok: false, error: "priority must be an integer 0-3" };
   if (!nul(b.explainer) && !(typeof b.explainer === "string" && b.explainer.length <= 500))
     return { ok: false, error: "explainer must be at most 500 chars" };
   if (!nul(b.link_url)) {
+    if (typeof b.link_url === "string" && b.link_url.length > 2000) return { ok: false, error: "link_url must be at most 2000 chars" };
     let ok = false;
     try {
       ok = typeof b.link_url === "string" && ["http:", "https:"].includes(new URL(b.link_url).protocol);
@@ -110,14 +129,13 @@ export function validateTodoInput(
     }
     if (!ok) return { ok: false, error: "link_url must be http or https" };
   }
-  if (!nul(b.due) && !(typeof b.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.due)))
-    return { ok: false, error: "due must be YYYY-MM-DD" };
+  if (!nul(b.due) && !isCalendarDate(b.due)) return { ok: false, error: "due must be a real date, YYYY-MM-DD" };
   for (const k of ["goal_id", "session_id"])
     if (!nul(b[k]) && !STR(b[k], 100)) return { ok: false, error: `${k} must be a string` };
   return {
     ok: true,
     value: {
-      title: b.title as string,
+      title: title as string,
       goal_id: (b.goal_id as string) ?? null,
       session_id: (b.session_id as string) ?? null,
       priority: (b.priority as number) ?? null,
@@ -142,13 +160,21 @@ export function createTodo(db: Db, userId: string, v: TodoInput): TodoRow | null
 
 /** Set or clear done_at, then recompute streaks. Returns null when not the user's to-do. */
 export function setDone(db: Db, userId: string, id: string, done: boolean) {
-  const r = db
-    .prepare("UPDATE todos SET done_at=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND user_id=?")
-    .run(done ? new Date().toISOString() : null, id, userId);
-  if (!r.changes) return null;
-  recomputeStreaks(db, userId, etDay(new Date().toISOString()));
-  return {
-    todo: db.prepare("SELECT * FROM todos WHERE id=? AND user_id=?").get(id, userId) as TodoRow,
-    streak: db.prepare("SELECT * FROM streaks WHERE user_id=? AND goal_id IS NULL").get(userId),
-  };
+  return db.transaction(() => {
+    const cur = db.prepare("SELECT done_at FROM todos WHERE id=? AND user_id=?").get(id, userId) as
+      | { done_at: string | null }
+      | undefined;
+    if (!cur) return null;
+    // Re-marking an already-done to-do keeps its original completion time.
+    const doneAt = done ? (cur.done_at ?? new Date().toISOString()) : null;
+    const r = db
+      .prepare("UPDATE todos SET done_at=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND user_id=?")
+      .run(doneAt, id, userId);
+    if (!r.changes) return null;
+    recomputeStreaks(db, userId, etDay(new Date().toISOString()));
+    return {
+      todo: db.prepare("SELECT * FROM todos WHERE id=? AND user_id=?").get(id, userId) as TodoRow,
+      streak: db.prepare("SELECT * FROM streaks WHERE user_id=? AND goal_id IS NULL").get(userId),
+    };
+  })();
 }
