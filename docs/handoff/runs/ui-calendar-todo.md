@@ -28,7 +28,9 @@ Pre-flight: Basic Memory ok; orchestrator probe: coder spawned, reviewer spawned
 - Keep the Northlane design (src/app/globals.css tokens; do not edit globals.css). Desktop first, then phone width.
 
 ## Steps
-### 1. Busy-week fixture and "before" screenshots — status: doing
+### 1. Busy-week fixture and "before" screenshots — status: done
+branch: ui-cal-s1  batch: 1  commit: c334c62 (reviewer + simplicity ran; seed: 61 events, 5 calendars, 6 zero-length assignments, 1 midnight-crosser, 5 sessions today)
+Login recipe: `DATABASE_PATH=<scratch>/p.db node --experimental-strip-types tests/fixtures/calendar-seed.ts` prints SESSION_COOKIE; dev: `DATABASE_PATH=<same> ALLOWED_EMAILS=test@example.test APP_URL=http://localhost:<port> GOOGLE_CLIENT_ID=x GOOGLE_CLIENT_SECRET=x TOKEN_ENCRYPTION_KEY=<any> DISABLE_SCHEDULER=1 npx next dev -p <port>`; cookie `session=<token>` path / ; `git checkout AGENTS.md` after next dev (it rewrites it). /todo uses real now (fixture today = 2026-11-12).
 Goal: a reusable busy-week fixture and seed script, and screenshots of the broken state.
 Files: tests/fixtures/calendar-busy-week.ts (≈60 events from 3+ Google calendars on 2 accounts incl. a duplicated invite, all-day + multi-day, 3–5 concurrent meetings, 15-min events, a midnight-crosser, Canvas due-at-23:59 zero-length assignments, planner sessions with and without todos, week of 2026-11-09 ET); tests/fixtures/calendar-seed.ts (seeds a throwaway DB at `DATABASE_PATH`: user, an `auth_sessions` row with a printed cookie value, fixture rows; refuses to run without an explicit DATABASE_PATH outside ./data); docs/screenshots/ui-calendar-todo/before-{week,todo}-{desktop,phone}.png.
 Accept:
@@ -42,7 +44,9 @@ Deps: none
 Owns: tests/fixtures/calendar-*, docs/screenshots/ui-calendar-todo/**
 Status: todo
 
-### 2. Layout engine and calendar data — status: doing
+### 2. Layout engine and calendar data — status: done
+branch: ui-cal-s2  batch: 1  commit: bcb98cb (RED af84afd, locked; reviewer + simplicity ran; 893 tests pass) — verifier VERDICT PASS at bcb98cb
+API: `dayLayout(items, date, hourPx=56): WeekDay`, `weekLayout(items, date, hourPx=56)`; WeekDay has `due: CalItem[]`, `more: MoreEntry[] {lane, top, topPx, count, ids}`; TimedPlacement has `left, width, topPx, heightPx(≥22), continuesBefore, continuesAfter` (old top/height %, lane/lanes kept). CalItem optional `eventKind, source, calendarId, calendars[{id,name}], url, location`. format.ts: `sourceColorIndex(key,size=8)`, `colorKeyOf(item)`. Known: `more` sits in lane 3 at cluster start (may be far from hidden items in long clusters) — step 4 to place it sensibly.
 Goal: pure layout functions per D1–D3, D6 and per-source data, unit-tested.
 Files: src/components/calendar/layout.ts, src/components/calendar/data.ts, src/components/calendar/format.ts (helpers only), tests/core/calendar-layout.test.ts (new), tests/core/calendar.test.ts (update only where the old lane rule is superseded).
 Accept:
@@ -61,7 +65,10 @@ Deps: none
 Owns: src/components/calendar/layout.ts, src/components/calendar/data.ts, src/components/calendar/format.ts, tests/core/calendar-layout.test.ts, tests/core/calendar.test.ts
 Status: todo
 
-### 3. To-do root cause and empty state — status: doing
+### 3. To-do root cause and empty state — status: done
+branch: ui-cal-s3  batch: 1  commits: RED 8cbd53d → 8bc6abd; retry RED abd541d → d8e75f2 (locked; reviewer + simplicity ran; 879 tests pass) — verifier VERDICT PASS at d8e75f2
+ROOT-CAUSE (PR): the deterministic planner fallback, used whenever the agent fails, created sessions but no to-do rows; the to-do page then dropped session groups with zero to-dos, so planned sessions vanished; getTodayView also returned skipped sessions. Fix: fallback writes a linked to-do per session (any day); sessions with no to-dos show with "Add a to-do"; moved shown, skipped hidden; empty state offers "Run planner now".
+Finish cleanup: drop the unused `now` param of applyDeterministic and its caller (src/lib/planner/index.ts:85); fallback explainer (apply.ts:157) should not say "work on this now" for future sessions.
 Goal: today's to-dos show for planned sessions (D8); root cause written up for the PR.
 Files: src/lib/planner/apply.ts (fallback writes a todo per session, nothing else), src/lib/todos/index.ts (getTodayView: skip skipped/moved sessions, keep sessions with zero todos, add Canvas assignments due today ET), src/components/todo/helpers.ts, todo-view.tsx, group-header.tsx, quick-add.tsx (per-session add, "Due today" group, empty state), src/app/(app)/todo/page.tsx; tests/goals/todos-today.test.ts (new), tests/planner/todo-fallback.test.ts (new), tests/goals/todo-ui.test.tsx (update the empty-group assertion that encoded the bug).
 Accept:
@@ -136,4 +143,7 @@ Status: todo
 - Brief commit 48535ed was not on origin/main; cherry-picked onto sup-ui-calendar-todo (6fb2c6c).
 - inbox 2026-11-12T16:44:47Z: SCOPE+ Day view → step 5 and D9 (inside the brief's Owns).
 - inbox 2026-11-12T16:48:44Z: Canvas/email/maintenance to-dos deferred to planner-judgment → D8(c) dropped, AC-3.3 now covers the ET boundary only; group shape stays source-agnostic. Canvas items still show on the calendar (Due strip, step 2/4).
+- Step 3 needs-decision 1: status 'moved' = live session rescheduled by the agent (apply.ts:69 UPDATE sets new start/end). Decision: show moved sessions at their new time; hide only 'skipped'. AC-3.2 test changes → new red phase.
+- Step 3 needs-decision 2: fallback wrote todos only for today's sessions. Decision: write one todo per session it creates, any day, so week plans have to-dos when the day arrives; session-linked todos must only appear on their session's day (never as "unscheduled" today).
+- Step 3: local planner-run-button.tsx ("Run planner now") accepted instead of editing shell/run-now-button.tsx (outside Owns). planner/index.ts one-line `now` pass accepted (src/lib/planner/** minimal fix).
 - Batch 1 started (steps 1, 2, 3 in worktrees). Usage at start: 5h 16%, weekly 56%.
