@@ -634,4 +634,79 @@ describe("planner run", () => {
     expect(p.status).toBe("error");
     expect(p.summary.error).toContain("kaboom");
   });
+
+  // User edits made while the agent runs (after runClaude returns, before applyPlan).
+  const withDuringRun = async (mutate: () => void) => {
+    vi.resetModules();
+    vi.doMock("@/lib/agent/cli", async (orig) => {
+      const mod = await orig<{ runClaude: (...a: unknown[]) => Promise<unknown> }>();
+      return { ...mod, runClaude: async (...a: unknown[]) => { const r = await mod.runClaude(...a); mutate(); return r; } };
+    });
+    return (await import("@/lib/scheduler/run")).runForUser;
+  };
+  const runDuring = async (db: Db, mutate: () => void) => {
+    const runFor = await withDuringRun(mutate);
+    try {
+      const id = await runFor(USER, "manual", { db, now: () => NOW, runSync: noSync });
+      const r = db.prepare("SELECT summary FROM agent_runs WHERE id=?").get(id) as { summary: string };
+      return (JSON.parse(r.summary) as { planner: { summary?: Summary } }).planner.summary ?? ({} as Summary);
+    } finally {
+      vi.doUnmock("@/lib/agent/cli");
+    }
+  };
+  const overlaps = (a: Row, b: Row) => (a.start as string) < (b.end as string) && (b.start as string) < (a.end as string);
+
+  it("AC-4.3 during-run: drop/move of sessions the user locked or completed mid-run are skipped", async () => {
+    const db = setup();
+    const hw = goal(db);
+    const s1 = sess(db, { goal: hw, title: "One", start: "2026-11-13T14:00:00.000Z", end: "2026-11-13T15:00:00.000Z" });
+    const s2 = sess(db, { goal: hw, title: "Two", start: "2026-11-14T14:00:00.000Z", end: "2026-11-14T15:00:00.000Z" });
+    agent(plan({
+      drop: [{ session_id: 1 }],
+      move: [{ session_id: 2, start: "2026-11-15T14:00:00.000Z", end: "2026-11-15T15:00:00.000Z" }],
+    }));
+    const snap = (id: string) => db.prepare("SELECT * FROM planned_sessions WHERE id=?").get(id);
+    const before = { s1: snap(s1), s2: snap(s2) };
+    const summary = await runDuring(db, () => {
+      db.prepare("UPDATE planned_sessions SET locked=1 WHERE id=?").run(s1);
+      db.prepare("UPDATE planned_sessions SET status='done' WHERE id=?").run(s2);
+    });
+        const changed = { s1: { ...(before.s1 as Row), locked: 1 }, s2: { ...(before.s2 as Row), status: "done" } };
+    expect(snap(s1) ?? null).toEqual(changed.s1);
+    expect(snap(s2) ?? null).toEqual(changed.s2);
+    expect(summary.dropped).toHaveLength(2);
+  });
+
+  it("AC-4.3 during-run: an add overlapping a user session created mid-run is dropped", async () => {
+    const db = setup();
+    goal(db);
+    agent(plan({
+      add: [{ goal_id: 1, title: "Free slot", start: "2026-11-13T15:00:00.000Z", end: "2026-11-13T16:00:00.000Z", todos: [] }],
+    }));
+    const summary = await runDuring(db, () => {
+      sess(db, { title: "User block", start: "2026-11-13T15:30:00.000Z", end: "2026-11-13T16:30:00.000Z", source: "user", locked: 1 });
+    });
+    const agentRows = sessions(db).filter((x) => x.source === "agent");
+    const user = sessions(db).filter((x) => x.source === "user");
+    expect(agentRows.filter((a) => user.some((u) => overlaps(a, u)))).toHaveLength(0);
+    expect(summary.dropped).toHaveLength(1);
+  });
+
+  it("AC-4.3 during-run: fallback deterministic plan avoids user sessions created mid-run", async () => {
+    process.env.FAKE_CLAUDE_MODE = "exit-nonzero";
+    const base = fallbackSetup();
+    await run(base);
+    const picked = sessions(base).filter((x) => x.source === "deterministic");
+    expect(picked.length).toBeGreaterThanOrEqual(1);
+
+    const db = fallbackSetup();
+    const summary = await runDuring(db, () => {
+      for (const p of picked) sess(db, { title: "User busy", start: p.start, end: p.end, source: "user", locked: 1 });
+    });
+    expect(summary.agent).toBe("fallback");
+    const det = sessions(db).filter((x) => x.source === "deterministic");
+    const user = sessions(db).filter((x) => x.source === "user");
+    expect(user).toHaveLength(picked.length);
+    expect(det.filter((d) => user.some((u) => overlaps(d, u)))).toHaveLength(0);
+  });
 });
