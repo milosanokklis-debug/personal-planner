@@ -40,32 +40,41 @@ const goal = (db: Db, title: string, kind: string, pref: string) =>
   );
 const all = (db: Db, sql: string, ...a: unknown[]) => db.prepare(sql).all(...a) as Row[];
 
-describe("planner todo fallback", () => {
-  it("AC-3.1 deterministic fallback links one todo to each deterministic session", async () => {
+describe("planner fallback placement", () => {
+  const runIt = (db: Db) =>
+    runForUser({ id: A, email: "a@x.test" }, "manual", { db, now: () => NOW, runSync: async () => ({ status: "skipped" as const }) });
+
+  it("AC-5.2 extractor failure: a daily gym goal and a homework goal are placed by the engine, none by the agent", async () => {
     const db = setup();
     goal(db, "Gym", "gym", "afternoons");
     goal(db, "Study", "homework", "evenings");
-    await runForUser({ id: A, email: "a@x.test" }, "manual", {
-      db, now: () => NOW, runSync: async () => ({ status: "skipped" as const }),
-    });
-    const sessions = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? AND source=? ORDER BY "start"', A, "deterministic");
-    expect(sessions.length).toBeGreaterThanOrEqual(2);
-    const todos = all(db, "SELECT * FROM todos WHERE user_id=?", A);
-    expect(todos).toHaveLength(sessions.length);
-    expect(todos.map((t) => t.session_id).sort()).toEqual(sessions.map((s) => s.id as string).sort());
+    await runIt(db);
+    const sessions = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? ORDER BY "start"', A);
+    expect(sessions.filter((s) => s.source === "agent")).toHaveLength(0);
+    expect(sessions.every((s) => s.source === "deterministic" && s.category)).toBe(true);
+    const gym = sessions.filter((s) => s.title === "Gym");
+    expect(gym.length).toBeGreaterThanOrEqual(3);
+    expect(gym.every((s) => s.category === "routine")).toBe(true);
   });
 
-  it("AC-3.4 fallback over a multi-day plan creates a linked todo per session on every ET day", async () => {
+  it("AC-5.2 a daily gym routine lands on every ET day of the multi-day window", async () => {
     const db = setup();
     goal(db, "Gym", "gym", "afternoons");
-    await runForUser({ id: A, email: "a@x.test" }, "manual", {
-      db, now: () => NOW, runSync: async () => ({ status: "skipped" as const }),
-    });
-    const sessions = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? AND source=? ORDER BY "start"', A, "deterministic");
-    const days = new Set(sessions.map((s) => new Date(new Date(s.start as string).getTime() - 5 * 3600e3).toISOString().slice(0, 10)));
+    await runIt(db);
+    const gym = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? AND title=?', A, "Gym");
+    const days = new Set(gym.map((s) => new Date(new Date(s.start as string).getTime() - 5 * 3600e3).toISOString().slice(0, 10)));
     expect(days.size).toBeGreaterThanOrEqual(3);
-    const todos = all(db, "SELECT * FROM todos WHERE user_id=?", A);
-    expect(todos).toHaveLength(sessions.length);
-    expect(todos.map((t) => t.session_id).sort()).toEqual(sessions.map((s) => s.id as string).sort());
+  });
+
+  it("AC-5.7 task to-dos are linked to their session (todo_id and todos.session_id), not one to-do per session", async () => {
+    const db = setup();
+    db.prepare("INSERT INTO todos(id,user_id,title,source,source_ref,due_at,estimate_min,area) VALUES('t1',?,?,?,?,?,?,?)")
+      .run(A, "Essay", "canvas", "cv-1", "2026-11-16T22:00:00.000Z", 90, "school");
+    await runIt(db);
+    const blocks = all(db, "SELECT id FROM planned_sessions WHERE user_id=? AND todo_id='t1'", A);
+    expect(blocks.length).toBeGreaterThan(0);
+    const t = db.prepare("SELECT session_id FROM todos WHERE id='t1'").get() as { session_id: string };
+    expect(blocks.map((b) => b.id)).toContain(t.session_id);
+    expect(all(db, "SELECT 1 FROM todos WHERE user_id=?", A)).toHaveLength(1);
   });
 });

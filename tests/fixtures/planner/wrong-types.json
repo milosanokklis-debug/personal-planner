@@ -1,8 +1,0 @@
-{
-  "sessions": {
-    "add": [{ "goal_id": "one", "title": 42, "start": "not a date", "end": "2026-11-16T16:00:00.000Z", "todos": [{ "title": "x", "priority": 9 }] }],
-    "move": [],
-    "drop": []
-  },
-  "memories": [{ "kind": "gossip", "content": "x" }]
-}

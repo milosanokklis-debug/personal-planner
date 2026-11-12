@@ -1,120 +1,256 @@
 import { randomUUID } from "node:crypto";
-import * as integrations from "@/lib/integrations";
-import { runClaude } from "@/lib/agent/cli";
+import { writePlannedSessions } from "@/lib/integrations";
+import { runExtractor, type Extraction } from "@/lib/agent/extractor";
+import { runReviewer } from "@/lib/agent/reviewer";
 import type { Db } from "@/lib/db";
-import { proposeMemories } from "@/lib/memory";
-import type { PlannerResult, RunContext, RunPlanner, SchedulerUser } from "@/lib/scheduler/contracts";
-import { applyDeterministic, applyPlan, type Dropped } from "./apply";
-import { changeHash, loadContext, loadLive, loadPeriods, loadSettings } from "./context";
-import { planDeterministic } from "./deterministic";
-import { freeSlots } from "./slots";
+import { listContextMemories } from "@/lib/memory";
+import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/contracts";
+import { createEmailTodos } from "@/lib/todos/email";
+import { createMaintenanceTodos } from "@/lib/todos/maintenance";
+import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
+import { questionDates } from "@/lib/triage/dates";
+import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
+import { applyPlacement } from "./apply";
+import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
+import { buildPlanFrame } from "./inputs";
+import { place, validate, type PlaceInput, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
+export type PlanOptions = { /** Local dates "YYYY-MM-DD": replan (write) only these days, e.g. after a question is answered. */ days?: string[] };
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const MAX_WARNINGS = 30;
 
-function saveState(db: Db, userId: string, now: Date, hash: string, week: string | null) {
+const lastRunAt = (db: Db, uid: string) =>
+  (db.prepare("SELECT last_run_at FROM planner_state WHERE user_id = ?").get(uid) as { last_run_at: string | null } | undefined)?.last_run_at ?? null;
+
+/** Affected dates of questions answered since the last run, or undefined when there are none. */
+function answeredDates(db: Db, uid: string, since: string | null): string[] | undefined {
+  if (!since) return undefined;
+  const rows = db.prepare("SELECT affected_dates FROM questions WHERE user_id = ? AND status = 'answered' AND answered_at > ?").all(uid, since) as { affected_dates: string | null }[];
+  const out = new Set<string>();
+  for (const r of rows) {
+    try {
+      for (const d of JSON.parse(r.affected_dates ?? "[]") as unknown[]) if (typeof d === "string") out.add(d);
+    } catch {
+      /* ignore unparsable dates */
+    }
+  }
+  return out.size ? [...out] : undefined;
+}
+
+/** A blocked run must not keep the weekly copy: delete the copied sessions and restore last_weekly_week. */
+function undoWeekly(db: Db, uid: string, ids: Set<string>, lastWeek: string | null) {
+  db.transaction(() => {
+    for (const id of ids) db.prepare("DELETE FROM planned_sessions WHERE id = ? AND user_id = ?").run(id, uid);
+    db.prepare("UPDATE planner_state SET last_weekly_week = ? WHERE user_id = ?").run(lastWeek, uid);
+  })();
+}
+
+function saveState(db: Db, userId: string, now: Date, hash: string, base: string, week: string | null) {
   db.prepare(
     `INSERT INTO planner_state(id,user_id,snapshot,last_run_at,last_weekly_week) VALUES(?,?,?,?,?)
      ON CONFLICT(user_id) DO UPDATE SET snapshot = excluded.snapshot, last_run_at = excluded.last_run_at,
        last_weekly_week = COALESCE(excluded.last_weekly_week, planner_state.last_weekly_week),
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
-  ).run(randomUUID(), userId, JSON.stringify({ hash }), now.toISOString(), week);
+  ).run(randomUUID(), userId, JSON.stringify({ hash, base }), now.toISOString(), week);
 }
 
-async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult> {
+/** Canvas assignments without a to-do become tasks in the rule-based fallback (D6). */
+function canvasTasks(events: { id: string; title: string | null; end: string }[]): Extraction["tasks"] {
+  return events.map((e) => ({
+    source: "canvas" as const, ref: e.id, title: e.title ?? "Assignment", due_at: e.end, estimate_min: 60, priority: 1,
+    area: "school", explainer: null, link: null,
+  }));
+}
+
+function markJudged(db: Db, uid: string, emails: { id?: unknown }[]) {
+  const mark = db.prepare("UPDATE email_items SET judged_at = ? WHERE id = ? AND user_id = ?");
+  const at = new Date().toISOString();
+  db.transaction(() => { for (const e of emails) mark.run(at, String(e.id), uid); })();
+}
+
+/** Extract: rules first, then the extractor agent; on failure the rule-based fallback. Returns the warning, if any. */
+async function extract(db: Db, uid: string, now: Date): Promise<{ warning: string | null; agent: "ok" | "fallback" }> {
+  applyRules(db, uid, selectForExtraction(db, uid));
+  const ectx = buildExtractorContext(db, uid, now.toISOString());
+  const r = await runExtractor({ now: now.toISOString(), ...ectx });
+  if (r.ok) {
+    applyExtraction(db, uid, r.data, ectx.events);
+    createEmailTodos(db, uid, r.data.tasks);
+    markJudged(db, uid, ectx.emails);
+    return { warning: null, agent: "ok" };
+  }
+  fallbackClassify(db, uid, ectx.events);
+  createEmailTodos(db, uid);
+  createEmailTodos(db, uid, canvasTasks(ectx.assignments));
+  markJudged(db, uid, ectx.emails);
+  return { warning: `extractor unavailable (${r.error.slice(0, 120)}); used rule-based classification`, agent: "fallback" };
+}
+
+async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Promise<PlannerResult> {
   const { db, now } = ctx;
   const uid = user.id;
   const boundaries = loadSettings(db, uid);
   const tz = boundaries.tz;
   const state = db.prepare("SELECT snapshot, last_weekly_week FROM planner_state WHERE user_id = ?").get(uid) as State | undefined;
   let prevHash: string | null = null;
+  let prevBase: string | null = null;
   try {
-    prevHash = (JSON.parse(state?.snapshot ?? "{}") as { hash?: string }).hash ?? null;
+    const snap = JSON.parse(state?.snapshot ?? "{}") as { hash?: string; base?: string };
+    prevHash = snap.hash ?? null;
+    prevBase = snap.base ?? null;
   } catch {
     /* no previous snapshot */
   }
   const w = weekInfo(now, tz);
   const lastWeek = state?.last_weekly_week ?? null;
   // A never-built user is only due at the weekly moment (Monday or after Sunday 18:00), not on any mid-week first run.
-  const weeklyDue = lastWeek === null ? !w.catchUp || w.isMonday : lastWeek < w.targetMonday;
-  if (!weeklyDue && prevHash !== null && prevHash === changeHash(db, uid)) {
+  const weeklyDue = !opts.days && (lastWeek === null ? !w.catchUp || w.isMonday : lastWeek < w.targetMonday);
+  // Only triage answers changed since the last run: re-place just the dates of the questions answered meanwhile (D11).
+  const days =
+    opts.days ?? (!weeklyDue && prevBase !== null && prevBase === changeHash(db, uid, false) ? answeredDates(db, uid, lastRunAt(db, uid)) : undefined);
+  const replan = !!days;
+  if (!replan && !weeklyDue && prevHash !== null && prevHash === changeHash(db, uid)) {
     return { status: "skipped", summary: { reason: "no changes" } };
   }
 
   const warnings: string[] = [];
-  let mode: "patch" | "weekly" = "patch";
+  let mode: "patch" | "weekly" | "replan" = replan ? "replan" : "patch";
+  let copied = new Set<string>();
   if (weeklyDue) {
     mode = "weekly";
-    const periods = loadPeriods(db, uid);
-    const events = db
-      .prepare(`SELECT "start", "end", all_day FROM events WHERE user_id = ? AND "end" >= ? AND "start" < ?`)
-      .all(uid, new Date(w.targetStart).toISOString(), new Date(w.targetEnd).toISOString()) as { start: string; end: string; all_day: number }[];
-    warnings.push(...buildNextWeek(db, uid, now, w, tz, boundaries, periods, events).warnings);
+    const b = buildNextWeek(db, uid, now, w, tz, loadPeriods(db, uid));
+    warnings.push(...b.warnings);
+    copied = new Set(b.ids);
   }
-  const c = loadContext(db, uid, now, boundaries, w.targetEnd);
-  const hashAtLoad = changeHash(db, uid);
 
-  let agent: "ok" | "fallback" = "fallback";
+  const sourceAtStart = sourceHash(db, uid);
+  const ex = await extract(db, uid, now);
+  if (ex.warning) warnings.push(ex.warning);
+  createMaintenanceTodos(db, uid, now.toISOString());
+
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied, days });
+  const { result, errors, notes, widened } = placeAndValidate(frame.input);
+  if (errors.length) {
+    if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
+    // Nothing was written and no state is saved, so the next run looks again (and answered-question replans are kept).
+    return {
+      status: "error",
+      summary: { error: `plan failed validation; nothing new was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
+    };
+  }
+  warnings.push(...notes.map((v) => v.text));
+  if (widened.length) warnings.push(`a fixed commitment fills the usual window, so ${widened.join(", ")} may run later than usual`);
   let added = 0;
-  let moved = 0;
-  let dropped: Dropped[] = [];
-  const r = await runClaude({ context: c.agentJson });
-  const hashNow = changeHash(db, uid);
-  if (r.ok) {
-    agent = "ok";
-    const a = applyPlan(db, uid, now, c, r.plan);
-    ({ added, moved, dropped } = a);
-    if (r.plan.memories.length) proposeMemories(db, uid, r.plan.memories);
+  let removed = 0;
+  let review: "ok" | "failed" | "skipped" = "skipped";
+  warnings.push(...result.warnings.map((x) => x.text));
+  openOverflowQuestions(db, uid, result);
+  const rv = await runReviewer({
+    now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
+    at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
+    profile: frame.input.profile, memories: listContextMemories(db, uid),
+  });
+  if (rv.ok) {
+    review = "ok";
+    for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
+    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, uid, q.ref_type, q.ref_id), prompt: q.prompt });
   } else {
-    warnings.push("agent unavailable or returned invalid output; used the deterministic plan");
-    const live = loadLive(db, uid, now, Date.parse(c.to), true);
-    const slots = freeSlots({
-      from: c.from, to: c.to, tz, events: live.events, boundaries, periods: c.periods,
-      fixedSessions: live.sessions.filter((s) => s.status !== "skipped"),
-    });
-    const out = planDeterministic({
-      goals: live.goals.filter((g) => g.duration_min !== null).map((g) => ({ ...g, duration_min: g.duration_min as number })),
-      slots,
-      existingSessions: live.sessions.filter((s) => s.status !== "skipped"),
-      periods: c.periods,
-      now: c.from,
-      tz,
-    });
-    added = applyDeterministic(db, uid, out.sessions);
-    for (const u of out.unplaced) dropped.push({ op: "plan", reason: u.reason });
+    review = "failed";
+    warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
   }
+  const applied = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days });
+  ({ added, removed } = applied);
+  warnings.push(...applied.warnings);
 
-  const savedHash = hashNow === hashAtLoad ? changeHash(db, uid) : "stale-during-run";
-  const written = await writeSessions(user, ctx, c.from, c.to);
+  const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
 
-  saveState(db, uid, now, savedHash, weeklyDue ? w.targetMonday : null);
+  const stale = sourceHash(db, uid) !== sourceAtStart; // synced data arrived mid-run: make the next run look again
+  // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
+  if (opts.days && !stale && prevBase !== changeHash(db, uid, false)) {
+    db.prepare("UPDATE planner_state SET last_run_at = ? WHERE user_id = ?").run(now.toISOString(), uid);
+  } else {
+    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid), stale ? "stale-during-run" : changeHash(db, uid, false), weeklyDue ? w.targetMonday : null);
+  }
   return {
     status: "ok",
     summary: {
-      mode, agent, ...(agent === "fallback" ? { fallback: true } : {}), added, moved,
-      dropped: dropped.map((d) => ({ reason: d.reason })), warnings,
+      mode, agent: ex.agent, ...(ex.agent === "fallback" ? { fallback: true } : {}), review, added, removed,
+      warnings: warnings.slice(0, MAX_WARNINGS),
     },
   };
 }
 
-async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {
-  let fn: unknown;
-  try {
-    fn = Reflect.get(integrations, "writePlannedSessions");
-  } catch {
-    fn = undefined; // strict module mocks throw on a missing export
+const widenEnd = (t: string) => {
+  const m = Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) + 120;
+  return m >= 1440 ? "23:59" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
+/**
+ * Place, widening routine windows first when a fixed commitment leaves no room in them (placement reports it as a
+ * "routine-short" warning): the window's end moves back 2 h, up to twice, so the routine still happens, just later.
+ * Sleep is never widened. Validation runs once, on the final placement.
+ */
+function placeAndValidate(input: PlaceInput) {
+  const widened = new Set<string>();
+  let cur = input;
+  let result = place(cur);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const short = new Set(
+      cur.routines
+        .filter((r) => r.kind !== "sleep" && r.windowStart <= r.windowEnd && result.warnings.some((w) => w.code === "routine-short" && w.ref === r.ref))
+        .map((r) => r.ref),
+    );
+    let changed = false;
+    cur = {
+      ...cur,
+      routines: cur.routines.map((r) => {
+        const end = short.has(r.ref) ? widenEnd(r.windowEnd) : r.windowEnd;
+        if (end === r.windowEnd) return r;
+        changed = true;
+        widened.add(r.title.toLowerCase());
+        return { ...r, windowEnd: end };
+      }),
+    };
+    if (!changed) break;
+    result = place(cur);
   }
-  if (typeof fn !== "function") return "writePlannedSessions is not available; calendar write skipped";
+  const all = validate(result, cur);
+  // An error among only frozen, fixed or user-made blocks is not the planner's to fix: it must not block planning.
+  const blocking = (v: Violation) => v.severity === "error" && (v.code !== "overlap" || v.placed === true);
+  const errors = all.filter(blocking);
+  const notes = all.filter((v) => v.severity === "error" && !blocking(v));
+  return { result, errors, notes, widened: [...widened], input: cur };
+}
+
+/** Deadlines at risk and soft commitments that need an answer become questions (D10); ask events already have one. */
+function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>) {
+  for (const a of r.atRisk) {
+    if (settledAnswer(db, uid, "overflow", "task", a.ref)) continue;
+    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, affectedDates: questionDates(db, uid, "task", a.ref), itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
+  }
+  const asks = new Set(
+    (db.prepare("SELECT event_id FROM event_triage WHERE user_id = ? AND class = 'ask'").all(uid) as { event_id: string }[]).map((x) => x.event_id),
+  );
+  for (const ref of r.softNeedsAnswer) {
+    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, affectedDates: questionDates(db, uid, "event", ref), itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" });
+  }
+}
+
+async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {
+  // Events (fixed and soft) are already on the calendar; only planner-made blocks are pushed.
   const rows = ctx.db
     .prepare(
-      `SELECT id, title, "start", "end" FROM planned_sessions WHERE user_id = ? AND status != 'skipped' AND "end" > ? AND "start" < ? ORDER BY "start", id`,
+      `SELECT id, title, "start", "end" FROM planned_sessions
+       WHERE user_id = ? AND status != 'skipped' AND "end" > ? AND "start" < ?
+         AND (category IS NULL OR category IN ('task','project')) ORDER BY "start", id`,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {
-    const res = (await fn(user, rows, ctx)) as { errors?: unknown } | undefined;
+    const res = (await writePlannedSessions(user, rows, ctx)) as { errors?: unknown } | undefined;
     if (res && Array.isArray(res.errors) && res.errors.length) {
       return `writePlannedSessions reported ${res.errors.length} error(s): ${res.errors.slice(0, 3).join("; ").slice(0, 300)}`;
     }
@@ -124,9 +260,9 @@ async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string,
   }
 }
 
-export const runPlanner: RunPlanner = async (user, ctx) => {
+export const runPlanner = async (user: SchedulerUser, ctx: RunContext, opts: PlanOptions = {}): Promise<PlannerResult> => {
   try {
-    return await plan(user, ctx);
+    return await plan(user, ctx, opts);
   } catch (e) {
     return { status: "error", summary: { error: msg(e).slice(0, 300) } };
   }

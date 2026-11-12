@@ -1,0 +1,36 @@
+{
+ "events": [
+  {
+   "event_id": "e1",
+   "class": "essential",
+   "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+   "confidence": 0.9
+  }
+ ],
+ "tasks": [
+  {
+   "source": "email",
+   "ref": "m1",
+   "title": "Reply",
+   "due_at": null,
+   "estimate_min": 15,
+   "priority": 1,
+   "area": null,
+   "explainer": null,
+   "link": null
+  }
+ ],
+ "questions": [
+  {
+   "kind": "estimate",
+   "ref_type": "task",
+   "ref_id": "1",
+   "prompt": "How long?"
+  }
+ ],
+ "profile_suggestions": [
+  {
+   "text": "Prefers mornings"
+  }
+ ]
+}

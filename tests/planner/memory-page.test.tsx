@@ -62,7 +62,7 @@ describe("memory page (AC-7.1)", () => {
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Edit: Plain preference" }));
     const input = screen.getByLabelText("Edit memory") as HTMLInputElement;
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.activeElement).toBe(input));
     expect(screen.getByText("16/500")).toBeTruthy();
     fireEvent.change(input, { target: { value: "Changed preference" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -70,7 +70,9 @@ describe("memory page (AC-7.1)", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/planner/memories/a");
     expect(JSON.parse(init.body)).toEqual({ content: "Changed preference", kind: "preference" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit: Changed preference" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit: Changed preference" })),
+    );
   });
 
   it("cancelling delete keeps the memory and refocuses Delete; Escape also closes", () => {

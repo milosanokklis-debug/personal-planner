@@ -46,11 +46,13 @@ export function TimeGrid({
   dates,
   today,
   now,
+  layer,
 }: {
   items: CalItem[];
   dates: string[];
   today: string;
   now?: Date;
+  layer?: string;
 }) {
   const hourPx = useHourPx();
   const scroller = React.useRef<HTMLDivElement>(null);
@@ -104,7 +106,7 @@ export function TimeGrid({
               return (
                 <Link
                   key={d.date}
-                  href={calHref("day", d.date)}
+                  href={calHref("day", d.date, layer)}
                   aria-label={dayLabel(d.date, [...d.allDay, ...d.timed.map((t) => t.item)])}
                   aria-current={isToday ? "date" : undefined}
                   className="flex flex-col items-center gap-1 rounded-md py-2 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/80"

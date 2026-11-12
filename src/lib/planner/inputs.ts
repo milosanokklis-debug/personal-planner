@@ -1,0 +1,224 @@
+import type { Db } from "@/lib/db";
+import { getProfile } from "@/lib/memory/profile";
+import { listPriorities } from "@/lib/memory/priorities";
+import { estimateRatios } from "@/lib/triage";
+import type { Boundaries } from "./boundaries";
+import { loadPeriods } from "./context";
+import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
+import { localDate, zonedToUtc } from "./slots";
+import { settledAnswer } from "@/lib/triage/questions";
+import { isAnchorKind } from "./weekly";
+
+export type SessionRow = {
+  id: string; goal_id: string | null; title: string; start: string; end: string; status: string; locked: number;
+  source: string; category: string | null; todo_id: string | null; updated_at: string; goal_kind: string | null;
+};
+export type PlanFrame = {
+  input: PlaceInput;
+  /** Every non-skipped session overlapping the window (frozen and replaceable). */
+  existing: SessionRow[];
+  /** Planner-owned, unlocked, planned sessions starting after the freeze: the run may replace these. */
+  replaceable: SessionRow[];
+  todoIds: Set<string>;
+};
+
+const DAY = 86400000;
+const FREEZE_MS = 3 * 3600000;
+const TASK_HORIZON_DAYS = 14;
+const HM = /^(\d{1,2}):(\d{2})$/;
+
+/** "HH:MM" or "H:MM" to zero-padded "HH:MM"; null if it is not a time. */
+function hm(v: string): string | null {
+  const m = HM.exec(v.trim());
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
+}
+
+/** preferred_times ("morning", "afternoons", "17:00-19:00") to a local window, or null. */
+function prefWindow(pref: string | null): { start: string; end: string } | null {
+  const p = (pref ?? "").trim().toLowerCase();
+  if (p.startsWith("morning")) return { start: "06:00", end: "12:00" };
+  if (p.startsWith("afternoon")) return { start: "12:00", end: "17:00" };
+  if (p.startsWith("evening")) return { start: "17:00", end: "21:00" };
+  const m = /^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/.exec(p);
+  const a = m && hm(m[1]);
+  const b = m && hm(m[2]);
+  return a && b && a < b ? { start: a, end: b } : null;
+}
+
+/** Sessions per week from a goal frequency; undefined means every day. */
+function perWeek(freq: string | null): number | undefined {
+  const f = (freq ?? "").trim().toLowerCase();
+  if (f === "daily") return undefined;
+  if (f === "weekly") return 1;
+  const m = /^(\d+)\s*x\s*\/\s*week$/.exec(f);
+  return m ? Math.min(7, Math.max(1, Number(m[1]))) : 3;
+}
+const sessionsPerWeek = (freq: string | null) => perWeek(freq) ?? 7;
+const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
+const clampPriority = (n: number) => Math.min(3, Math.max(0, Math.round(n)));
+
+type GoalRow = {
+  id: string; kind: string; title: string; duration_min: number | null; frequency: string | null;
+  preferred_times: string | null; deadline: string | null; priority: number;
+};
+type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string; kept: number };
+
+const mine = (raw: string | null): boolean => {
+  try {
+    const r = JSON.parse(raw ?? "{}") as { organizer?: { self?: boolean }; attendees?: { self?: boolean; responseStatus?: string }[] };
+    return r.organizer?.self === true || r.attendees?.some((a) => a.self && a.responseStatus === "accepted") === true;
+  } catch {
+    return false;
+  }
+};
+
+/** An optional event is kept when the user organises or accepted it, or it matches a goal, priority or profile entry (D2). */
+function keepsOptional(e: EventRow, words: string[]): boolean {
+  if (e.kept) return true;
+  const t = (e.title ?? "").toLowerCase();
+  return mine(e.raw) || words.some((w) => w.length >= 4 && t.includes(w));
+}
+
+export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
+
+/** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
+export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {
+  const { now, boundaries, windowEnd } = o;
+  const tz = boundaries.tz;
+  const nowMs = now.getTime();
+  const windowStart = zonedToUtc(localDate(nowMs, tz), "00:00", tz);
+  const startIso = new Date(windowStart).toISOString();
+  const endIso = new Date(windowEnd).toISOString();
+  const profile = getProfile(db, userId);
+  const priorities = listPriorities(db, userId);
+  const periods = loadPeriods(db, userId).map((p) => ({ ...p, start: p.start.slice(0, 10), end: p.end.slice(0, 10) }));
+  const goals = db
+    .prepare(`SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority FROM goals WHERE user_id = ? AND active = 1 ORDER BY created_at, id`)
+    .all(userId) as GoalRow[];
+
+  // Routines (D7): sleep from boundaries, meals and shower from the profile, workouts from gym/personal goals.
+  const routines: Routine[] = [
+    { ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) },
+  ];
+  for (const k of ["breakfast", "lunch", "dinner"] as const) {
+    const r = profile.routines[k];
+    routines.push({ ref: `routine:${k}`, kind: "meal", title: k[0].toUpperCase() + k.slice(1), windowStart: r.start, windowEnd: r.end, minMin: r.minMin });
+  }
+  const sh = profile.routines.shower;
+  routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
+
+  const horizon = nowMs + TASK_HORIZON_DAYS * DAY;
+  const tasks: PlaceTask[] = [];
+  const projects: PlaceProject[] = [];
+  const dayCount = Math.max(1, Math.round((windowEnd - windowStart) / DAY));
+  const prorate = (min: number) => (dayCount < 7 ? round5((min * dayCount) / 7) : min);
+  const baseWeekly = profile.projectWeeklyMinMin;
+  const ratioKind = (kind: string) => (kind === "homework" ? "school" : kind);
+
+  for (const g of goals) {
+    const ref = `goal:${g.id}`;
+    const dl = g.deadline ? Date.parse(g.deadline) : NaN;
+    const daysLeft = Number.isNaN(dl) ? Infinity : (dl - nowMs) / DAY;
+    const est = g.duration_min ?? 60;
+    if (isAnchorKind(g.kind)) {
+      // Work goals: their sessions are fixed anchors (frozen). Without fixed times a deadline makes them a task.
+      if (!prefWindow(g.preferred_times) && g.deadline && daysLeft > 0 && dl <= horizon) {
+        tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: "job", kind: "job" });
+      }
+    } else if (g.kind === "gym" || (g.frequency && ["personal", "necessity", "other"].includes(g.kind))) {
+      const w = prefWindow(g.preferred_times) ?? { start: "06:00", end: "21:00" };
+      const min = g.duration_min ?? profile.routines.workout.minMin;
+      routines.push({ ref, kind: g.kind === "gym" ? "workout" : "personal", title: g.title, windowStart: w.start, windowEnd: w.end, minMin: min, targetMin: min, perWeek: perWeek(g.frequency) });
+    } else if (g.deadline && daysLeft > 0 && (g.kind === "homework" || daysLeft <= 14)) {
+      if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
+    } else if (g.deadline || g.frequency || g.kind === "homework") {
+      const weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) ? g.deadline : undefined, weeklyMinMin: prorate(weekly), area: g.kind === "homework" ? "school" : undefined });
+    }
+  }
+
+  // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
+  const todos = db
+    .prepare(
+      `SELECT id, title, source, due_at, estimate_min, area, priority FROM todos
+       WHERE user_id = ? AND done_at IS NULL AND estimate_min IS NOT NULL AND estimate_min > 0 ORDER BY created_at, id`,
+    )
+    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number; area: string | null; priority: number | null }[];
+  const todoIds = new Set<string>();
+  const lastDay = localDate(windowEnd - 1, tz);
+  for (const t of todos) {
+    const maintenance = t.source === "maintenance";
+    let deadline = t.due_at;
+    if (maintenance) deadline = lastDay;
+    else if (!deadline) continue;
+    const dl = Date.parse(deadline);
+    if (Number.isNaN(dl) || (!maintenance && (dl <= nowMs || dl > horizon))) continue;
+    tasks.push({
+      ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min, priority: maintenance ? 0 : t.priority ?? 1,
+      area: t.area ?? undefined, kind: t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
+    });
+    todoIds.add(t.id);
+  }
+
+  // Calendar events by triage class (D2): essential -> fixed, kept optional, ask and untriaged (tentative) -> soft.
+  const events = db
+    .prepare(
+      `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, t.class AS cls, t.kept FROM events e
+       LEFT JOIN event_triage t ON t.user_id = e.user_id AND t.event_id = e.id
+       WHERE e.user_id = ? AND e.all_day = 0 AND e.kind != 'assignment' AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
+    )
+    .all(userId, startIso, endIso) as EventRow[];
+  const words = [...priorities.flatMap((p) => [p.name, p.area]), ...goals.map((g) => g.title)].map((w) => w.toLowerCase());
+  const keepStmt = db.prepare("UPDATE event_triage SET kept = 1 WHERE user_id = ? AND event_id = ? AND kept = 0");
+  const fixed: TimedItem[] = [];
+  const soft: TimedItem[] = [];
+  for (const e of events) {
+    if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
+    const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
+    if (e.cls === "essential") fixed.push(item);
+    else if (e.cls === "ask" || e.cls == null) soft.push(item); // untriaged = tentative, never planned over
+    else if (e.cls === "optional" && keepsOptional(e, words)) {
+      keepStmt.run(userId, e.id);
+      soft.push(item);
+    }
+  }
+
+  const existing = (db
+    .prepare(
+      `SELECT s.id, s.goal_id, s.title, s."start", s."end", s.status, s.locked, s.source, s.category, s.todo_id, s.updated_at, g.kind AS goal_kind
+       FROM planned_sessions s LEFT JOIN goals g ON g.id = s.goal_id AND g.user_id = s.user_id
+       WHERE s.user_id = ? AND s.status != 'skipped' AND s."end" > ? AND s."start" < ? ORDER BY s."start", s.id`,
+    )
+    .all(userId, startIso, endIso) as SessionRow[]);
+  const freezeUntil = nowMs + FREEZE_MS;
+  const replaceable = existing.filter(
+    (s) =>
+      (s.source === "deterministic" || s.source === "agent") && !s.locked && s.status === "planned" &&
+      Date.parse(s.start) > freezeUntil && !isAnchorKind(s.goal_kind) && !o.frozenIds?.has(s.id) &&
+      (!o.days || o.days.includes(localDate(Date.parse(s.start), tz))),
+  );
+  const open = new Set(replaceable.map((s) => s.id));
+  const routineByTitle = new Map(routines.map((r) => [r.title, r.ref]));
+  const timed = [...fixed, ...soft];
+  const frozen: FrozenSession[] = existing.filter((s) => !open.has(s.id)).map((s) => {
+    const category = (s.category ?? "fixed") as SessionCategory;
+    const same = timed.find((t) => t.title === s.title && Date.parse(t.start) === Date.parse(s.start) && Date.parse(t.end) === Date.parse(s.end));
+    const goal = s.goal_id ? `goal:${s.goal_id}` : `session:${s.id}`;
+    const ref =
+      category === "task" ? s.todo_id ?? goal
+      : category === "project" ? goal
+      : category === "routine" ? routineByTitle.get(s.title) ?? goal
+      : same?.ref ?? `session:${s.id}`;
+    return { category, title: s.title, start: s.start, end: s.end, ref, ...(same?.location ? { location: same.location } : {}) };
+  });
+
+  const priorityRank: Record<string, number> = {};
+  for (const p of priorities) priorityRank[p.area] ??= p.rank;
+
+  const input: PlaceInput = {
+    window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
+    periods, profile: { bestHours: profile.bestHours, freeFloorMin: profile.freeFloorMin }, priorityRank,
+    estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin,
+  };
+  return { input, existing, replaceable, todoIds };
+}

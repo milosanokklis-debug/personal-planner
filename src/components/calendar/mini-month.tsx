@@ -23,7 +23,7 @@ const monthTitle = (month: string) =>
     timeZone: "UTC",
   });
 
-export function MiniMonth({ date, today }: { date: string; today: string }) {
+export function MiniMonth({ date, today, layer }: { date: string; today: string; layer?: string }) {
   const [month, setMonth] = useState(date.slice(0, 7));
   const [seen, setSeen] = useState(date);
   // Follow the main calendar when its date changes (render-time reset, no effect).
@@ -31,7 +31,7 @@ export function MiniMonth({ date, today }: { date: string; today: string }) {
     setSeen(date);
     setMonth(date.slice(0, 7));
   }
-  const rows = miniMonthGrid(`${month}-01`, date, today);
+  const rows = miniMonthGrid(`${month}-01`, date, today, layer);
   const nav = "inline-flex size-7 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60";
 
   return (

@@ -30,7 +30,8 @@ export const longDay = (d: string) =>
 export const dayLabel = (d: string, items: CalItem[]) =>
   [`Open ${longDay(d)}`, ...items.map((i) => i.title)].join(", ");
 
-export const calHref =(view: string, date: string) => `/calendar?view=${view}&date=${date}`;
+export const calHref = (view: string, date: string, layer?: string) =>
+  `/calendar?view=${view}&date=${date}${layer === "all" ? "&layer=all" : ""}`;
 
 export const isSession = (i: CalItem) => i.kind === "session";
 
