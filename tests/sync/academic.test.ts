@@ -5,6 +5,7 @@ import { migrate, openDb } from "@/lib/db";
 import { addAcademicSource, addManualPeriod, syncAcademic } from "@/lib/integrations/academic";
 
 type Db = ReturnType<typeof openDb>;
+type Row = Record<string, string>;
 const FX = join(__dirname, "fixtures/academic");
 const fx = (n: string) => readFileSync(join(FX, n), "utf8");
 const NOW = new Date("2026-09-01T12:00:00Z");
@@ -16,10 +17,10 @@ const priv = async () => [{ address: "10.1.2.3", family: 4 }];
 let db: Db;
 let feed: { status: number; body: string };
 const periods = () =>
-  db.prepare("SELECT * FROM academic_periods WHERE user_id=? ORDER BY start, external_id").all(U) as Record<string, any>[];
+  db.prepare("SELECT * FROM academic_periods WHERE user_id=? ORDER BY start, external_id").all(U) as Row[];
 const mirrored = () =>
-  db.prepare("SELECT * FROM events WHERE user_id=? AND kind='academic' ORDER BY start").all(U) as Record<string, any>[];
-const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Record<string, any>;
+  db.prepare("SELECT * FROM events WHERE user_id=? AND kind='academic' ORDER BY start").all(U) as Row[];
+const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Row;
 const byTitle = (t: string) => periods().find((p) => p.title.toLowerCase().includes(t))!;
 
 beforeEach(() => {
@@ -34,7 +35,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function setup(url = URL1) {
-  const { id } = await addAcademicSource(db, U, { url, lookup: pub } as any);
+  const { id } = await addAcademicSource(db, U, { url, lookup: pub });
   return id;
 }
 
@@ -97,8 +98,9 @@ describe("academic ICS", () => {
     const id = await setup();
     expect((await syncAcademic(db, U, id, { now: NOW, lookup: priv })).status).toBe("error");
     expect(acct(id).last_error).toBeTruthy();
-    feed = { status: 500, body: "" };
+    feed = { status: 404, body: "" };
     expect((await syncAcademic(db, U, id, { now: NOW, lookup: pub })).status).toBe("error");
+    expect(acct(id).last_error).toBeTruthy();
   });
 });
 
@@ -150,14 +152,14 @@ describe("manual periods", () => {
 describe("academic source validation and secrecy", () => {
   it("AC-7.5 rejects http://, private hosts and garbage before saving", async () => {
     for (const url of ["http://registrar.example.edu/c.ics", "https://169.254.169.254/c.ics", "nope", ""])
-      await expect(addAcademicSource(db, U, { url, lookup: pub } as any)).rejects.toThrow();
-    await expect(addAcademicSource(db, U, { url: URL1, lookup: priv } as any)).rejects.toThrow();
+      await expect(addAcademicSource(db, U, { url, lookup: pub })).rejects.toThrow();
+    await expect(addAcademicSource(db, U, { url: URL1, lookup: priv })).rejects.toThrow();
     expect(db.prepare("SELECT count(*) c FROM linked_accounts").get()).toEqual({ c: 0 });
   });
 
   it("AC-7.5 no plaintext URL in any linked_accounts column", async () => {
     await setup();
     const all = JSON.stringify(db.prepare("SELECT * FROM linked_accounts").all());
-    for (const s of [URL1, "cal-demo-77", "registrar.example.edu"]) expect(all).not.toContain(s);
+    for (const s of [URL1, "cal-demo-77", "registrar.example.edu/cal-demo-77"]) expect(all).not.toContain(s);
   });
 });

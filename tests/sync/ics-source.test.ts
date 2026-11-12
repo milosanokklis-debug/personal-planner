@@ -3,6 +3,7 @@ import { migrate, openDb } from "@/lib/db";
 import { addIcsAccount, syncIcs } from "@/lib/integrations/ics-source";
 
 type Db = ReturnType<typeof openDb>;
+type Row = Record<string, string>;
 const NOW = new Date("2026-09-01T12:00:00Z");
 const U = "u-1";
 const URL1 = "https://cal.example.org/private/demo-feedkey/basic.ics";
@@ -15,8 +16,12 @@ const vcal = (...e: string[]) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${e.join("")
 let db: Db;
 let feed: { status: number; body: string };
 let fetched: string[];
-const events = () => db.prepare("SELECT * FROM events WHERE user_id=? ORDER BY external_id").all(U) as Record<string, any>[];
-const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Record<string, any>;
+function expectNoSecrets() {
+  const all = JSON.stringify(db.prepare("SELECT * FROM linked_accounts").all());
+  for (const s of [URL1, "demo-feedkey", "cal.example.org/private"]) expect(all).not.toContain(s);
+}
+const events = () => db.prepare("SELECT * FROM events WHERE user_id=? ORDER BY external_id").all(U) as Row[];
+const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Row;
 
 beforeEach(() => {
   process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
@@ -35,7 +40,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("ICS source", () => {
   it("AC-7.3 syncs events under source ics with account-prefixed external ids", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     const res = await syncIcs(db, U, id, { now: NOW, lookup: pub });
     expect(res).toMatchObject({ status: "ok", added: 2, updated: 0, removed: 0 });
     const rows = events();
@@ -49,7 +54,7 @@ describe("ICS source", () => {
   });
 
   it("AC-7.3 rerun is idempotent and removals propagate", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     await syncIcs(db, U, id, { now: NOW, lookup: pub });
     const before = events().map((r) => r.updated_at);
     expect(await syncIcs(db, U, id, { now: NOW, lookup: pub })).toMatchObject({ added: 0, updated: 0, removed: 0 });
@@ -60,8 +65,8 @@ describe("ICS source", () => {
   });
 
   it("AC-7.3 only touches events of its own account", async () => {
-    const a = await addIcsAccount(db, U, { url: URL1, label: "A", lookup: pub } as any);
-    const b = await addIcsAccount(db, U, { url: URL1 + "?x=2", label: "B", lookup: pub } as any);
+    const a = await addIcsAccount(db, U, { url: URL1, label: "A", lookup: pub });
+    const b = await addIcsAccount(db, U, { url: URL1 + "?x=2", label: "B", lookup: pub });
     await syncIcs(db, U, a.id, { now: NOW, lookup: pub });
     feed.body = vcal();
     await syncIcs(db, U, b.id, { now: NOW, lookup: pub });
@@ -69,7 +74,7 @@ describe("ICS source", () => {
   });
 
   it("AC-7.3 private-address refusal returns error, sets last_error, keeps events, does not throw", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     await syncIcs(db, U, id, { now: NOW, lookup: pub });
     fetched = [];
     const res = await syncIcs(db, U, id, { now: NOW, lookup: priv });
@@ -77,21 +82,24 @@ describe("ICS source", () => {
     expect(fetched).toHaveLength(0);
     expect(acct(id).last_error).toBeTruthy();
     expect(events()).toHaveLength(2);
+    expectNoSecrets();
   });
 
   it("AC-7.3 HTTP error returns error and sets last_error", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     feed = { status: 404, body: "" };
     const res = await syncIcs(db, U, id, { now: NOW, lookup: pub });
     expect(res.status).toBe("error");
     expect(acct(id).last_error).toBeTruthy();
+    expectNoSecrets();
   });
 
   it("AC-7.3 HTTP 401 marks the account reauth", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     feed = { status: 401, body: "" };
     expect((await syncIcs(db, U, id, { now: NOW, lookup: pub })).status).toBe("error");
     expect(acct(id).status).toBe("reauth");
+    expectNoSecrets();
   });
 
   it("AC-7.3 ignores events outside now-30d..now+365d", async () => {
@@ -100,7 +108,7 @@ describe("ICS source", () => {
       `BEGIN:VEVENT\r\nUID:far@x\r\nSUMMARY:Far\r\nDTSTART:20280101T100000Z\r\nDTEND:20280101T110000Z\r\nEND:VEVENT\r\n`,
       vev("in@x", "In", "1001"),
     );
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     await syncIcs(db, U, id, { now: NOW, lookup: pub });
     expect(events().map((r) => r.title)).toEqual(["In"]);
   });
@@ -108,7 +116,7 @@ describe("ICS source", () => {
 
 describe("ICS account validation and secrecy", () => {
   it("AC-7.5 stores the URL only encrypted (no plaintext in any column)", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1, label: "Club", lookup: pub });
     const row = acct(id);
     expect(row.provider).toBe("ics");
     expect(JSON.parse(row.meta).urlEnc).toBeTruthy();
@@ -118,13 +126,13 @@ describe("ICS account validation and secrecy", () => {
 
   it("AC-7.5 rejects http://, private hosts, and garbage before saving", async () => {
     for (const url of ["http://cal.example.org/a.ics", "https://127.0.0.1/a.ics", "https://[::1]/a.ics", "not a url", ""])
-      await expect(addIcsAccount(db, U, { url, label: "x", lookup: pub } as any)).rejects.toThrow();
-    await expect(addIcsAccount(db, U, { url: URL1, label: "x", lookup: priv } as any)).rejects.toThrow();
+      await expect(addIcsAccount(db, U, { url, label: "x", lookup: pub })).rejects.toThrow();
+    await expect(addIcsAccount(db, U, { url: URL1, label: "x", lookup: priv })).rejects.toThrow();
     expect(db.prepare("SELECT count(*) c FROM linked_accounts").get()).toEqual({ c: 0 });
   });
 
   it("AC-7.5 converts webcal:// to https", async () => {
-    const { id } = await addIcsAccount(db, U, { url: URL1.replace("https:", "webcal:"), label: "x", lookup: pub } as any);
+    const { id } = await addIcsAccount(db, U, { url: URL1.replace("https:", "webcal:"), label: "x", lookup: pub });
     await syncIcs(db, U, id, { now: NOW, lookup: pub });
     expect(fetched[0].startsWith("https://")).toBe(true);
   });

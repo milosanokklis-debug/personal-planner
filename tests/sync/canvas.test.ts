@@ -5,6 +5,7 @@ import { migrate, openDb } from "@/lib/db";
 import { addCanvasAccount, syncCanvas } from "@/lib/integrations/canvas";
 
 type Db = ReturnType<typeof openDb>;
+type Row = Record<string, string>;
 const FX = join(__dirname, "fixtures/canvas");
 const fx = (n: string) => readFileSync(join(FX, n), "utf8");
 const NOW = new Date("2026-09-01T12:00:00Z");
@@ -29,14 +30,19 @@ function stub(h: (url: string, init?: RequestInit) => { status?: number; body: s
 }
 const feedStub = (body: () => string) => stub(() => ({ body: body() }));
 
+function expectNoSecrets() {
+  const all = JSON.stringify(db.prepare("SELECT * FROM linked_accounts").all());
+  for (const secret of [FEED, "user_demo_feed", TOKEN]) expect(all).not.toContain(secret);
+}
 const events = () =>
-  db.prepare("SELECT * FROM events WHERE user_id=? ORDER BY external_id").all(U) as Record<string, any>[];
-const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Record<string, any>;
+  db.prepare("SELECT * FROM events WHERE user_id=? ORDER BY external_id").all(U) as Row[];
+const acct = (id: string) => db.prepare("SELECT * FROM linked_accounts WHERE id=?").get(id) as Row;
 
 beforeEach(() => {
   process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
   db = openDb(":memory:");
   migrate(db);
+  stub(() => ({ status: 404, body: "" }));
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
     .run(U, "g1", "a@b.c", "N", "p", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z");
 });
@@ -45,7 +51,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("Canvas feed", () => {
   it("AC-7.1 imports assignments (kind assignment, start=end=due) and other items as events", async () => {
     feedStub(() => fx("feed.ics"));
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub });
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     expect(res).toMatchObject({ status: "ok", added: 3, updated: 0, removed: 0 });
     const rows = events();
@@ -65,7 +71,7 @@ describe("Canvas feed", () => {
 
   it("AC-7.1 rerun is idempotent: same counts and unchanged updated_at", async () => {
     feedStub(() => fx("feed.ics"));
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub });
     await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     const before = events().map((r) => [r.external_id, r.updated_at]);
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
@@ -76,7 +82,7 @@ describe("Canvas feed", () => {
   it("AC-7.1 items gone from the feed are removed", async () => {
     let body = fx("feed.ics");
     feedStub(() => body);
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub });
     await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     body = fx("feed-after.ics");
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
@@ -86,19 +92,21 @@ describe("Canvas feed", () => {
 
   it("AC-7.1 feed refusal and HTTP error set last_error without throwing", async () => {
     feedStub(() => fx("feed.ics"));
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub });
     const refused = await syncCanvas(db, U, id, { now: NOW, lookup: priv });
     expect(refused.status).toBe("error");
     expect(acct(id).last_error).toBeTruthy();
+    expectNoSecrets();
     stub(() => ({ status: 404, body: "" }));
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     expect(res.status).toBe("error");
     expect(acct(id).last_error).toBeTruthy();
+    expectNoSecrets();
   });
 });
 
 describe("Canvas REST", () => {
-  const rest = (url: string, init?: RequestInit) => {
+  const rest = (url: string) => {
     const u = new URL(url);
     if (u.pathname === "/api/v1/courses") return { body: fx("courses.json") };
     if (u.pathname === "/api/v1/courses/9/assignments") {
@@ -116,7 +124,7 @@ describe("Canvas REST", () => {
 
   it("AC-7.2 calls documented endpoints with Bearer auth and per_page=100", async () => {
     stub(rest);
-    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub });
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     expect(res.status).toBe("ok");
     const urls = calls.map((c) => new URL(c.url));
@@ -132,12 +140,16 @@ describe("Canvas REST", () => {
 
   it("AC-7.2 follows Link rel=next and stores assignments keyed by assignment id", async () => {
     stub(rest);
-    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub });
     await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     const asg = events().filter((r) => r.kind === "assignment");
     expect(asg.map((r) => r.external_id).sort()).toEqual(
       [123, 789, 790].map((n) => `${id}:assignment:${n}`),
     );
+    const ev = events().filter((r) => r.title === "Review session");
+    expect(ev).toHaveLength(1);
+    expect(ev[0].kind).toBe("event");
+    expect(JSON.parse(ev[0].raw).html_url).toBe("https://lms.example.edu/calendar?event_id=77");
     const lab = asg.find((r) => r.external_id.endsWith(":790"))!;
     expect(lab.start).toBe("2026-11-09T04:59:00.000Z");
     expect(lab.end).toBe(lab.start);
@@ -150,15 +162,16 @@ describe("Canvas REST", () => {
         ? { body: "[]", headers: { Link: `<https://evil.example.net/api/v1/x?page=2>; rel="next"` } }
         : rest(url),
     );
-    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub });
     await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     expect(calls.some((c) => new URL(c.url).host === "evil.example.net")).toBe(false);
   });
 
   it("AC-7.2 same assignment from feed and REST is not duplicated", async () => {
     stub((url) => (url.includes("/feeds/") ? { body: fx("feed.ics") } : rest(url)));
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, baseUrl: BASE, token: TOKEN, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, baseUrl: BASE, token: TOKEN, lookup: pub });
     await syncCanvas(db, U, id, { now: NOW, lookup: pub });
+    expect(events()).toHaveLength(5);
     const essay = events().filter((r) => r.kind === "assignment" && r.title.startsWith("Essay"));
     expect(essay).toHaveLength(1);
     expect(essay[0].external_id).toBe(`${id}:assignment:123`);
@@ -166,11 +179,12 @@ describe("Canvas REST", () => {
 
   it("AC-7.2 401 sets status reauth and last_error without throwing", async () => {
     stub(() => ({ status: 401, body: "{}" }));
-    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { baseUrl: BASE, token: TOKEN, lookup: pub });
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
     expect(res.status).toBe("error");
     expect(acct(id).status).toBe("reauth");
     expect(acct(id).last_error).toBeTruthy();
+    expectNoSecrets();
   });
 });
 
@@ -178,8 +192,8 @@ describe("Canvas account validation and secrecy", () => {
   const dump = () => JSON.stringify(db.prepare("SELECT * FROM linked_accounts").all());
 
   it("AC-7.5 stores feed URL and token only encrypted", async () => {
-    await addCanvasAccount(db, U, { feedUrl: FEED, baseUrl: BASE, token: TOKEN, lookup: pub } as any);
-    const row = db.prepare("SELECT * FROM linked_accounts").get() as Record<string, any>;
+    await addCanvasAccount(db, U, { feedUrl: FEED, baseUrl: BASE, token: TOKEN, lookup: pub });
+    const row = db.prepare("SELECT * FROM linked_accounts").get() as Row;
     expect(row.provider).toBe("canvas");
     expect(JSON.parse(row.meta).urlEnc).toBeTruthy();
     expect(row.access_token_enc).toBeTruthy();
@@ -188,7 +202,7 @@ describe("Canvas account validation and secrecy", () => {
   });
 
   it("AC-7.5 rejects bad input before saving anything", async () => {
-    const bad = [
+    const bad: { feedUrl?: string; baseUrl?: string; token?: string }[] = [
       { feedUrl: "http://lms.example.edu/feed.ics" },
       { feedUrl: "https://10.0.0.1/feed.ics" },
       { baseUrl: BASE },
@@ -196,13 +210,13 @@ describe("Canvas account validation and secrecy", () => {
       { baseUrl: "http://lms.example.edu", token: TOKEN },
       {},
     ];
-    for (const b of bad) await expect(addCanvasAccount(db, U, { ...b, lookup: pub } as any)).rejects.toThrow();
-    await expect(addCanvasAccount(db, U, { feedUrl: FEED, lookup: priv } as any)).rejects.toThrow();
+    for (const b of bad) await expect(addCanvasAccount(db, U, { ...b, lookup: pub })).rejects.toThrow();
+    await expect(addCanvasAccount(db, U, { feedUrl: FEED, lookup: priv })).rejects.toThrow();
     expect(db.prepare("SELECT count(*) c FROM linked_accounts").get()).toEqual({ c: 0 });
   });
 
   it("AC-7.5 accepts webcal:// feeds by converting to https", async () => {
-    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED.replace("https:", "webcal:"), lookup: pub } as any);
+    const { id } = await addCanvasAccount(db, U, { feedUrl: FEED.replace("https:", "webcal:"), lookup: pub });
     expect(acct(id).provider).toBe("canvas");
   });
 });
