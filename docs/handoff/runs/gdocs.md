@@ -113,7 +113,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 3, 4
 Owns: src/lib/documents/adapter.ts, src/lib/documents/review.ts, src/app/api/documents/[id]/review/**, tests/documents/review.test.ts
 
-### 6. Documents page, Picker and review UI — status: doing (batch: 5)
+### 6. Documents page, Picker and review UI — status: done (batch: 5, commit 90f06ab, RED 72ff81b locked; follow-up 6b below)
 Goal: D9 and D3 (client). /documents page, Picker loader component, paste-a-link, documents list, review panel. Nav item + proxy protection (pending Q2). Screenshots with fixture data (seed script under tests/documents/, throwaway DB, fake Picker not needed: seed documents/extractions directly).
 Files: src/app/(app)/documents/**, src/components/documents/**, src/components/shell/nav-items.ts (one line), src/proxy.ts (one entry), tests/documents/ui.test.tsx, tests/documents/seed.ts, docs/screenshots/gdocs/**.
 Accept:
@@ -173,4 +173,5 @@ Owns: docs/setup-google.md, .env.example
 - Step 3 done: pollDocuments(db, userId, {agent, now}) (step 7 run.ts call uses this); POST leaves modified_time null so the first poll extracts; failed extraction retried next poll; rate-limit 403 not marked lost. Unfixed nits: no test for docsFetch 401 retry.
 - Batch 3 merged at 8c11d8e, verify.sh green (1068 tests). Worktrees removed. Batch 4: step 5 (lone, supervisor worktree).
 - Step 5 done: review.ts getReview/decide (non-pending → 409, unknown item 404, bad shape 400); adapter applyItem/retractItem; todo update/delete SQL inside adapter (no todos helper). Open minors: rejected carry-over only from previous extraction; re-accepted changed profile_fact may duplicate a proposal; profile_fact target_id null. Batch 5: step 6 (lone).
+- Step 6 done: proxy/nav one-line edits as allowed (A2). Supervisor check of review-desktop.png: a Changed item shows only the new values, no before → after, but the brief says re-reads "show a diff to approve" → follow-up 6b (getReview returns previous payload for changed items; UI shows before → after). Known minors left: paste field opens Picker on change (locked tests use fireEvent.change); sheet close button ~16px on phone (src/components/ui, out of scope); native confirm() for Remove.
 - Step 8 done: setup-google.md section 10 + APIs/scope in sections 2/3; .env.example names. Minor: review-screen note repeated in section 10.
