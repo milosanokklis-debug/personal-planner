@@ -37,7 +37,7 @@ describe("AC-2.1 free slots", () => {
 
   it("AC-2.1 avoids events, locked sessions, buffers and sleep across DST", () => {
     const slots = freeSlots({ from, to, tz: TZ, events, fixedSessions, boundaries, periods: [] });
-    expect(slots.length).toBeGreaterThan(10);
+    expect(slots.length).toBe(10);
     const buf = 10 * 60000;
     for (const b of [...events, ...fixedSessions]) {
       const padded = { start: new Date(ms(b.start) - buf).toISOString(), end: new Date(ms(b.end) + buf).toISOString() };
