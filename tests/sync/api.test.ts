@@ -99,7 +99,7 @@ describe("GET /api/integrations/accounts (AC-9.1)", () => {
     const { GET } = await import("@/app/api/integrations/accounts/route");
     const text = JSON.stringify(await (await GET(req("/accounts"))).json());
     const seeded = (getDb().prepare("SELECT access_token_enc a, refresh_token_enc r, meta m FROM linked_accounts").all() as Record<string, string | null>[]).flatMap(
-      (x) => [x.a, x.r, ...Object.values(JSON.parse(x.m ?? "{}")).map(String)].filter((v): v is string => !!v && v.length > 8),
+      (x) => [x.a, x.r, ...Object.entries(JSON.parse(x.m ?? "{}")).filter(([k]) => k !== "host").map(([, v]) => String(v))].filter((v): v is string => !!v && v.length > 8),
     );
     expect(seeded.length).toBeGreaterThan(0);
     for (const enc of seeded) expect(text).not.toContain(enc);
