@@ -249,7 +249,6 @@ describe("assistant backend", () => {
       .all() as Record<string, number | string>[];
   const withUsage = (text: string, usage: object) =>
     new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", content: [{ type: "text", text }], usage }), { status: 200 });
-  const U = { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 500, cache_creation_input_tokens: 300 };
   const longTitle = "t".repeat(121);
 
   it.each([
@@ -350,6 +349,95 @@ describe("assistant backend", () => {
       expect((await POST(post("31st"))).status).toBe(429);
       expect(fetchMock).not.toHaveBeenCalled();
     });
+  });
+
+  const truncated = () =>
+    new Response(
+      JSON.stringify({
+        id: "m",
+        type: "message",
+        role: "assistant",
+        stop_reason: "max_tokens",
+        content: [{ type: "text", text: '{"reply":"cut off' }],
+        usage: { input_tokens: 1000, output_tokens: 4096, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      }),
+      { status: 200 },
+    );
+  const setPrefs = (raw: string) => {
+    getDb().prepare("DELETE FROM user_settings").run();
+    getDb().prepare("INSERT INTO user_settings(id,user_id,prefs) VALUES(?,?,?)").run("us1", "u1", raw);
+  };
+  const storedPrefs = () => (getDb().prepare("SELECT prefs FROM user_settings WHERE user_id='u1'").get() as { prefs: string }).prefs;
+
+  it("AC-6.2 max_tokens reply from haiku writes a usage row then retries on sonnet", async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(truncated()).mockResolvedValueOnce(okReply("full"));
+    const { POST } = await routes();
+    const res = await POST(post("x"));
+    expect(res.status).toBe(200);
+    expect((await res.json()).reply).toBe("full");
+    expect(fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).model)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(usageRows().map((r) => r.model)).toEqual(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    expect(usageRows()[0].output_tokens).toBe(4096);
+  });
+
+  it("AC-6.2 max_tokens reply from sonnet writes a usage row and returns 502 with no retry", async () => {
+    const { POST, PUT } = await routes();
+    await PUT(put("sonnet"));
+    fetchMock.mockReset().mockImplementation(async () => truncated());
+    const res = await POST(post("x"));
+    expect(res.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(usageRows()).toHaveLength(1);
+  });
+
+  describe.each([
+    ["fetch error", () => Promise.reject(new Error("network down"))],
+    ["non-2xx", async () => new Response("no", { status: 500 })],
+  ])("failed requests (%s)", (_n, failImpl) => {
+    it("AC-6.4 count toward the 30/hour limit", async () => {
+      fetchMock.mockReset().mockImplementation(failImpl as () => Promise<Response>);
+      const { POST } = await routes();
+      for (let i = 0; i < 30; i++) expect((await POST(post(`m${i}`))).status).toBe(502);
+      fetchMock.mockClear();
+      expect((await POST(post("31st"))).status).toBe(429);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("AC-6.4 recording a failure keeps other prefs keys and other planner keys intact", async () => {
+      setPrefs(JSON.stringify({ theme: "dark", planner: { assistantModel: "sonnet", other: [1, 2] } }));
+      fetchMock.mockReset().mockImplementation(failImpl as () => Promise<Response>);
+      const { POST } = await routes();
+      expect((await POST(post("x"))).status).toBe(502);
+      const p = JSON.parse(storedPrefs());
+      expect(p.theme).toBe("dark");
+      expect(p.planner.assistantModel).toBe("sonnet");
+      expect(p.planner.other).toEqual([1, 2]);
+      expect(p.planner.assistantFailures).toHaveLength(1);
+    });
+  });
+
+  it.each([
+    ["garbage", "not json {{"],
+    ["JSON string", JSON.stringify("hello")],
+    ["JSON array", JSON.stringify([1, 2])],
+  ])("AC-6.4 corrupt stored prefs (%s): model PUT returns 500 prefs-corrupt and prefs stay byte-identical", async (_n, raw) => {
+    setPrefs(raw);
+    const { PUT } = await routes();
+    const res = await PUT(put("sonnet"));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "prefs-corrupt" });
+    expect(storedPrefs()).toBe(raw);
+  });
+
+  it.each([
+    ["garbage", "not json {{"],
+    ["JSON array", JSON.stringify([1, 2])],
+  ])("AC-6.4 corrupt stored prefs (%s): failure recording leaves prefs untouched", async (_n, raw) => {
+    setPrefs(raw);
+    fetchMock.mockReset().mockRejectedValue(new Error("down"));
+    const { POST } = await routes();
+    expect((await POST(post("x"))).status).toBe(502);
+    expect(storedPrefs()).toBe(raw);
   });
 
   it.each([401, 500])("AC-6.3 upstream %i returns fixed 502 with generic body and writes no usage row", async (status) => {
