@@ -6,6 +6,7 @@ import { getAccessToken } from "./tokens";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const MAX_INITIAL = 500;
+const MAX_FAILS = 3;
 
 export type GmailSyncResult = { inserted: number; updated: number; unchanged: number };
 
@@ -143,6 +144,8 @@ export async function syncGmail(
   const counts: GmailSyncResult = { inserted: 0, updated: 0, unchanged: 0 };
   let failed = 0;
   let lastError: unknown;
+  const prev = meta.failedMessages && typeof meta.failedMessages === "object" ? (meta.failedMessages as Record<string, number>) : {};
+  const failures: Record<string, number> = { ...prev };
   for (const id of ids) {
     if (stored.get(userId, accountId, id)) continue;
     let m: Msg;
@@ -156,8 +159,13 @@ export async function syncGmail(
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
       if (e.status !== 404) {
-        failed++;
-        lastError = e;
+        const n = (Number(failures[id]) || 0) + 1;
+        failures[id] = n;
+        // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
+        if (n < MAX_FAILS) {
+          failed++;
+          lastError = e;
+        }
       }
       continue;
     }
@@ -178,9 +186,16 @@ export async function syncGmail(
       linkUrl: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${m.id}`,
     });
     counts[r]++;
+    delete failures[m.id];
   }
+  const nextMeta: Record<string, unknown> = { ...meta, failedMessages: failures };
+  if (Object.keys(failures).length === 0) delete nextMeta.failedMessages;
   // Advance the cursor only when every message was handled; a failed message is retried on the next run.
-  if (failed > 0) throw new GmailSyncError(failed, counts, lastError);
-  if (newHistoryId) saveHistoryId(db, userId, accountId, meta, newHistoryId);
+  if (failed > 0) {
+    db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
+    throw new GmailSyncError(failed, counts, lastError);
+  }
+  if (newHistoryId) saveHistoryId(db, userId, accountId, nextMeta, newHistoryId);
+  else db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
   return counts;
 }
