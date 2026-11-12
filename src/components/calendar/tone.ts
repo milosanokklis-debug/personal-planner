@@ -13,11 +13,11 @@ export const CAL_PALETTE = [
   { fill: "#4b6a12", text: "#f4f7fb", className: "border-[#86a83a] bg-[#4b6a12] text-[#f4f7fb]" },
 ] as const;
 
-/** Planned sessions: solid accent-strong-family fill with an accent stripe on the left. */
-export const SESSION_TONE = { fill: "#4b3fa8", text: "#f4f7fb" } as const;
+/** Planned sessions: solid light-lavender fill, dark text, 4px strong-accent left stripe (distinct from the dark calendar fills). */
+export const SESSION_TONE = { fill: "#ddd6ff", text: "#1b1540" } as const;
 
 /** Event vs planned-session styling shared by every view. */
 export const itemTone = (item: SlottedItem): string =>
   isSession(item)
-    ? "border-l-4 border-accent border-l-accent bg-[#4b3fa8] text-[#f4f7fb]"
+    ? "border-l-4 border-accent border-l-[#6f5ce6] bg-[#ddd6ff] text-[#1b1540]"
     : CAL_PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), CAL_PALETTE.length)) % CAL_PALETTE.length].className;

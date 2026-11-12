@@ -188,7 +188,7 @@ export function MoreButton({
                 className={cn("flex w-full min-w-0 gap-1 overflow-hidden text-md", itemTone(it))}
               >
                 <span className="min-w-0 truncate font-medium">{it.title}</span>
-                {!it.allDay && <span className="shrink-0 text-foreground">{formatTime(it.start)}</span>}
+                {!it.allDay && <span className="shrink-0">{formatTime(it.start)}</span>}
               </EventChipButton>
             </li>
           ))}
