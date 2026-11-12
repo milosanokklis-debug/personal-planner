@@ -10,6 +10,8 @@ import haikuPast from "./fixtures/agent-haiku-past.json";
 import sonnetPast from "./fixtures/agent-sonnet-past.json";
 import haikuNext from "./fixtures/agent-haiku-next.json";
 import sonnetNext from "./fixtures/agent-sonnet-next.json";
+import sonnetMsInside from "./fixtures/agent-sonnet-ms-inside.json";
+import sonnetMsOutside from "./fixtures/agent-sonnet-ms-outside.json";
 
 type Db = ReturnType<typeof openDb>;
 type Req = Parameters<DocAgent>[0];
@@ -72,7 +74,7 @@ describe("doc extraction", () => {
     expect(items.filter((i) => i.kind === "goal")).toHaveLength(2);
     const s = items.find((i) => i.kind === "scholarship")!;
     const ms = (s.payload as { milestones: { title: string; due: string }[] }).milestones;
-    expect(ms.length).toBeGreaterThanOrEqual(4);
+    expect(ms).toHaveLength(6);
     for (const m of ms) {
       expect(m.due > TODAY).toBe(true);
       expect(m.due < "2026-04-15").toBe(true);
@@ -81,13 +83,19 @@ describe("doc extraction", () => {
     const last = ms[ms.length - 1];
     expect(last.title).toBe("Submit Rotary Award");
     expect(last.due).toBe("2026-04-14");
-    const firstLetter = ms.findIndex((m) => /letter/i.test(m.title));
-    const submit = ms.findIndex((m) => /submit/i.test(m.title));
-    expect(firstLetter).toBeGreaterThanOrEqual(0);
-    expect(firstLetter).toBeLessThan(submit);
+    const rest = ms.slice(0, -1);
+    const count = (re: RegExp) => rest.filter((m) => re.test(m.title)).length;
+    expect(count(/draft/i)).toBe(1);
+    expect(count(/final/i)).toBe(1);
+    expect(count(/letter/i)).toBe(2);
+    expect(count(/transcript/i)).toBe(1);
+    const lastLetter = ms.map((m) => /letter/i.test(m.title)).lastIndexOf(true);
+    const submit = ms.findIndex((m) => /^submit/i.test(m.title));
+    expect(lastLetter).toBeGreaterThanOrEqual(0);
+    expect(lastLetter).toBeLessThan(submit);
   });
 
-  it("AC-4.1 sonnet input has previous items, goal titles and the document block", async () => {
+  it("AC-4.4 sonnet input has previous items, goal titles and the document block", async () => {
     createGoal(db, U, { kind: "personal", title: "My Existing Goal" });
     createExtraction(db, U, docId, {
       status: "ready", modified_time: T0, content_hash: "h0",
@@ -99,6 +107,9 @@ describe("doc extraction", () => {
     expect(sonnet.input).toContain("My Existing Goal");
     expect(sonnet.input).toContain("old-1");
     expect(sonnet.input).toMatch(/<document>[\s\S]*SYLLABUS-MARKER[\s\S]*<\/document>/);
+    const haiku = calls.find((c) => c.model === "haiku")!;
+    expect(haiku.input).toMatch(/<document>[\s\S]*SYLLABUS-MARKER[\s\S]*<\/document>/);
+    expect(haiku.input).toMatch(/untrusted|data/i);
   });
 
   const item = (o: Record<string, unknown> = {}) => ({ key: "t1", kind: "todo", payload: { title: "x" }, ...o });
@@ -120,6 +131,35 @@ describe("doc extraction", () => {
     expect(ex?.status).toBe("failed");
     expect(ex?.error).toBeTruthy();
     expect(listReview(db, U, docId)).toEqual([]);
+  });
+
+  const badCases: [string, unknown][] = [
+    ["not an object", "oops"], ["missing items", { nope: [] }], ["61 items", { items: many }],
+    ["title over 120", { items: [item({ payload: { title: "x".repeat(121) } })] }],
+    ["string over 500", { items: [item({ payload: { title: "x", notes: "y".repeat(501) } })] }],
+    ["bad date format", { items: [item({ payload: { title: "x", due: "03/01/2026" } })] }],
+    ["impossible date", { items: [item({ payload: { title: "x", due: "2026-02-30" } })] }],
+    ["unpadded date", { items: [item({ payload: { title: "x", due: "2026-3-1" } })] }],
+    ["duplicate keys", { items: [item(), item()] }],
+    ["bad key chars", { items: [item({ key: "Bad Key" })] }],
+    ["unknown kind", { items: [item({ kind: "mystery" })] }],
+    ["malformed milestone due", { items: [{ key: "s1", kind: "scholarship", payload: { title: "S", deadline: "2026-04-15", requirements: [], milestones: [{ title: "m", due: "soon" }] } }] }],
+  ];
+  it.each(badCases)("AC-4.2 good haiku, bad sonnet (%s) -> failed", async (_n, bad) => {
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(haikuBasic, bad)));
+    expect(r.ok).toBe(false);
+    expect(latestExtraction(db, U, docId)?.status).toBe("failed");
+    expect(listReview(db, U, docId)).toEqual([]);
+  });
+
+  it.each([
+    ["60 items", { items: Array.from({ length: 60 }, (_, i) => item({ key: `k-${i}` })) }],
+    ["120-char title", { items: [item({ payload: { title: "x".repeat(120) } })] }],
+    ["500-char string", { items: [item({ payload: { title: "x", notes: "y".repeat(500) } })] }],
+  ])("AC-4.2 boundary %s is accepted", async (_n, good) => {
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(good, good)));
+    expect(r.ok).toBe(true);
+    expect(latestExtraction(db, U, docId)?.status).toBe("ready");
   });
 
   it.each(["haiku", "sonnet"] as const)("AC-4.2 agent ok:false on %s -> failed, no throw", async (model) => {
@@ -151,7 +191,7 @@ describe("doc extraction", () => {
     expect(by).toEqual({ g1: "same", g2: "changed", g3: "new", s1: "removed" });
   });
 
-  it("AC-4.4 removed items keep their previous kind and payload end to end", async () => {
+  it("AC-4.3 removed items keep their previous kind and payload end to end", async () => {
     const seeded = seedPrev();
     const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(haikuNext, sonnetNext)));
     expect(r.ok).toBe(true);
@@ -168,5 +208,35 @@ describe("doc extraction", () => {
     expect(r.ok).toBe(true);
     const s = listReview(db, U, docId).find((i) => i.kind === "scholarship")!;
     expect((s.payload as { flags?: string[] }).flags).toContain("deadline_passed");
+  });
+
+  it("AC-4.5 a scholarship with a future deadline is not flagged", async () => {
+    await extractDocument(db, U, docId, DOC_TEXT, opts(fake(haikuBasic, sonnetBasic)));
+    const s = listReview(db, U, docId).find((i) => i.kind === "scholarship")!;
+    expect((s.payload as { flags?: string[] }).flags ?? []).not.toContain("deadline_passed");
+  });
+
+  const msOf = () => {
+    const s = listReview(db, U, docId).find((i) => i.kind === "scholarship")!;
+    return (s.payload as { milestones: { title: string; due: string }[] }).milestones;
+  };
+  it("AC-4.1 model milestones strictly inside (today, deadline) are kept as-is", async () => {
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(sonnetMsInside, sonnetMsInside)));
+    expect(r.ok).toBe(true);
+    expect(msOf()).toEqual(sonnetMsInside.items[0].payload.milestones);
+  });
+
+  it("AC-4.1 model milestones outside the window are replaced by code-built ones", async () => {
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(sonnetMsOutside, sonnetMsOutside)));
+    expect(r.ok).toBe(true);
+    expect(latestExtraction(db, U, docId)?.status).toBe("ready");
+    const ms = msOf();
+    expect(ms.length).toBeGreaterThan(0);
+    for (const m of ms) {
+      expect(m.due > TODAY).toBe(true);
+      expect(m.due < "2026-04-15").toBe(true);
+    }
+    expect(ms.map((m) => m.due)).not.toContain("2026-02-20");
+    expect(ms[ms.length - 1]).toEqual({ title: "Submit Rotary Award", due: "2026-04-14" });
   });
 });
