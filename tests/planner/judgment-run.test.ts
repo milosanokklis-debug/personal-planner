@@ -275,11 +275,12 @@ describe("AC-5.6 context, academic periods, timezone", () => {
     const db = setup();
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
     const t = taskTodo(db, { due: "2026-02-08T22:00:00.000Z", est: 120 });
-    period(db, "break", "Winter break", "2026-02-03", "2026-02-04");
+    // The task would otherwise start on Monday (today, after the 3h freeze); the break covers Mon-Wed so the earlier days are blocked.
+    period(db, "break", "Winter break", "2026-02-02", "2026-02-04");
     await run(db);
     const b = blocksOf(db, t).filter((x) => x.category === "task");
     expect(minutes(b)).toBe(120);
-    for (const x of b) expect(["2026-02-03", "2026-02-04"]).not.toContain(day(x.start));
+    for (const x of b) expect(["2026-02-02", "2026-02-03", "2026-02-04"]).not.toContain(day(x.start));
   });
 
   it("AC-5.6 finals suspend project minimums (D12); without finals the project is placed", async () => {
@@ -337,21 +338,23 @@ describe("AC-5.7 task links, Google push, change-hash gate", () => {
 });
 
 describe("inputs mapping (through the run)", () => {
-  const taskMinutes = async (samples: [number, number][]) => {
+  const taskMinutes = async (samples: [number, number][], other: [number, number][] = []) => {
     const db = setup();
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
-    const t = taskTodo(db, { est: 60 });
-    // the kind a task maps to is not fixed by the spec text; log every plausible key
-    for (const kind of ["school", "canvas", "task"]) {
-      for (const [e, a] of samples) {
-        db.prepare("INSERT INTO task_log(id,user_id,kind,estimate_min,actual_min) VALUES(?,?,?,?,?)").run(randomUUID(), A, kind, e, a);
-      }
-    }
+    const t = taskTodo(db, { est: 60 }); // area "school": the task kind is the todo's area (D8/D21), so only "school" samples apply
+    const log = (kind: string, [e, a]: [number, number]) =>
+      db.prepare("INSERT INTO task_log(id,user_id,kind,estimate_min,actual_min) VALUES(?,?,?,?,?)").run(randomUUID(), A, kind, e, a);
+    for (const s of samples) log("school", s);
+    for (const s of other) log("workout", s);
     await run(db);
     return minutes(blocksOf(db, t).filter((x) => x.category === "task"));
   };
   it("AC-5.1 task_log median ratio scales estimates: 3 samples of 1.5x -> 90 min", async () => {
     expect(await taskMinutes([[60, 90], [60, 90], [60, 90]])).toBe(90);
+  });
+  it("AC-5.1 task_log samples of another kind are ignored", async () => {
+    expect(await taskMinutes([], [[60, 120], [60, 120], [60, 120]])).toBe(60);
+    expect(await taskMinutes([[60, 90], [60, 90]], [[60, 120], [60, 120], [60, 120]])).toBe(60); // 2 own samples + 3 foreign: still under 3
   });
   it("AC-5.1 task_log needs at least 3 samples: 2 samples leave the estimate at 60", async () => {
     expect(await taskMinutes([[60, 90], [60, 90]])).toBe(60);

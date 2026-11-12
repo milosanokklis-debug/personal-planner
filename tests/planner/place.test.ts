@@ -606,6 +606,15 @@ describe("step 3 verifier defects", () => {
     expect(r.warnings.some((w) => w.code === "travel-buffer")).toBe(true);
   });
 
+  it("AC-5.1 a frozen soft session at the same location produces no travel-buffer warning", () => {
+    const frozen = [{
+      category: "soft" as const, title: "Frozen club", ref: "fs", location: "Gym",
+      start: L("2026-03-03", "09:00"), end: L("2026-03-03", "10:00"),
+    }] as unknown as PlaceInput["frozen"];
+    const b = { ref: "b", title: "B", start: L("2026-03-03", "10:05"), end: L("2026-03-03", "11:00"), location: "Gym" };
+    expect(place(mk(2, { frozen, fixed: [b] })).warnings.some((w) => w.code === "travel-buffer")).toBe(false);
+  });
+
   it("defect 3: deadline minus one day is a local calendar day across spring-forward (2026-03-08)", () => {
     // Deadline Mar 8 10:30 EDT. Correct limit Mar 7 10:30 EST fits a 09:00-10:00 best-hours slot; a fixed 24h gives 09:30 EST and pushes it to 08:00.
     const input = mk(3, { tasks: [task({ ref: "t", estimateMin: 60, deadline: L("2026-03-08", "10:30") })] }, "2026-03-07");
