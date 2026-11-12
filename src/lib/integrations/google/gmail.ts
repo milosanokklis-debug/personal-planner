@@ -162,7 +162,9 @@ export async function syncGmail(
       if (!(e instanceof HttpError)) throw e;
       if (e.status === 404) continue;
       // Only permanent 4xx errors count toward the cap; 408/429/5xx are transient and retried.
-      const permanent = e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+      // A 401 that survives googleFetch's forced token refresh is an account auth problem, not a bad message,
+      // so it is transient too: never counted, never skipped.
+      const permanent = e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429;
       const n = permanent ? (failures[id] ?? 0) + 1 : 0;
       if (permanent) failures[id] = n;
       // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
