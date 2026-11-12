@@ -95,7 +95,8 @@ export function buildNextWeek(
   };
   const blocked = periods
     .filter((p) => p.kind === "break" || p.kind === "holiday")
-    .map((p) => ({ s: parseInstant(p.start, tz), e: parseInstant(p.end, tz, true) }));
+    .map((p) => ({ s: parseInstant(p.start, tz), e: parseInstant(p.end, tz, true) }))
+    .filter((p) => !Number.isNaN(p.s) && !Number.isNaN(p.e));
   const inBlocked = (start: number, end: number) => blocked.some((p) => start < p.e && end > p.s);
   // Never offer slots before now (catch-up): moved copies must land in the future.
   const slotFrom = new Date(Math.max(w.targetStart, now.getTime())).toISOString();
@@ -112,17 +113,18 @@ export function buildNextWeek(
       continue;
     }
     if (!isAnchorKind(s.kind)) {
-      const fits = slots().some((f) => Date.parse(f.start) <= start && Date.parse(f.end) >= end);
+      const fs = slots();
+      const fits = fs.some((f) => Date.parse(f.start) <= start && Date.parse(f.end) >= end);
       if (!fits) {
         const dur = end - start;
         const restricted = RESTRICTED.has(s.kind);
         let pick: number | undefined;
-        for (const f of slots()) {
+        for (const f of fs) {
           const fe = Date.parse(f.end);
           const starts = [Math.max(Date.parse(f.start), now.getTime())];
           if (restricted) for (const p of blocked) starts.push(p.e);
           pick = starts.sort((x, y) => x - y).find(
-            (c) => c >= Date.parse(f.start) && c >= now.getTime() && c + dur <= fe && !(restricted && inBlocked(c, c + dur)),
+            (c) => c >= Date.parse(f.start) && c > now.getTime() && c + dur <= fe && !(restricted && inBlocked(c, c + dur)),
           );
           if (pick !== undefined) break;
         }
