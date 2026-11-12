@@ -1,8 +1,9 @@
 import type { Db } from "@/lib/db";
 import { createGoal, updateGoal } from "@/lib/goals";
 import { validateGoalInput } from "@/lib/goals/schema";
-import { createTodo, validateTodoInput } from "@/lib/todos";
-import { proposeMemories } from "@/lib/memory";
+import { upsertSourceTodo } from "@/lib/todos/store";
+import { proposeMemories, userTimezone } from "@/lib/memory";
+import { zonedToUtc } from "@/lib/planner/slots";
 import type { DocItem, DocumentRow } from "./types";
 
 export type Target = { targetKind: string | null; targetId: string | null };
@@ -27,17 +28,34 @@ function goalBody(item: DocItem, doc: DocumentRow): P {
   return { kind: "other", title: p.title, notes: notesOf(doc), frequency: p.frequency, duration_min: p.duration_min };
 }
 
-const todoBody = (doc: DocumentRow, title: unknown, due: unknown, goalId: string | null): P => ({
-  title, due: due ?? null, goal_id: goalId, link_url: doc.web_url, explainer: from(doc),
-});
+/** 23:59 local on a YYYY-MM-DD date in tz, as a UTC ISO string; null for a bad date. */
+function endOfDay(date: unknown, tz: string): string | null {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return null;
+  return new Date(zonedToUtc(date, "23:59", tz)).toISOString();
+}
 
-function milestones(db: Db, userId: string, doc: DocumentRow, p: P, goalId: string): void {
-  const done = db.prepare("SELECT title, due FROM todos WHERE goal_id=? AND user_id=? AND done_at IS NOT NULL").all(goalId, userId) as { title: string; due: string | null }[];
-  for (const m of (p.milestones as P[] | undefined) ?? []) {
-    if (done.some((d) => d.title === m.title && d.due === (m.due ?? null))) continue;
-    const t = createTodo(db, userId, must(validateTodoInput(todoBody(doc, m.title, m.due, goalId))));
-    if (!t) throw new Error("goal not found");
-  }
+function saveTodo(db: Db, userId: string, doc: DocumentRow, ref: string, p: P, goalId: string | null): string {
+  const title = typeof p.title === "string" ? p.title.trim().slice(0, 200) : "";
+  if (!title) throw new Error("title required");
+  const est = typeof p.estimate_min === "number" && Number.isInteger(p.estimate_min) && p.estimate_min > 0 ? p.estimate_min : 60;
+  const dueAt = endOfDay(p.due, userTimezone(db, userId));
+  const id = upsertSourceTodo(db, userId, { source: "agent", sourceRef: ref, title, dueAt: dueAt ?? undefined, estimateMin: est });
+  db.prepare("UPDATE todos SET due_at=?, due=?, goal_id=?, link_url=?, explainer=?, estimate_min=? WHERE id=? AND user_id=?")
+    .run(dueAt, dueAt && typeof p.due === "string" ? p.due : null, goalId, doc.web_url, from(doc), est, id, userId);
+  return id;
+}
+
+function milestones(db: Db, userId: string, doc: DocumentRow, key: string, p: P, goalId: string): void {
+  const list = (p.milestones as P[] | undefined) ?? [];
+  const prefix = `${doc.id}:${key}:`;
+  const keep = list.map((_, n) => `${prefix}${n}`);
+  const old = db.prepare("SELECT id, source_ref, done_at FROM todos WHERE user_id=? AND source='agent' AND source_ref LIKE ? ESCAPE '\\'")
+    .all(userId, `${prefix.replace(/[%_\\]/g, "\\$&")}%`) as { id: string; source_ref: string; done_at: string | null }[];
+  for (const o of old) if (!o.done_at && !keep.includes(o.source_ref)) db.prepare("DELETE FROM todos WHERE id=? AND user_id=?").run(o.id, userId);
+  list.forEach((m, n) => {
+    if (old.some((o) => o.source_ref === `${prefix}${n}` && o.done_at)) return;
+    saveTodo(db, userId, doc, `${prefix}${n}`, m, goalId);
+  });
 }
 
 export function applyItem(db: Db, userId: string, item: DocItem, doc: DocumentRow, prevTarget?: Target | null): Target {
@@ -49,24 +67,12 @@ export function applyItem(db: Db, userId: string, item: DocItem, doc: DocumentRo
     case "commitment": {
       const body = must(validateGoalInput(goalBody(item, doc)));
       let id = prev?.targetKind === "goal" ? prev.targetId! : null;
-      if (id && updateGoal(db, userId, id, body)) {
-        if (item.kind === "scholarship")
-          db.prepare("DELETE FROM todos WHERE goal_id=? AND user_id=? AND done_at IS NULL AND link_url=?").run(id, userId, doc.web_url);
-      } else {
-        id = createGoal(db, userId, body).id;
-      }
-      if (item.kind === "scholarship") milestones(db, userId, doc, p, id);
+      if (!id || !updateGoal(db, userId, id, body)) id = createGoal(db, userId, body).id;
+      if (item.kind === "scholarship") milestones(db, userId, doc, item.key, p, id);
       return { targetKind: "goal", targetId: id };
     }
     case "todo": {
-      const v = must(validateTodoInput(todoBody(doc, p.title, p.due, null)));
-      if (prev?.targetKind === "todo") {
-        const r = db.prepare("UPDATE todos SET title=?, due=?, explainer=?, link_url=? WHERE id=? AND user_id=?")
-          .run(v.title, v.due, v.explainer, v.link_url, prev.targetId, userId);
-        if (r.changes) return { targetKind: "todo", targetId: prev.targetId };
-      }
-      const t = createTodo(db, userId, v);
-      return { targetKind: "todo", targetId: t!.id };
+      return { targetKind: "todo", targetId: saveTodo(db, userId, doc, `${doc.id}:${item.key}`, p, null) };
     }
     case "profile_fact": {
       const r = proposeMemories(db, userId, [{ kind: "preference", content: String(p.text) }]);

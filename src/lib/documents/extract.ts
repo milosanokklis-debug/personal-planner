@@ -4,6 +4,8 @@ import { diffItems } from "./diff";
 import { HAIKU_INSTRUCTION, ITEMS_SCHEMA, SONNET_INSTRUCTION, docBlock } from "./instructions";
 import { withMilestones } from "./milestones";
 import { createExtraction, listReview } from "./store";
+import { userTimezone } from "@/lib/memory";
+import { localDate } from "@/lib/planner/slots";
 import { validateItems } from "./validate";
 
 export type DocAgentRequest = {
@@ -67,7 +69,7 @@ export async function extractDocument(
     const rec = await call(opts.agent, "sonnet", SONNET_INSTRUCTION, input);
     if (!rec.ok) return record(rec.error);
 
-    const today = opts.now.toISOString().slice(0, 10);
+    const today = localDate(opts.now.getTime(), userTimezone(db, userId));
     const next = rec.items.map((i) => withMilestones(i, today));
     const ex = createExtraction(db, userId, documentId, { ...meta, status: "ready", items: diffItems(prevItems, next) });
     return { ok: true, extractionId: ex.id };

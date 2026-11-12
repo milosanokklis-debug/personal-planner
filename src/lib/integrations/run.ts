@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db";
 import type { RunSync } from "@/lib/scheduler/contracts";
+import { pollDocumentsSafe } from "@/lib/documents/poll";
 import { syncAcademic } from "./academic";
 import { syncCanvas } from "./canvas";
 import { syncCalendars } from "./google/calendar";
@@ -90,6 +91,7 @@ export const runSync: RunSync = async (user, ctx) => {
         accounts.push({ id: a.id, provider: a.provider, status: "error", counts, error: msg });
       }
     }
+    await pollDocumentsSafe(db, user.id, now).catch(() => {});
     if (errors.length) return { status: "error", summary: { error: clean(errors.join("; "), 500), accounts } };
     return { status: "ok", summary: { accounts } };
   } catch (e) {

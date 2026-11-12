@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { exportText, getFileMeta } from "@/lib/integrations/google/docs";
 import { HttpError } from "@/lib/integrations/http";
 import { extractDocument, type DocAgent } from "./extract";
+import { createDocAgent } from "./agent";
 import { listDocuments, updateDocument } from "./store";
 
 export interface PollResult {
@@ -78,4 +79,13 @@ export async function pollDocuments(db: Db, userId: string, opts: { agent: DocAg
     }
   }
   return r;
+}
+
+/** Polls the user's documents with the production agent; never throws and never touches sync status. */
+export async function pollDocumentsSafe(db: Db, userId: string, now: Date): Promise<void> {
+  try {
+    await pollDocuments(db, userId, { agent: createDocAgent(), now });
+  } catch {
+    /* documents must never break a sync */
+  }
 }

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { runSync } from "@/lib/integrations";
 import { addDocument, upsertGrant } from "@/lib/documents/store";
+import { encrypt } from "@/lib/crypto";
 
 const h = vi.hoisted(() => ({ safe: vi.fn(async (..._a: unknown[]) => {}) }));
 vi.mock("@/lib/documents/poll", async (orig) => ({ ...(await orig<object>()), pollDocumentsSafe: h.safe }));
@@ -93,7 +94,7 @@ describe("AC-7.2 real poll inside runSync uses the production DocAgent", () => {
     const changed = JSON.parse(readFileSync(fx("./fixtures/drive-meta-doc-changed.json"), "utf8"));
     const doc2 = readFileSync(fx("./fixtures/doc-v2.txt"), "utf8");
     const acc = (db.prepare("SELECT id FROM linked_accounts WHERE user_id=?").get(U) as { id: string }).id;
-    const g = upsertGrant(db, U, { linkedAccountId: acc, scopes: "s", accessTokenEnc: "a", refreshTokenEnc: "r", expiresAt: "2099-01-01T00:00:00.000Z" });
+    const g = upsertGrant(db, U, { linkedAccountId: acc, scopes: "s", accessTokenEnc: encrypt("a"), refreshTokenEnc: encrypt("r"), expiresAt: "2099-01-01T00:00:00.000Z" });
     const d = addDocument(db, U, { grantId: g.id, fileId: "fileAAAAAAAA1", title: "Spring Plan", webUrl: "https://docs.google.com/document/d/fileAAAAAAAA1" });
     const ics = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
