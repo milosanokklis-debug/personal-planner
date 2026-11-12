@@ -8,6 +8,7 @@ import { addCanvasAccount } from "@/lib/integrations/canvas";
 import { addIcsAccount } from "@/lib/integrations/ics-source";
 import * as integrations from "@/lib/integrations";
 import { runSync } from "@/lib/integrations";
+import type { PlannedSessionInput, WriteResult } from "@/lib/integrations";
 
 type Db = ReturnType<typeof openDb>;
 type Row = Record<string, string>;
@@ -64,7 +65,7 @@ function stub() {
 function addGoogle(user: string, id: string, email: string) {
   db.prepare(
     "INSERT INTO linked_accounts(id,user_id,provider,external_id,account_email,access_token_enc,refresh_token_enc,expires_at) VALUES(?,?,'google',?,?,?,?,?)",
-  ).run(id, user, `sub-${id}`, email, encrypt("at"), encrypt("rt"), "2099-01-01T00:00:00.000Z");
+  ).run(id, user, `sub-${id}`, email, encrypt("tok-at-SECRET"), encrypt("tok-rt-SECRET"), "2099-01-01T00:00:00.000Z");
 }
 const seedUser = (id: string) =>
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)")
@@ -108,7 +109,14 @@ describe("runSync", () => {
     expect(accounts.map((a) => a.id).sort()).toEqual(Object.values(ids).sort());
     for (const a of accounts) {
       expect(a.status).toBe("ok");
-      expect(a.counts).toBeTruthy();
+      const c = a.counts as Record<string, unknown>;
+      expect(typeof c).toBe("object");
+      const nums = Object.values(c);
+      expect(nums.length).toBeGreaterThan(0);
+      for (const n of nums) expect(typeof n).toBe("number");
+      const added = Object.entries(c).filter(([k]) => /^(inserted|added|created)$/.test(k)).map(([, v]) => v as number);
+      expect(added.length).toBeGreaterThan(0);
+      expect(Math.max(...added)).toBeGreaterThan(0);
     }
     expect(all("SELECT 1 FROM events WHERE user_id=? AND source='google'", U).length).toBeGreaterThan(0);
     expect(all("SELECT 1 FROM events WHERE user_id=? AND kind='assignment'", U).length).toBeGreaterThan(0);
@@ -133,8 +141,13 @@ describe("runSync", () => {
     expect(before.events.length).toBeGreaterThan(0);
     expect(before.mail.length).toBeGreaterThan(0);
     expect(before.periods.length).toBeGreaterThan(0);
-    expect((await run()).status).toBe("ok");
+    const res2 = await run();
+    expect(res2.status).toBe("ok");
+    for (const a of (res2.summary as { accounts: { counts: Record<string, number> }[] }).accounts)
+      for (const [k, v] of Object.entries(a.counts))
+        if (/^(inserted|added|created|updated)$/.test(k)) expect(v).toBe(0);
     expect(snapshot()).toEqual(before);
+    expect(before.events.some((e) => e.external_id)).toBe(true);
   });
 
   it("AC-8.3 invalid_grant and ICS HTTP 500 mark only those accounts; others still sync; result error with detail, never throws", async () => {
@@ -151,6 +164,10 @@ describe("runSync", () => {
     expect(s.accounts.find((a) => a.id === ids.canvas)?.status).toBe("ok");
     expect(acct(ids.g2).status).toBe("reauth");
     expect(acct(ids.g2).last_error).toBeTruthy();
+    expect(acct(ids.g2).last_error).not.toContain("SECRET");
+    expect(all("SELECT 1 FROM events WHERE user_id=? AND source='google'", U).length).toBeGreaterThan(0);
+    expect(all("SELECT 1 FROM email_items WHERE user_id=? AND linked_account_id=?", U, ids.g1).length).toBeGreaterThan(0);
+    expect(all("SELECT 1 FROM email_items WHERE user_id=? AND linked_account_id=?", U, ids.g2)).toHaveLength(0);
     expect(acct(ids.ics).status).toBe("error");
     expect(acct(ids.ics).last_error).toBeTruthy();
     expect(acct(ids.ics).last_error).not.toContain("demo");
@@ -166,21 +183,27 @@ describe("runSync", () => {
     const ids = await setupAll();
     db.prepare("UPDATE linked_accounts SET status='reauth' WHERE id=?").run(ids.g2);
     const res = await run();
-    expect(JSON.stringify(res.summary)).toContain(ids.g2);
-    expect(JSON.stringify(res.summary)).toContain("skipped");
+    expect(res.status).toBe("ok");
+    const g2 = (res.summary as { accounts: { id: string; status: string }[] }).accounts.find((a) => a.id === ids.g2);
+    expect(g2?.status).toBe("skipped");
     expect(acct(ids.g2).last_sync_at).toBeNull();
     expect(acct(ids.g2).status).toBe("reauth");
   });
 
   it("AC-8.3 a user with no linked accounts is skipped", async () => {
+    const other = await addIcsAccount(db, U2, { url: "https://93.184.216.37/x.ics", label: "Other" });
+    addGoogle(U2, "g9", "zed@example.com");
     const res = await run();
     expect(res.status).toBe("skipped");
+    expect(acct(other.id).last_sync_at).toBeNull();
+    expect(acct("g9").last_sync_at).toBeNull();
+    expect(snapshot(U2)).toEqual({ events: [], mail: [], periods: [] });
   });
 
   it("AC-8.4 index.ts exports runSync, writePlannedSessions, PlannedSessionInput, WriteResult", () => {
+    expect(typeof integrations.runSync).toBe("function");
     expect(typeof (integrations as Record<string, unknown>).writePlannedSessions).toBe("function");
-    const src = readFileSync(join(__dirname, "../../src/lib/integrations/index.ts"), "utf8");
-    expect(src).toMatch(/PlannedSessionInput/);
-    expect(src).toMatch(/WriteResult/);
+    const types: [PlannedSessionInput?, WriteResult?] = [];
+    expect(types).toEqual([]);
   });
 });
