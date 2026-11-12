@@ -19,7 +19,7 @@ Pre-flight: Basic Memory ok. Note: the brief only existed on local main (commit 
 - No new deps, no secrets, no DB migration, no real model calls in tests, no force-push, no push to main, no skipped gates. Existing assistant tests (tests/planner/assistant*.test.ts*) must stay green.
 
 ## Steps
-### 1. CLI chat backend and fallback rules — status: todo
+### 1. CLI chat backend and fallback rules — status: done
 Goal: `chat()` answers via the CLI when the key is unset, and falls back from the API on auth/billing/network failure only.
 Files: src/lib/agent/cli/index.ts, src/lib/agent/assistant/index.ts, src/app/api/assistant/route.ts, tests/planner/assistant-cli.test.ts.
 Accept:
@@ -37,9 +37,9 @@ Verifier: independent
 Verify: npm run typecheck && npx vitest run tests/planner/assistant
 Deps: none
 Owns: src/lib/agent/**, src/lib/planner/assistant*, src/app/api/assistant/route.ts, tests/planner/assistant-cli.test.ts
-Status: todo
+Status: done (commit c0d5c02; RED 2fc9872; reviewers ran; independent verifier PASS)
 
-### 2. UI badge, spend note, docs — status: todo
+### 2. UI badge, spend note, docs — status: doing
 Goal: the page shows which backend answered, subscription asks separately from spend, and docs/agent.md documents the fallback.
 Files: src/app/api/assistant/route.ts (GET fields only if not done), src/app/(app)/assistant/assistant-client.tsx, tests/planner/assistant-cli-page.test.tsx, docs/agent.md.
 Accept:
@@ -57,4 +57,5 @@ Status: todo
 
 ## Decisions log
 - 2026-11-12: no get_usage check needed beyond tool availability; logged at batch start.
+- Decision: a not-logged-in CLI exit gives 502 "Assistant unavailable" (the existing graceful message); only a missing binary gives 503 disabled.
 - inbox 16:11Z: SCOPE+ applied (fallback-only semantics, see Decided).
