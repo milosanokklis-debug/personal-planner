@@ -55,7 +55,7 @@ Verify: npm run typecheck && npm run lint && npx vitest run tests/core/calendar-
 Deps: 1
 Owns: src/components/calendar/tone.ts, src/components/calendar/item-chip.tsx, src/components/calendar/month-grid.tsx, src/components/calendar/year-grid.tsx, src/app/globals.css, tests/core/calendar-tone.test.ts
 
-### 3. App shell without page scroll; calendar top bar; remove the three cards — status: todo
+### 3. App shell without page scroll; calendar top bar; remove the three cards — status: done (commit 90ab9a1, RED 18818f9)
 Goal: D3–D4, D8, D7 (shell part). Remove the stat cards and `weekStats`; compact top bar; grid fills the viewport.
 Files: src/app/(app)/layout.tsx, src/app/(app)/calendar/page.tsx, src/components/calendar/calendar-view.tsx, time-grid.tsx (sizing only), day-view.tsx, day-sessions-panel.tsx, month-grid.tsx, year-grid.tsx (sizing only), src/components/shell/mobile-nav.tsx, tests/core/calendar-view.test.tsx (new, if rendering tests exist in the repo's setup; otherwise a source-level assertion).
 Accept:
