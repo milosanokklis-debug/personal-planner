@@ -239,16 +239,25 @@ describe("AC-4.3 multiple identities", () => {
 
   it("AC-4.3 relink without a refresh token keeps the stored one", async () => {
     seedUser("u1", true);
-    stubFetch(() => ({ body: tokenBody("token-with-refresh.json", "sub-A", "a@gmail.com") }));
+    stubFetch(() => ({ body: { ...tokenBody("token-with-refresh.json", "sub-A", "a@gmail.com"), access_token: "AT-first" } }));
     await callback();
-    const before = accounts()[0].refresh_token_enc;
+    const { decrypt } = await import("@/lib/crypto");
+    const firstRow = accounts()[0];
+    const before = firstRow.refresh_token_enc;
+    const oldRefresh = JSON.parse(fx("token-with-refresh.json")).refresh_token as string;
+    const oldAccess = decrypt(firstRow.access_token_enc!);
+    const newAccess = JSON.parse(fx("token-no-refresh.json")).access_token as string;
+    expect(JSON.parse(fx("token-no-refresh.json")).refresh_token).toBeUndefined();
     stubFetch(() => ({ body: tokenBody("token-no-refresh.json", "sub-A", "a@gmail.com") }));
-    await callback();
+    const res = await callback();
+    expect(loc(res).search).not.toMatch(/error/i);
     const rows = accounts();
     expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe("active");
+    expect(decrypt(rows[0].access_token_enc!)).toBe(newAccess);
+    expect(newAccess).not.toBe(oldAccess);
     expect(rows[0].refresh_token_enc).toBe(before);
-    const { decrypt } = await import("@/lib/crypto");
-    expect(decrypt(rows[0].refresh_token_enc!)).toBe("RT-new");
+    expect(decrypt(rows[0].refresh_token_enc!)).toBe(oldRefresh);
   });
 });
 

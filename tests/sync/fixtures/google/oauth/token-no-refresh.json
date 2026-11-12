@@ -1,1 +1,1 @@
-{"access_token":"AT-new","expires_in":3600,"scope":"openid email","token_type":"Bearer"}
+{"access_token":"AT-new","expires_in":3600,"scope":"openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events","token_type":"Bearer"}
