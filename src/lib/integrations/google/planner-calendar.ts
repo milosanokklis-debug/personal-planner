@@ -1,4 +1,6 @@
 import type { Db } from "@/lib/db";
+import { fetchWithRetry, HttpError } from "../http";
+import { getAccessToken } from "./tokens";
 
 export type PlannedSessionInput = {
   id: string;
@@ -10,10 +12,126 @@ export type PlannedSessionInput = {
 };
 export type WriteResult = { status: "ok" | "skipped" | "error"; created: number; updated: number; deleted: number; error?: string };
 
+const API = "https://www.googleapis.com/calendar/v3";
+type GEvent = {
+  id: string;
+  summary?: string;
+  start?: { dateTime?: string };
+  end?: { dateTime?: string };
+  extendedProperties?: { private?: { plannerSessionId?: string } };
+};
+
 export async function writePlannedSessions(
-  _db: Db,
-  _user: { id: string },
-  _sessions: PlannedSessionInput[],
+  db: Db,
+  user: { id: string },
+  sessions: PlannedSessionInput[],
 ): Promise<WriteResult> {
-  return { status: "error", created: 0, updated: 0, deleted: 0, error: "not implemented" };
+  const out: WriteResult = { status: "ok", created: 0, updated: 0, deleted: 0 };
+  try {
+    const prefs = db.prepare("SELECT prefs FROM user_settings WHERE user_id=?").get(user.id) as { prefs: string } | undefined;
+    const wanted = (JSON.parse(prefs?.prefs || "{}") as { sync?: { plannerAccountId?: string } }).sync?.plannerAccountId;
+    const accounts = db
+      .prepare("SELECT id,meta FROM linked_accounts WHERE user_id=? AND provider='google' ORDER BY created_at, id")
+      .all(user.id) as { id: string; meta: string | null }[];
+    const acct = accounts.find((a) => a.id === wanted) ?? accounts[0];
+    if (!acct) return { ...out, status: "skipped" };
+
+    const tok = await getAccessToken(db, user.id, acct.id);
+    if (!tok.ok) return { ...out, status: "error", error: `google token unavailable: ${tok.reason}` };
+
+    const call = async <T>(method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
+      const url = new URL(`${API}${path}`);
+      params?.forEach((v, k) => url.searchParams.append(k, v));
+      const res = await fetchWithRetry(url, {
+        method,
+        headers: { authorization: `Bearer ${tok.token}`, ...(body ? { "content-type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
+    };
+    const del = async (calId: string, eventId: string) => {
+      try {
+        await call("DELETE", `/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(eventId)}`);
+      } catch (e) {
+        if (!(e instanceof HttpError && (e.status === 404 || e.status === 410))) throw e;
+      }
+    };
+
+    // find or create the Planner calendar
+    const meta = JSON.parse(acct.meta || "{}") as Record<string, unknown>;
+    let calId = typeof meta.plannerCalendarId === "string" ? meta.plannerCalendarId : "";
+    if (!calId) {
+      const list = await call<{ items?: { id: string; summary?: string }[] }>("GET", "/users/me/calendarList");
+      calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
+      if (!calId) calId = (await call<{ id: string }>("POST", "/calendars", { summary: "Planner" })).id;
+      meta.plannerCalendarId = calId;
+      db.prepare("UPDATE linked_accounts SET meta=?, updated_at=? WHERE id=? AND user_id=?")
+        .run(JSON.stringify(meta), new Date().toISOString(), acct.id, user.id);
+    }
+    const evPath = `/calendars/${encodeURIComponent(calId)}/events`;
+    const setExt = (id: string, ext: string | null) =>
+      db.prepare("UPDATE planned_sessions SET external_event_id=? WHERE id=? AND user_id=?").run(ext, id, user.id);
+    const body = (s: PlannedSessionInput) => ({
+      summary: s.title,
+      start: { dateTime: s.start },
+      end: { dateTime: s.end },
+      extendedProperties: { private: { plannerSessionId: s.id } },
+    });
+
+    // existing Planner events in the sessions' span
+    const gone = new Set<string>();
+    let existing: GEvent[] = [];
+    if (sessions.length) {
+      const starts = sessions.map((s) => Date.parse(s.start));
+      const ends = sessions.map((s) => Date.parse(s.end));
+      const params = new URLSearchParams({
+        timeMin: new Date(Math.min(...starts)).toISOString(),
+        timeMax: new Date(Math.max(...ends)).toISOString(),
+        singleEvents: "true",
+        maxResults: "2500",
+      });
+      params.append("privateExtendedProperty", "plannerSessionId=");
+      existing = (await call<{ items?: GEvent[] }>("GET", evPath, undefined, params)).items ?? [];
+    }
+    const byId = new Map(existing.map((e) => [e.id, e]));
+    const same = (e: GEvent, s: PlannedSessionInput) =>
+      e.summary === s.title &&
+      Date.parse(e.start?.dateTime ?? "") === Date.parse(s.start) &&
+      Date.parse(e.end?.dateTime ?? "") === Date.parse(s.end);
+
+    for (const s of sessions) {
+      if (s.status === "skipped") {
+        if (s.external_event_id) {
+          await del(calId, s.external_event_id);
+          gone.add(s.external_event_id);
+          out.deleted++;
+        }
+        setExt(s.id, null);
+        continue;
+      }
+      const ext = s.external_event_id;
+      if (ext) {
+        const e = byId.get(ext);
+        if (e && same(e, s)) continue;
+        await call("PATCH", `${evPath}/${encodeURIComponent(ext)}`, body(s));
+        out.updated++;
+        continue;
+      }
+      const created = await call<{ id: string }>("POST", evPath, body(s));
+      setExt(s.id, created.id);
+      out.created++;
+    }
+
+    // orphans: Planner events whose session no longer exists for this user
+    const known = new Set((db.prepare("SELECT id FROM planned_sessions WHERE user_id=?").all(user.id) as { id: string }[]).map((r) => r.id));
+    for (const e of existing) {
+      const sid = e.extendedProperties?.private?.plannerSessionId;
+      if (!sid || known.has(sid) || gone.has(e.id)) continue;
+      await del(calId, e.id);
+      out.deleted++;
+    }
+    return out;
+  } catch (e) {
+    return { ...out, status: "error", error: e instanceof Error ? e.message : "unknown error" };
+  }
 }
