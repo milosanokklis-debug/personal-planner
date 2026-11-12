@@ -53,6 +53,13 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
         ).filter((s) => !seen.has(`${s.id}|${s.updated_at}`))
       : [];
     const goals = new Set((db.prepare("SELECT id FROM goals WHERE user_id = ?").all(userId) as { id: string }[]).map((g) => g.id));
+    const overlapsFresh = (b: PlacedBlock) => fresh.some((f) => Date.parse(f.start) < Date.parse(b.end) && Date.parse(b.start) < Date.parse(f.end));
+    // Ends of task blocks that will be dropped for overlap; their trailing free block (starting at that end) is dropped too.
+    const droppedTaskEnds = new Set(
+      a.blocks
+        .filter((b) => b.category === "task" && Date.parse(b.end) > nowMs && inDays(b.start) && !(pool.get(key(b))?.length) && overlapsFresh(b))
+        .map((b) => Date.parse(b.end)),
+    );
     for (const b of a.blocks) {
       if (Date.parse(b.end) <= nowMs || !inDays(b.start)) continue;
       const k = key(b);
@@ -63,7 +70,7 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
         kept.add(hit);
         continue;
       }
-      if (fresh.some((f) => Date.parse(f.start) < Date.parse(b.end) && Date.parse(b.start) < Date.parse(f.end))) {
+      if (overlapsFresh(b) || (b.category === "free" && !b.ref && droppedTaskEnds.has(Date.parse(b.start)))) {
         dropped++;
         continue;
       }
@@ -86,6 +93,6 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     for (const r of rows) if (!first.has(r.todo_id)) first.set(r.todo_id, r.id);
     for (const [todo, session] of first) link.run(session, todo, userId, session);
   })();
-  const warnings = dropped ? [`dropped ${dropped} planned block(s) that overlapped sessions you added during the run`] : [];
+  const warnings = dropped ? [`dropped ${dropped} planned block(s) that overlapped sessions added or changed during the run`] : [];
   return { added, removed, warnings };
 }
