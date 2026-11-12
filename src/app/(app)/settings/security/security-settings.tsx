@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { RecoveryCodesList } from "@/app/2fa/recovery-codes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type Device = {
   id: string;
@@ -75,6 +77,56 @@ function ConfirmPanel({
   );
 }
 
+/** Second regenerate step: asks for a current TOTP code. Escape cancels. */
+function CodeStep({
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  busy: boolean;
+  error: string | null;
+  onSubmit: (code: string) => void;
+  onCancel: () => void;
+}) {
+  const [code, setCode] = useState("");
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code.length === 6 && !busy) onSubmit(code);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !busy) onCancel();
+      }}
+      className="flex flex-col gap-3 rounded-md border border-border-strong p-3"
+    >
+      <Label htmlFor="regen-code">Authenticator code</Label>
+      <Input
+        id="regen-code"
+        autoFocus
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        value={code}
+        disabled={busy}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "regen-error" : undefined}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy || code.length !== 6}>
+          {busy ? "Generating…" : "Generate new codes"}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function SecuritySettings({ initialDevices }: { initialDevices: Device[] }) {
   const [devices, setDevices] = useState<Device[]>(initialDevices);
   const [busy, setBusy] = useState<string | null>(null);
@@ -82,6 +134,7 @@ export function SecuritySettings({ initialDevices }: { initialDevices: Device[] 
   const [status, setStatus] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [codeStep, setCodeStep] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [regenError, setRegenError] = useState<string | null>(null);
   const [regenStatus, setRegenStatus] = useState<string | null>(null);
@@ -108,15 +161,24 @@ export function SecuritySettings({ initialDevices }: { initialDevices: Device[] 
     }
   }
 
-  async function regenerate() {
+  async function regenerate(code: string) {
     setBusy("regen");
     setRegenError(null);
     setRegenStatus(null);
     try {
-      const res = await post("/api/auth/2fa/recovery-codes", {});
+      const res = await post("/api/auth/2fa/recovery-codes", { code });
+      if (res.status === 401) {
+        setRegenError("That code was not accepted. If you just used it, wait for the next code and try again.");
+        return;
+      }
+      if (res.status === 429) {
+        setRegenError("Too many attempts. Two-factor is locked for now; try again later.");
+        return;
+      }
       if (!res.ok) throw new Error("failed");
       setCodes(((await res.json()) as { recoveryCodes: string[] }).recoveryCodes);
       setConfirmRegen(false);
+      setCodeStep(false);
       setRegenStatus("New recovery codes generated. The old codes no longer work.");
     } catch {
       setRegenError("Could not generate new codes. Please try again.");
@@ -220,6 +282,17 @@ export function SecuritySettings({ initialDevices }: { initialDevices: Device[] 
                 </Button>
               </div>
             </>
+          ) : codeStep ? (
+            <CodeStep
+              busy={busy === "regen"}
+              error={regenError}
+              onSubmit={regenerate}
+              onCancel={() => {
+                setCodeStep(false);
+                setConfirmRegen(false);
+                setRegenError(null);
+              }}
+            />
           ) : confirmRegen ? (
             <ConfirmPanel
               id="regen"
@@ -227,8 +300,8 @@ export function SecuritySettings({ initialDevices }: { initialDevices: Device[] 
               body="Old codes stop working immediately."
               confirmLabel="Yes, replace codes"
               busyLabel="Generating…"
-              busy={busy === "regen"}
-              onConfirm={regenerate}
+              busy={false}
+              onConfirm={() => setCodeStep(true)}
               onCancel={() => setConfirmRegen(false)}
             />
           ) : (
@@ -240,7 +313,11 @@ export function SecuritySettings({ initialDevices }: { initialDevices: Device[] 
           )}
           <div aria-live="polite" className="flex flex-col gap-2">
             {regenStatus ? <p className="text-md text-muted">{regenStatus}</p> : null}
-            {regenError ? <p className="text-md text-danger">{regenError}</p> : null}
+            {regenError ? (
+              <p id="regen-error" className="text-md text-danger">
+                {regenError}
+              </p>
+            ) : null}
           </div>
         </CardContent>
       </Card>
