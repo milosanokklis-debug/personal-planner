@@ -296,16 +296,127 @@ describe("AC-3.6 overfull week", () => {
     tasks: [task({ ref: "T", estimateMin: 60, deadline: L("2026-03-04", "00:00") })],
     projects: [{ ref: "P", title: "P", weeklyMinMin: 120 }],
   });
-  it("AC-3.6 cuts happen in order free -> project -> routine and something is cut", () => {
-    const input = mk(1, packed(), "2026-03-03");
+  // One evening (03-03, free from `from` to midnight) with the floor at 60 min and no travel margin.
+  const D = "2026-03-03";
+  const evening = (from: string, over: Partial<PlaceInput>): PlaceInput =>
+    mk(1, {
+      now: L(D, "00:00"), bufferMin: 0,
+      profile: { bestHours: { start: "18:00", end: "24:00" }, freeFloorMin: 60 },
+      fixed: [{ ref: "day", title: "Day", start: L(D, "00:00"), end: L(D, from) }],
+      ...over,
+    }, D);
+  const two = ["T1", "T2"].map((ref) => task({ ref, estimateMin: 60, deadline: L("2026-03-04", "00:00") }));
+  const rank = { free: 0, project: 1, routine: 2 } as const;
+  const stagesOf = (r: PlaceResult) => new Set(r.cuts.map((c) => c.stage));
+  const cutMin = (r: PlaceResult, stage: string, ref?: string) =>
+    r.cuts.filter((c) => c.stage === stage && (ref === undefined || c.ref === ref)).reduce((s, c) => s + c.minutes, 0);
+  const expectStageOrder = (r: PlaceResult) => {
+    const st = r.cuts.map((c) => rank[c.stage]);
+    expect(st).toEqual([...st].sort((x, y) => x - y));
+  };
+  const freeOn = (r: PlaceResult, date: string) =>
+    r.blocks.filter((b) => b.category === "free" && day(b.start) === date).reduce((s, b) => s + mins(b), 0);
+  const expectFloor = (r: PlaceResult, floor = 60) => expect(freeOn(r, D), "free minutes that day").toBeGreaterThanOrEqual(floor);
+  const expectTrailingFree = (r: PlaceResult) => {
+    const tasks = r.blocks.filter((b) => b.category === "task");
+    expect(tasks.length).toBeGreaterThan(0);
+    for (const t of tasks) {
+      const f = r.blocks.find((b) => b.category === "free" && ms(b.start) === ms(t.end));
+      expect(f, `free block after ${t.ref}`).toBeDefined();
+      expect(mins(f!)).toBeGreaterThanOrEqual(10);
+    }
+  };
+  const dinner = (target: number) => R({ ref: "dinner", windowStart: "19:00", windowEnd: "23:00", minMin: 30, targetMin: target });
+  // Stage 1 only: 18:00-24:00 is 360 min; dinner 40 + tasks 2x60 + project 120 leaves 80 with full tails (2x15), 60 with 10-min tails.
+  const stage1 = () => evening("18:00", {
+    routines: [R({ ref: "dinner", windowStart: "18:00", windowEnd: "23:00", minMin: 30, targetMin: 40 })],
+    tasks: two, projects: [{ ref: "P", title: "P", weeklyMinMin: 120 }],
+  });
+  const stage2 = () => evening("18:00", {
+    routines: [R({ ref: "dinner", windowStart: "18:00", windowEnd: "23:00", minMin: 30, targetMin: 40 })],
+    tasks: two, projects: [{ ref: "P", title: "P", deadline: L("2026-03-23", "17:00"), weeklyMinMin: 120 }],
+  });
+  const stage3 = () => evening("18:00", {
+    routines: [R({ ref: "dinner", windowStart: "18:00", windowEnd: "23:00", minMin: 30, targetMin: 100 })],
+    tasks: two, projects: [{ ref: "P", title: "P", deadline: L("2026-03-23", "17:00"), weeklyMinMin: 120 }],
+  });
+  it("AC-3.6 stage 1 only: free time is cut to the floor, no project or routine is cut", () => {
+    const input = stage1();
     const r = place(input);
     expectValid(r, input);
-    expect(r.cuts.length).toBeGreaterThan(0);
-    const order = { free: 0, project: 1, routine: 2 } as const;
-    const stages = r.cuts.map((c) => order[c.stage]);
-    expect(stages).toEqual([...stages].sort());
+    expect([...stagesOf(r)]).toEqual(["free"]);
+    expectFloor(r);
+    expect(total(r, "P")).toBe(120);
+    expect(total(r, "dinner")).toBe(40);
+    for (const t of two) expect(total(r, t.ref), t.ref).toBe(60);
+    expectStageOrder(r);
+  });
+  it("AC-3.6 stage 2: project extra is cut only after free time is cut down to the floor; routines untouched", () => {
+    const input = stage2();
+    const r = place(input);
+    expectValid(r, input);
+    expect(stagesOf(r).has("free")).toBe(true);
+    expect(stagesOf(r).has("project")).toBe(true);
+    expect(stagesOf(r).has("routine")).toBe(false);
+    expectFloor(r);
+    expect(total(r, "P")).toBeGreaterThanOrEqual(120);
+    expect(total(r, "P")).toBeLessThan(240);
+    expect(total(r, "dinner")).toBe(40);
+    expectStageOrder(r);
+  });
+  it("AC-3.6 stage 3: routines are cut only once project extra is already cut, never below their minimum", () => {
+    const input = stage3();
+    const r = place(input);
+    expectValid(r, input);
+    expect(stagesOf(r).has("routine")).toBe(true);
+    expect(stagesOf(r).has("project")).toBe(true);
+    expect(stagesOf(r).has("free")).toBe(true);
+    expect(total(r, "P"), "project keeps its base minimum, extra is gone").toBe(120);
+    expect(cutMin(r, "project", "P")).toBe(120);
     expect(total(r, "dinner")).toBeGreaterThanOrEqual(30);
-    expect(total(r, "T")).toBe(60);
+    expect(total(r, "dinner")).toBeLessThan(100);
+    expectFloor(r);
+    expectStageOrder(r);
+  });
+  it("AC-3.6 R1 a project base minimum is met by cutting a routine down to its minimum, not skipped", () => {
+    const input = evening("19:00", { routines: [dinner(240)], projects: [{ ref: "P", title: "P", weeklyMinMin: 120 }] });
+    const r = place(input);
+    expectValid(r, input);
+    expect(total(r, "P")).toBeGreaterThanOrEqual(120);
+    expect(total(r, "dinner")).toBeGreaterThanOrEqual(30);
+    expect(total(r, "dinner")).toBeLessThan(240);
+    expect(cutMin(r, "routine", "dinner")).toBeGreaterThan(0);
+    expect(r.warnings.some((w) => w.code === "project-below-minimum")).toBe(false);
+    expectFloor(r);
+  });
+  it("AC-3.6 R1 impossible base minimum: project-below-minimum warning, project still gets what fits", () => {
+    const input = evening("20:00", {
+      routines: [R({ ref: "dinner", windowStart: "20:00", windowEnd: "21:00", minMin: 30, targetMin: 60 })],
+      projects: [{ ref: "P", title: "P", weeklyMinMin: 300 }],
+    });
+    const r = place(input);
+    expect(r.warnings.some((w) => w.code === "project-below-minimum")).toBe(true);
+    expect(total(r, "P")).toBeGreaterThan(0);
+    expect(total(r, "P")).toBeLessThan(300);
+    expect(total(r, "dinner")).toBeGreaterThanOrEqual(30);
+    expectFloor(r);
+    expectNoOverlaps(r);
+  });
+  it("AC-3.6 R2 a task that only fits by breaching the floor is atRisk with a warning; free stays >= floor", () => {
+    const input = evening("22:00", { tasks: [task({ ref: "T", estimateMin: 90, deadline: L("2026-03-04", "00:00") })] });
+    const r = place(input);
+    expect(r.atRisk.map((a) => a.ref)).toContain("T");
+    expect(r.warnings.some((w) => w.code === "deadline-at-risk")).toBe(true);
+    expect(total(r, "T")).toBe(0);
+    expectFloor(r);
+    expect(r.warnings.some((w) => w.code === "below-free-floor")).toBe(false);
+  });
+  it("AC-3.6 R2 every task block keeps a trailing free block of >= 10 min and the floor holds in all overflow cases", () => {
+    for (const [name, make] of [["stage1", stage1], ["stage2", stage2], ["stage3", stage3]] as const) {
+      const r = place(make());
+      expectTrailingFree(r);
+      expect(freeOn(r, D), name).toBeGreaterThanOrEqual(60);
+    }
   });
   it("AC-3.6 a mildly overfull week cuts free time above the floor first and leaves routines alone", () => {
     const tasks = ["T1", "T2", "T3"].map((ref) => task({ ref, estimateMin: 90, deadline: L("2026-03-04", "00:00") }));
