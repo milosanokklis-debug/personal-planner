@@ -87,14 +87,15 @@ const cookieNamed = (res: Response, name: string) => setCookies(res).find((c) =>
 
 const cookieValue = (res: Response, name: string) => cookieNamed(res, name)?.split(";")[0].slice(name.length + 1);
 
-async function callback(state = "st", cookieState: string | undefined = "st", verifier: string | undefined = "ver") {
+// null = omit that cookie (undefined would fall back to the default value).
+async function callback(state = "st", cookieState: string | null = "st", verifier: string | null = "ver") {
   const { GET } = await import("@/app/api/auth/google/callback/route");
   const cookie = [
-    cookieState !== undefined && `google_oauth_state=${cookieState}`,
-    verifier !== undefined && `google_oauth_verifier=${verifier}`,
+    cookieState !== null && `google_oauth_state=${cookieState}`,
+    verifier !== null && `google_oauth_verifier=${verifier}`,
   ].filter(Boolean).join("; ");
-  if (cookieState !== undefined) jar.set("google_oauth_state", cookieState);
-  if (verifier !== undefined) jar.set("google_oauth_verifier", verifier);
+  if (cookieState !== null) jar.set("google_oauth_state", cookieState);
+  if (verifier !== null) jar.set("google_oauth_verifier", verifier);
   const headers = new Headers(cookie ? { cookie } : {});
   h.reqHeaders = headers;
   return GET(new NextRequest(`${ORIGIN}/api/auth/google/callback?code=c&state=${state}`, { headers }));
@@ -134,7 +135,7 @@ describe("google sign-in", () => {
   });
 
   it("AC-5.2 missing verifier cookie -> 400 and no session row", async () => {
-    const res = await callback("st", "st", undefined);
+    const res = await callback("st", "st", null);
     expect(res.status).toBe(400);
     expect(count("auth_sessions")).toBe(0);
     expect(cookieNamed(res, "session")).toBeUndefined();
@@ -148,7 +149,7 @@ describe("google sign-in", () => {
   });
 
   it("AC-5.2 missing state cookie -> 400 and no session row", async () => {
-    const res = await callback("st", undefined);
+    const res = await callback("st", null);
     expect(res.status).toBe(400);
     expect(count("auth_sessions")).toBe(0);
     expect(cookieNamed(res, "session")).toBeUndefined();
