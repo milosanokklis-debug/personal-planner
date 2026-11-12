@@ -6,7 +6,7 @@ import type { EventInput } from "./types";
 export type Db = Database.Database;
 export type { EventInput, EventRow } from "./types";
 
-export const MIGRATIONS_DIR = join(process.cwd(), "src/lib/db/migrations");
+export const MIGRATIONS_DIR = join(/*turbopackIgnore: true*/ process.cwd(), "src/lib/db/migrations");
 
 export function openDb(path: string): Db {
   const db = new Database(path);

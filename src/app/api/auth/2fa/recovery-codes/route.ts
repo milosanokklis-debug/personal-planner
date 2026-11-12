@@ -1,10 +1,8 @@
-import { json, originOk } from "@/lib/auth/origin";
+import { verifySecondFactor } from "../_factor";
 import { replaceRecoveryCodes } from "@/lib/auth/recovery";
-import { requireApiUser } from "@/lib/auth/session";
+import { consumeCode } from "@/lib/auth/totp";
 
+/** Regenerating recovery codes needs a fresh TOTP code (same replay/lockout rules as /verify). */
 export async function POST(req: Request) {
-  if (!originOk(req)) return json({ error: "forbidden" }, 403);
-  const u = await requireApiUser();
-  if (u instanceof Response) return u;
-  return json({ recoveryCodes: replaceRecoveryCodes(u.id) });
+  return verifySecondFactor(req, consumeCode, (userId) => ({ recoveryCodes: replaceRecoveryCodes(userId) }));
 }

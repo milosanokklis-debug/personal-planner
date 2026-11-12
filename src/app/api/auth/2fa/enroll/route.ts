@@ -8,11 +8,12 @@ import { consumeCode, getCredential, isLocked, otpauthUri, recordFailure, resetF
 export async function POST(req: Request) {
   const s = await guardPost(req);
   if (s instanceof Response) return s;
+  const body = await readBody(req);
+  // Read the credential after the await so the lock/consume check below is atomic.
   const cred = getCredential(s.userId);
   // Re-enrolling would let a Google-only session replace the second factor.
   if (cred?.confirmed_at) return json({ error: "already_enrolled" }, 409);
 
-  const body = await readBody(req);
   if (typeof body.code !== "string") {
     const secret = startEnrollment(s.userId);
     if (!secret) return json({ error: "already_enrolled" }, 409);

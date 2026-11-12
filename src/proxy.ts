@@ -27,5 +27,15 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: [...PROTECTED, ...SESSION_ONLY].flatMap((p) => [`/${p}`, `/${p}/:path*`]).concat("/api/auth/2fa/:path*"),
+  matcher: [
+    "/calendar", "/calendar/:path*",
+    "/todo", "/todo/:path*",
+    "/goals", "/goals/:path*",
+    "/accounts", "/accounts/:path*",
+    "/assistant", "/assistant/:path*",
+    "/memory", "/memory/:path*",
+    "/settings", "/settings/:path*",
+    "/2fa", "/2fa/:path*",
+    "/api/auth/2fa/:path*",
+  ],
 };

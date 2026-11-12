@@ -5,7 +5,9 @@ import { getCredential, isLocked, recordFailure, resetFailures } from "@/lib/aut
 import { createTrustedDevice } from "@/lib/auth/trusted-devices";
 
 /** Shared second-factor POST handler; `check` consumes the submitted code (TOTP or recovery). */
-export async function verifySecondFactor(req: Request, check: (userId: string, code: string) => boolean) {
+export async function verifySecondFactor(req: Request, check: (userId: string, code: string) => boolean,
+  onSuccess?: (userId: string) => unknown,
+) {
   const s = await guardPost(req);
   if (s instanceof Response) return s;
   const body = await readBody(req);
@@ -18,6 +20,7 @@ export async function verifySecondFactor(req: Request, check: (userId: string, c
     return json({ error: "invalid_code" }, 401);
   }
   resetFailures(s.userId);
+  if (onSuccess) return json(onSuccess(s.userId));
   markSessionVerified(s.id);
   if (body.trustDevice === true) await createTrustedDevice(s.userId, (await headers()).get("user-agent"));
   return json({ ok: true });
