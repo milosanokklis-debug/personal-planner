@@ -29,7 +29,7 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     decide(db, user.id, id, input);
   } catch (e) {
-    if (e instanceof ReviewError) return json({ error: e.message }, e.message === "not found" ? 404 : 400);
+    if (e instanceof ReviewError) return json({ error: e.message }, e.message === "not found" || e.message === "item not found" ? 404 : e.message === "item not pending" ? 409 : 400);
     throw e;
   }
   return json(getReview(db, user.id, id));

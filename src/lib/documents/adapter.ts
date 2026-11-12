@@ -32,7 +32,9 @@ const todoBody = (doc: DocumentRow, title: unknown, due: unknown, goalId: string
 });
 
 function milestones(db: Db, userId: string, doc: DocumentRow, p: P, goalId: string): void {
+  const done = db.prepare("SELECT title, due FROM todos WHERE goal_id=? AND user_id=? AND done_at IS NOT NULL").all(goalId, userId) as { title: string; due: string | null }[];
   for (const m of (p.milestones as P[] | undefined) ?? []) {
+    if (done.some((d) => d.title === m.title && d.due === (m.due ?? null))) continue;
     const t = createTodo(db, userId, must(validateTodoInput(todoBody(doc, m.title, m.due, goalId))));
     if (!t) throw new Error("goal not found");
   }
@@ -40,7 +42,7 @@ function milestones(db: Db, userId: string, doc: DocumentRow, p: P, goalId: stri
 
 export function applyItem(db: Db, userId: string, item: DocItem, doc: DocumentRow, prevTarget?: Target | null): Target {
   const p = item.payload as P;
-  const prev = prevTarget?.targetId ? prevTarget : null;
+  const prev = prevTarget ?? null;
   switch (item.kind) {
     case "goal":
     case "scholarship":
@@ -48,14 +50,12 @@ export function applyItem(db: Db, userId: string, item: DocItem, doc: DocumentRo
       const body = must(validateGoalInput(goalBody(item, doc)));
       let id = prev?.targetKind === "goal" ? prev.targetId! : null;
       if (id && updateGoal(db, userId, id, body)) {
-        if (item.kind === "scholarship") {
-          db.prepare("DELETE FROM todos WHERE goal_id=? AND user_id=? AND done_at IS NULL AND explainer=?").run(id, userId, from(doc));
-          milestones(db, userId, doc, p, id);
-        }
+        if (item.kind === "scholarship")
+          db.prepare("DELETE FROM todos WHERE goal_id=? AND user_id=? AND done_at IS NULL AND link_url=?").run(id, userId, doc.web_url);
       } else {
         id = createGoal(db, userId, body).id;
-        if (item.kind === "scholarship") milestones(db, userId, doc, p, id);
       }
+      if (item.kind === "scholarship") milestones(db, userId, doc, p, id);
       return { targetKind: "goal", targetId: id };
     }
     case "todo": {

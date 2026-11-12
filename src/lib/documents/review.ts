@@ -47,10 +47,17 @@ export function decide(db: Db, userId: string, docId: string, input: DecideInput
     : listReview(db, userId, docId)
         .filter((i) => i.change === "new" && i.status === "pending")
         .map((i) => ({ itemId: i.id, action: "accept" as const }));
+  for (const d of decisions) {
+    const x = d as unknown as Record<string, unknown> | null;
+    if (!x || typeof x !== "object" || typeof x.itemId !== "string" || !["accept", "reject", "edit"].includes(x.action as string))
+      throw new ReviewError("invalid decision");
+  }
+  const latest = latestExtraction(db, userId, docId, "ready");
   db.transaction(() => {
     for (const d of decisions) {
       const item = getItem(db, userId, d.itemId);
       if (!item || item.document_id !== docId) throw new ReviewError("item not found");
+      if (item.status !== "pending" || item.extraction_id !== latest?.id) throw new ReviewError("item not pending");
       if (d.action === "reject") {
         setItemDecision(db, userId, item.id, { status: "rejected" });
         continue;
