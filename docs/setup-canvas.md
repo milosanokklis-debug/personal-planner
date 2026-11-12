@@ -35,4 +35,4 @@ Some schools turn off student tokens. Then use the feed URL only.
 ## 3. Academic calendar
 
 1. Find your college's academic calendar.
-2. On the Accounts page, click **Add academic calendar** and paste the link into **Academic calendar URL**. If it does not work, click **Add calendar feed** and use the ICS URL instead, or choose **Manual period** in the sheet and add the key dates by hand (terms, breaks, holidays, finals).
+2. On the Accounts page, click **Add academic calendar** and paste the link into **Academic calendar URL**. It accepts an ICS URL or a page URL. If the page URL does not work, use the ICS URL instead, or choose **Manual period** in the sheet and add the key dates by hand (terms, breaks, holidays, finals).

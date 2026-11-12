@@ -123,8 +123,8 @@ async function fromRest(
   for (const c of courses) {
     if (c.id == null) continue;
     codes.push(`course_${String(c.id)}`);
-    // bucket=future: only upcoming work is wanted; past due items are not synced
-    for (const a of await get(api(`/courses/${String(c.id)}/assignments`, { bucket: "future" })))
+    // no bucket filter: past-due items inside the sync window must stay; assignment() drops those outside it
+    for (const a of await get(api(`/courses/${String(c.id)}/assignments`)))
       assignment(`assignment:${String(a.id)}`, a.name, a.due_at, a.html_url, a.description);
   }
   const evUrl = api("/calendar_events", {

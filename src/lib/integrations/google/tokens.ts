@@ -29,14 +29,14 @@ function open(enc: string): string {
 }
 
 /** A usable access token for the user's Google account, refreshing it when it expires within 60 s. Never throws. */
-export async function getAccessToken(db: Db, userId: string, accountId: string): Promise<TokenResult> {
+export async function getAccessToken(db: Db, userId: string, accountId: string, opts: { force?: boolean } = {}): Promise<TokenResult> {
   const row = db
     .prepare("SELECT access_token_enc,refresh_token_enc,expires_at FROM linked_accounts WHERE id=? AND user_id=? AND provider='google'")
     .get(accountId, userId) as Row | undefined;
   if (!row) return { ok: false, reason: "not_found" };
   try {
     const exp = row.expires_at ? Date.parse(row.expires_at) : 0;
-    if (row.access_token_enc && exp > Date.now() + 60_000) return { ok: true, token: open(row.access_token_enc) };
+    if (!opts.force && row.access_token_enc && exp > Date.now() + 60_000) return { ok: true, token: open(row.access_token_enc) };
     if (!row.refresh_token_enc) return fail(db, userId, accountId, "reauth", "no_refresh_token");
     const res = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
