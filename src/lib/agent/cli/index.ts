@@ -94,11 +94,11 @@ export const PLAN_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown, p: string): Obj => {
+export const obj = (v: unknown, p: string): Obj => {
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error(`${p} must be an object`);
   return v as Obj;
 };
-const arr = (v: unknown, p: string, max = Infinity): unknown[] => {
+export const arr = (v: unknown, p: string, max = Infinity): unknown[] => {
   if (!Array.isArray(v)) throw new Error(`${p} must be an array`);
   if (v.length > max) throw new Error(`${p} has more than ${max} items`);
   return v;
@@ -214,27 +214,8 @@ const AGENTS = {
 };
 
 function fromEnvelope(stdout: string): PlanResult {
-  let env: unknown;
-  try {
-    env = JSON.parse(stdout);
-  } catch {
-    return { ok: false, error: "claude output was not JSON" };
-  }
-  if (typeof env !== "object" || env === null) return { ok: false, error: "claude output was not an object" };
-  const e = env as Obj;
-  if (e.is_error === true || (typeof e.subtype === "string" && e.subtype !== "success")) {
-    return { ok: false, error: `claude reported an error: ${typeof e.result === "string" ? e.result : String(e.subtype)}` };
-  }
-  if (e.structured_output !== undefined && e.structured_output !== null) return validatePlan(e.structured_output);
-  if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
-  let t = e.result.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(t);
-  if (fence) t = fence[1];
-  try {
-    return validatePlan(JSON.parse(t));
-  } catch {
-    return { ok: false, error: "claude result was not valid JSON" };
-  }
+  const r = envelopeValue(stdout);
+  return r.ok ? validatePlan(r.value) : r;
 }
 
 const MAX_OUT = 5 * 1024 * 1024;
@@ -249,7 +230,7 @@ function claudeConfigDir(): string {
 }
 
 /** Flags on every spawn so no user/project settings, skills, commands, plugins-by-config or MCP servers load. No --bare: it needs an API key, the app uses the subscription login. */
-function isolationArgs(): string[] {
+export function isolationArgs(): string[] {
   return [
     "--setting-sources", "",
     "--disable-slash-commands",
@@ -273,9 +254,9 @@ function ensureHome(): void {
   mkdirSync(join(claudeConfigDir(), "home"), { recursive: true, mode: 0o700 });
 }
 
-type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
+export type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
 
-async function spawnClaude(bin: string, args: string[], input: string, timeoutMs: number): Promise<Spawned> {
+export async function spawnClaude(bin: string, args: string[], input: string, timeoutMs: number): Promise<Spawned> {
   let cwd: string;
   try {
     ensureHome();
@@ -343,7 +324,7 @@ async function spawnClaude(bin: string, args: string[], input: string, timeoutMs
   }
 }
 
-const claudeBin = (bin?: string) => bin ?? (process.env.PLANNER_CLAUDE_BIN || "claude");
+export const claudeBin = (bin?: string) => bin ?? (process.env.PLANNER_CLAUDE_BIN || "claude");
 
 export async function runClaude(opts: { bin?: string; context: unknown; timeoutMs?: number }): Promise<PlanResult> {
   const args = [
@@ -408,6 +389,31 @@ export async function runClaudeChat(opts: {
   if (e.structured_output !== undefined && e.structured_output !== null) return { ok: true, value: e.structured_output };
   if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
   return { ok: true, value: e.result };
+}
+
+/** Unwraps a claude --output-format json envelope to its structured_output or parsed result text. */
+export function envelopeValue(stdout: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  let env: unknown;
+  try {
+    env = JSON.parse(stdout);
+  } catch {
+    return { ok: false, error: "claude output was not JSON" };
+  }
+  if (typeof env !== "object" || env === null) return { ok: false, error: "claude output was not an object" };
+  const e = env as Obj;
+  if (e.is_error === true || (typeof e.subtype === "string" && e.subtype !== "success")) {
+    return { ok: false, error: `claude reported an error: ${typeof e.result === "string" ? e.result : String(e.subtype)}` };
+  }
+  if (e.structured_output !== undefined && e.structured_output !== null) return { ok: true, value: e.structured_output };
+  if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
+  let t = e.result.trim();
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(t);
+  if (fence) t = fence[1];
+  try {
+    return { ok: true, value: JSON.parse(t) };
+  } catch {
+    return { ok: false, error: "claude result was not valid JSON" };
+  }
 }
 
 /** True when the claude binary can be found (absolute/relative path or on PATH). Checked lazily per call. */
