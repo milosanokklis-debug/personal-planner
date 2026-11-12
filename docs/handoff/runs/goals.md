@@ -50,7 +50,7 @@ Verifier: independent
 Verify: npx vitest run tests/goals/goals.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/goals/**, src/app/api/goals/**, tests/goals/goals.test.ts
-Status: todo
+Status: doing
 
 ### 2. Streak logic (pure) and persistence
 Goal: pure streak function per Decided with ET day boundaries, plus `recomputeStreaks(db,userId,today)` writing `streaks` rows and a unique-index migration.
@@ -67,7 +67,7 @@ Verifier: independent (migration)
 Verify: npx vitest run tests/goals/streaks.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/streaks/**, src/lib/db/migrations/goals-0001-streak-unique.sql, tests/goals/streaks.test.ts
-Status: todo
+Status: doing
 
 ### 3. To-do data layer and API
 Goal: today view data, check/uncheck, quick-add, carry-over, update streaks on change.
@@ -142,4 +142,4 @@ Status: todo
 - Sonnet supervisor; no questions needed for the controller: all open points settled above from the brief, code and defaults (frequency/constraint text shapes, recompute-not-increment streaks, carry-over at read time, Monday-start freeze weeks).
 - Extra owned paths beyond the brief: tests/goals/**, src/components/goals/**, src/components/todo/**, docs/screenshots/goals/** (same pattern core used).
 - scripts/verify.sh has no --only/--list here; per-step checks use targeted vitest, typecheck, lint and build.
-- get_usage tool: not checked yet (log "no get_usage" if absent at batch start).
+- no get_usage tool available; continuing.
