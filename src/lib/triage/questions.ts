@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 
-export type QuestionKind = "event" | "email" | "estimate" | "overflow" | "commitment" | "other";
-export type QuestionInput = { kind: QuestionKind; refType: string; refId: string; prompt: string; options?: string[]; affectedDates?: string[] };
-export type Question = {
+type QuestionKind = "event" | "email" | "estimate" | "overflow" | "commitment" | "other";
+type QuestionInput = { kind: QuestionKind; refType: string; refId: string; prompt: string; options?: string[]; affectedDates?: string[] };
+type Question = {
   id: string; user_id: string; kind: QuestionKind; ref_type: string; ref_id: string; prompt: string;
   status: "open" | "answered" | "dismissed"; answer: string | null; answer_text: string | null; answered_at: string | null;
 };
@@ -21,9 +21,8 @@ export function createQuestion(db: Db, userId: string, q: QuestionInput): Questi
     .get(userId, q.kind, q.refType, q.refId) as Question | undefined;
 }
 export function listQuestions(db: Db, userId: string, status?: Question["status"]): Question[] {
-  return (status
-    ? db.prepare("SELECT * FROM questions WHERE user_id=? AND status=? ORDER BY rowid").all(userId, status)
-    : db.prepare("SELECT * FROM questions WHERE user_id=? ORDER BY rowid").all(userId)) as Question[];
+  return db.prepare("SELECT * FROM questions WHERE user_id=? AND (? IS NULL OR status=?) ORDER BY rowid")
+    .all(userId, status ?? null, status ?? null) as Question[];
 }
 export function answerQuestion(db: Db, userId: string, id: string, answer: string, text?: string): Question | undefined {
   const r = db.prepare(

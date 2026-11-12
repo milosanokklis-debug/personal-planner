@@ -68,3 +68,4 @@ CREATE UNIQUE INDEX idx_todos_source_ref ON todos(user_id, source, source_ref) W
 ALTER TABLE planned_sessions ADD COLUMN category TEXT;
 ALTER TABLE planned_sessions ADD COLUMN todo_id TEXT;
 CREATE INDEX idx_memories_user_status ON memories(user_id, status);
+CREATE UNIQUE INDEX idx_triage_rules_unique ON triage_rules(user_id, origin, COALESCE(calendar_id,''), COALESCE(title_norm,''), COALESCE(sender,''));

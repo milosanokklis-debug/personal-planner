@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 
-export type PriorityInput = { name: string; area: string; weight: number; rank: number; notes?: string };
-export type Priority = PriorityInput & { id: string; user_id: string };
+type PriorityInput = { name: string; area: string; weight: number; rank: number; notes?: string };
+type Priority = PriorityInput & { id: string; user_id: string };
 
 function check(p: Partial<PriorityInput>): void {
   if (p.weight !== undefined && !(Number.isInteger(p.weight) && p.weight >= 1 && p.weight <= 5)) throw new Error("invalid weight");

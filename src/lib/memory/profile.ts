@@ -1,8 +1,8 @@
 import type { Db } from "@/lib/db";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 
-export type Routine = { start: string; end: string; minMin: number };
-export type Profile = {
+type Routine = { start: string; end: string; minMin: number };
+type Profile = {
   sleep: { start: string; end: string; minHours: number };
   routines: Record<"breakfast" | "lunch" | "dinner" | "shower" | "workout", Routine>;
   freeFloorMin: number;
@@ -43,19 +43,26 @@ function merge(base: Obj, patch: Obj): Obj {
   return out;
 }
 const nonNeg = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const mins = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 function checkTimes(path: string, v: unknown): void {
-  if (!isObj(v)) return;
+  if (!isObj(v)) return bad(path);
   for (const k of ["start", "end"]) {
     const s = v[k];
     if (k in v && (typeof s !== "string" || !HHMM.test(s))) bad(`${path}.${k}`);
   }
+  if (typeof v.start === "string" && typeof v.end === "string" && mins(v.start) >= mins(v.end) && path !== "sleep") bad(`${path} window`);
   for (const k of ["minMin", "minHours"]) if (k in v && !nonNeg(v[k])) bad(`${path}.${k}`);
+  if (typeof v.minHours === "number" && v.minHours > 24) bad(`${path}.minHours`);
 }
 function validate(p: Obj): void {
   for (const k of ["freeFloorMin", "projectWeeklyMinMin", "travelBufferMin"]) if (k in p && !nonNeg(p[k])) bad(k);
-  checkTimes("sleep", p.sleep);
-  checkTimes("bestHours", p.bestHours);
-  if (isObj(p.routines)) for (const [n, r] of Object.entries(p.routines)) checkTimes(`routines.${n}`, r);
+  if (typeof p.freeFloorMin === "number" && p.freeFloorMin > 1440) bad("freeFloorMin");
+  if ("sleep" in p) checkTimes("sleep", p.sleep);
+  if ("bestHours" in p) checkTimes("bestHours", p.bestHours);
+  if ("routines" in p) {
+    if (!isObj(p.routines)) bad("routines");
+    else for (const [n, r] of Object.entries(p.routines)) checkTimes(`routines.${n}`, r);
+  }
 }
 function stored(db: Db, userId: string): Obj {
   const row = db.prepare("SELECT data FROM user_profile WHERE user_id=?").get(userId) as { data: string } | undefined;
@@ -69,7 +76,7 @@ function stored(db: Db, userId: string): Obj {
 }
 
 export function getProfile(db: Db, userId: string): Profile {
-  return merge(DEFAULT_PROFILE, stored(db, userId)) as Profile;
+  return merge(structuredClone(DEFAULT_PROFILE) as Obj, stored(db, userId)) as Profile;
 }
 export function setProfile(db: Db, userId: string, patch: Record<string, unknown>): Profile {
   if (!isObj(patch)) bad("not an object");
