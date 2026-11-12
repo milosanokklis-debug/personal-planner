@@ -129,7 +129,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 2, 5
 Owns: src/app/(app)/documents/**, src/components/documents/**, src/components/shell/nav-items.ts, src/proxy.ts, tests/documents/ui.test.tsx, tests/documents/seed.ts, docs/screenshots/gdocs/**
 
-### 7. Merge planner-judgment, bind runner, sync hook, map adapter — status: todo
+### 7. Merge planner-judgment, bind runner, sync hook, map adapter — status: doing (batch: 6; PR #25 merged as e1371a2)
 Goal: after PR #25 merges: merge origin/main; production DocAgent in src/lib/documents/agent.ts using cli's spawnClaude/isolationArgs/claudeBin/envelopeValue (no edit to cli); move the instruction text to src/lib/agent/instructions/doc-extractor.md and register it; one guarded `await pollDocuments(...)` at the end of runSync in src/lib/integrations/run.ts; map adapter.ts to planner-judgment's categories (scholarship/deadline goals → Projects, milestones/todos → Tasks, profile facts → setProfile or its facts list).
 Files: src/lib/documents/agent.ts, src/lib/documents/adapter.ts, src/lib/agent/instructions/doc-extractor.md, src/lib/agent/instructions/index.ts (registration only), src/lib/integrations/run.ts (one call), tests/documents/agent.test.ts, tests/documents/review.test.ts (mapping expectations).
 Accept:
