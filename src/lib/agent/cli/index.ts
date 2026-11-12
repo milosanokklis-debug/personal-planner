@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 export type Plan = {
   sessions: {
@@ -245,9 +246,9 @@ export function childEnv(bin: string): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k) && !drop.test(k))) as NodeJS.ProcessEnv;
 }
 
-export async function runClaude(opts: { bin?: string; context: unknown; timeoutMs?: number }): Promise<PlanResult> {
-  const bin = opts.bin ?? (process.env.PLANNER_CLAUDE_BIN || "claude");
-  const timeoutMs = opts.timeoutMs ?? 240000;
+type Spawned = { ok: true; stdout: string } | { ok: false; error: string; enoent?: boolean };
+
+async function spawnClaude(bin: string, args: string[], input: string, timeoutMs: number): Promise<Spawned> {
   let cwd: string;
   try {
     cwd = await mkdtemp(join(tmpdir(), "planner-agent-"));
@@ -255,22 +256,13 @@ export async function runClaude(opts: { bin?: string; context: unknown; timeoutM
     return { ok: false, error: `could not create temp dir: ${String(e)}` };
   }
   try {
-    const args = [
-      "-p", INSTRUCTIONS,
-      "--model", "sonnet",
-      "--output-format", "json",
-      "--agents", JSON.stringify(AGENTS),
-      "--tools", "Task",
-      "--strict-mcp-config",
-      "--json-schema", JSON.stringify(PLAN_JSON_SCHEMA),
-    ];
-    return await new Promise<PlanResult>((resolve) => {
+    return await new Promise<Spawned>((resolve) => {
       let done = false;
       let out = "";
       let err = "";
       let timedOut = false;
       let killTimer: NodeJS.Timeout | undefined;
-      const finish = (r: PlanResult) => {
+      const finish = (r: Spawned) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
@@ -310,15 +302,99 @@ export async function runClaude(opts: { bin?: string; context: unknown; timeoutM
         if (err.length > MAX_ERR) abort("claude stderr too large");
       });
       child.stdin!.on("error", () => {});
-      child.on("error", (e) => finish({ ok: false, error: `could not run claude: ${e.message}` }));
+      child.on("error", (e) =>
+        finish({ ok: false, error: `could not run claude: ${e.message}`, enoent: (e as NodeJS.ErrnoException).code === "ENOENT" }),
+      );
       child.on("close", (code) => {
         if (timedOut) return finish({ ok: false, error: `claude timed out after ${timeoutMs}ms` });
         if (code !== 0) return finish({ ok: false, error: `claude exited with code ${code}: ${err.trim().slice(0, 300)}` });
-        finish(fromEnvelope(out));
+        finish({ ok: true, stdout: out });
       });
-      child.stdin!.end(JSON.stringify(opts.context));
+      child.stdin!.end(input);
     });
   } finally {
     await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+const claudeBin = (bin?: string) => bin ?? (process.env.PLANNER_CLAUDE_BIN || "claude");
+
+export async function runClaude(opts: { bin?: string; context: unknown; timeoutMs?: number }): Promise<PlanResult> {
+  const args = [
+    "-p", INSTRUCTIONS,
+    "--model", "sonnet",
+    "--output-format", "json",
+    "--agents", JSON.stringify(AGENTS),
+    "--tools", "Task",
+    "--strict-mcp-config",
+    "--json-schema", JSON.stringify(PLAN_JSON_SCHEMA),
+  ];
+  const r = await spawnClaude(claudeBin(opts.bin), args, JSON.stringify(opts.context), opts.timeoutMs ?? 240000);
+  return r.ok ? fromEnvelope(r.stdout) : { ok: false, error: r.error };
+}
+
+const CHAT_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    reply: { type: "string", minLength: 1, maxLength: 4000 },
+    sessions: {
+      type: "array",
+      maxItems: 20,
+      items: {
+        type: "object",
+        properties: { title: { ...str(120), minLength: 1 }, start: date, end: date },
+        required: ["title", "start", "end"],
+      },
+    },
+  },
+  required: ["reply"],
+};
+
+type ChatCliResult ={ ok: true; value: unknown } | { ok: false; error: string; missing?: boolean };
+
+/** One chat turn through the claude CLI. No tools, no subagents; the prompt goes on stdin only. */
+export async function runClaudeChat(opts: {
+  bin?: string;
+  system: string;
+  messages: { role: string; content: string }[];
+  timeoutMs?: number;
+}): Promise<ChatCliResult> {
+  const args = [
+    "-p", "Answer the conversation on stdin as the planning assistant. Output only the JSON object.",
+    "--model", "sonnet",
+    "--output-format", "json",
+    "--tools", "",
+    "--strict-mcp-config",
+    "--json-schema", JSON.stringify(CHAT_JSON_SCHEMA),
+  ];
+  const input = `${opts.system}\n\nConversation (oldest first):\n${opts.messages.map((m) => `[${m.role}] ${m.content}`).join("\n")}`;
+  const r = await spawnClaude(claudeBin(opts.bin), args, input, opts.timeoutMs ?? 120000);
+  if (!r.ok) return { ok: false, error: r.error, missing: r.enoent };
+  let env: unknown;
+  try {
+    env = JSON.parse(r.stdout);
+  } catch {
+    return { ok: false, error: "claude output was not JSON" };
+  }
+  if (typeof env !== "object" || env === null) return { ok: false, error: "claude output was not an object" };
+  const e = env as Obj;
+  if (e.is_error === true || (typeof e.subtype === "string" && e.subtype !== "success")) return { ok: false, error: "claude reported an error" };
+  if (e.structured_output !== undefined && e.structured_output !== null) return { ok: true, value: e.structured_output };
+  if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
+  return { ok: true, value: e.result };
+}
+
+/** True when the claude binary can be found (absolute/relative path or on PATH). Checked lazily per call. */
+export function cliAvailable(): boolean {
+  const b = claudeBin();
+  const ok = (p: string) => {
+    try {
+      accessSync(p, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (b.includes("/")) return ok(b);
+  return (process.env.PATH ?? "").split(delimiter).some((d) => d && ok(join(d, b)));
 }
