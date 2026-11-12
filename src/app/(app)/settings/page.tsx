@@ -37,7 +37,7 @@ export default async function SettingsPage() {
               Timezone: <span className="text-foreground">{row?.timezone || "Not set"}</span>
             </p>
             <Link href="/settings/security" className="w-fit text-accent underline-offset-4 hover:underline">
-              Security &amp; 2FA
+              Security &amp; devices
             </Link>
           </CardContent>
         </Card>
