@@ -15,7 +15,7 @@ Pre-flight: Basic Memory ok.
 - No new deps, no secrets, no force-push, no push to main, no skipped gates.
 
 ## Steps
-### 1. Rename visible text — status: todo
+### 1. Rename visible text — status: done
 Goal: every user-visible product name reads "Golem Planner".
 Files: src/app/layout.tsx (title), src/app/login/page.tsx, src/components/shell/brand.tsx, src/lib/auth/totp.ts, 2FA/sign-in screens, empty states, any manifest/favicon alt, docs per Decided; grep `-i planner` across src/ and docs/ (excluding docs/handoff) and classify each hit as product name vs calendar/identifier/ordinary word.
 Accept:
@@ -28,9 +28,9 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npm test
 Deps: none
 Owns: src/app/**, src/components/shell/**, src/lib/auth/totp.ts, docs/**, tests/core/twofactor.test.ts, public/**
-Status: todo
+Status: done (commit 2cef92a; reviewer + simplicity ran, tests 845 pass)
 
-### 2. Screenshots — status: todo
+### 2. Screenshots — status: done
 Goal: screenshots of /login and the main calendar page at 1440x900 and 390x844 under docs/screenshots/rebrand/ (Playwright, local dev server, seeded test user; no real creds).
 Accept:
 - AC-2.1 Given the dev server, when screenshots are taken, then four PNGs exist and show "Golem Planner".
@@ -40,7 +40,7 @@ Verifier: standard
 Verify: ls docs/screenshots/rebrand
 Deps: 1
 Owns: docs/screenshots/rebrand/**
-Status: todo
+Status: done (commit 0ca58ca; finish pass ba48f32: verify.sh green, both reviewers no blockers)
 
 ## Decisions log
 - Sonnet tier, mechanical: one orchestrator per step.
