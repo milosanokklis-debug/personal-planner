@@ -13,6 +13,11 @@ export interface PollResult {
   errors: number;
 }
 
+/** A 403 is transient only when Google says it is a rate limit; anything else means access is gone. */
+function isTransient403(e: HttpError): boolean {
+  return /rateLimitExceeded|userRateLimitExceeded|dailyLimitExceeded|sharingRateLimitExceeded|quotaExceeded/i.test(e.body ?? "");
+}
+
 export async function pollDocuments(db: Db, userId: string, opts: { agent: DocAgent; now: Date }): Promise<PollResult> {
   const r: PollResult = { checked: 0, skipped: 0, extracted: 0, lost: 0, errors: 0 };
   const checkedAt = opts.now.toISOString();
@@ -52,11 +57,15 @@ export async function pollDocuments(db: Db, userId: string, opts: { agent: DocAg
         modifiedTime: meta.modifiedTime,
         contentHash: hash,
       });
-      updateDocument(db, userId, d.id, { modified_time: meta.modifiedTime, content_hash: hash, last_checked_at: checkedAt });
-      if (res.ok) r.extracted++;
-      else r.errors++;
+      if (res.ok) {
+        updateDocument(db, userId, d.id, { modified_time: meta.modifiedTime, content_hash: hash, last_checked_at: checkedAt });
+        r.extracted++;
+      } else {
+        updateDocument(db, userId, d.id, { last_checked_at: checkedAt });
+        r.errors++;
+      }
     } catch (e) {
-      if (e instanceof HttpError && (e.status === 404 || e.status === 403)) {
+      if (e instanceof HttpError && (e.status === 404 || (e.status === 403 && !isTransient403(e)))) {
         try {
           updateDocument(db, userId, d.id, { status: "lost", last_checked_at: checkedAt });
         } catch {

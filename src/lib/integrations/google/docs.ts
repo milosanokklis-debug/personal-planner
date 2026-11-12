@@ -8,7 +8,6 @@ const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const MAX_EXPORT_CHARS = 200_001;
 
 export interface DriveFileMeta {
-  id: string;
   name: string;
   mimeType: string;
   modifiedTime: string;
@@ -16,7 +15,7 @@ export interface DriveFileMeta {
 }
 
 /** Authorized Drive request. On a 401 it forces one token refresh and retries once. */
-export async function docsFetch(db: Db, userId: string, accountId: string, url: URL): Promise<Response> {
+async function docsFetch(db: Db, userId: string, accountId: string, url: URL): Promise<Response> {
   const token = async (force?: boolean) => {
     const r = await getDocsAccessToken(db, userId, accountId, force ? { force: true } : {});
     if (!r.ok) throw new TokenFailureError(`docs token unavailable: ${r.reason}`, r.reason);
@@ -34,13 +33,26 @@ export async function docsFetch(db: Db, userId: string, accountId: string, url: 
 
 export async function getFileMeta(db: Db, userId: string, accountId: string, fileId: string): Promise<DriveFileMeta> {
   const url = new URL(`${DRIVE}/${encodeURIComponent(fileId)}`);
-  url.searchParams.set("fields", "id,name,mimeType,modifiedTime,webViewLink");
+  url.searchParams.set("fields", "name,mimeType,modifiedTime,webViewLink");
   url.searchParams.set("supportsAllDrives", "true");
   return (await (await docsFetch(db, userId, accountId, url)).json()) as DriveFileMeta;
 }
 
 export async function exportText(db: Db, userId: string, accountId: string, fileId: string): Promise<string> {
   const url = new URL(`${DRIVE}/${encodeURIComponent(fileId)}/export?mimeType=text/plain`);
-  const text = await (await docsFetch(db, userId, accountId, url)).text();
-  return text.slice(0, MAX_EXPORT_CHARS);
+  const res = await docsFetch(db, userId, accountId, url);
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  // UTF-8 is at most 4 bytes per char: stop reading once the cap could be exceeded.
+  const maxBytes = MAX_EXPORT_CHARS * 4;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  await reader.cancel().catch(() => {});
+  return Buffer.concat(chunks).toString("utf8").slice(0, MAX_EXPORT_CHARS);
 }

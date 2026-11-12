@@ -2,6 +2,7 @@ import { originOk, json, readBody } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { addDocument, getGrant, listDocuments } from "@/lib/documents/store";
+import { TokenFailureError } from "@/lib/integrations/errors";
 import { getFileMeta } from "@/lib/integrations/google/docs";
 
 const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
@@ -41,7 +42,8 @@ export async function POST(req: Request) {
         continue;
       }
       added.push(addDocument(db, user.id, { grantId: grant.id, fileId, title: meta.name, webUrl: meta.webViewLink ?? null }));
-    } catch {
+    } catch (e) {
+      if (e instanceof TokenFailureError) return json({ error: "no grant", needsConnect: true }, 404);
       rejected.push({ fileId, reason: "could not read file" });
     }
   }
