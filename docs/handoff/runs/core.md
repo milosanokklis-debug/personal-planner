@@ -131,7 +131,7 @@ Verifier: independent
 Verify: npx vitest run tests/core/twofactor.test.ts && scripts/verify.sh
 Deps: 4, 5
 Owns: src/lib/auth/**, src/app/api/auth/**, src/app/2fa/**, src/app/(app)/settings/security/**, src/middleware.ts, src/proxy.ts, package.json, package-lock.json, tests/core/twofactor.test.ts
-Status: todo
+Status: done (batch 4, branch: worktree-agent-acf9a6c1c3229c5c5, commit 9063803, red 7d0cf7d, VERDICT PASS; merge fix c2ddae3 red fd905bd)
 
 ### 7. Scheduler, contracts and stubs
 Goal: in-process cron at 06:00/12:00/18:00 America/New_York that runs sync then planner per user and records agent_runs; contract types and stubs for the later parts.
