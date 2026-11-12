@@ -1,4 +1,4 @@
-import type { Db } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import { fetchWithRetry, HttpError } from "../http";
 import { getAccessToken } from "./tokens";
 
@@ -7,10 +7,16 @@ export type PlannedSessionInput = {
   title: string;
   start: string;
   end: string;
-  status: string;
-  external_event_id: string | null;
 };
-export type WriteResult = { status: "ok" | "skipped" | "error"; created: number; updated: number; deleted: number; error?: string };
+type Row = PlannedSessionInput & { status: string; external_event_id: string | null };
+export type WriteResult = {
+  status: "ok" | "skipped" | "error";
+  created: number;
+  updated: number;
+  deleted: number;
+  errors: string[];
+  error?: string;
+};
 
 const API = "https://www.googleapis.com/calendar/v3";
 type GEvent = {
@@ -38,12 +44,20 @@ export function plannerHostAccountId(db: Db, userId: string): string | null {
 }
 
 export async function writePlannedSessions(
-  db: Db,
   user: { id: string },
-  sessions: PlannedSessionInput[],
+  input: PlannedSessionInput[],
+  ctx?: { db?: Db },
 ): Promise<WriteResult> {
-  const out: WriteResult = { status: "ok", created: 0, updated: 0, deleted: 0 };
+  const out: WriteResult = { status: "ok", created: 0, updated: 0, deleted: 0, errors: [] };
   try {
+    const db = ctx?.db ?? getDb();
+    const sessions: Row[] = [];
+    for (const s of input) {
+      const r = db.prepare("SELECT status, external_event_id FROM planned_sessions WHERE id=? AND user_id=?").get(s.id, user.id) as
+        | { status: string; external_event_id: string | null }
+        | undefined;
+      if (r) sessions.push({ ...s, status: r.status, external_event_id: r.external_event_id });
+    }
     const hostId = plannerHostAccountId(db, user.id);
     const acct = hostId
       ? (db.prepare("SELECT id,meta FROM linked_accounts WHERE id=? AND user_id=?").get(hostId, user.id) as
@@ -53,7 +67,10 @@ export async function writePlannedSessions(
     if (!acct) return { ...out, status: "skipped" };
 
     const tok = await getAccessToken(db, user.id, acct.id);
-    if (!tok.ok) return { ...out, status: "error", error: `google token unavailable: ${tok.reason}` };
+    if (!tok.ok) {
+      const m = `google token unavailable: ${tok.reason}`;
+      return { ...out, status: "error", error: m, errors: [m] };
+    }
 
     const call = async <T>(method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
       const url = new URL(`${API}${path}`);
@@ -157,15 +174,20 @@ export async function writePlannedSessions(
     }
 
     // orphans: Planner events whose session no longer exists for this user
-    const known = new Set((db.prepare("SELECT id FROM planned_sessions WHERE user_id=?").all(user.id) as { id: string }[]).map((r) => r.id));
+    const known = new Map((db.prepare("SELECT id,status FROM planned_sessions WHERE user_id=?").all(user.id) as { id: string; status: string }[]).map((r) => [r.id, r.status]));
     for (const e of existing) {
       const sid = e.extendedProperties?.private?.plannerSessionId;
-      if (!sid || known.has(sid) || gone.has(e.id)) continue;
+      if (!sid || gone.has(e.id)) continue;
+      const st = known.get(sid);
+      if (st !== undefined && st !== "skipped") continue;
       await del(calId, e.id);
+      gone.add(e.id);
+      if (st !== undefined) setExt(sid, null);
       out.deleted++;
     }
     return out;
   } catch (e) {
-    return { ...out, status: "error", error: e instanceof Error ? e.message : "unknown error" };
+    const m = e instanceof Error ? e.message : "unknown error";
+    return { ...out, status: "error", error: m, errors: [m] };
   }
 }
