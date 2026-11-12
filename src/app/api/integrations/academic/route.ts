@@ -2,6 +2,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { getDb } from "@/lib/db";
 import { addAcademicSource, addManualPeriod } from "@/lib/integrations/academic";
+import { removeAcademicPeriod } from "@/lib/integrations/store";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ["term", "break", "holiday", "finals"] as const;
@@ -28,7 +29,9 @@ export async function POST(req: Request, _ctx?: unknown) {
     }
     if (!Array.isArray(b.periods) || b.periods.length === 0) return json({ error: "url or periods required" }, 400);
     // Validate everything first so a bad entry stores nothing.
-    const items = (b.periods as Record<string, unknown>[]).map((p) => {
+    const items = (b.periods as unknown[]).map((raw) => {
+      if (!raw || typeof raw !== "object") throw new Error("invalid period");
+      const p = raw as Record<string, unknown>;
       const s = day(p?.start);
       const e = day(p?.end);
       if (s === null || e === null) throw new Error("Dates must be real YYYY-MM-DD dates");
@@ -43,7 +46,15 @@ export async function POST(req: Request, _ctx?: unknown) {
       };
     });
     const ids: string[] = [];
-    for (const it of items) ids.push((await addManualPeriod(db, u.id, it)).id);
+    // addManualPeriod is async (sync body), so db.transaction() can't wrap awaits; use explicit BEGIN.
+    db.exec("BEGIN");
+    try {
+      for (const it of items) ids.push((await addManualPeriod(db, u.id, it)).id);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
     return json({ id: ids[0], ids }, 201);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "invalid request" }, 400);
@@ -56,7 +67,11 @@ export async function DELETE(req: Request, _ctx?: unknown) {
   if (u instanceof Response) return u;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return json({ error: "id required" }, 400);
-  const r = getDb().prepare("DELETE FROM academic_periods WHERE id=? AND user_id=?").run(id, u.id);
-  if (r.changes === 0) return json({ error: "not found" }, 404);
+  const db = getDb();
+  const row = db.prepare("SELECT source, external_id FROM academic_periods WHERE id=? AND user_id=?").get(id, u.id) as
+    | { source: string; external_id: string }
+    | undefined;
+  if (!row) return json({ error: "not found" }, 404);
+  removeAcademicPeriod(db, u.id, row.source, row.external_id);
   return json({ ok: true });
 }
