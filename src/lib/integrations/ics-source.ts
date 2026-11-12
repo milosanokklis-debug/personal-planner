@@ -29,6 +29,16 @@ export function insertAccount(
   return id;
 }
 
+export class DecryptError extends Error {}
+const DECRYPT_MSG = "stored credentials could not be decrypted; reconnect this account";
+const dec = (v: string) => {
+  try {
+    return decrypt(v);
+  } catch {
+    throw new DecryptError(DECRYPT_MSG);
+  }
+};
+
 export type AccountRow = { meta: Record<string, unknown>; token: string | null };
 
 export function loadAccount(db: Db, userId: string, id: string, provider: "canvas" | "ics"): AccountRow | null {
@@ -36,15 +46,16 @@ export function loadAccount(db: Db, userId: string, id: string, provider: "canva
     .prepare("SELECT meta, access_token_enc FROM linked_accounts WHERE id=? AND user_id=? AND provider=?")
     .get(id, userId, provider) as { meta: string; access_token_enc: string | null } | undefined;
   if (!r) return null;
-  return { meta: JSON.parse(r.meta) as Record<string, unknown>, token: r.access_token_enc ? decrypt(r.access_token_enc) : null };
+  return { meta: JSON.parse(r.meta) as Record<string, unknown>, token: r.access_token_enc ? dec(r.access_token_enc) : null };
 }
 
 export const metaUrl = (m: Record<string, unknown>, key = "urlEnc"): string | null =>
-  typeof m[key] === "string" ? decrypt(m[key] as string) : null;
+  typeof m[key] === "string" ? dec(m[key] as string) : null;
 
 export const hostOf = (url: string) => new URL(url).host;
 
 function safeMessage(e: unknown, secrets: string[]): string {
+  if (e instanceof DecryptError) return DECRYPT_MSG;
   let m = e instanceof HttpError ? `HTTP ${e.status}` : e instanceof Error ? e.message : "Sync failed";
   for (const s of secrets) if (s) m = m.split(s).join("[redacted]");
   return m.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[url]").slice(0, 200) || "Sync failed";
@@ -63,8 +74,14 @@ export async function runAccountSync(
   try {
     res = { status: "ok", ...(await body()) };
   } catch (e) {
-    reauth = e instanceof HttpError && e.status === 401;
-    res = { status: "error", added: 0, updated: 0, removed: 0, error: safeMessage(e, secrets()) };
+    reauth = e instanceof DecryptError || (e instanceof HttpError && e.status === 401);
+    let error: string;
+    try {
+      error = safeMessage(e, secrets());
+    } catch {
+      error = "Sync failed";
+    }
+    res = { status: "error", added: 0, updated: 0, removed: 0, error };
   }
   try {
     if (res.status === "ok")
