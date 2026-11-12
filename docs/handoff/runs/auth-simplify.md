@@ -22,7 +22,7 @@ Pre-flight: Basic Memory ok; orchestrator spawned coder + reviewer OK; gh auth o
 - No new deps, no secrets, no force-push, no push to main, no skipped gates. No real Google credentials; tests mock Google.
 
 ## Steps
-### 1. Remove the app's own 2FA; add signed-in devices — status: todo
+### 1. Remove the app's own 2FA; add signed-in devices — status: doing
 batch: 1
 Goal: Google sign-in creates a usable session directly; all TOTP/recovery/trusted-device code, pages, routes and tables are gone; Settings › Security lists and revokes signed-in sessions.
 Files: src/lib/auth/session.ts, src/lib/auth/{totp,recovery,trusted-devices}.ts (delete), src/lib/auth/origin.ts, src/app/api/auth/2fa/** (delete), src/app/api/auth/sessions/route.ts (new), src/app/api/auth/google/callback/route.ts (drop trusted-device / redirect to /calendar), src/app/2fa/** (delete), src/app/(app)/settings/**, src/proxy.ts, src/lib/db/migrations/auth-0001-drop-2fa.sql, tests.
@@ -63,7 +63,7 @@ Deps: 1
 Owns: src/app/api/auth/google/**, src/lib/auth/**, src/app/(app)/accounts/account-card.tsx, tests/core/auth*
 Status: todo
 
-### 3. Public /privacy and /terms pages + sign-in footer links — status: todo
+### 3. Public /privacy and /terms pages + sign-in footer links — status: doing
 batch: 1
 Goal: static, signed-out, plain-language privacy policy and terms, linked from the sign-in page footer, styled with the existing tokens/components.
 Files: src/app/privacy/page.tsx, src/app/terms/page.tsx, src/app/login/page.tsx (footer links), .env.example (SUPPORT_EMAIL), tests.
@@ -78,7 +78,8 @@ Verifier: standard
 Verify: npx vitest run tests/core/legal-pages.test.tsx && npm run typecheck && npm run lint && npm run build
 Deps: none
 Owns: src/app/privacy/**, src/app/terms/**, src/app/login/**, .env.example, tests/core/legal-pages.test.tsx
-Status: todo
+branch: auth-step3
+Status: done, not merged (RED 3c5f1bb, lock checked; commit 461e224; reviewer + simplicity ran; privacy discloses the Assistant sends data to Anthropic; pages force-dynamic for SUPPORT_EMAIL)
 
 ### 4. Docs — status: todo
 batch: 3
