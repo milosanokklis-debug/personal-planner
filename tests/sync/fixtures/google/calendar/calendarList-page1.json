@@ -1,0 +1,3 @@
+{"kind":"calendar#calendarList","nextPageToken":"clpage2","items":[
+{"kind":"calendar#calendarListEntry","id":"ada@example.com","summary":"Ada Tester","backgroundColor":"#9fe1e7","primary":true,"accessRole":"owner"},
+{"kind":"calendar#calendarListEntry","id":"c_school123@group.calendar.google.com","summary":"CS Classes","backgroundColor":"#f83a22","accessRole":"owner"}]}

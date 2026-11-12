@@ -1,0 +1,3 @@
+{"kind":"calendar#events","nextSyncToken":"SYNC-2","items":[
+{"kind":"calendar#event","id":"evt1","status":"cancelled"},
+{"kind":"calendar#event","id":"evt4","status":"confirmed","htmlLink":"https://www.google.com/calendar/event?eid=ZXZ0NA","summary":"Lunch","start":{"dateTime":"2026-03-13T12:00:00Z"},"end":{"dateTime":"2026-03-13T13:00:00Z"}}]}

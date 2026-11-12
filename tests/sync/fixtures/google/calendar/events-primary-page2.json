@@ -1,0 +1,2 @@
+{"kind":"calendar#events","nextSyncToken":"SYNC-1","items":[
+{"kind":"calendar#event","id":"evt3","status":"confirmed","htmlLink":"https://www.google.com/calendar/event?eid=ZXZ0Mw","summary":"Dentist","start":{"dateTime":"2026-03-12T15:00:00Z"},"end":{"dateTime":"2026-03-12T16:00:00Z"}}]}
