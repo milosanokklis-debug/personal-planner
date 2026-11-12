@@ -250,6 +250,8 @@ describe("Google write", () => {
 
   it("AC-5.7 writePlannedSessions throwing: status ok with a warning, sessions kept", async () => {
     const db = basic();
+    // only task/project blocks are pushed (V5), so give the run a task to place
+    db.prepare(`INSERT INTO todos(id,user_id,title,source,source_ref,due_at,estimate_min) VALUES('t1',?,'Write report','canvas','cv1','2026-11-16T22:00:00Z',120)`).run(USER.id);
     const fn = vi.fn(async (...args: unknown[]) => {
       void args;
       throw new Error("calendar down");

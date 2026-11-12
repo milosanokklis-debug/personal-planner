@@ -65,6 +65,12 @@ function canvasTasks(events: { id: string; title: string | null; end: string }[]
   }));
 }
 
+function markJudged(db: Db, uid: string, emails: { id?: unknown }[]) {
+  const mark = db.prepare("UPDATE email_items SET judged_at = ? WHERE id = ? AND user_id = ?");
+  const at = new Date().toISOString();
+  db.transaction(() => { for (const e of emails) mark.run(at, String(e.id), uid); })();
+}
+
 /** Extract: rules first, then the extractor agent; on failure the rule-based fallback. Returns the warning, if any. */
 async function extract(db: Db, uid: string, now: Date): Promise<{ warning: string | null; agent: "ok" | "fallback" }> {
   applyRules(db, uid, selectForExtraction(db, uid));
@@ -73,11 +79,13 @@ async function extract(db: Db, uid: string, now: Date): Promise<{ warning: strin
   if (r.ok) {
     applyExtraction(db, uid, r.data, ectx.events);
     createEmailTodos(db, uid, r.data.tasks);
+    markJudged(db, uid, ectx.emails);
     return { warning: null, agent: "ok" };
   }
   fallbackClassify(db, uid, ectx.events);
   createEmailTodos(db, uid);
   createEmailTodos(db, uid, canvasTasks(ectx.assignments));
+  markJudged(db, uid, ectx.emails);
   return { warning: `extractor unavailable (${r.error.slice(0, 120)}); used rule-based classification`, agent: "fallback" };
 }
 
@@ -238,7 +246,7 @@ async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string,
     .prepare(
       `SELECT id, title, "start", "end" FROM planned_sessions
        WHERE user_id = ? AND status != 'skipped' AND "end" > ? AND "start" < ?
-         AND (source = 'user' OR category IS NULL OR category NOT IN ('fixed','soft')) ORDER BY "start", id`,
+         AND (category IS NULL OR category IN ('task','project')) ORDER BY "start", id`,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {

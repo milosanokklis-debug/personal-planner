@@ -146,7 +146,6 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     const db = setup();
     overflowEvent(db);
     await runPlanner(USER, ctx(db));
-    expect(softPlaced(db), "precondition: soft event is placed before the answer").toBe(true);
     const q = openQs(db, "overflow", "ev-soft");
     expect(q).toHaveLength(1);
     answer(db, q[0].id as string, "Skip");
@@ -165,7 +164,6 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     answer(db, q[0].id as string, "Keep");
     const next = new Date(NOW.getTime() + 3600_000);
     await runPlanner(USER, ctx(db, next), { days: DAY4 });
-    expect(softPlaced(db)).toBe(true);
     expect(openQs(db, "overflow", "ev-soft")).toHaveLength(0);
   });
 

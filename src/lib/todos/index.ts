@@ -75,7 +75,7 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   const today = etDay(now.toISOString());
   carryOver(db, userId, today);
   const sessions = (
-    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? AND status <> 'skipped' ORDER BY "start"`).all(userId) as {
+    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND (category IS NULL OR category IN ('task','project')) ORDER BY "start"`).all(userId) as {
       id: string;
       title: string;
       start: string;
@@ -120,7 +120,7 @@ export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): Da
   const hi = etMidnightISO(new Date(Date.parse(`${dayISO}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10));
   const sessions = db
     .prepare(
-      `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? ORDER BY "start"`,
+      `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? AND (category IS NULL OR category IN ('task','project')) ORDER BY "start"`,
     )
     .all(userId, lo, hi) as Omit<DaySession, "todos">[];
   const anytime = (

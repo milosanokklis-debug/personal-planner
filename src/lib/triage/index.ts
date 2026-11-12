@@ -157,7 +157,7 @@ export function estimateRatios(db: Db, userId: string): Record<string, number> {
 
 export function buildExtractorContext(db: Db, userId: string, now: string): ExtractorContext {
   const emails = (db.prepare(
-    "SELECT id, sender, subject, snippet, received_at, extracted, link_url FROM email_items WHERE user_id=? ORDER BY received_at DESC, id LIMIT ?",
+    "SELECT id, sender, subject, snippet, received_at, extracted, link_url FROM email_items WHERE user_id=? AND judged_at IS NULL ORDER BY received_at ASC, id LIMIT ?",
   ).all(userId, MAX_EMAILS) as (Record<string, unknown> & { extracted: string | null })[])
     .map((m) => ({ ...m, extracted: m.extracted ? safeJson(m.extracted) : null }));
   const assignments = db.prepare(

@@ -44,6 +44,13 @@ const run = (db: Db, now = NOW) => runPlanner(USER, { runId: randomUUID(), trigg
 const all = (db: Db, sql: string, ...a: unknown[]) => db.prepare(sql).all(...a) as Row[];
 const sessions = (db: Db) => all(db, 'SELECT * FROM planned_sessions WHERE user_id=? ORDER BY "start", id', A);
 const ms = (v: unknown) => Date.parse(v as string);
+/** V1: fixed/soft events are planner inputs, never stored sessions; planned work must not overlap them. */
+function expectFixedInput(db: Db, evId: string, title: string) {
+  const ev = all(db, 'SELECT "start", "end" FROM events WHERE id=?', evId)[0]!;
+  expect(sessions(db).some((s) => s.title === title), `${title} is not stored`).toBe(false);
+  const overlapping = sessions(db).filter((s) => s.category === "task" || s.category === "project" || s.category === "routine").filter((s) => ms(s.start) < ms(ev.end) && ms(s.end) > ms(ev.start));
+  expect(overlapping, `work placed around ${title}`).toEqual([]);
+}
 const cls = (db: Db, id: string) => getTriage(db, A, id)?.class;
 
 describe("AC-8.1 planner judgment end to end", () => {
@@ -58,8 +65,7 @@ describe("AC-8.1 planner judgment end to end", () => {
     expect(kept).toEqual(expect.arrayContaining(["ev-class", "ev-shift", "ev-exam", "ev-meeting", "ev-club", "ev-mine"]));
     expect(noise.sort()).toEqual(["ev-declined", "ev-dup", "ev-newsletter", "ev-ooo"]);
     const titles = sessions(db).map((s) => s.title);
-    expect(titles).toContain("CS 101 Lecture");
-    expect(titles.filter((t) => t === "CS 101 Lecture")).toHaveLength(1);
+    expectFixedInput(db, "ev-class", "CS 101 Lecture");
     for (const t of ["Faculty mixer", "Sam OOO", "Newsletter launch party (invite)"]) expect(titles).not.toContain(t);
     expect(sessions(db).every((s) => s.source === "deterministic")).toBe(true);
   });
@@ -73,7 +79,7 @@ describe("AC-8.1 planner judgment end to end", () => {
     const q = listQuestions(db, A, "open").find((x) => x.ref_id === "ev-office");
     expect(q, "ask event raised a question").toBeDefined();
     const before = sessions(db);
-    expect(before.some((s) => s.title === "Office hours")).toBe(true);
+    expectFixedInput(db, "ev-office", "Office hours");
     db.prepare("UPDATE questions SET affected_dates=? WHERE id=?").run(JSON.stringify(["2026-02-05"]), q!.id);
     // what POST /api/questions/[id] does for skip_all on an event
     expect(answerQuestion(db, A, q!.id, "skip_all")).toBeDefined();
@@ -142,6 +148,6 @@ describe("AC-8.1 planner judgment end to end", () => {
     expect(listQuestions(without, A, "open").some((q) => q.ref_id === "ev-shift")).toBe(true);
     const withJob = await run1("barista at Bean Co");
     expect(cls(withJob, "ev-shift")).toBe("essential");
-    expect(sessions(withJob).some((s) => s.title === "Bean Co shift")).toBe(true);
+    expectFixedInput(withJob, "ev-shift", "Bean Co shift");
   });
 });

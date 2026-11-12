@@ -62,6 +62,7 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     );
     for (const b of a.blocks) {
       if (Date.parse(b.end) <= nowMs || !inDays(b.start)) continue;
+      if (b.category === "fixed" || b.category === "soft") continue; // events are placement inputs, never stored
       const k = key(b);
       const ids = pool.get(k) ?? [];
       const hit = ids.find((id) => replaceableIds.has(id)) ?? ids[0];

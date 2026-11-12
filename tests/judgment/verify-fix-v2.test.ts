@@ -8,7 +8,8 @@ function seed() {
   const ins = db.prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source,category) VALUES(?,?,?,?,?,'planned',0,'deterministic',?)`);
   const cats = ["task", "project", "routine", "free", "fixed", "soft"];
   cats.forEach((c, i) => ins.run(`s-${c}`, A, `Block ${c}`, `2026-02-03T${String(15 + i).padStart(2, "0")}:00:00Z`, `2026-02-03T${String(15 + i).padStart(2, "0")}:30:00Z`, c));
-  upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Loose todo", dueAt: null });
+  upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Loose todo", });
+  db.prepare("UPDATE todos SET created_at=? WHERE user_id=? AND source_ref=?").run("2026-02-03T15:00:00Z", A, "cv");
   return db;
 }
 

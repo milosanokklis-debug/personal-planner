@@ -112,18 +112,15 @@ describe("AC-5.1 extract -> place -> validate -> review -> apply", () => {
     expect(s.length).toBeGreaterThan(5);
     for (const x of s) {
       expect(x.source, String(x.title)).toBe("deterministic");
-      expect(["fixed", "soft", "routine", "task", "project", "free"], String(x.title)).toContain(x.category);
+      expect(["routine", "task", "project", "free"], String(x.title)).toContain(x.category);
     }
     const lecture = s.filter((x) => x.title === "CS 101 Lecture");
-    expect(lecture).toHaveLength(1); // the cross-calendar duplicate is noise
-    expect(lecture[0].category).toBe("fixed");
-    expect(ms(lecture[0].start)).toBe(ms("2026-02-02T14:00:00Z"));
+    expect(lecture).toHaveLength(0); // events are placement inputs, never stored as sessions (V1)
     for (const t of ["Faculty mixer", "Sam OOO", "Newsletter launch party (invite)"]) expect(s.some((x) => x.title === t), t).toBe(false);
     // noise (the all-day "Sam OOO" covers Fri) is not planned around: Friday still has routine blocks
     expect(s.some((x) => day(x.start) === "2026-02-06" && x.category === "routine")).toBe(true);
     const office = s.find((x) => x.title === "Office hours");
-    expect(office?.category).toBe("soft");
-    expect(ms(office?.start)).toBe(ms("2026-02-05T15:00:00Z"));
+    expect(office).toBeUndefined();
     expect(h.validated.length).toBeGreaterThanOrEqual(1);
     expect(h.validated.flat().filter((v) => v.severity === "error")).toEqual([]);
     expect(r.summary.warnings?.join(" ")).toContain("Dinner looks thin on Wednesday");
@@ -153,7 +150,7 @@ describe("AC-5.2 failures degrade to warnings", () => {
     expect(all(db, "SELECT 1 FROM questions WHERE user_id=? AND ref_id='ev-office'", A)).toHaveLength(1);
     expect(all(db, "SELECT title FROM todos WHERE user_id=? AND source='email'", A).map((t) => t.title)).toContain("Submit housing form");
     const s = sessions(db);
-    expect(s.some((x) => x.title === "CS 101 Lecture" && x.category === "fixed")).toBe(true);
+    expect(s.some((x) => x.category === "fixed" || x.category === "soft")).toBe(false);
     expect(s.every((x) => x.source === "deterministic")).toBe(true);
   });
 
@@ -175,7 +172,7 @@ describe("AC-5.3 answered question re-places only its dates", () => {
     seedWeek(db, A);
     expect((await run(db)).status).toBe("ok");
     const before = sessions(db);
-    expect(before.some((x) => x.title === "Office hours")).toBe(true);
+    expect(before.some((x) => x.title === "Office hours")).toBe(false);
     const q = createQuestion(db, A, { kind: "event", refType: "event", refId: "ev-office", prompt: "Do you need Office hours?", affectedDates: ["2026-02-05"] })!;
     answerQuestion(db, A, q.id, "skip_all");
     db.prepare("UPDATE questions SET answered_at=? WHERE id=?").run("2026-02-02T09:30:00.000Z", q.id);
