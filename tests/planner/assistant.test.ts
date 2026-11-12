@@ -66,6 +66,7 @@ const routes = async () => ({
 
 beforeEach(() => {
   process.env.ANTHROPIC_API_KEY = KEY;
+  process.env.PLANNER_CLAUDE_BIN = "/nonexistent/claude";
   fetchMock.mockReset().mockImplementation(async () => okReply());
   vi.stubGlobal("fetch", fetchMock);
   const db = getDb();
@@ -77,6 +78,7 @@ beforeEach(() => {
   login("u1");
 });
 afterEach(() => {
+  delete process.env.PLANNER_CLAUDE_BIN;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -97,7 +99,7 @@ describe("assistant backend", () => {
   it("AC-6.1 key set: GET returns enabled, default haiku, zero spend and empty history", async () => {
     const { GET } = await routes();
     const body = await (await GET(get())).json();
-    expect(body).toEqual({ enabled: true, model: "haiku", monthSpendUsd: 0, history: [] });
+    expect(body).toMatchObject({ enabled: true, model: "haiku", monthSpendUsd: 0, history: [] });
   });
 
   it("AC-6.2 invalid JSON from haiku retries once with claude-sonnet-5-5 and returns the valid reply", async () => {

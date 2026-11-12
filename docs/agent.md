@@ -63,8 +63,19 @@ change `Task` to `Agent` in `src/lib/agent/cli/index.ts`.
 
 ## Assistant
 
-- It needs `ANTHROPIC_API_KEY` in the server `.env` only. Without it the assistant is disabled (the API answers 503).
+- With `ANTHROPIC_API_KEY` in the server `.env` it answers through the API. Without a key it falls back to the Claude Code CLI; it is disabled (503) only when neither works.
 - The default model is Haiku. If a Haiku reply is not valid, it retries once with Sonnet.
 - Each user can choose Haiku or Sonnet (`prefs.planner.assistantModel`).
 - The month's spend estimate is summed from the `assistant_usage` table using a built-in price table.
 - Limit: 30 requests per hour per user. Failed requests count too.
+
+### Claude Code fallback
+
+- The assistant uses the Claude Code CLI (your subscription) instead of the API when:
+  the key is unset, the API returns 401/403, a billing or credit error, or a network error or 5xx that persists after one retry.
+- It does not fall back on 429, 400 or invalid output. Those keep the normal behaviour (Haiku then Sonnet retry, then 502).
+- Log in once on the server: `docker compose exec app claude login`.
+- Set `PLANNER_CLAUDE_BIN` to use a different binary than `claude`.
+- The CLI always runs Sonnet (`--model sonnet`) with no tools and a 120 second timeout. The Haiku/Sonnet choice applies to the API only.
+- Subscription usage limits apply. CLI asks are logged with cost 0 and shown as "N asks via Claude Code subscription (not billed)".
+- The page badge shows which backend answered: "Claude Code subscription" or "API key".

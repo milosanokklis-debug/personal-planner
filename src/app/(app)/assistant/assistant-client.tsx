@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Model = "haiku" | "sonnet";
+type Backend = "api" | "cli";
 type Proposal = { title: string; start: string; end: string };
 type Turn = { role: string; content: string; proposals?: Proposal[] };
 type Session = { id: string; title: string; start: string; end: string; status: string; locked: number; source: string };
@@ -77,6 +78,9 @@ export function AssistantClient() {
   const [enabled, setEnabled] = useState(false);
   const [model, setModel] = useState<Model>("haiku");
   const [spend, setSpend] = useState(0);
+  const [cliAsks, setCliAsks] = useState(0);
+  const [serverBackend, setServerBackend] = useState<Backend>("api");
+  const [lastBackend, setLastBackend] = useState<Backend | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -100,12 +104,15 @@ export function AssistantClient() {
   }, []);
 
   const loadAssistant = useCallback(async () => {
+    setLastBackend(null);
     try {
       const r = await call("/api/assistant", "GET");
       if (!r.ok) throw new Error("load");
       setEnabled(!!r.data.enabled);
       setModel(r.data.model === "sonnet" ? "sonnet" : "haiku");
       setSpend(Number(r.data.monthSpendUsd) || 0);
+      setCliAsks(Number(r.data.cliAsks) || 0);
+      setServerBackend((r.data.backend as Backend | undefined) ?? "api");
       setTurns((r.data.history as Turn[] | undefined) ?? []);
       setLoadError(false);
     } catch {
@@ -134,6 +141,7 @@ export function AssistantClient() {
       const r = await call("/api/assistant", "POST", { message });
       if (!r.ok) {
         setChatErr(chatError(r.status));
+        setLastBackend(null);
         if (r.status === 503) setEnabled(false);
         if (r.status === 429 || r.status === 502) restore(message);
       } else {
@@ -141,11 +149,16 @@ export function AssistantClient() {
           ...t,
           { role: "assistant", content: String(r.data.reply ?? ""), proposals: r.data.sessions as Proposal[] | undefined },
         ]);
+        setLastBackend((r.data.backend as Backend | undefined) ?? "api");
         const g = await call("/api/assistant", "GET");
-        if (g.ok) setSpend(Number(g.data.monthSpendUsd) || 0);
+        if (g.ok) {
+          setSpend(Number(g.data.monthSpendUsd) || 0);
+          setCliAsks(Number(g.data.cliAsks) || 0);
+        }
       }
     } catch {
       setChatErr(chatError(0));
+      setLastBackend(null);
       restore(message);
     }
     setSending(false);
@@ -180,6 +193,7 @@ export function AssistantClient() {
     btns[next === "haiku" ? 0 : 1]?.focus();
   }
 
+  const activeBackend = lastBackend ?? serverBackend;
   const review = (sessions ?? []).filter((s) => s.source !== "user" && s.status === "planned");
 
   return (
@@ -207,6 +221,10 @@ export function AssistantClient() {
         ) : (
           <Card className="min-h-[28rem] lg:h-[calc(100dvh-12rem)]">
             <h2 id="chat-title" className="sr-only">Chat</h2>
+            <p className="w-fit rounded-pill border border-border-strong px-2 py-0.5 text-2xs text-muted">
+              <span className="sr-only">Answering with: </span>
+              {activeBackend === "cli" ? "Claude Code subscription" : "API key"}
+            </p>
             <div
               ref={logRef}
               role="log"
@@ -220,7 +238,11 @@ export function AssistantClient() {
               {turns.map((t, i) => (
                 <TurnView key={i} turn={t} onAdded={loadSessions} />
               ))}
-              {sending && <p className="text-muted" role="status">Thinking…</p>}
+              {sending && (
+                <p className="text-muted" role="status">
+                  {activeBackend === "cli" ? "Thinking… (Claude Code can take up to 2 minutes)" : "Thinking…"}
+                </p>
+              )}
             </div>
             {chatErr && <p role="alert" className="text-danger">{chatErr}</p>}
             <form onSubmit={send} className="flex items-end gap-2">
@@ -285,6 +307,9 @@ export function AssistantClient() {
             </div>
             {modelErr && <p role="alert" className="text-danger">{modelErr}</p>}
             <p className="text-muted">Estimated spend this month {usd.format(spend)}</p>
+            <p className="text-muted">
+              {cliAsks} {cliAsks === 1 ? "ask" : "asks"} via Claude Code subscription (not billed)
+            </p>
           </CardContent>
         </Card>
       </div>

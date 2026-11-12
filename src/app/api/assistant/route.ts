@@ -1,4 +1,4 @@
-import { chat, assistantEnabled, getModel, history, monthSpend, reserveSlot, MAX_MESSAGE } from "@/lib/agent/assistant";
+import { chat, assistantEnabled, backend, cliAsks, getModel, history, monthSpend, reserveSlot, MAX_MESSAGE } from "@/lib/agent/assistant";
 import { json, originOk } from "@/lib/auth/origin";
 import { readCappedBody } from "@/lib/planner/body";
 import { requireApiUser } from "@/lib/auth/session";
@@ -10,6 +10,8 @@ export async function GET(_req: Request) {
   const db = getDb();
   return json({
     enabled: assistantEnabled(),
+    backend: backend(),
+    cliAsks: cliAsks(db, user.id),
     model: getModel(db, user.id),
     monthSpendUsd: monthSpend(db, user.id),
     history: history(db, user.id),
