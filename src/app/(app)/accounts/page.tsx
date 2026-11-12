@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <>
       <PageHeader title="Accounts" />
-      <div className="flex flex-col gap-6 p-4 md:p-8">
+      <div className="flex flex-col gap-6 p-4 md:p-8 w-full max-w-screen-2xl">
         {one(sp.linked) === "google" ? (
           <p role="status" className="rounded-xl border border-success/40 bg-surface px-4 py-3 text-md text-success">
             Google account linked.

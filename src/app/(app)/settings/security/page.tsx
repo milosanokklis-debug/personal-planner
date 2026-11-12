@@ -13,7 +13,7 @@ export default async function SecurityPage() {
   const sessions: SessionListRow[] = listUserSessions(user.id, currentId);
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 sm:p-6">
+    <div className="flex flex-col gap-6 p-4 md:p-8 w-full max-w-screen-2xl">
       <h1 className="text-2xl font-semibold">Security &amp; devices</h1>
       <SecuritySettings initialSessions={sessions} />
     </div>

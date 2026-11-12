@@ -17,7 +17,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Priorities" />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
+      <div className="grid grid-cols-1 items-start gap-6 p-4 md:p-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] w-full max-w-screen-2xl">
         <PrioritiesManager initialPriorities={priorities} />
       </div>
     </>

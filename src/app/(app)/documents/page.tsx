@@ -29,7 +29,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Documents" />
-      <div className="p-4 md:p-8">
+      <div className="p-4 md:p-8 w-full max-w-screen-2xl">
         <Suspense>
           <DocumentsView accounts={accounts} documents={documents} />
         </Suspense>

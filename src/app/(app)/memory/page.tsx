@@ -32,8 +32,8 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Memory" />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
-        <Link href="/priorities" className="w-fit text-accent underline-offset-4 hover:underline">
+      <div className="grid grid-cols-1 items-start gap-6 p-4 md:p-8 xl:grid-cols-2 w-full max-w-screen-2xl">
+        <Link href="/priorities" className="w-fit text-accent xl:col-span-full underline-offset-4 hover:underline">
           Set your priorities
         </Link>
         <ProfileEditor
