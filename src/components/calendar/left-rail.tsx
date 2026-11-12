@@ -5,7 +5,7 @@ import { SESSIONS_ID } from "@/components/calendar/rail-filter";
 import type { RailCalendar } from "@/components/calendar/rail-filter";
 import { SESSION_TONE } from "@/components/calendar/tone";
 
-export type LeftRailProps = {
+type LeftRailProps = {
   date: string;
   today: string;
   calendars: RailCalendar[];

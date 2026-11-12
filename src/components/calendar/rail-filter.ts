@@ -17,7 +17,7 @@ export function filterHidden<T extends CalItem>(items: T[], hidden: ReadonlySet<
   });
 }
 
-export type MiniDay = { date: string; inMonth: boolean; isToday: boolean; isSelected: boolean; href: string };
+type MiniDay ={ date: string; inMonth: boolean; isToday: boolean; isSelected: boolean; href: string };
 
 const DAY_MS = 86_400_000;
 

@@ -15,7 +15,7 @@ import type { DaySession } from "@/lib/todos";
 const HIDDEN_KEY = "golem.cal.hidden";
 const COLLAPSED_KEY = "golem.cal.rail.collapsed";
 
-export type CalendarShellProps = {
+type CalendarShellProps = {
   view: CalView;
   date: string;
   today: string;
@@ -26,7 +26,8 @@ export type CalendarShellProps = {
 export function CalendarShell({ view, date, today, items, sessions = [] }: CalendarShellProps) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(false);
-  const [wide, setWide] = useState(true);
+  // null until matchMedia is read, so the rail filter never applies on a guess.
+  const [wide, setWide] = useState<boolean | null>(null);
 
   // Persisted state loads after mount so server and first client render match.
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -46,7 +47,10 @@ export function CalendarShell({ view, date, today, items, sessions = [] }: Calen
 
   // The rail is hidden below md, so the filter only applies at md and up.
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
+    if (typeof window.matchMedia !== "function") {
+      setWide(true);
+      return;
+    }
     const mq = window.matchMedia("(min-width: 768px)");
     const sync = () => setWide(mq.matches);
     sync();
