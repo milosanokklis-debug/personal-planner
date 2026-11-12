@@ -80,6 +80,41 @@ describe("planner host preference contract", () => {
     expect(JSON.parse(prefsRow()!.prefs).sync.plannerAccountId).toBe("g1");
   });
 
+  it("AC-9.3 PATCH on stored prefs array `[]` saves nested sync.plannerAccountId", async () => {
+    google("g1", "2026-01-01T00:00:00Z");
+    google("g2", "2026-02-01T00:00:00Z");
+    getDb().prepare("INSERT OR REPLACE INTO user_settings(user_id,prefs) VALUES('u1',?)").run("[]");
+    const { PATCH } = await import("@/app/api/integrations/accounts/[id]/route");
+    expect((await PATCH(req("/accounts/g2", "PATCH", { plannerHost: true }), ctx("g2"))).status).toBe(200);
+    expect(JSON.parse(prefsRow()!.prefs).sync.plannerAccountId).toBe("g2");
+  });
+
+  it("AC-9.3 PATCH replaces non-object sync value with nested sync.plannerAccountId", async () => {
+    google("g1", "2026-01-01T00:00:00Z");
+    google("g2", "2026-02-01T00:00:00Z");
+    setPrefs({ sync: "x" });
+    const { PATCH } = await import("@/app/api/integrations/accounts/[id]/route");
+    expect((await PATCH(req("/accounts/g2", "PATCH", { plannerHost: true }), ctx("g2"))).status).toBe(200);
+    expect(JSON.parse(prefsRow()!.prefs).sync.plannerAccountId).toBe("g2");
+  });
+
+  it("AC-9.3 PATCH on invalid JSON prefs saves nested sync.plannerAccountId", async () => {
+    google("g1", "2026-01-01T00:00:00Z");
+    google("g2", "2026-02-01T00:00:00Z");
+    getDb().prepare("INSERT OR REPLACE INTO user_settings(user_id,prefs) VALUES('u1',?)").run("{");
+    const { PATCH } = await import("@/app/api/integrations/accounts/[id]/route");
+    expect((await PATCH(req("/accounts/g2", "PATCH", { plannerHost: true }), ctx("g2"))).status).toBe(200);
+    expect(JSON.parse(prefsRow()!.prefs).sync.plannerAccountId).toBe("g2");
+  });
+
+  it("AC-9.3 host falls back to first active google when stored id points to a missing account", async () => {
+    google("g1", "2026-01-01T00:00:00Z");
+    google("g2", "2026-02-01T00:00:00Z");
+    setPrefs({ sync: { plannerAccountId: "deleted-gone" } });
+    expect(await resolve()).toBe("g1");
+    expect(await hostFlags()).toMatchObject({ g1: true, g2: false });
+  });
+
   it("GET plannerHost flag matches plannerHostAccountId", async () => {
     google("g1", "2026-01-01T00:00:00Z");
     google("g2", "2026-02-01T00:00:00Z");
