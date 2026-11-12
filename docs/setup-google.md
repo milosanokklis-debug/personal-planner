@@ -18,18 +18,31 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
 1. Open Google Auth Platform.
 2. **Branding**: set an app name and your support email (you@example.com).
    Set the app name to "Golem Planner". The calendar the app creates in your account keeps the name "Planner".
+   Under **Authorized domains**, add your app's domain. Paste these three URLs into the matching fields:
+   - Application home page: `<APP_URL>` (for example `https://planner.example.com`)
+   - Application privacy policy link: `<APP_URL>/privacy`
+   - Application terms of service link: `<APP_URL>/terms`
+
+   Both pages are public and need no sign-in.
 3. **Audience**: choose **External**.
 4. **Data access**: add these scopes:
    - `openid`
    - `email`
+   - `profile`
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/calendar.readonly`
    - `https://www.googleapis.com/auth/calendar.events`
-5. On Audience, set the publishing status to **In production**.
+5. Move the app to production: open **Audience**, click **Publish app**, then confirm. The status reads **In production**.
 
 Do not leave it in Testing. In Testing mode, refresh tokens expire after 7 days and sync stops.
 
-`gmail.readonly` is a restricted scope. An unverified app in production is capped at about 100 users.
+### Publishing and verification
+
+Publishing needs no Google verification for personal use. Two limits remain: the "Google hasn't verified this app" warning, and a cap of about 100 users.
+
+`gmail.readonly` is a restricted scope. Verifying for it needs a privacy policy, a homepage, domain verification and a paid third-party security assessment. That is not worth it for a personal planner, so this guide does not recommend it.
+
+School and work Workspace admins may block unverified apps. If so, use the ICS fallback in section 8.
 
 Gmail is read-only. The app only writes to a calendar it creates, named "Planner". That is the app's behavior, not a scope limit: `calendar.events` can write to all calendars.
 
@@ -68,11 +81,21 @@ GOOGLE_CLIENT_SECRET=YOUR_CLIENT_SECRET
 # openssl rand -base64 32
 TOKEN_ENCRYPTION_KEY=YOUR_KEY
 ALLOWED_EMAILS=you@example.com
+# Optional. Shown on /privacy and /terms.
+SUPPORT_EMAIL=you@example.com
 ```
 
 `APP_URL` must match the redirect URIs exactly. Restart the app after changes. Tokens are stored encrypted with `TOKEN_ENCRYPTION_KEY`.
 
-## 6. Link accounts
+## 6. Sign-in and security
+
+Sign-in is Google OAuth plus `ALLOWED_EMAILS`. The app has no 2FA of its own (removed). Turn on Google 2-Step Verification on every Google account you use.
+
+A session lasts 30 days and slides while you use it. It ends after 90 days at most. Open Settings > Security to see signed-in devices and revoke any of them.
+
+Linked accounts can sign you in. If you sign in with a linked Google account, the app finds the owner user who linked it. This works only while the owner's primary email is in `ALLOWED_EMAILS`. The app never matches by email alone. If two users claim the same Google account, sign-in fails.
+
+## 7. Link accounts
 
 1. Open the Accounts page.
 2. Click **Connect Google** and approve the scopes. Once an account is linked, the button reads **Connect another Google account**.
@@ -80,7 +103,7 @@ ALLOWED_EMAILS=you@example.com
 
 If a linked account shows **Needs reconnect**, click **Reconnect** on its card.
 
-## 7. If a Workspace admin blocks the app
+## 8. If a Workspace admin blocks the app
 
 Use the calendar's secret iCal address instead. This gives calendar events only, not Gmail. For that account it also gives no writes to the Planner calendar.
 
@@ -94,7 +117,7 @@ Treat this URL like a password. Anyone with it can read the calendar.
 
 Some admins also disable external sharing of secret addresses. If that blocks this too, enter events by hand as a last resort.
 
-## 8. Revoke access
+## 9. Revoke access
 
 1. Open https://myaccount.google.com/permissions.
 2. Pick the app and choose **Delete all connections**.

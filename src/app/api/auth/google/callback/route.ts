@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { decodeIdToken } from "arctic";
 import { STATE_COOKIE, VERIFIER_COOKIE, appRedirect, googleClient, isAllowedEmail } from "@/lib/auth/google";
-import { SESSION_COOKIE, createSession, markSessionVerified, sessionCookieOptions } from "@/lib/auth/session";
-import { isTrustedDevice } from "@/lib/auth/trusted-devices";
+import { SESSION_COOKIE, createSession, sessionCookieOptions } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 
 function safeEq(a: string, b: string) {
@@ -42,29 +41,42 @@ export async function GET(req: NextRequest) {
   const { sub, email, email_verified, name, picture } = claims;
   if (typeof sub !== "string" || typeof email !== "string") return reject("oauth_failed");
   if (email_verified !== true) return reject("unverified_email");
-  if (!isAllowedEmail(email)) return reject("not_allowed");
 
   const db = getDb();
-  const nm = typeof name === "string" ? name : null;
-  const pic = typeof picture === "string" ? picture : null;
-  const userId = db.transaction(() => {
-    const u = db
-      .prepare(
-        `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
-         ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
-         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-         RETURNING id`,
-      )
-      .get(randomUUID(), sub, email, nm, pic) as { id: string };
-    db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
-    return u.id;
-  })();
-
-  const { token, id } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
-  jar.set(SESSION_COOKIE, token, sessionCookieOptions());
-  if (await isTrustedDevice(userId)) {
-    markSessionVerified(id);
-    return NextResponse.redirect(appRedirect("/calendar"));
+  // A Google account linked to an owner signs in as that owner. The allowlist is checked against the owner's email; nothing is written.
+  // The same Google sub may be linked by more than one user (UNIQUE is per user). Fail closed when it is ambiguous.
+  const linkedRows = db
+    .prepare("SELECT DISTINCT user_id FROM linked_accounts WHERE provider='google' AND external_id=?")
+    .all(sub) as { user_id: string }[];
+  if (linkedRows.length > 1) return reject("not_allowed");
+  const linked = linkedRows[0] as { user_id: string } | undefined;
+  let userId: string;
+  if (linked) {
+    // If this sub is another user's primary login, refuse rather than sign in as the linked owner.
+    const primary = db.prepare("SELECT id FROM users WHERE google_sub=?").get(sub) as { id: string } | undefined;
+    if (primary && primary.id !== linked.user_id) return reject("not_allowed");
+    const owner = db.prepare("SELECT email FROM users WHERE id=?").get(linked.user_id) as { email: string } | undefined;
+    if (!owner || !isAllowedEmail(owner.email)) return reject("not_allowed");
+    userId = linked.user_id;
+  } else {
+    if (!isAllowedEmail(email)) return reject("not_allowed");
+    const nm = typeof name === "string" ? name : null;
+    const pic = typeof picture === "string" ? picture : null;
+    userId = db.transaction(() => {
+      const u = db
+        .prepare(
+          `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
+           ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
+           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           RETURNING id`,
+        )
+        .get(randomUUID(), sub, email, nm, pic) as { id: string };
+      db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
+      return u.id;
+    })();
   }
-  return NextResponse.redirect(appRedirect("/2fa"));
+
+  const { token } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
+  jar.set(SESSION_COOKIE, token, sessionCookieOptions());
+  return NextResponse.redirect(appRedirect("/calendar"));
 }

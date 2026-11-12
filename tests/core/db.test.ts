@@ -7,8 +7,8 @@ import { migrate, openDb, upsertEvent } from "@/lib/db";
 type Db = ReturnType<typeof openDb>;
 
 const TABLES = [
-  "users", "user_settings", "auth_sessions", "totp_credentials", "recovery_codes",
-  "trusted_devices", "linked_accounts", "calendars", "events", "email_items",
+  "users", "user_settings", "auth_sessions",
+  "linked_accounts", "calendars", "events", "email_items",
   "goals", "planned_sessions", "todos", "streaks", "memories", "agent_runs",
 ];
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -41,12 +41,13 @@ const tryRun = (db: Db, sql: string, ...p: unknown[]) => {
 const USER_SQL = "INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)";
 
 describe("db layer", () => {
-  it("AC-3.1 migrate creates all 16 tables and records core-0001-init.sql", () => {
+  it("AC-3.1 / AC-1.4 migrate creates all 13 tables (no 2FA tables) and records core-0001-init.sql", () => {
     const db = openDb(":memory:");
     migrate(db);
     const names = tableNames(db);
     expect(TABLES.filter((t) => !names.includes(t))).toEqual([]);
     expect(migrationNames(db)).toContain("core-0001-init.sql");
+    for (const t of ["totp_credentials", "recovery_codes", "trusted_devices"]) expect(names, t).not.toContain(t);
   });
 
   it("AC-3.2 migrate twice is idempotent", () => {
@@ -122,9 +123,6 @@ describe("db layer", () => {
     ins(USER_SQL, U, "g", "a@b.c", "A", "p", NOW, NOW);
     ins("INSERT INTO user_settings(id,user_id,created_at,updated_at) VALUES('r1',?,?,?)", U, NOW, NOW);
     ins("INSERT INTO auth_sessions(id,user_id,token_hash,expires_at,created_at,updated_at) VALUES('r2',?,'h',?,?,?)", U, NOW, NOW, NOW);
-    ins("INSERT INTO totp_credentials(id,user_id,secret_enc,created_at,updated_at) VALUES('r3',?,'s',?,?)", U, NOW, NOW);
-    ins("INSERT INTO recovery_codes(id,user_id,code_hash,created_at,updated_at) VALUES('r4',?,'c',?,?)", U, NOW, NOW);
-    ins("INSERT INTO trusted_devices(id,user_id,token_hash,expires_at,created_at,updated_at) VALUES('r5',?,'h',?,?,?)", U, NOW, NOW, NOW);
     ins("INSERT INTO linked_accounts(id,user_id,provider,external_id,created_at,updated_at) VALUES('r6',?,'google','x',?,?)", U, NOW, NOW);
     ins("INSERT INTO events(id,user_id,source,external_id,title,start,end,created_at,updated_at) VALUES('r7',?,'google','x','t',?,?,?,?)", U, NOW, NOW, NOW, NOW);
     ins("INSERT INTO goals(id,user_id,kind,title,created_at,updated_at) VALUES('r8',?,'gym','t',?,?)", U, NOW, NOW);
@@ -135,7 +133,7 @@ describe("db layer", () => {
     expect(errs).toEqual([]);
     db.prepare("DELETE FROM users WHERE id=?").run(U);
     const children = [
-      "user_settings", "auth_sessions", "totp_credentials", "recovery_codes", "trusted_devices",
+      "user_settings", "auth_sessions",
       "linked_accounts", "events", "goals", "todos", "planned_sessions", "memories", "agent_runs",
     ];
     const counts = Object.fromEntries(

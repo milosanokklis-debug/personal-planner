@@ -11,10 +11,10 @@
   and no queue. `src/instrumentation.ts` (`register`, Node runtime only) runs `migrate(getDb())` and then
   `startScheduler()` unless `DISABLE_SCHEDULER=1`.
 - Auth gate: `src/proxy.ts` redirects to `/login` when the `session` cookie is missing for
-  `/calendar /todo /goals /accounts /assistant /memory /settings /2fa`, and slides the 30-day cookie.
-  Its matcher only covers those pages plus `/api/auth/2fa/*`. Any other API route (for example
-  `/api/runs`, `/api/integrations/*`) is NOT guarded by the proxy and must check auth itself.
-- Login is Google OAuth (arctic) restricted to `ALLOWED_EMAILS`, then TOTP 2FA.
+  `/calendar /todo /goals /accounts /assistant /memory /settings`, and slides the 30-day cookie.
+  Its matcher only covers those pages. `/login`, `/privacy` and `/terms` are public. API routes are NOT guarded by the proxy,
+  including `/api/auth/sessions`, `/api/runs` and `/api/integrations/*`; each one must check auth itself (`getSession` or `requireApiUser`, 401 JSON).
+- Login is Google OAuth (arctic, scopes `openid email profile`) restricted to `ALLOWED_EMAILS`. There is no app 2FA (removed; use Google 2-Step Verification). See section 5.
 
 ## 2. Database
 
@@ -27,20 +27,19 @@ timestamps are ISO-8601 UTC strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')` defa
 - Files live in `src/lib/db/migrations/`, applied in filename order by `migrate()`, each in one
   transaction, recorded in `_migrations`. Applied files are never re-run.
 - Naming: `core-0001-init.sql` (core), then each part adds NEW files only: `sync-0001-*.sql`,
-  `planner-0001-*.sql`, `goals-0001-*.sql`. Never edit `core-0001-init.sql` or any applied file; change
-  schema with a new `ALTER TABLE`/`CREATE TABLE` file. Plain `.sort()` order means `core-*` < `goals-*` < `planner-*` < `sync-*`;
+  `planner-0001-*.sql`, `goals-0001-*.sql`, `auth-0001-*.sql`. Never edit `core-0001-init.sql` or any applied file; change
+  schema with a new `ALTER TABLE`/`CREATE TABLE` file. `migrate()` sorts `auth-*` right after `core-*` (it maps `auth-` to `core-~`), so the order is `core-*` < `auth-*` < `goals-*` < `planner-*` < `sync-*`;
   do not make a new file depend on another part's new file.
 
-### Tables (all from `core-0001-init.sql`)
+### Tables (from `core-0001-init.sql`, plus later files)
+
+`auth-0001-drop-2fa.sql` drops the old 2FA tables. Do not expect them in a fresh schema.
 
 | Table | Columns / purpose | Written by |
 |---|---|---|
 | `users` | `google_sub` (unique), `email`, `name`, `picture` | core (Google login callback) |
 | `user_settings` | one row per user (`UNIQUE(user_id)`): `timezone` (default `America/New_York`), `prefs` JSON text. Created on first login (`INSERT OR IGNORE`) | core creates; settings UI and any part may update its own keys in `prefs` |
-| `auth_sessions` | `token_hash` (sha256 of cookie token), `expires_at`, `mfa_verified_at`, `user_agent`, `last_seen_at` | core |
-| `totp_credentials` | `secret_enc` (encrypted), `confirmed_at`, `last_used_step`, `failed_attempts`, `locked_until` | core |
-| `recovery_codes` | `code_hash`, `used_at` | core |
-| `trusted_devices` | `token_hash`, `label`, `user_agent`, `last_used_at`, `expires_at`, `revoked_at` | core |
+| `auth_sessions` | `token_hash` (sha256 of cookie token), `expires_at`, `mfa_verified_at` (kept, unused), `user_agent`, `last_seen_at` | core |
 | `linked_accounts` | external accounts: `provider` in `google`/`canvas`/`ics`, `external_id`, `account_email`, `scopes`, `access_token_enc`, `refresh_token_enc`, `expires_at`, `meta` JSON, `status`, `last_sync_at`, `last_error`; unique `(user_id, provider, external_id)` | sync |
 | `calendars` | per linked account: `external_id`, `name`, `color`, `included` (user pick, default 1), `sync_token` (incremental sync) | sync |
 | `events` | imported events: `source`, `external_id`, `calendar_id`, `title`, `"start"`, `"end"`, `all_day`, `location`, `description`, `raw`; unique `(user_id, source, external_id)` | sync (upsert via `upsertEvent` in `src/lib/db/index.ts`) |
@@ -135,29 +134,38 @@ signature; export it from `src/lib/integrations/index.ts`.
 
 ## 5. Auth helpers
 
+Sign-in is Google OAuth only. There is no app 2FA (TOTP, recovery codes and trusted devices were removed). Turn on Google 2-Step Verification on every account instead.
+
+Who gets in (callback in `src/app/api/auth/google/callback`):
+
+1. A linked Google account whose sub belongs to an owner user. Allowed only while the owner's primary email is in `ALLOWED_EMAILS`. If the linked sub is another user's primary sub, sign-in fails closed.
+2. Else a user whose `users.google_sub` matches. The email must be in `ALLOWED_EMAILS`.
+3. Else a new user, if the email is in `ALLOWED_EMAILS`.
+4. Never by email alone. If a sub is claimed by two users, sign-in fails closed.
+
+Sessions: an httpOnly cookie `session`, 30-day sliding expiry, hard cap of 90 days. Routes (`src/app/api/auth/`):
+
+- `GET /api/auth/google` and `GET /api/auth/google/callback`: login.
+- `POST /api/auth/signout`: sign out.
+- `GET /api/auth/sessions`: list the user's signed-in devices. Shown in Settings > Security.
+- `POST /api/auth/sessions` (same-origin check, then 401 if signed out). Body `{id}` revokes one of the user's sessions: 400 if it is the current session, 404 if it is not the user's. Body `{allOthers:true}` revokes every session except the current one.
+
+`/privacy` and `/terms` are public pages. They show `SUPPORT_EMAIL` (read per request).
+
 All in `src/lib/auth/`:
 
-- `session.ts`: `getSession()` (any signed-in session, including pre-2FA), `getCurrentUser(): Promise<AuthUser | null>`,
-  `requireUser(): Promise<AuthUser>` (for pages/server components; redirects to `/2fa` or `/login`),
+- `session.ts`: `getSession()`, `getCurrentUser(): Promise<AuthUser | null>`,
+  `requireUser(): Promise<AuthUser>` (for pages/server components; redirects to `/login`),
   `requireApiUser(): Promise<AuthUser | Response>` (for API routes; 401 JSON).
-  `getCurrentUser`, `requireUser` and `requireApiUser` return null/redirect/401 until the session has `mfa_verified_at`, that is, until 2FA is done
-  (or the browser holds a valid trusted-device cookie, which marks the session verified at login).
   Always use these, never read the cookie yourself. Never trust a client-sent user id.
 - `origin.ts`: `originOk(req)` is the CSRF rule: `Origin` must equal `APP_URL`'s origin; if there is no `Origin`, `Sec-Fetch-Site` must be `same-origin`.
-  EVERY API route that changes state (POST/PUT/PATCH/DELETE) must call `originOk` first and return 403 on failure. Also exports `json`, `readBody`
-  and `guardPost` (Origin check plus any session; meant for the 2FA routes, not for app APIs because it accepts pre-2FA sessions).
+  EVERY API route that changes state (POST/PUT/PATCH/DELETE) must call `originOk` first and return 403 on failure. Also exports `json` and `readBody`.
   Pattern for app APIs: `if (!originOk(req)) return json({error:"forbidden"},403); const u = await requireApiUser(); if (u instanceof Response) return u;`
 - Current exception: `src/app/api/runs/route.ts` POST does its own strict Origin check (`origin` must equal `appUrl().origin`, no `Sec-Fetch-Site` fallback)
   and calls `getCurrentUser()` (401 if missing). This is equivalent to the pattern above. New routes should use `originOk` + `requireApiUser`.
   The route also awaits `runForUser` before returning 202, so a manual run blocks the request until it finishes.
 - `google.ts`: `appUrl()`, `appRedirect(path)`, `googleClient()` (login client, redirect `/api/auth/google/callback`), `isAllowedEmail`.
   Sync's account-linking OAuth needs its own callback route and extra scopes; do not reuse the login callback.
-- `totp.ts`, `recovery.ts`, `trusted-devices.ts`: TOTP enrolment/verify, recovery codes, 30-day trusted-device cookie (HMAC-signed). Core-owned; call only the exported helpers.
-
-Second-factor responses (`src/app/api/auth/2fa/_factor.ts`): `POST /api/auth/2fa/recovery-codes` regenerates recovery codes and needs a
-6-digit TOTP code in `code`. The checks run in this order: origin/session (`guardPost`); no confirmed TOTP credential gives 401 `invalid_code`;
-a locked credential gives 429 `locked`; a `code` that is missing or not 6 digits gives 400 `invalid_request` and does NOT count as a failed guess;
-a wrong code gives 401 `invalid_code` and counts as a failure.
 
 ## 6. Tokens at rest
 
@@ -193,7 +201,7 @@ Reuse, do not rebuild:
 
 - Dockerfile (written by the core part): multi-stage `node:22-bookworm-slim`, standalone output, non-root user, DB at `/data/planner.db` on a volume,
   port 3000, `HEALTHCHECK` on `/login`. Env vars: `DATABASE_PATH`, `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`,
-  `ALLOWED_EMAILS`, optional `ANTHROPIC_API_KEY`, optional `DISABLE_SCHEDULER`.
+  `ALLOWED_EMAILS`, optional `SUPPORT_EMAIL`, optional `ANTHROPIC_API_KEY`, optional `DISABLE_SCHEDULER`.
 - The planner part adds the Claude Code CLI to the Dockerfile (the planner spawns `claude -p`), and documents `claude login` on the server
   (`docs/handoff/planner.md`). Other parts do not edit the Dockerfile without coordinating with planner.
 

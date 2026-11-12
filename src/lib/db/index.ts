@@ -30,7 +30,13 @@ export function migrate(db: Db, dir: string = MIGRATIONS_DIR): void {
   const applied = new Set(
     (db.prepare("SELECT name FROM _migrations").all() as { name: string }[]).map((r) => r.name),
   );
-  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql"))
+    // auth-* migrations alter core tables, so they sort right after core-*: they must run after
+    // the core tables exist, but before migrations from later parts that may depend on auth tables.
+    .sort((a, b) => {
+      const k = (f: string) => f.replace(/^auth-/, "core-~");
+      return k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0;
+    });
   const hasRow = db.prepare("SELECT 1 FROM _migrations WHERE name = ?");
   const record = db.prepare("INSERT INTO _migrations(name, applied_at) VALUES(?, ?)");
   for (const f of files) {

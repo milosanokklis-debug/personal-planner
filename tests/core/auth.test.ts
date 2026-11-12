@@ -156,22 +156,26 @@ describe("google sign-in", () => {
     expect(validateCalls).toEqual([]);
   });
 
-  it("AC-5.3 allowed email creates user, settings, hashed session, redirects to /2fa", async () => {
+  it("AC-1.1 allowed email creates user, settings, hashed session, redirects to /calendar", async () => {
     const res = await callback();
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location")!, ORIGIN).pathname).toBe("/2fa");
+    expect(new URL(res.headers.get("location")!, ORIGIN).pathname).toBe("/calendar");
     const u = db.prepare("SELECT * FROM users WHERE google_sub='g-1'").get() as { id: string; email: string };
     expect(u.email).toBe("me@example.com");
     expect(count("users")).toBe(1);
     expect(db.prepare("SELECT 1 FROM user_settings WHERE user_id=?").get(u.id)).toBeTruthy();
-    const s = db.prepare("SELECT * FROM auth_sessions").get() as { token_hash: string; mfa_verified_at: string | null };
-    expect(s.mfa_verified_at).toBeNull();
+    const s = db.prepare("SELECT * FROM auth_sessions").get() as { token_hash: string };
     const c = cookieNamed(res, "session")!;
     expect(c).toMatch(/HttpOnly/i);
     expect(c).toMatch(/SameSite=Lax/i);
     const token = cookieValue(res, "session")!;
     expect(token).not.toBe(s.token_hash);
     expect(s.token_hash).toBe(sha256(token));
+    expect(cookieNamed(res, "trusted_device"), "no trusted_device cookie").toBeUndefined();
+    jar.set("session", token);
+    h.reqHeaders = new Headers({ cookie: `session=${token}` });
+    const { getCurrentUser } = await import("@/lib/auth/session");
+    expect(await getCurrentUser()).toMatchObject({ id: u.id, email: "me@example.com" });
   });
 
   it("AC-5.3 second sign-in updates the same user by google_sub", async () => {
@@ -201,14 +205,22 @@ describe("google sign-in", () => {
 });
 
 describe("sessions", () => {
-  it("AC-5.5 getCurrentUser returns user for valid cookie", async () => {
-    // getCurrentUser() returns null unless the session has passed 2FA (mfa_verified_at set).
+  it("AC-1.2 getCurrentUser returns user for valid cookie with mfa_verified_at NULL", async () => {
     seedSession(new Date(Date.now() + DAY).toISOString());
-    db.prepare("UPDATE auth_sessions SET mfa_verified_at=? WHERE token_hash=?").run(new Date().toISOString(), sha256("tok"));
     jar.set("session", "tok");
     h.reqHeaders = new Headers({ cookie: "session=tok" });
     const { getCurrentUser } = await import("@/lib/auth/session");
     expect(await getCurrentUser()).toMatchObject({ id: "u1", email: "me@example.com" });
+  });
+
+  it("AC-1.2 requireUser and requireApiUser return the user without a 2FA gate", async () => {
+    seedSession(new Date(Date.now() + DAY).toISOString());
+    jar.set("session", "tok");
+    h.reqHeaders = new Headers({ cookie: "session=tok" });
+    const m = await import("@/lib/auth/session");
+    expect(await m.requireUser()).toMatchObject({ id: "u1" });
+    const r = await m.requireApiUser();
+    expect(r).toMatchObject({ id: "u1" });
   });
 
   it("AC-5.5 sliding expiry extends toward 30 days on use", async () => {
@@ -298,5 +310,23 @@ describe("route guard", () => {
     const res = await proxy(new NextRequest(`${ORIGIN}/calendar`, { headers: { cookie: "session=tok" } }));
     expect(res.status).toBeLessThan(300);
     expect(res.headers.get("location")).toBeNull();
+  });
+});
+
+describe("linked Google account sign-in", () => {
+  it("AC-2.2 ambiguous linked sub is rejected", async () => {
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES('u1','g-1','me@example.com')").run();
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES('u2','g-3','me@example.com')").run();
+    const link = db.prepare(
+      `INSERT INTO linked_accounts(id,user_id,provider,external_id,account_email,scopes,access_token_enc,refresh_token_enc,expires_at,status)
+       VALUES(?,?,'google','g-2','second@other.com','gmail calendar','enc-access','enc-refresh','2030-01-01T00:00:00.000Z','active')`,
+    );
+    link.run("la1", "u1");
+    link.run("la2", "u2");
+    currentClaims = { ...claims, sub: "g-2", email: "second@other.com" };
+    const res = await callback();
+    expect(new URL(res.headers.get("location")!, ORIGIN).searchParams.get("error")).toBe("not_allowed");
+    expect(count("auth_sessions")).toBe(0);
+    expect(count("users")).toBe(2);
   });
 });
