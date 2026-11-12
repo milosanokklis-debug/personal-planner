@@ -140,6 +140,7 @@ Status: todo
 
 ## Decisions
 - Batch 1 merged at 6da3365 (verify.sh + build green). Leftover branches/worktrees for the owner to delete (guard blocks it): worktree-agent-a446c6956fa7d0276, worktree-agent-a86a30e40790f3270, goals-step2-fix.
+- inbox 06:36Z: session accept/reject/move call planner's /api/planner/sessions/[id]. That route and its signature are not in this branch, so step 5 renders session headers without those actions and exposes an optional `actions` slot; wiring is left to planner/controller. No edits to Dockerfile, env example or architecture doc.
 - Step 3 must import `etDay` from `@/lib/streaks/logic` (no second copy); `src/lib/todos/day.ts` re-exports it.
 - Sonnet supervisor; no questions needed for the controller: all open points settled above from the brief, code and defaults (frequency/constraint text shapes, recompute-not-increment streaks, carry-over at read time, Monday-start freeze weeks).
 - Extra owned paths beyond the brief: tests/goals/**, src/components/goals/**, src/components/todo/**, docs/screenshots/goals/** (same pattern core used).
