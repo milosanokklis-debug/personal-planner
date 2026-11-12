@@ -1,0 +1,27 @@
+import { Brand } from "@/components/shell/brand";
+import { MobileNav } from "@/components/shell/mobile-nav";
+import { SidebarNav } from "@/components/shell/sidebar-nav";
+import { UserMenu } from "@/components/shell/user-menu";
+import { requireUser } from "@/lib/auth/session";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  const u = { email: user.email, name: user.name, picture: user.picture };
+  return (
+    <div className="min-h-dvh bg-canvas text-foreground">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-sidebar p-4 md:flex">
+        <Brand />
+        <div className="flex-1"><SidebarNav /></div>
+        <UserMenu {...u} />
+      </aside>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-canvas focus:px-4 focus:py-2 focus:text-foreground focus:outline-2 focus:outline-ring"
+      >
+        Skip to content
+      </a>
+      <MobileNav user={u} />
+      <main id="main-content" tabIndex={-1} className="min-w-0 md:pl-64">{children}</main>
+    </div>
+  );
+}
