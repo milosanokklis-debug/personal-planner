@@ -69,7 +69,7 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     if (r.plan.memories.length) proposeMemories(db, uid, r.plan.memories);
   } else {
     warnings.push("agent unavailable or returned invalid output; used the deterministic plan");
-    const live = loadLive(db, uid, now, Date.parse(c.to));
+    const live = loadLive(db, uid, now, Date.parse(c.to), true);
     const slots = freeSlots({
       from: c.from, to: c.to, tz, events: live.events, boundaries, periods: c.periods,
       fixedSessions: live.sessions.filter((s) => s.status !== "skipped"),

@@ -8,7 +8,9 @@ import { isAnchorKind } from "./weekly";
 export type Dropped = { reason: string; op: string };
 export type ApplyResult = { added: number; moved: number; dropped: Dropped[] };
 
-type Cur = { id: string; goal_id: string | null; start: string; end: string; status: string; locked: number; source: string };
+type Cur = { id: string; goal_id: string | null; start: string; end: string; status: string; locked: number; source: string; updated_at: string };
+/** Shared guard: a planner-owned, unlocked, planned/moved, future session unchanged since the snapshot. */
+const OWNED_GUARD = `WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ? AND updated_at = ?`;
 const RESTRICTED = new Set(["homework", "class", "work", "study", "job"]);
 
 /** Agent-supplied time as a canonical UTC ISO string, or null when it does not parse. */
@@ -28,11 +30,11 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
   let moved = 0;
   const nowMs = now.getTime();
   const toMs = Date.parse(c.to);
-  let goalKind = new Map(c.goals.map((g) => [g.id, g.kind]));
-  const goalTitle = new Map(c.goals.map((g) => [g.id, g.title]));
+  let goalKind = new Map<string, string>();
+  let goalTitle = new Map<string, string>();
   const cur = new Map<string, Cur>();
+  const snapUpdated = new Map(c.sessions.map((x) => [x.id, x.updated_at]));
   let events = c.events;
-  let liveGoals = new Set<string>();
   const periods = c.periods.map((p) => ({ kind: p.kind, s: parseInstant(p.start, c.tz), e: parseInstant(p.end, c.tz, true) }));
   const drop = (op: string, reason: string) => dropped.push({ op, reason });
 
@@ -61,8 +63,10 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
     return slots.some((s) => Date.parse(s.start) <= a && Date.parse(s.end) >= b) ? null : "does not fit free time";
   };
 
-  const del = db.prepare(`DELETE FROM planned_sessions WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ?`);
-  const upd = db.prepare(`UPDATE planned_sessions SET "start" = ?, "end" = ?, status = 'moved', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ?`);
+  const del = db.prepare(`DELETE FROM planned_sessions ${OWNED_GUARD}`);
+  const upd = db.prepare(
+    `UPDATE planned_sessions SET "start" = ?, "end" = ?, status = 'moved', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') ${OWNED_GUARD}`,
+  );
   const insS = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'agent')`,
   );
@@ -72,32 +76,30 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
 
   const nowIso = now.toISOString();
   db.transaction(() => {
-    const live = loadLive(db, userId, now, toMs);
+    const live = loadLive(db, userId, now, toMs, true);
     events = live.events;
-    liveGoals = new Set(live.goals.map((g) => g.id));
     goalKind = new Map(live.goals.map((g) => [g.id, g.kind]));
+    goalTitle = new Map(live.goals.map((g) => [g.id, g.title]));
     for (const s of live.sessions) cur.set(s.id, { ...s });
     for (const d of plan.sessions.drop) {
       const id = c.sessionRefs.get(d.session_id);
-      if (id && !cur.has(id)) { drop("drop", "changed during run"); continue; }
       const s = id ? cur.get(id) : undefined;
-      if (!id || !s) { drop("drop", "unknown session ref"); continue; }
+      if (!id || !s) { drop("drop", id ? "changed during run" : "unknown session ref"); continue; }
       const why = movable(s);
       if (why) { drop("drop", why); continue; }
-      if (del.run(id, userId, nowIso).changes === 0) { drop("drop", "changed during run"); continue; }
+      if (del.run(id, userId, nowIso, snapUpdated.get(id) ?? "").changes === 0) { drop("drop", "changed during run"); continue; }
       cur.delete(id);
     }
     for (const m of plan.sessions.move) {
       const id = c.sessionRefs.get(m.session_id);
-      if (id && !cur.has(id)) { drop("move", "changed during run"); continue; }
       const s = id ? cur.get(id) : undefined;
-      if (!id || !s) { drop("move", "unknown session ref"); continue; }
+      if (!id || !s) { drop("move", id ? "changed during run" : "unknown session ref"); continue; }
       const st = instant(m.start);
       const en = instant(m.end);
       if (!st || !en) { drop("move", "invalid start or end"); continue; }
       const why = movable(s) ?? fits(st, en, s.goal_id, id);
       if (why) { drop("move", why); continue; }
-      if (upd.run(st, en, id, userId, nowIso).changes === 0) { drop("move", "changed during run"); continue; }
+      if (upd.run(st, en, id, userId, nowIso, snapUpdated.get(id) ?? "").changes === 0) { drop("move", "changed during run"); continue; }
       s.start = st;
       s.end = en;
       s.status = "moved";
@@ -108,7 +110,7 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
       if (a.goal_id !== null) {
         goalId = c.goalRefs.get(a.goal_id) ?? null;
         if (!goalId) { drop("add", "unknown goal ref"); continue; }
-        if (!liveGoals.has(goalId)) { drop("add", "changed during run"); continue; }
+        if (!goalKind.has(goalId)) { drop("add", "changed during run"); continue; }
       }
       const st = instant(a.start);
       const en = instant(a.end);
@@ -117,7 +119,7 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
       if (why) { drop("add", why); continue; }
       const id = randomUUID();
       insS.run(id, userId, goalId, a.title, st, en);
-      cur.set(id, { id, goal_id: goalId, start: st, end: en, status: "planned", locked: 0, source: "agent" });
+      cur.set(id, { id, goal_id: goalId, start: st, end: en, status: "planned", locked: 0, source: "agent", updated_at: "" });
       added++;
       for (const t of a.todos) {
         const ref = t.source_ref;

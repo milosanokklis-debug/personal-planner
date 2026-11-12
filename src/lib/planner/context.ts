@@ -10,7 +10,7 @@ export type GoalRow = {
   preferred_times: string | null; deadline: string | null; priority: number; notes: string | null;
 };
 export type SessionRow = {
-  id: string; goal_id: string | null; title: string; start: string; end: string; status: string; locked: number; source: string;
+  id: string; goal_id: string | null; title: string; start: string; end: string; status: string; locked: number; source: string; updated_at: string;
 };
 export type EventRow = { id: string; title: string | null; start: string; end: string; all_day: number; raw: string | null };
 export type EmailRow = { id: string; subject: string | null; sender: string | null; received_at: string | null; message_id: string; account_email: string | null };
@@ -80,30 +80,46 @@ export function changeHash(db: Db, userId: string): string {
   return h.digest("hex");
 }
 
-function loadGoals(db: Db, userId: string): GoalRow[] {
-  return db
+/**
+ * Active goals plus planned sessions and events. `window` reads every row overlapping [now, toMs) with no
+ * cap (for slot checks after the agent run); otherwise a capped read for the agent prompt, including the last 14 days.
+ */
+export function loadLive(
+  db: Db, userId: string, now: Date, toMs: number, window = false,
+): { sessions: SessionRow[]; events: EventRow[]; goals: GoalRow[] } {
+  const goals = db
     .prepare(
       `SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority, notes FROM goals
        WHERE user_id = ? AND active = 1 ORDER BY created_at, id`,
     )
     .all(userId) as GoalRow[];
-}
-
-/** The user's current planned sessions and events for the window (re-read after a long agent run). */
-export function loadLive(db: Db, userId: string, now: Date, toMs: number): { sessions: SessionRow[]; events: EventRow[]; goals: GoalRow[] } {
-  const goals = loadGoals(db, userId);
-  const sessions = db
-    .prepare(
-      `SELECT id, goal_id, title, "start", "end", status, locked, source FROM planned_sessions
-       WHERE user_id = ? AND "start" >= ? ORDER BY "start", id LIMIT 400`,
-    )
-    .all(userId, new Date(now.getTime() - 14 * DAY).toISOString()) as SessionRow[];
-  const events = db
-    .prepare(
-      `SELECT id, title, "start", "end", all_day, raw FROM events
-       WHERE user_id = ? AND "end" >= ? AND "start" <= ? ORDER BY "start", id LIMIT 300`,
-    )
-    .all(userId, now.toISOString(), new Date(toMs).toISOString()) as EventRow[];
+  const to = new Date(toMs).toISOString();
+  const sessions = (window
+    ? db
+        .prepare(
+          `SELECT id, goal_id, title, "start", "end", status, locked, source, updated_at FROM planned_sessions
+           WHERE user_id = ? AND "start" < ? AND "end" > ? ORDER BY "start", id`,
+        )
+        .all(userId, to, now.toISOString())
+    : db
+        .prepare(
+          `SELECT id, goal_id, title, "start", "end", status, locked, source, updated_at FROM planned_sessions
+           WHERE user_id = ? AND "start" >= ? ORDER BY "start", id LIMIT 400`,
+        )
+        .all(userId, new Date(now.getTime() - 14 * DAY).toISOString())) as SessionRow[];
+  const events = (window
+    ? db
+        .prepare(
+          `SELECT id, title, "start", "end", all_day, raw FROM events
+           WHERE user_id = ? AND "start" < ? AND "end" > ? ORDER BY "start", id`,
+        )
+        .all(userId, to, now.toISOString())
+    : db
+        .prepare(
+          `SELECT id, title, "start", "end", all_day, raw FROM events
+           WHERE user_id = ? AND "end" >= ? AND "start" <= ? ORDER BY "start", id LIMIT 300`,
+        )
+        .all(userId, now.toISOString(), to)) as EventRow[];
   return { sessions, events, goals };
 }
 
