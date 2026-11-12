@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runClaudeChat } from "@/lib/agent/cli";
+import { runExtractor } from "@/lib/agent/extractor";
+import { runReviewer } from "@/lib/agent/reviewer";
 
 type Rec = { args: string[]; env: Record<string, string>; cwd: string };
 
@@ -38,6 +40,8 @@ process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_err
     ANTHROPIC_API_KEY: "sk-test",
     ANTHROPIC_BASE_URL: "http://evil",
     PLANNER_CLAUDE_CONFIG_DIR: join(tmp, "cfg"),
+    PLANNER_INSTRUCTIONS_DIR: resolve(process.cwd(), "src/lib/agent/instructions"), // survives the chdir in AC-1.2
+    PLANNER_CLAUDE_BIN: bin, // extractor and reviewer pick the binary from here
   });
 });
 afterEach(() => {
@@ -50,7 +54,17 @@ const chat = async (): Promise<Rec> => {
   await runClaudeChat({ bin, system: "s", messages: [{ role: "user", content: "hi secret-user-text" }] });
   return JSON.parse(readFileSync(out, "utf8"));
 };
-const runners: [string, () => Promise<Rec>][] = [["chat", chat]];
+const extractor = async (): Promise<Rec> => {
+  rmSync(out, { force: true });
+  await runExtractor({ now: "2026-02-02T09:00:00.000Z", note: "secret-user-text" });
+  return JSON.parse(readFileSync(out, "utf8"));
+};
+const reviewer = async (): Promise<Rec> => {
+  rmSync(out, { force: true });
+  await runReviewer({ now: "2026-02-02T09:00:00.000Z", note: "secret-user-text" });
+  return JSON.parse(readFileSync(out, "utf8"));
+};
+const runners: [string, () => Promise<Rec>][] = [["chat", chat], ["extractor", extractor], ["reviewer", reviewer]];
 const val = (a: string[], f: string) => a[a.indexOf(f) + 1];
 
 describe.each(runners)("%s runner isolation", (_n, run) => {
@@ -108,6 +122,15 @@ describe.each(runners)("%s runner isolation", (_n, run) => {
   it("AC-1.5 guard: required isolation flags are all present", async () => {
     const r = await run();
     for (const f of ["--disable-slash-commands", "--strict-mcp-config", "--mcp-config", "--setting-sources"]) expect(r.args, f).toContain(f);
+  });
+});
+
+describe.each([["extractor", extractor], ["reviewer", reviewer]] as [string, () => Promise<Rec>][])("AC-1.3 %s tools and prompt", (_n, run) => {
+  it("--tools is empty, no --agents, user context only via stdin", async () => {
+    const r = await run();
+    expect(val(r.args, "--tools")).toBe("");
+    expect(r.args).not.toContain("--agents");
+    expect(r.args).toContain("--json-schema");
   });
 });
 

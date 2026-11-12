@@ -3,22 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { setProfile } from "@/lib/memory/profile";
 import { runPlanner } from "@/lib/planner";
-import { createMaintenanceTodos } from "@/lib/todos/maintenance";
-import { createEmailTodos } from "@/lib/todos/email";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { getEvent, skipAllLikeEvent } from "@/lib/triage/actions";
 import { answerQuestion, listQuestions } from "@/lib/triage/questions";
 import { getTriage } from "@/lib/triage/store";
 import { CANVAS_DUP_TASK, EMAILS, EMAIL_TASKS, EXTRACTION, addEmail, addEvent, addUser, seedWeek } from "../fixtures/judgment/week";
+import { useFakeCli } from "../fixtures/judgment/fake-run";
 
-// End-to-end through the real runPlanner. The extractor/reviewer model calls and the Google writer are faked (same
-// pattern as tests/planner/judgment-run.test.ts); triage, placement, validation, todos and stores are the real code.
-const h = vi.hoisted(() => ({ ext: vi.fn(), rev: vi.fn(), write: vi.fn() }));
-vi.mock("@/lib/agent/extractor", async (orig) => ({
-  ...(await orig<typeof import("@/lib/agent/extractor")>()),
-  runExtractor: (...a: unknown[]) => h.ext(...a),
-}));
-vi.mock("@/lib/agent/reviewer", () => ({ runReviewer: (...a: unknown[]) => h.rev(...a) }));
+// End-to-end through the real runPlanner and the real extractor/reviewer runners, talking to the fake CLI
+// (tests/fixtures/planner/fake-claude.mjs, per-agent fixtures). Only the Google writer is mocked.
+const h = vi.hoisted(() => ({ write: vi.fn() }));
 vi.mock("@/lib/integrations", () => ({
   runSync: async () => ({ status: "skipped" }),
   writePlannedSessions: (...a: unknown[]) => h.write(...a),
@@ -33,9 +27,6 @@ const NOW = new Date("2026-02-02T09:00:00.000Z"); // Monday 04:00 ET
 const saved = { ...process.env };
 
 beforeEach(() => {
-  process.env.PLANNER_CLAUDE_BIN = "/nonexistent/claude";
-  h.ext.mockReset().mockResolvedValue({ ok: true, data: EXTRACTION });
-  h.rev.mockReset().mockResolvedValue({ ok: true, data: { warnings: [], questions: [] } });
   h.write.mockReset().mockResolvedValue({ errors: [] });
 });
 afterEach(() => {
@@ -57,6 +48,7 @@ const cls = (db: Db, id: string) => getTriage(db, A, id)?.class;
 
 describe("AC-8.1 planner judgment end to end", () => {
   it("AC-8.1 triage of the mixed week: kept events and sessions are visible, noise is hidden", async () => {
+    useFakeCli(EXTRACTION);
     const db = setup();
     seedWeek(db, A);
     expect((await run(db)).status).toBe("ok");
@@ -73,12 +65,9 @@ describe("AC-8.1 planner judgment end to end", () => {
   });
 
   it("AC-8.1 uncertain item becomes a question; the answer applies a rule on rerun and re-places only its day", async () => {
+    useFakeCli({ ...EXTRACTION, questions: [{ kind: "event", ref_type: "event", ref_id: "ev-office", prompt: "Do you need Office hours?" }] });
     const db = setup();
     seedWeek(db, A);
-    h.ext.mockResolvedValue({
-      ok: true,
-      data: { ...EXTRACTION, questions: [{ kind: "event", ref_type: "event", ref_id: "ev-office", prompt: "Do you need Office hours?" }] },
-    });
     await run(db);
     expect(cls(db, "ev-office")).toBe("ask");
     const q = listQuestions(db, A, "open").find((x) => x.ref_id === "ev-office");
@@ -101,22 +90,26 @@ describe("AC-8.1 planner judgment end to end", () => {
     expect(keep(after)).toEqual(keep(before));
   });
 
-  it("AC-8.1 email fixture produces the expected to-dos with Gmail links, without duplicates", () => {
+  it("AC-8.1 email fixture: the run itself produces the expected to-dos with Gmail links, without duplicates", async () => {
+    useFakeCli({ ...EXTRACTION, tasks: [...EMAIL_TASKS, CANVAS_DUP_TASK] });
     const db = setup();
     seedWeek(db, A);
     const acc = `acc-${A}`;
     for (const e of EMAILS) addEmail(db, A, acc, e);
     const essay = addEvent(db, A, { key: "essay2", title: "ENGL 201 Essay 2", start: "2026-02-06T23:59:00Z", kind: "assignment" });
     upsertSourceTodo(db, A, { source: "canvas", sourceRef: essay, title: "ENGL 201 Essay 2", dueAt: "2026-02-06T23:59:00Z" });
-    expect(createEmailTodos(db, A, [...EMAIL_TASKS, CANVAS_DUP_TASK])).toHaveLength(6);
+    expect((await run(db)).status).toBe("ok");
     const todos = all(db, "SELECT * FROM todos WHERE user_id=? AND source='email'", A);
     expect(todos.map((t) => t.source_ref).sort()).toEqual(["em-appt", "em-fee", "em-form", "em-prof", "em-reply", "em-schol"]);
     for (const t of todos) expect(t.link_url).toBe(`https://mail.google.com/mail/u/0/#inbox/${t.source_ref}`);
-    expect(createEmailTodos(db, A, EMAIL_TASKS)).toHaveLength(0);
+    addEvent(db, A, { key: "bump", title: "Extra", start: "2026-02-04T21:00:00Z" });
+    await run(db, new Date("2026-02-02T10:00:00.000Z"));
+    expect(all(db, "SELECT 1 FROM todos WHERE user_id=? AND source='email'", A)).toHaveLength(6);
     expect(all(db, "SELECT 1 FROM todos WHERE user_id=? AND title LIKE '%Essay 2%'", A)).toHaveLength(1);
   });
 
-  it("AC-8.1 maintenance to-dos are rate-limited to 3 per ISO week and resume the next week", () => {
+  it("AC-8.1 maintenance to-dos from the run are rate-limited to 3 per ISO week and resume the next week", async () => {
+    useFakeCli({ ...EXTRACTION });
     const db = setup();
     seedWeek(db, A);
     const acc = `acc-${A}`;
@@ -124,20 +117,23 @@ describe("AC-8.1 planner judgment end to end", () => {
       addEmail(db, A, acc, { key: `old${i}`, sender: i < 4 ? "deals@shop.test" : "newsletter@digest.test", subject: "Big sale", snippet: "unsubscribe here", received: `2025-12-0${1 + i}T00:00:00Z` });
     }
     const count = () => all(db, "SELECT 1 FROM todos WHERE user_id=? AND source='maintenance'", A).length;
-    expect(createMaintenanceTodos(db, A, "2026-02-02T09:00:00.000Z")).toHaveLength(3);
-    expect(createMaintenanceTodos(db, A, "2026-02-04T09:00:00.000Z")).toHaveLength(0);
+    await run(db, new Date("2026-02-02T09:00:00.000Z"));
     expect(count()).toBe(3);
-    createMaintenanceTodos(db, A, "2026-02-09T09:00:00.000Z");
+    addEvent(db, A, { key: "bump", title: "Extra", start: "2026-02-04T21:00:00Z" });
+    await run(db, new Date("2026-02-04T09:00:00.000Z"));
+    expect(count()).toBe(3);
+    await run(db, new Date("2026-02-09T09:00:00.000Z"));
     expect(count()).toBeGreaterThanOrEqual(3);
     expect(all(db, "SELECT DISTINCT source_ref FROM todos WHERE user_id=? AND source='maintenance'", A).length).toBe(count());
   });
 
   it("AC-8.1 the profile influences triage: with a barista job the shift is essential, without it the event is a question", async () => {
+    useFakeCli(EXTRACTION);
+    process.env.FAKE_CLAUDE_MODE = "exit-nonzero"; // the extractor "fails"; the rule-based fallback uses the profile
     const run1 = async (job: string | null) => {
       const db = setup();
       seedWeek(db, A);
       if (job) setProfile(db, A, { job });
-      h.ext.mockResolvedValue({ ok: false, error: "no model" }); // rule-based fallback uses the profile
       await run(db);
       return db;
     };
