@@ -161,7 +161,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/canvas.test.ts tests/sync/ics-source.test.ts tests/sync/academic.test.ts && npm run typecheck && npm run lint
 Deps: 1, 2
 Owns: src/lib/integrations/canvas.ts, src/lib/integrations/ics-source.ts, src/lib/integrations/academic.ts, tests/sync/canvas.test.ts, tests/sync/ics-source.test.ts, tests/sync/academic.test.ts, tests/sync/fixtures/canvas/**, tests/sync/fixtures/academic/**
-Status: doing (batch 3)
+Status: done (batch 3, branch: worktree-agent-a7d3828bc69cf888b, red 6d41014/bf8c00a/73922e7/6d443b5/a1057c4, commit a855bb1, VERDICT PASS on 3rd run after controller-approved retry; http.ts gained assertPublicUrl + fetchJsonPages)
 
 ### 8. runSync orchestration and public exports
 Goal: replace the runSync stub: run every active source of the user, record per-account status, and export runSync and writePlannedSessions from src/lib/integrations/index.ts.
@@ -242,4 +242,5 @@ Status: todo
 - Step 7 OPENs: SSRF check copied into ics-source.ts → A (export one check from http.ts, all sources use it; http.ts added to the fix's files, no batch-mate owns it). Zero-length assignments render with 0 height in core's layout.ts → B (end = due + 15 min, as planned), new red for that canvas assertion.
 - Step 7 verifier FAIL #1 (e7db10d): timed academic events stored with time (breaks all-day contract); fetchJsonPages silent truncation at maxPages → removeMissing deletes unseen items; decrypt/JSON failure throws outside the guarded runner; redundant assertPublicUrl. Fix sent with new tests/sync/sources-errors.test.ts.
 - Step 7 verifier FAIL #2 (267bbb0) on the same defect (3): canvas.ts:180 `secrets()` re-decrypts urlEnc/baseUrlEnc inside the catch, so a corrupt/rotated-key feed URL throws out of runAccountSync; ics-source.ts:67 same unguarded secrets() in catch; no test for feed-only Canvas with wrong key. Stop condition (second FAIL on same defect) → BLOCKED sent to controller. Proposed fix: decrypt once inside the guarded body, keep plaintext values in local scope for redaction, wrap redaction so it cannot throw; add tests for feed-only Canvas wrong key and corrupt urlEnc/baseUrlEnc.
+- inbox 07:32: controller approved one more step 7 retry: decrypt once in the guarded body, decrypt failure → account status 'reauth' (reconnect), test bad token. Unblocked; fresh orchestrator sent (new tests/sync/sources-decrypt.test.ts).
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
