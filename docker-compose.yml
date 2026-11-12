@@ -1,0 +1,18 @@
+services:
+  planner:
+    build: .
+    ports:
+      - "3000:3000"
+    # APP_URL in .env is http: without TLS in front, the session cookie is not Secure.
+    env_file: .env
+    # Overrides DATABASE_PATH in .env; the environment block wins over env_file.
+    environment:
+      DATABASE_PATH: /data/planner.db
+    # Named volume by default. For a bind mount (./data:/data), run `chown 1000:1000 data` on the host
+    # first: the container user is node (uid 1000).
+    volumes:
+      - planner-data:/data
+    restart: unless-stopped
+
+volumes:
+  planner-data:
