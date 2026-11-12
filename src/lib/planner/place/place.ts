@@ -265,7 +265,7 @@ function taskPreds(ctx: Ctx, job: Job): Pred[] {
   return [schoolOk];
 }
 
-/** Would adding busy [s, e) leave every local day it touches at or above the floor? Tasks count the recovery tails as free time, projects (placed last) do not. */
+/** Would adding busy [s, e) leave every local day it touches at or above the floor? Recovery tails count as free time. */
 function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): boolean {
   const floor = ctx.input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
   const busy: Interval[] = [...board.busy, [s, e]];
@@ -371,7 +371,10 @@ function runLevel(ctx: Ctx, base: Base, jobs: Job[], level: Level): Run {
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((t, v) => t + v, 0);
 const missedMin = (r: Run) => r.missed.reduce((t, m) => t + m.minutes, 0);
-const isClean = (r: Run) => r.missed.length === 0 && sum(r.projects.base) === 0;
+const key = (r: Run) => [missedMin(r), sum(r.projects.base), sum(r.projects.extra)];
+const worse = (a: number[], b: number[]) => a.find((v, i) => v !== b[i])! > b.find((v, i) => v !== a[i])!;
+/** Another level only helps if tasks or bases miss; the extra alone may escalate to level 1 (free cut) but never to the routine cut. */
+const needsMore = (r: Run, level: Level) => missedMin(r) > 0 || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
 
 // 6. Remaining free time.
 
@@ -401,24 +404,21 @@ export function place(input: PlaceInput): PlaceResult {
   const runs: Run[] = [];
   for (const level of LEVELS) {
     runs.push(runLevel(ctx, base, jobs, level));
-    if (isClean(runs[runs.length - 1])) break;
+    if (!needsMore(runs[runs.length - 1], level)) break;
   }
   const first = runs[0];
-  let run = runs.find(isClean) ?? runs[0];
-  if (!isClean(run)) {
-    for (const r of runs) if (missedMin(r) < missedMin(run) || (missedMin(r) === missedMin(run) && sum(r.projects.base) < sum(run.projects.base))) run = r;
-  }
+  const run = runs.reduce((best, r) => (worse(key(best), key(r)) ? r : best));
 
   const cuts: Cut[] = [{ stage: "free", minutes: run.freeCut }];
   for (const [ref, min] of Object.entries(first.routineMin)) cuts.push({ stage: "routine", ref, minutes: min - run.routineMin[ref] });
   const projectWarnings: PlaceWarning[] = [];
   const titleOf = (ref: string) => ctx.input.projects.find((p) => p.ref === ref)?.title ?? ref;
-  for (const [part, code, what] of [["base", "project-below-minimum", "below its weekly minimum by"], ["extra", "project-short", "short of its weekly minimum by"]] as const) {
-    for (const [ref, min] of Object.entries(run.projects[part])) {
-      if (min <= 0) continue;
-      cuts.push({ stage: "project", ref, minutes: min });
-      projectWarnings.push({ code, text: `"${titleOf(ref)}" is ${what} ${min} min` });
-    }
+  for (const ref of Object.keys(run.projects.base)) {
+    const base = run.projects.base[ref];
+    const extra = run.projects.extra[ref];
+    if (base > 0) projectWarnings.push({ code: "project-below-minimum", text: `"${titleOf(ref)}" is below its weekly minimum by ${base} min` });
+    if (extra > 0) projectWarnings.push({ code: "project-short", text: `"${titleOf(ref)}" lost ${extra} min of its deadline extra` });
+    if (base + extra > 0) cuts.push({ stage: "project", ref, minutes: base + extra });
   }
 
   const atRisk = run.missed.map((m) => ({ ref: m.job.ref, deadline: m.job.deadlineIso }));
