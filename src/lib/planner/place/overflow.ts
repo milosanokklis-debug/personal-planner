@@ -51,9 +51,10 @@ export function lowFreeDays(blocks: PlacedBlock[], days: string[], tz: string, f
 }
 
 /**
- * Overflow levels, tried in order until every task fits:
- * 0 = full free time after chunks and routines at target, 1 = free time cut to its minimum,
- * 2 = routines cut down to their minimum. Project time is placed last, so it is cut by simply not fitting.
+ * Overflow levels, each placing tasks then projects (base minimums first, then deadline extra), tried in order
+ * until every task fits and every project base is met:
+ * 0 = full free time after chunks and routines at target, 1 = free tails cut to 10 min (never below the daily floor),
+ * 2 = routines cut down to their minimum. Project extra that does not fit is cut; a base that still does not fit warns.
  */
 export type Level = 0 | 1 | 2;
 export const LEVELS: Level[] = [0, 1, 2];

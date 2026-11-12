@@ -2,7 +2,7 @@ import { addDays, localDate, parseInstant, subtract, zonedToUtc } from "../slots
 import type { Interval } from "../slots";
 import {
   DAY, DEFAULT_FLOOR_MIN, DEFAULT_WEEKLY_MIN, FREE_MIN, LEVELS, MIN, TRAVEL_MIN,
-  freeAfterMin, instant, isTaskProject, localDays, lowFreeDays, needsSoftQuestion, projectFactor, routineWindow, sortCuts, splitChunks,
+  dayBounds, freeAfterMin, freeMinutesOn, instant, isTaskProject, localDays, lowFreeDays, needsSoftQuestion, projectFactor, routineWindow, sortCuts, splitChunks,
   tzOf, weekFraction,
 } from "./overflow";
 import type { Level } from "./overflow";
@@ -16,7 +16,7 @@ type Timed = { title: string; location?: string; s: number; e: number };
 type Base = { board: Board; warnings: PlaceWarning[]; softAsk: string[]; softPlaced: string[] };
 type Job = { ref: string; title: string; deadline: number; deadlineIso: string; est: number; priority: number; rank: number; area?: string; maintenance?: boolean };
 type Missed = { job: Job; minutes: number };
-type Run = { board: Board; warnings: PlaceWarning[]; routineMin: Record<string, number>; missed: Missed[]; freeCut: number };
+type Run = { board: Board; warnings: PlaceWarning[]; routineMin: Record<string, number>; missed: Missed[]; freeCut: number; projects: ProjectShort };
 type Pred = (start: number) => boolean;
 
 const STEP = 5 * MIN;
@@ -265,16 +265,33 @@ function taskPreds(ctx: Ctx, job: Job): Pred[] {
   return [schoolOk];
 }
 
-function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, tail: number): number | undefined {
+/** Would adding busy [s, e) leave every local day it touches at or above the floor? Tasks count the recovery tails as free time, projects (placed last) do not. */
+function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): boolean {
+  const floor = ctx.input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
+  const busy: Interval[] = [...board.busy, [s, e]];
+  for (const date of localDays(s, e, ctx.tz)) {
+    const [ds, de] = dayBounds(date, ctx.tz);
+    const lo = Math.max(ds, ctx.from);
+    const hi = Math.min(de, ctx.end);
+    let free = freeIn(busy, lo, hi).reduce((t, [a, b]) => t + (b - a), 0) / MIN;
+    free += freeMinutesOn(tails ? board.blocks : board.blocks.filter((b) => b.label !== "recovery"), date, ctx.tz, lo, hi);
+    if (free < floor) return false;
+  }
+  return true;
+}
+
+function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, tail: number, guarded: boolean): number | undefined {
   for (const limit of [job.deadline - DAY, job.deadline]) {
     for (const ok of taskPreds(ctx, job)) {
-      const slot = firstFit(ctx, board.busy, { from: ctx.from, limit, len: len * MIN, tail: tail * MIN, ok });
+      const guard: Pred = (c) => ok(c) && (!guarded || floorOk(ctx, board, c, c + (len + tail) * MIN, true));
+      const slot = firstFit(ctx, board.busy, { from: ctx.from, limit, len: len * MIN, tail: tail * MIN, ok: guard });
       if (slot !== undefined) return slot;
     }
   }
   return undefined;
 }
 
+/** Level 0 gives full tails, from level 1 tails are cut to 10 min. A chunk is never placed if a day it touches would fall under the free floor. */
 function placeJobs(ctx: Ctx, board: Board, jobs: Job[], level: Level): { missed: Missed[]; freeCut: number } {
   const missed: Missed[] = [];
   let freeCut = 0;
@@ -283,7 +300,7 @@ function placeJobs(ctx: Ctx, board: Board, jobs: Job[], level: Level): { missed:
     for (const len of splitChunks(job.est)) {
       const full = freeAfterMin(len);
       const tail = level >= 1 ? FREE_MIN : full;
-      const slot = findTaskSlot(ctx, board, job, len, tail);
+      const slot = findTaskSlot(ctx, board, job, len, tail, true);
       if (slot === undefined) {
         short += len;
         continue;
@@ -297,54 +314,64 @@ function placeJobs(ctx: Ctx, board: Board, jobs: Job[], level: Level): { missed:
   return { missed, freeCut };
 }
 
+// 5. Projects: a base (the weekly minimum) for every project first, then the deadline extra. What does not fit is cut.
+
+type ProjectShort = { base: Record<string, number>; extra: Record<string, number> };
+
+function placeProjects(ctx: Ctx, board: Board): ProjectShort {
+  const short: ProjectShort = { base: {}, extra: {} };
+  const projects = ctx.input.projects
+    .filter((p) => !isTaskProject(p, ctx.now, ctx.tz))
+    .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9") || a.ref.localeCompare(b.ref));
+  const used = new Map<string, Set<string>>();
+  for (const part of ["base", "extra"] as const) {
+    for (const p of projects) {
+      const weekly = p.weeklyMinMin ?? DEFAULT_WEEKLY_MIN;
+      short[part][p.ref] = 0;
+      for (let w = 0; w * 7 < ctx.days.length; w++) {
+        const days = ctx.days.slice(w * 7, w * 7 + 7);
+        const to = Math.min(at(ctx, addDays(days[0], 7), "00:00"), ctx.end);
+        if (to <= ctx.from) continue;
+        const open = days.filter((d) => !inPeriod(ctx, d, ["finals"]));
+        const fraction = weekFraction(ctx.days.length) * (ctx.days.length < 7 ? 1 : days.length / ctx.days.length);
+        const scale = (fraction * open.length) / days.length;
+        const baseNeed = Math.ceil((weekly * scale) / 5) * 5;
+        const totalNeed = Math.ceil((weekly * projectFactor(p, ctx.now, ctx.tz) * scale) / 5) * 5;
+        const credit = Math.ceil(frozenOverlapMin(ctx, p.ref, "project", at(ctx, days[0], "00:00"), to) / 5) * 5;
+        const need = Math.max(0, part === "base" ? baseNeed - credit : totalNeed - Math.max(baseNeed, credit));
+        const key = `${p.ref}:${w}`;
+        const spread = used.get(key) ?? new Set<string>();
+        used.set(key, spread);
+        for (const len of splitChunks(need)) {
+          const fit = { from: Math.max(ctx.from, at(ctx, days[0], "00:00")), limit: to, len: len * MIN, tail: 0 };
+          const notFinals: Pred = (c) => !inPeriod(ctx, localDate(c, ctx.tz), ["finals"]) && floorOk(ctx, board, c, c + len * MIN, false);
+          const slot =
+            firstFit(ctx, board.busy, { ...fit, ok: (c) => notFinals(c) && !spread.has(localDate(c, ctx.tz)) }) ??
+            firstFit(ctx, board.busy, { ...fit, ok: notFinals });
+          if (slot === undefined) {
+            short[part][p.ref] += len;
+            continue;
+          }
+          addBlock(board, "project", p.title, slot, slot + len * MIN, p.ref);
+          spread.add(localDate(slot, ctx.tz));
+        }
+      }
+    }
+  }
+  return short;
+}
+
 function runLevel(ctx: Ctx, base: Base, jobs: Job[], level: Level): Run {
   const board: Board = { busy: [...base.board.busy], blocks: [...base.board.blocks] };
   const warnings: PlaceWarning[] = [];
   const routineMin = placeRoutines(ctx, board, level, warnings);
-  return { board, warnings, routineMin, ...placeJobs(ctx, board, jobs, level) };
+  const tasks = placeJobs(ctx, board, jobs, level);
+  return { board, warnings, routineMin, ...tasks, projects: placeProjects(ctx, board) };
 }
 
-// 5. Projects: a weekly minimum, placed after tasks (what does not fit is cut).
-
-function placeProjects(ctx: Ctx, board: Board): { cuts: Cut[]; warnings: PlaceWarning[] } {
-  const cuts: Cut[] = [];
-  const warnings: PlaceWarning[] = [];
-  const projects = ctx.input.projects
-    .filter((p) => !isTaskProject(p, ctx.now, ctx.tz))
-    .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9") || a.ref.localeCompare(b.ref));
-  for (const p of projects) {
-    const weekMin = (p.weeklyMinMin ?? DEFAULT_WEEKLY_MIN) * projectFactor(p, ctx.now, ctx.tz);
-    let short = 0;
-    for (let w = 0; w * 7 < ctx.days.length; w++) {
-      const days = ctx.days.slice(w * 7, w * 7 + 7);
-      const to = Math.min(at(ctx, addDays(days[0], 7), "00:00"), ctx.end);
-      if (to <= ctx.from) continue;
-      const open = days.filter((d) => !inPeriod(ctx, d, ["finals"]));
-      const fraction = weekFraction(ctx.days.length) * (ctx.days.length < 7 ? 1 : days.length / ctx.days.length);
-      const credit = frozenOverlapMin(ctx, p.ref, "project", at(ctx, days[0], "00:00"), to);
-      const need = Math.max(0, Math.ceil((weekMin * fraction * open.length) / days.length / 5) * 5 - Math.ceil(credit / 5) * 5);
-      const used = new Set<string>();
-      for (const len of splitChunks(need)) {
-        const fit = { from: Math.max(ctx.from, at(ctx, days[0], "00:00")), limit: to, len: len * MIN, tail: 0 };
-        const notFinals: Pred = (c) => !inPeriod(ctx, localDate(c, ctx.tz), ["finals"]);
-        const slot =
-          firstFit(ctx, board.busy, { ...fit, ok: (c) => notFinals(c) && !used.has(localDate(c, ctx.tz)) }) ??
-          firstFit(ctx, board.busy, { ...fit, ok: notFinals });
-        if (slot === undefined) {
-          short += len;
-          continue;
-        }
-        addBlock(board, "project", p.title, slot, slot + len * MIN, p.ref);
-        used.add(localDate(slot, ctx.tz));
-      }
-    }
-    if (short > 0) {
-      cuts.push({ stage: "project", ref: p.ref, minutes: short });
-      warnings.push({ code: "project-short", text: `"${p.title}" is ${short} min short of its weekly minimum` });
-    }
-  }
-  return { cuts, warnings };
-}
+const sum = (o: Record<string, number>) => Object.values(o).reduce((t, v) => t + v, 0);
+const missedMin = (r: Run) => r.missed.reduce((t, m) => t + m.minutes, 0);
+const isClean = (r: Run) => r.missed.length === 0 && sum(r.projects.base) === 0;
 
 // 6. Remaining free time.
 
@@ -371,20 +398,31 @@ export function place(input: PlaceInput): PlaceResult {
   const base = buildBase(ctx);
   const jobs = buildJobs(ctx);
 
-  const first = runLevel(ctx, base, jobs, 0);
-  let run = first;
-  for (const level of LEVELS.slice(1)) {
-    if (run.missed.length === 0) break;
-    run = runLevel(ctx, base, jobs, level);
+  const runs: Run[] = [];
+  for (const level of LEVELS) {
+    runs.push(runLevel(ctx, base, jobs, level));
+    if (isClean(runs[runs.length - 1])) break;
+  }
+  const first = runs[0];
+  let run = runs.find(isClean) ?? runs[0];
+  if (!isClean(run)) {
+    for (const r of runs) if (missedMin(r) < missedMin(run) || (missedMin(r) === missedMin(run) && sum(r.projects.base) < sum(run.projects.base))) run = r;
   }
 
   const cuts: Cut[] = [{ stage: "free", minutes: run.freeCut }];
   for (const [ref, min] of Object.entries(first.routineMin)) cuts.push({ stage: "routine", ref, minutes: min - run.routineMin[ref] });
-  const projects = placeProjects(ctx, run.board);
-  cuts.push(...projects.cuts);
+  const projectWarnings: PlaceWarning[] = [];
+  const titleOf = (ref: string) => ctx.input.projects.find((p) => p.ref === ref)?.title ?? ref;
+  for (const [part, code, what] of [["base", "project-below-minimum", "below its weekly minimum by"], ["extra", "project-short", "short of its weekly minimum by"]] as const) {
+    for (const [ref, min] of Object.entries(run.projects[part])) {
+      if (min <= 0) continue;
+      cuts.push({ stage: "project", ref, minutes: min });
+      projectWarnings.push({ code, text: `"${titleOf(ref)}" is ${what} ${min} min` });
+    }
+  }
 
   const atRisk = run.missed.map((m) => ({ ref: m.job.ref, deadline: m.job.deadlineIso }));
-  const warnings = [...base.warnings, ...run.warnings, ...projects.warnings];
+  const warnings = [...base.warnings, ...run.warnings, ...projectWarnings];
   for (const m of run.missed) {
     warnings.push({
       code: "deadline-at-risk",
