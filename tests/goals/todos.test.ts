@@ -190,6 +190,9 @@ describe("getTodayView", () => {
 
 describe("PATCH /api/todos/:id", () => {
   it("AC-3.2 done true sets done_at and returns the streak; done false clears it and lowers the streak", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-12T15:00:00Z"));
+    try {
     const { PATCH } = await idRoute();
     const nowDay = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const yIso = new Date(Date.parse(`${nowDay}T12:00:00Z`) - 86400000).toISOString();
@@ -215,6 +218,9 @@ describe("PATCH /api/todos/:id", () => {
     const goalRow = getDb().prepare("SELECT * FROM streaks WHERE user_id='u1' AND goal_id='g1'").get() as Row;
     expect(userRow.current).toBe(1);
     expect(goalRow.current).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("AC-3.2 returns 404 for another user's to-do and leaves it untouched", async () => {
@@ -339,6 +345,14 @@ describe("auth and field rules", () => {
       expect(todoCount()).toBe(0);
     },
   );
+
+  it.each(["http:example.com", "https:/x.test"])("AC-3.5 rejects malformed-scheme link_url %j with 400 {error}", async (link_url) => {
+    const { POST } = await listRoute();
+    const res = await POST(req("POST", "/api/todos", { title: "t", link_url }));
+    expect(res.status).toBe(400);
+    expect(typeof (await res.json()).error).toBe("string");
+    expect(todoCount()).toBe(0);
+  });
 
   it.each(["http://x.test/a", "https://x.test/a"])("AC-3.5 accepts link_url %j", async (link_url) => {
     const { POST } = await listRoute();
