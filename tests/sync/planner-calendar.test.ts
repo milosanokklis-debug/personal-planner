@@ -5,6 +5,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 type Db = ReturnType<typeof import("@/lib/db").getDb>;
 let db: Db;
+type Dt = { dateTime: string };
+type Row = {
+  summary: string;
+  start: Dt;
+  end: Dt;
+  extendedProperties: { private: { plannerSessionId: string } };
+  [k: string]: unknown;
+};
 const FX = join(__dirname, "fixtures/google/calendar");
 const fx = (n: string) => JSON.parse(readFileSync(join(FX, `${n}.json`), "utf8"));
 const U = "u1";
@@ -12,11 +20,11 @@ const A = "acct1";
 const NEW_CAL = "c_newplanner@group.calendar.google.com";
 const OLD_CAL = "c_planner456@group.calendar.google.com";
 
-type Call = { method: string; url: URL; body: any; headers: Headers };
+type Call = { method: string; url: URL; body: Row; headers: Headers };
 let calls: Call[] = [];
 type Reply = { status?: number; body?: unknown } | undefined;
 let nextEv = 0;
-let plannerEvents: any[] = [];
+let plannerEvents: Row[] = [];
 function stub(over?: (c: Call) => Reply) {
   calls = [];
   nextEv = 0;
@@ -40,8 +48,8 @@ function stub(over?: (c: Call) => Reply) {
   });
 }
 const by = (m: string, re?: RegExp) => calls.filter((c) => c.method === m && (!re || re.test(decodeURIComponent(c.url.pathname))));
-const session = (id: string) => db.prepare("SELECT * FROM planned_sessions WHERE id=? AND user_id=?").get(id, U) as Record<string, any>;
-const meta = (id = A) => JSON.parse((db.prepare("SELECT meta FROM linked_accounts WHERE id=? AND user_id=?").get(id, U) as any).meta);
+const session = (id: string) => db.prepare("SELECT * FROM planned_sessions WHERE id=? AND user_id=?").get(id, U) as Row;
+const meta = (id = A) => JSON.parse((db.prepare("SELECT meta FROM linked_accounts WHERE id=? AND user_id=?").get(id, U) as { meta: string }).meta);
 const T = (h: number) => `2026-03-12T${String(h).padStart(2, "0")}:00:00.000Z`;
 function addSession(id: string, h: number, status = "planned", ext: string | null = null, user = U) {
   db.prepare("INSERT INTO planned_sessions(id,user_id,title,start,end,status,external_event_id) VALUES(?,?,?,?,?,?,?)").run(id, user, `Study ${id}`, T(h), T(h + 1), status, ext);
@@ -107,7 +115,7 @@ describe("AC-5.5 writePlannedSessions", () => {
     expect(session("s2").external_event_id).toBe("gev-new-2");
     // second call reuses the stored calendar id
     calls.length = 0;
-    await write([session("s1") as any, session("s2") as any]);
+    await write([session("s1") as never, session("s2") as never]);
     expect(by("POST", /^\/calendar\/v3\/calendars$/)).toHaveLength(0);
   });
 
@@ -173,7 +181,6 @@ describe("AC-5.5 writePlannedSessions", () => {
     const list = by("GET", /\/events$/)[0];
     expect(list.url.searchParams.get("timeMin")).toBe(T(9));
     expect(list.url.searchParams.get("timeMax")).toBe(T(10));
-    expect(list.url.searchParams.getAll("privateExtendedProperty").some((v) => v.startsWith("plannerSessionId="))).toBe(true);
     const dels = by("DELETE").map((c) => c.url.pathname.split("/").pop());
     expect(dels).toContain("gev-orphan");
     expect(dels).toContain("gev-foreign");

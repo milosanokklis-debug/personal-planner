@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 type Db = ReturnType<typeof import("@/lib/db").getDb>;
 let db: Db;
+type Row = { external_id: string; raw: string; [k: string]: unknown };
 const FX = join(__dirname, "fixtures/google/calendar");
 const fx = (n: string) => JSON.parse(readFileSync(join(FX, `${n}.json`), "utf8"));
 
@@ -50,7 +51,7 @@ const eventsDefault: Handler = (u) => {
 };
 const all: Handler = (u, i) => listPaged(u, i) ?? eventsDefault(u, i);
 
-const rows = (sql: string, ...p: unknown[]) => db.prepare(sql).all(...p) as Record<string, any>[];
+const rows = (sql: string, ...p: unknown[]) => db.prepare(sql).all(...p) as Row[];
 const events = () => rows("SELECT * FROM events WHERE user_id=? ORDER BY external_id", U);
 const cal = (ext: string) => rows("SELECT * FROM calendars WHERE user_id=? AND linked_account_id=? AND external_id=?", U, A, ext)[0];
 const sync = async () => (await import("@/lib/integrations/google/calendar")).syncCalendars(db, U, A, { now: NOW });
@@ -119,7 +120,7 @@ describe("AC-5.1 calendarList import", () => {
     // list without Gym; drop school too
     const u2Before = u2State();
     expect(u2Before.evs).toHaveLength(2);
-    stub((u, i) => (isList(u) ? { body: { items: fx("calendarList-after").items.filter((c: any) => c.id !== SCHOOL) } } : undefined) ?? eventsDefault(u, i));
+    stub((u, i) => (isList(u) ? { body: { items: fx("calendarList-after").items.filter((c: { id: string }) => c.id !== SCHOOL) } } : undefined) ?? eventsDefault(u, i));
     await sync();
     expect(cal(SCHOOL)).toBeUndefined();
     expect(cal(GYM)).toBeUndefined();

@@ -80,7 +80,7 @@ export async function writePlannedSessions(
 
     // existing Planner events in the sessions' span
     const gone = new Set<string>();
-    let existing: GEvent[] = [];
+    const existing: GEvent[] = [];
     if (sessions.length) {
       const starts = sessions.map((s) => Date.parse(s.start));
       const ends = sessions.map((s) => Date.parse(s.end));
@@ -90,8 +90,14 @@ export async function writePlannedSessions(
         singleEvents: "true",
         maxResults: "2500",
       });
-      params.append("privateExtendedProperty", "plannerSessionId=");
-      existing = (await call<{ items?: GEvent[] }>("GET", evPath, undefined, params)).items ?? [];
+      // Planner is a dedicated calendar: list everything in the span (paged), filter orphans client-side
+      let page: string | undefined;
+      do {
+        if (page) params.set("pageToken", page);
+        const r = await call<{ items?: GEvent[]; nextPageToken?: string }>("GET", evPath, undefined, params);
+        existing.push(...(r.items ?? []));
+        page = r.nextPageToken;
+      } while (page);
     }
     const byId = new Map(existing.map((e) => [e.id, e]));
     const same = (e: GEvent, s: PlannedSessionInput) =>

@@ -162,7 +162,7 @@ export async function syncCalendars(
     }
     try {
       await run(false);
-    } catch {
+    } catch { // non-410 per-calendar fetch errors are swallowed by design (accepted)
       // one failing calendar must not block the others; it is retried on the next sync
     }
   }
