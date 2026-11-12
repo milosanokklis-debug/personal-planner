@@ -116,4 +116,5 @@ Status: todo
 ## Decisions log
 - verify.sh has no --list/--only; targeted vitest + typecheck/lint/build per step.
 - Baseline: scripts/verify.sh green on 4102db6 (60 files, 845 tests).
+- Step 2: a linked Google account may sign in whatever its sync status (active or reconnect-needed): the link proves who owns that Google identity, and sign-in does not use sync tokens. Removing the account on the Accounts page deletes the link, which ends sign-in through it. A sub linked by two users fails closed (not_allowed).
 - inbox 16:34 / A 1: yes — step 1 rewrites only the pre-2FA assertions in tests/sync/google-oauth*, tests/planner/api.test.ts, tests/planner/assistant.test.ts as no-session checks. assistant-cli #14 already merged; origin/main merged into this branch (b9df72a). tests/planner/assistant-cli.test.ts only inserts mfa_verified_at (column kept), no edit needed.
