@@ -213,7 +213,11 @@ Owns: src/app/(app)/accounts/**, tests/sync/accounts-page.test.tsx, docs/screens
 Status: done (batch 5, commit 44766dd, reviewer+simplicity+design-auditor ran, VERDICT PASS)
 
 ## Finish (in progress)
-- Resumed after usage reset; step 10 verified; Finish orchestrator running.
+- Resumed after usage reset; step 10 verified.
+- Full-branch review (01d06b4): reviewer 0 blockers, simplicity 0 blockers; follow-ups a,b,c,e,f done (typed errors, shared accounts loader, HttpError body, docs labels, test cleanup); d (tz helpers) skipped — they differ. verify.sh 472 tests + build pass.
+- Merged origin/main (6ce1e52, planner part #10). Planner calls `writePlannedSessions(user, rows{id,title,start,end}, ctx)` and reads `res.errors`; sync had `(db, user, sessions)`. Decision: sync adopts the planner's call shape (the arch doc's `(user, sessions)` order), reads status/external_event_id from the DB, treats DB-skipped sessions as orphans; contract test added. Done at 4368cad (red 5cea0ac).
+- After the main merge, 4 tests in tests/planner/run.test.ts fail: they insert academic_periods with only the 6 columns the controller specified, and sync-0001 makes source/external_id NOT NULL. Decision: edit sync-0001-sync.sql in place (never on main, so never applied anywhere shipped) to give source DEFAULT 'manual' and a random external_id default. Also fix: delete Google events of skipped sessions outside the span or when no rows are passed. Done at 4d05f4c (red 0700a34): verify.sh 682 tests incl. tests/planner + build pass; reviewers 0 blockers. Minor left: `deleted` counts already-gone events; duplicate in-loop skipped branch.
+- Whole-branch verifier running at HEAD.
 - Finish follow-ups: run.ts:70 reauth via regex → typed errors; accounts/data.ts duplicates GET loader; gmail.ts 403 refetch; extract.ts tz helpers duplicate ics.ts; docs/setup-google.md labels vs real page; DNS-rebinding note in PR body; banners/sheet/dialog not yet seen in a real browser.
 - Branch sup-sync, draft PR https://github.com/milosanokklis-debug/personal-planner/pull/9. No open questions.
 - Pickup: `/kit-core:supervise sync`
