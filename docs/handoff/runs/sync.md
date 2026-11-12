@@ -176,8 +176,8 @@ TDD: required
 Verifier: independent
 Verify: npx vitest run tests/sync tests/core/scheduler.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 5, 6, 7
-Owns: src/lib/integrations/index.ts, src/lib/integrations/run.ts, tests/sync/run-sync.test.ts
-Status: todo
+Owns: src/lib/integrations/index.ts, src/lib/integrations/run.ts, tests/sync/run-sync.test.ts, src/lib/integrations/google/gmail.ts (permanent-failure cap, supervisor decision), tests/sync/gmail-stuck.test.ts
+Status: doing (batch 4)
 
 ### 9. Accounts and sources API
 Goal: JSON API the Accounts page uses: list accounts and calendars without secrets, add Canvas/ICS/academic sources, toggle calendars, choose the Planner host account, add manual academic periods, unlink.
@@ -193,7 +193,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/api.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 4, 7
 Owns: src/app/api/integrations/accounts/**, src/app/api/integrations/calendars/**, src/app/api/integrations/canvas/**, src/app/api/integrations/ics/**, src/app/api/integrations/academic/**, tests/sync/api.test.ts
-Status: todo
+Status: doing (batch 4)
 
 ### 10. Accounts page UI
 Goal: replace the Accounts placeholder with a Northlane-styled page to link/unlink accounts, see status and last sync, reconnect revoked ones, add Canvas/ICS/academic sources and pick calendars.
@@ -243,4 +243,6 @@ Status: todo
 - Step 7 verifier FAIL #1 (e7db10d): timed academic events stored with time (breaks all-day contract); fetchJsonPages silent truncation at maxPages → removeMissing deletes unseen items; decrypt/JSON failure throws outside the guarded runner; redundant assertPublicUrl. Fix sent with new tests/sync/sources-errors.test.ts.
 - Step 7 verifier FAIL #2 (267bbb0) on the same defect (3): canvas.ts:180 `secrets()` re-decrypts urlEnc/baseUrlEnc inside the catch, so a corrupt/rotated-key feed URL throws out of runAccountSync; ics-source.ts:67 same unguarded secrets() in catch; no test for feed-only Canvas with wrong key. Stop condition (second FAIL on same defect) → BLOCKED sent to controller. Proposed fix: decrypt once inside the guarded body, keep plaintext values in local scope for redaction, wrap redaction so it cannot throw; add tests for feed-only Canvas wrong key and corrupt urlEnc/baseUrlEnc.
 - inbox 07:32: controller approved one more step 7 retry: decrypt once in the guarded body, decrypt failure → account status 'reauth' (reconnect), test bad token. Unblocked; fresh orchestrator sent (new tests/sync/sources-decrypt.test.ts).
+- Batch 3 merged (3973e30, 47f3892, d1eea3d; verify.sh 396 tests + build pass); 11 worktrees removed; branches left (hook).
+- Step 8 also owns gmail.ts to cap a permanently failing message (e.g. 403): record failed ids with a count in meta, skip an id after 3 failed runs so historyId can advance. runSync's per-account guard also covers the unguarded decrypts in google/tokens.ts and accounts.ts.
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
