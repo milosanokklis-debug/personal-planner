@@ -96,7 +96,13 @@ Verifier: independent
 Verify: npx vitest run tests/planner && npm run typecheck && npm run lint && npm run build
 Deps: 1, 2, 3
 Owns: src/lib/planner/index.ts, src/lib/planner/context.ts, src/lib/planner/apply.ts, src/lib/planner/weekly.ts, src/lib/planner/links.ts, tests/planner/run.test.ts
-Status: doing (batch 2)
+branch: worktree-agent-a4418ad684d5bd65e, batch: 2, commit ae0f5a7 (red 47e2da8, locked). Accepted: all work/job sessions are agent-immovable anchors; dropped sessions are deleted and their open todos keep session_id NULL (carry-over). writePlannedSessions not exported yet → "skipped" warning until sync lands.
+Verifier FAIL 1 (ae0f5a7): no weekly catch-up; weekly copy ignores breaks; weekly insert and last_weekly_week not atomic (double copy); missing tests. Decided: target week = next week after Sun 18:00 else current week, due when last_weekly_week < target; current-week catch-up copies only future sessions; break rule in copy; one transaction + per-source dup check. Fix sent (same branch). Fix commit 99454fc (red c92524c, 5 real failures, locked). Accepted: new user mid-week not due until Monday. Follow-ups: RESTRICTED includes "study"; same-title dup check may suppress a copy.
+Verifier FAIL 2 (99454fc), NEW defect (not the same as FAIL 1): catch-up slot search starts at Monday 00:00, so a conflict move can land before now. Decided: window starts at max(targetStart, now). Fix sent (same branch). Fix commit 04c1785 (red 9c8d39f). Follow-up: AC-4.5 catch-up test should also assert a copy exists.
+Verifier FAIL 3 (04c1785): a clash-moved weekly copy is not re-checked against breaks/holidays (freeSlots ignores periods) — same defect class as FAIL 1 (break rule in copy). Stop condition: asked controller Q7 (one more fix pass).
+inbox 07:19 A7: one more fix pass — recheck periods on the moved slot, drop if no valid slot, regression test. Fix sent (same branch).
+Fix commit e3becb3 (red 349aaed, locked). Accepted: work/job anchors carry over even inside academic breaks.
+Status: done (VERDICT PASS on e3becb3; merge pending with batch 2)
 
 ### 5. Planner API: sessions and memories
 Goal: routes under `src/app/api/planner/**`: GET upcoming agent sessions for review; POST `/sessions/[id]` {action accept|reject|move, start?, end?} via recordSessionDecision; POST `/sessions` create a session from an assistant proposal (source user, locked); memories GET/POST/PATCH/DELETE incl. pin and accept/reject proposals; boundaries GET/PUT (prefs.planner.boundaries).
@@ -111,7 +117,9 @@ Verifier: independent
 Verify: npx vitest run tests/planner/api.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1
 Owns: src/app/api/planner/**, tests/planner/api.test.ts
-Status: doing (batch 2)
+branch: worktree-agent-aa46ba66b90a4d63b, batch: 2, commit 905fb1a (red d0bf3ff, locked). Follow-ups for Finish: core readBody has no size cap → add a local cap in planner/assistant routes (do not edit core); boundaries tz should come from user_settings.timezone; tests for >24h move, impossible dates, big bodies; share HHMM/parseIso helpers.
+Verifier FAIL 1 (905fb1a): PATCH memories not atomic; non-proposal status → 404; create records no memory. Decided: validate-then-transaction, 409 not-proposed, create records a decision memory. Fix sent to fresh orchestrator (same branch). Fix commit 3dea5be (red 9b4a46b, locked; simplicity review deferred to Finish).
+Status: done (VERDICT PASS on 3dea5be; merge pending with batch 2)
 
 ### 6. Assistant backend
 Goal: `src/lib/agent/assistant/**` + `src/app/api/assistant/**`: status (enabled?, model, month spend), chat POST (history in assistant_messages, Messages API via fetch, cached system prompt + memories, output schema {reply, sessions?[]}, haiku → sonnet retry on invalid output, usage + cost logged, 30/hour limit), model PUT.
@@ -127,7 +135,9 @@ Verifier: independent
 Verify: npx vitest run tests/planner/assistant.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1
 Owns: src/lib/agent/assistant/**, src/app/api/assistant/**, tests/planner/assistant.test.ts
-Status: doing (batch 2)
+branch: worktree-agent-a377fce3cb2270289, batch: 2, commit af55ebf (red a1c9d8c, locked; red failed on missing module). Failures counted via prefs.planner.assistantFailures. Prices from claude-api skill (2026-11-03).
+Verifier FAIL 1 (af55ebf): untested max_tokens and failure-count paths; corrupt prefs overwritten whole. Decided: add tests; never overwrite non-object prefs (500 prefs-corrupt). Fix sent (same branch). Fix commit cae1e5f (red 243bbe4, locked).
+Status: done (VERDICT PASS on cae1e5f; merge pending with batch 2)
 
 ### 7. Memory page UI
 Goal: replace the Memory placeholder: list memories by kind with edit, delete, pin; proposed memories with accept/reject; boundaries form (sleep, no-work hours, buffer). Northlane components; empty states; desktop + phone.
