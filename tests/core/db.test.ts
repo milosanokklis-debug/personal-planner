@@ -130,8 +130,8 @@ describe("db layer", () => {
     ins("INSERT INTO goals(id,user_id,kind,title,created_at,updated_at) VALUES('r8',?,'gym','t',?,?)", U, NOW, NOW);
     ins("INSERT INTO todos(id,user_id,title,created_at,updated_at) VALUES('r9',?,'t',?,?)", U, NOW, NOW);
     ins("INSERT INTO planned_sessions(id,user_id,title,start,end,status,created_at,updated_at) VALUES('r10',?,'t',?,?,'planned',?,?)", U, NOW, NOW, NOW, NOW);
-    ins("INSERT INTO memories(id,user_id,kind,content,created_at,updated_at) VALUES('r11',?,'fact','c',?,?)", U, NOW, NOW);
-    ins("INSERT INTO agent_runs(id,user_id,kind,trigger,status,started_at,created_at,updated_at) VALUES('r12',?,'k','manual','ok',?,?,?)", U, NOW, NOW, NOW);
+    ins("INSERT INTO memories(id,user_id,kind,content,created_at,updated_at) VALUES('r11',?,'decision','c',?,?)", U, NOW, NOW);
+    ins("INSERT INTO agent_runs(id,user_id,kind,trigger,status,started_at,created_at,updated_at) VALUES('r12',?,'sync','manual','ok',?,?,?)", U, NOW, NOW, NOW);
     expect(errs).toEqual([]);
     db.prepare("DELETE FROM users WHERE id=?").run(U);
     const children = [
@@ -152,6 +152,30 @@ describe("db layer", () => {
     const ins = (id: string, kind: string) =>
       db.prepare("INSERT INTO goals(id,user_id,kind,title,created_at,updated_at) VALUES(?,?,?,'t',?,?)").run(id, U, kind, NOW, NOW);
     for (const k of ["personal", "necessity", "job", "work", "homework", "gym", "other"]) {
+      expect(() => ins(`ok-${k}`, k)).not.toThrow();
+    }
+    expect(() => ins("bad", "bogus")).toThrow(/CHECK constraint/);
+  });
+
+  it("AC-3.6b memories.kind CHECK accepts allowed kinds and rejects unknown ones", () => {
+    const db = openDb(":memory:");
+    migrate(db);
+    db.prepare(USER_SQL).run(U, "g", "a@b.c", "A", "p", NOW, NOW);
+    const ins = (id: string, kind: string) =>
+      db.prepare("INSERT INTO memories(id,user_id,kind,content,created_at,updated_at) VALUES(?,?,?,'c',?,?)").run(id, U, kind, NOW, NOW);
+    for (const k of ["decision", "boundary", "preference"]) {
+      expect(() => ins(`ok-${k}`, k)).not.toThrow();
+    }
+    expect(() => ins("bad", "bogus")).toThrow(/CHECK constraint/);
+  });
+
+  it("AC-3.6c agent_runs.kind CHECK accepts allowed kinds and rejects unknown ones", () => {
+    const db = openDb(":memory:");
+    migrate(db);
+    db.prepare(USER_SQL).run(U, "g", "a@b.c", "A", "p", NOW, NOW);
+    const ins = (id: string, kind: string) =>
+      db.prepare("INSERT INTO agent_runs(id,user_id,kind,trigger,status,started_at,created_at,updated_at) VALUES(?,?,?,'manual','ok',?,?,?)").run(id, U, kind, NOW, NOW, NOW);
+    for (const k of ["sync", "planner", "scheduled"]) {
       expect(() => ins(`ok-${k}`, k)).not.toThrow();
     }
     expect(() => ins("bad", "bogus")).toThrow(/CHECK constraint/);
