@@ -1,0 +1,16 @@
+{
+ "warnings": [
+  {
+   "text": "Dinner not scheduled",
+   "date": "2026-11-16"
+  }
+ ],
+ "questions": [
+  {
+   "kind": "email",
+   "ref_type": "email",
+   "ref_id": "m1",
+   "prompt": "Reply today?"
+  }
+ ]
+}
