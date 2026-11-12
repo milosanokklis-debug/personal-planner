@@ -13,7 +13,7 @@ import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/t
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { place, validate, type PlaceInput, type Violation } from "./place";
+import { fillGaps, place, validate, type PlaceInput, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -110,9 +110,9 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const weeklyDue = !opts.days && (lastWeek === null ? !w.catchUp || w.isMonday : lastWeek < w.targetMonday);
   // Only triage answers changed since the last run: re-place just the dates of the questions answered meanwhile (D11).
   const days =
-    opts.days ?? (!weeklyDue && prevBase !== null && prevBase === changeHash(db, uid, false) ? answeredDates(db, uid, lastRunAt(db, uid)) : undefined);
+    opts.days ?? (!weeklyDue && prevBase !== null && prevBase === changeHash(db, uid, false, w.planEnd) ? answeredDates(db, uid, lastRunAt(db, uid)) : undefined);
   const replan = !!days;
-  if (!replan && !weeklyDue && prevHash !== null && prevHash === changeHash(db, uid)) {
+  if (!replan && !weeklyDue && prevHash !== null && prevHash === changeHash(db, uid, true, w.planEnd)) {
     return { status: "skipped", summary: { reason: "no changes" } };
   }
 
@@ -131,7 +131,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (ex.warning) warnings.push(ex.warning);
   createMaintenanceTodos(db, uid, now.toISOString());
 
-  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied, days });
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
   const { result, errors, notes, widened } = placeAndValidate(frame.input);
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
@@ -170,10 +170,10 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
 
   const stale = sourceHash(db, uid) !== sourceAtStart; // synced data arrived mid-run: make the next run look again
   // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
-  if (opts.days && !stale && prevBase !== changeHash(db, uid, false)) {
+  if (opts.days && !stale && prevBase !== changeHash(db, uid, false, w.planEnd)) {
     db.prepare("UPDATE planner_state SET last_run_at = ? WHERE user_id = ?").run(now.toISOString(), uid);
   } else {
-    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid), stale ? "stale-during-run" : changeHash(db, uid, false), weeklyDue ? w.targetMonday : null);
+    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid, true, w.planEnd), stale ? "stale-during-run" : changeHash(db, uid, false, w.planEnd), weeklyDue ? w.targetMonday : null);
   }
   return {
     status: "ok",
@@ -218,11 +218,13 @@ function placeAndValidate(input: PlaceInput) {
     if (!changed) break;
     result = place(cur);
   }
+  result = { ...result, blocks: [...result.blocks, ...fillGaps(cur, result.blocks)].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)) };
   const all = validate(result, cur);
   // An error among only frozen, fixed or user-made blocks is not the planner's to fix: it must not block planning.
   const blocking = (v: Violation) => v.severity === "error" && (v.code !== "overlap" || v.placed === true);
   const errors = all.filter(blocking);
-  const notes = all.filter((v) => v.severity === "error" && !blocking(v));
+  // A routine that cannot fully fit is a warning (the longest feasible part is written), as are errors that are not the planner's to fix.
+  const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
   return { result, errors, notes, widened: [...widened], input: cur };
 }
 

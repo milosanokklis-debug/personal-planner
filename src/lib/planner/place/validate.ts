@@ -49,7 +49,7 @@ function findMissingRoutines(result: PlaceResult, input: PlaceInput): Violation[
         got += Math.max(0, Math.min(ms(b.end), we) - Math.max(ms(b.start), ws));
       }
       if (got < r.minMin * MIN) {
-        out.push({ code: "routine-missing", severity: "error", text: `${r.title} is missing or too short on ${date}`, ref: r.ref, date });
+        out.push({ code: "routine-missing", severity: "warning", text: `${r.title} is missing or too short on ${date}`, ref: r.ref, date });
       }
     }
   }

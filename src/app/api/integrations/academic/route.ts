@@ -1,5 +1,6 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
+import { startPlanRun } from "../start-run";
 import { getDb } from "@/lib/db";
 import { randomUUID } from "node:crypto";
 import { addAcademicSource } from "@/lib/integrations/academic";
@@ -26,6 +27,7 @@ export async function POST(req: Request, _ctx?: unknown) {
   try {
     if (typeof b.url === "string" && b.url.trim()) {
       const { id } = await addAcademicSource(db, u.id, { url: b.url.trim() });
+      startPlanRun(u);
       return json({ id }, 201);
     }
     if (!Array.isArray(b.periods) || b.periods.length === 0) return json({ error: "url or periods required" }, 400);
@@ -60,6 +62,7 @@ export async function POST(req: Request, _ctx?: unknown) {
         return id;
       }),
     )();
+    startPlanRun(u);
     return json({ id: ids[0], ids }, 201);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "invalid request" }, 400);

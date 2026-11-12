@@ -25,6 +25,7 @@ export type PlanFrame = {
 const DAY = 86400000;
 const FREEZE_MS = 3 * 3600000;
 const TASK_HORIZON_DAYS = 14;
+const DEFAULT_ESTIMATE_MIN = 30;
 const HM = /^(\d{1,2}):(\d{2})$/;
 
 /** "HH:MM" or "H:MM" to zero-padded "HH:MM"; null if it is not a time. */
@@ -115,6 +116,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const baseWeekly = profile.projectWeeklyMinMin;
   const ratioKind = (kind: string) => (kind === "homework" ? "school" : kind);
 
+  let hasWorkout = false;
   for (const g of goals) {
     const ref = `goal:${g.id}`;
     const dl = g.deadline ? Date.parse(g.deadline) : NaN;
@@ -122,12 +124,17 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     const est = g.duration_min ?? 60;
     if (isAnchorKind(g.kind)) {
       // Work goals: their sessions are fixed anchors (frozen). Without fixed times a deadline makes them a task.
-      if (!prefWindow(g.preferred_times) && g.deadline && daysLeft > 0 && dl <= horizon) {
+      const pw = prefWindow(g.preferred_times);
+      if (pw) {
+        // Preferred times make it recurring work blocks the engine places itself.
+        routines.push({ ref: `work:${g.id}`, kind: "work", title: g.title, windowStart: pw.start, windowEnd: pw.end, minMin: est, targetMin: est, perWeek: perWeek(g.frequency) });
+      } else if (g.deadline && daysLeft > 0 && dl <= horizon) {
         tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: "job", kind: "job" });
       }
     } else if (g.kind === "gym" || (g.frequency && ["personal", "necessity", "other"].includes(g.kind))) {
       const w = prefWindow(g.preferred_times) ?? { start: "06:00", end: "21:00" };
       const min = g.duration_min ?? profile.routines.workout.minMin;
+      hasWorkout ||= g.kind === "gym";
       routines.push({ ref, kind: g.kind === "gym" ? "workout" : "personal", title: g.title, windowStart: w.start, windowEnd: w.end, minMin: min, targetMin: min, perWeek: perWeek(g.frequency) });
     } else if (g.deadline && daysLeft > 0 && (g.kind === "homework" || daysLeft <= 14)) {
       if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
@@ -137,24 +144,36 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
   }
 
+  if (!hasWorkout) {
+    const wo = profile.routines.workout;
+    routines.push({ ref: "routine:workout", kind: "workout", title: "Workout", windowStart: wo.start, windowEnd: wo.end, minMin: wo.minMin, targetMin: wo.minMin, perWeek: wo.perWeek ?? 3 });
+  }
+
   // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
   const todos = db
     .prepare(
-      `SELECT id, title, source, due_at, estimate_min, area, priority FROM todos
-       WHERE user_id = ? AND done_at IS NULL AND estimate_min IS NOT NULL AND estimate_min > 0 ORDER BY created_at, id`,
+      `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, priority FROM todos
+       WHERE user_id = ? AND done_at IS NULL AND (estimate_min IS NULL OR estimate_min > 0)
+         AND NOT EXISTS (SELECT 1 FROM todos c WHERE c.user_id = todos.user_id AND c.carried_from = todos.id)
+       ORDER BY created_at, id`,
     )
-    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number; area: string | null; priority: number | null }[];
+    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number | null; area: string | null; priority: number | null }[];
   const todoIds = new Set<string>();
   const lastDay = localDate(windowEnd - 1, tz);
   for (const t of todos) {
     const maintenance = t.source === "maintenance";
-    let deadline = t.due_at;
+    // No due date: low priority, anywhere in the window. Past due: as soon as possible (due dates never drop a task).
+    let deadline = t.due_at ?? lastDay;
+    let priority = maintenance ? 0 : t.due_at ? t.priority ?? 1 : Math.min(t.priority ?? 0, 1);
     if (maintenance) deadline = lastDay;
-    else if (!deadline) continue;
     const dl = Date.parse(deadline);
-    if (Number.isNaN(dl) || (!maintenance && (dl <= nowMs || dl > horizon))) continue;
+    if (Number.isNaN(dl) || (!maintenance && dl > horizon)) continue;
+    if (!maintenance && dl <= nowMs) {
+      deadline = lastDay;
+      priority = Math.max(priority, 2);
+    }
     tasks.push({
-      ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min, priority: maintenance ? 0 : t.priority ?? 1,
+      ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min ?? DEFAULT_ESTIMATE_MIN, priority,
       area: t.area ?? undefined, kind: t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
     });
     todoIds.add(t.id);

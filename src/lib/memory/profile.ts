@@ -1,7 +1,7 @@
 import type { Db } from "@/lib/db";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 
-type Routine = { start: string; end: string; minMin: number };
+type Routine = { start: string; end: string; minMin: number; perWeek?: number };
 type Profile = {
   sleep: { start: string; end: string; minHours: number };
   routines: Record<"breakfast" | "lunch" | "dinner" | "shower" | "workout", Routine>;
@@ -19,7 +19,7 @@ export const DEFAULT_PROFILE: Profile = {
     lunch: { start: "11:30", end: "14:00", minMin: 30 },
     dinner: { start: "17:30", end: "20:30", minMin: 30 },
     shower: { start: "06:30", end: "09:30", minMin: 15 },
-    workout: { start: "06:00", end: "21:00", minMin: 45 },
+    workout: { start: "06:00", end: "21:00", minMin: 45, perWeek: 3 },
   },
   freeFloorMin: 60,
   bestHours: { start: "09:00", end: "12:00" },
