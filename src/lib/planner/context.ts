@@ -80,15 +80,18 @@ export function changeHash(db: Db, userId: string): string {
   return h.digest("hex");
 }
 
-export function loadContext(db: Db, userId: string, now: Date, boundaries: Boundaries, toMs: number): PlannerContext {
-  const from = now.toISOString();
-  const to = new Date(toMs).toISOString();
-  const goals = db
+function loadGoals(db: Db, userId: string): GoalRow[] {
+  return db
     .prepare(
       `SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority, notes FROM goals
        WHERE user_id = ? AND active = 1 ORDER BY created_at, id`,
     )
     .all(userId) as GoalRow[];
+}
+
+/** The user's current planned sessions and events for the window (re-read after a long agent run). */
+export function loadLive(db: Db, userId: string, now: Date, toMs: number): { sessions: SessionRow[]; events: EventRow[]; goals: GoalRow[] } {
+  const goals = loadGoals(db, userId);
   const sessions = db
     .prepare(
       `SELECT id, goal_id, title, "start", "end", status, locked, source FROM planned_sessions
@@ -100,7 +103,14 @@ export function loadContext(db: Db, userId: string, now: Date, boundaries: Bound
       `SELECT id, title, "start", "end", all_day, raw FROM events
        WHERE user_id = ? AND "end" >= ? AND "start" <= ? ORDER BY "start", id LIMIT 300`,
     )
-    .all(userId, from, to) as EventRow[];
+    .all(userId, now.toISOString(), new Date(toMs).toISOString()) as EventRow[];
+  return { sessions, events, goals };
+}
+
+export function loadContext(db: Db, userId: string, now: Date, boundaries: Boundaries, toMs: number): PlannerContext {
+  const from = now.toISOString();
+  const to = new Date(toMs).toISOString();
+  const { sessions, events, goals } = loadLive(db, userId, now, toMs);
   const emails = db
     .prepare(
       `SELECT e.id, e.subject, e.sender, e.received_at, e.message_id, a.account_email FROM email_items e

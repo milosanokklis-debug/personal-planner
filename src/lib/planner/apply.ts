@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Plan } from "@/lib/agent/cli";
 import type { Db } from "@/lib/db";
-import type { PlannerContext } from "./context";
+import { loadLive, type PlannerContext } from "./context";
 import { freeSlots, parseInstant } from "./slots";
 import { isAnchorKind } from "./weekly";
 
@@ -28,9 +28,11 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
   let moved = 0;
   const nowMs = now.getTime();
   const toMs = Date.parse(c.to);
-  const goalKind = new Map(c.goals.map((g) => [g.id, g.kind]));
+  let goalKind = new Map(c.goals.map((g) => [g.id, g.kind]));
   const goalTitle = new Map(c.goals.map((g) => [g.id, g.title]));
-  const cur = new Map<string, Cur>(c.sessions.map((s) => [s.id, { ...s }]));
+  const cur = new Map<string, Cur>();
+  let events = c.events;
+  let liveGoals = new Set<string>();
   const periods = c.periods.map((p) => ({ kind: p.kind, s: parseInstant(p.start, c.tz), e: parseInstant(p.end, c.tz, true) }));
   const drop = (op: string, reason: string) => dropped.push({ op, reason });
 
@@ -53,14 +55,14 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
       return "falls in a break or holiday";
     }
     const slots = freeSlots({
-      from: c.from, to: c.to, tz: c.tz, events: c.events, boundaries: c.boundaries, periods: c.periods,
+      from: c.from, to: c.to, tz: c.tz, events, boundaries: c.boundaries, periods: c.periods,
       fixedSessions: [...cur.values()].filter((s) => s.status !== "skipped" && s.id !== exclude),
     });
     return slots.some((s) => Date.parse(s.start) <= a && Date.parse(s.end) >= b) ? null : "does not fit free time";
   };
 
-  const del = db.prepare("DELETE FROM planned_sessions WHERE id = ? AND user_id = ?");
-  const upd = db.prepare(`UPDATE planned_sessions SET "start" = ?, "end" = ?, status = 'moved', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ?`);
+  const del = db.prepare(`DELETE FROM planned_sessions WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ?`);
+  const upd = db.prepare(`UPDATE planned_sessions SET "start" = ?, "end" = ?, status = 'moved', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ?`);
   const insS = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'agent')`,
   );
@@ -68,18 +70,26 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
     `INSERT INTO todos(id,user_id,session_id,goal_id,title,explainer,link_url,priority) VALUES(?,?,?,?,?,?,?,?)`,
   );
 
+  const nowIso = now.toISOString();
   db.transaction(() => {
+    const live = loadLive(db, userId, now, toMs);
+    events = live.events;
+    liveGoals = new Set(live.goals.map((g) => g.id));
+    goalKind = new Map(live.goals.map((g) => [g.id, g.kind]));
+    for (const s of live.sessions) cur.set(s.id, { ...s });
     for (const d of plan.sessions.drop) {
       const id = c.sessionRefs.get(d.session_id);
+      if (id && !cur.has(id)) { drop("drop", "changed during run"); continue; }
       const s = id ? cur.get(id) : undefined;
       if (!id || !s) { drop("drop", "unknown session ref"); continue; }
       const why = movable(s);
       if (why) { drop("drop", why); continue; }
-      del.run(id, userId);
+      if (del.run(id, userId, nowIso).changes === 0) { drop("drop", "changed during run"); continue; }
       cur.delete(id);
     }
     for (const m of plan.sessions.move) {
       const id = c.sessionRefs.get(m.session_id);
+      if (id && !cur.has(id)) { drop("move", "changed during run"); continue; }
       const s = id ? cur.get(id) : undefined;
       if (!id || !s) { drop("move", "unknown session ref"); continue; }
       const st = instant(m.start);
@@ -87,7 +97,7 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
       if (!st || !en) { drop("move", "invalid start or end"); continue; }
       const why = movable(s) ?? fits(st, en, s.goal_id, id);
       if (why) { drop("move", why); continue; }
-      upd.run(st, en, id, userId);
+      if (upd.run(st, en, id, userId, nowIso).changes === 0) { drop("move", "changed during run"); continue; }
       s.start = st;
       s.end = en;
       s.status = "moved";
@@ -98,6 +108,7 @@ export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, 
       if (a.goal_id !== null) {
         goalId = c.goalRefs.get(a.goal_id) ?? null;
         if (!goalId) { drop("add", "unknown goal ref"); continue; }
+        if (!liveGoals.has(goalId)) { drop("add", "changed during run"); continue; }
       }
       const st = instant(a.start);
       const en = instant(a.end);

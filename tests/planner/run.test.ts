@@ -14,6 +14,7 @@ type Db = ReturnType<typeof openDb>;
 type Row = Record<string, unknown>;
 type Summary = {
   mode: string; agent: string; added: number; moved: number; dropped: { reason: string }[]; warnings: string[];
+  error?: string;
 };
 const A = "u-a";
 const B = "u-b";

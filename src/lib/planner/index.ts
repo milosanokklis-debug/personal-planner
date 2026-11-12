@@ -5,7 +5,7 @@ import type { Db } from "@/lib/db";
 import { proposeMemories } from "@/lib/memory";
 import type { PlannerResult, RunContext, RunPlanner, SchedulerUser } from "@/lib/scheduler/contracts";
 import { applyDeterministic, applyPlan, type Dropped } from "./apply";
-import { changeHash, loadContext, loadPeriods, loadSettings } from "./context";
+import { changeHash, loadContext, loadLive, loadPeriods, loadSettings } from "./context";
 import { planDeterministic } from "./deterministic";
 import { freeSlots } from "./slots";
 import { buildNextWeek, weekInfo } from "./weekly";
@@ -54,12 +54,14 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     warnings.push(...buildNextWeek(db, uid, now, w, tz, boundaries, periods, events).warnings);
   }
   const c = loadContext(db, uid, now, boundaries, w.targetEnd);
+  const hashAtLoad = changeHash(db, uid);
 
   let agent: "ok" | "fallback" = "fallback";
   let added = 0;
   let moved = 0;
   let dropped: Dropped[] = [];
   const r = await runClaude({ context: c.agentJson });
+  const hashNow = changeHash(db, uid);
   if (r.ok) {
     agent = "ok";
     const a = applyPlan(db, uid, now, c, r.plan);
@@ -67,14 +69,15 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     if (r.plan.memories.length) proposeMemories(db, uid, r.plan.memories);
   } else {
     warnings.push("agent unavailable or returned invalid output; used the deterministic plan");
+    const live = loadLive(db, uid, now, Date.parse(c.to));
     const slots = freeSlots({
-      from: c.from, to: c.to, tz, events: c.events, boundaries, periods: c.periods,
-      fixedSessions: c.sessions.filter((s) => s.status !== "skipped"),
+      from: c.from, to: c.to, tz, events: live.events, boundaries, periods: c.periods,
+      fixedSessions: live.sessions.filter((s) => s.status !== "skipped"),
     });
     const out = planDeterministic({
-      goals: c.goals.filter((g) => g.duration_min !== null).map((g) => ({ ...g, duration_min: g.duration_min as number })),
+      goals: live.goals.filter((g) => g.duration_min !== null).map((g) => ({ ...g, duration_min: g.duration_min as number })),
       slots,
-      existingSessions: c.sessions.filter((s) => s.status !== "skipped"),
+      existingSessions: live.sessions.filter((s) => s.status !== "skipped"),
       periods: c.periods,
       now: c.from,
       tz,
@@ -83,10 +86,11 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     for (const u of out.unplaced) dropped.push({ op: "plan", reason: u.reason });
   }
 
+  const savedHash = hashNow === hashAtLoad ? changeHash(db, uid) : "stale-during-run";
   const written = await writeSessions(user, ctx, c.from, c.to);
   if (written) warnings.push(written);
 
-  saveState(db, uid, now, changeHash(db, uid), weeklyDue ? w.targetMonday : null);
+  saveState(db, uid, now, savedHash, weeklyDue ? w.targetMonday : null);
   return {
     status: "ok",
     summary: {
