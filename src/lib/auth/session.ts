@@ -54,6 +54,11 @@ export async function getSession(): Promise<Session | null> {
     db.prepare("DELETE FROM auth_sessions WHERE id=?").run(row.id);
     return null;
   }
+  const owner = db.prepare("SELECT email FROM users WHERE id=?").get(row.user_id) as { email: string } | undefined;
+  if (!owner || !isAllowedEmail(owner.email)) {
+    db.prepare("DELETE FROM auth_sessions WHERE id=?").run(row.id);
+    return null;
+  }
   const expiresAt = new Date(Math.min(now + TTL_MS, Number.isFinite(createdAt) ? createdAt + MAX_AGE_MS : Infinity)).toISOString();
   db.prepare("UPDATE auth_sessions SET expires_at=?, last_seen_at=? WHERE id=?").run(
     expiresAt,
@@ -69,8 +74,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   const u = getDb().prepare("SELECT id,email,name,picture FROM users WHERE id=?").get(s.userId) as
     | AuthUser
     | undefined;
-  if (!u || !isAllowedEmail(u.email)) return null;
-  return u;
+  return u ?? null;
 }
 
 export async function requireUser(): Promise<AuthUser> {
