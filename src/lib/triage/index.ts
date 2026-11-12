@@ -3,7 +3,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { createQuestion } from "@/lib/triage/questions";
+import { createQuestion, isStaleQuestion } from "@/lib/triage/questions";
 import { questionDates } from "@/lib/triage/dates";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
@@ -14,7 +14,7 @@ export type EventRow = {
 export type ExtractorContext = {
   events: EventRow[]; emails: Record<string, unknown>[]; assignments: EventRow[];
   profile: Record<string, unknown>; priorities: unknown[]; rules: unknown[]; memories: unknown[];
-  periods: unknown[]; ratios: Record<string, number>;
+  periods: unknown[]; ratios: Record<string, number>; goals: unknown[]; todos: unknown[];
 };
 type Cls = "essential" | "optional" | "noise" | "ask";
 type Raw = {
@@ -44,8 +44,10 @@ const userEvents = (db: Db, userId: string) =>
   db.prepare(`SELECT * FROM events WHERE user_id=? AND kind != 'assignment' ORDER BY "start", id`).all(userId) as EventRow[];
 
 /** Events new or materially changed since the last triage (D4), capped at maxEvents. */
-export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: number } = {}): EventRow[] {
+export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: number; now?: string } = {}): EventRow[] {
+  const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
   const out = userEvents(db, userId).filter((e) => {
+    if (!(Date.parse(e.end) > nowMs)) return false;
     const t = getTriage(db, userId, e.id);
     if (!t) return true;
     const [full, material] = hashOf(e).split(":");
@@ -78,9 +80,10 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
 }
 
 function confirm(db: Db, userId: string, e: EventRow): void {
+  const affectedDates = questionDates(db, userId, "event", e.id);
+  if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates })) return;
   createQuestion(db, userId, {
-    kind: "event", refType: "event", refId: e.id,
-    affectedDates: questionDates(db, userId, "event", e.id),
+    kind: "event", refType: "event", refId: e.id, affectedDates,
     prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
   });
 }
@@ -100,7 +103,9 @@ export function applyExtraction(db: Db, userId: string, output: Extraction, even
   const kinds = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
   for (const q of output.questions) {
     const kind = kinds.find((k) => k === q.kind) ?? "other";
-    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, userId, q.ref_type, q.ref_id), prompt: q.prompt });
+    const affectedDates = questionDates(db, userId, q.ref_type, q.ref_id);
+    if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates })) continue;
+    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt });
   }
 }
 
@@ -166,7 +171,9 @@ export function buildExtractorContext(db: Db, userId: string, now: string): Extr
      ORDER BY "start", id LIMIT ?`,
   ).all(userId, now.slice(0, 10), MAX_EVENTS) as EventRow[];
   return {
-    events: selectForExtraction(db, userId), emails, assignments,
+    events: selectForExtraction(db, userId, { now }), emails,
+    goals: db.prepare("SELECT id, title, kind AS type, deadline, frequency, preferred_times FROM goals WHERE user_id=? AND active=1 ORDER BY created_at, id").all(userId),
+    todos: db.prepare("SELECT id, title, due_at, estimate_min FROM todos WHERE user_id=? AND done_at IS NULL ORDER BY due_at IS NULL, due_at, id").all(userId), assignments,
     profile: getProfile(db, userId), priorities: listPriorities(db, userId), rules: listRules(db, userId),
     memories: listContextMemories(db, userId),
     periods: db.prepare(`SELECT id, kind, title, "start", "end" FROM academic_periods WHERE user_id=? ORDER BY "start"`).all(userId),
