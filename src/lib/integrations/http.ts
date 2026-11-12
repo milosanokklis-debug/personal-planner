@@ -1,5 +1,5 @@
 import { lookup as dnsLookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -15,7 +15,22 @@ export interface RetryOptions {
   baseDelayMs?: number;
 }
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const MAX_WAIT_MS = 30_000;
+
+function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(signal?.reason);
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 function retryAfterMs(h: string | null): number | null {
   if (!h) return null;
@@ -38,10 +53,11 @@ export async function fetchWithRetry(
     await res.body?.cancel().catch(() => {});
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= maxRetries) throw new HttpError(res.status);
-    const wait =
-      retryAfterMs(res.headers.get("Retry-After")) ??
-      base * 2 ** attempt + Math.random() * base;
-    await sleep(wait);
+    const wait = Math.min(
+      retryAfterMs(res.headers.get("Retry-After")) ?? base * 2 ** attempt + Math.random() * base,
+      MAX_WAIT_MS,
+    );
+    await sleep(wait, init.signal);
   }
 }
 
@@ -56,17 +72,30 @@ export interface UserUrlOptions {
 
 const defaultLookup: LookupFn = (h) => dnsLookup(h, { all: true });
 
-function isPrivateV4(a: number[]): boolean {
-  const [p, q] = a;
-  return (
-    p === 0 ||
-    p === 10 ||
-    p === 127 ||
-    (p === 169 && q === 254) ||
-    (p === 172 && q >= 16 && q <= 31) ||
-    (p === 192 && q === 168)
-  );
-}
+const blocked = new BlockList();
+for (const [net, bits] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 4],
+  ["240.0.0.0", 4],
+] as const)
+  blocked.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [
+  ["::", 128],
+  ["::1", 128],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["fec0::", 10],
+  ["ff00::", 8],
+] as const)
+  blocked.addSubnet(net, bits, "ipv6");
 
 function parseV6(addr: string): number[] | null {
   let s = addr.split("%")[0].toLowerCase();
@@ -85,18 +114,23 @@ function parseV6(addr: string): number[] | null {
   return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
 }
 
-export function isPrivateAddress(addr: string): boolean {
+const v4From = (hi: number, lo: number) =>
+  `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+// Note: addresses are checked at lookup time only; a DNS rebinding race between this check
+// and the actual connection (TOCTOU) remains possible. Pinning the resolved IP is out of scope.
+function isPrivateAddress(addr: string): boolean {
   const fam = isIP(addr);
-  if (fam === 4) return isPrivateV4(addr.split(".").map(Number));
+  if (fam === 4) return blocked.check(addr, "ipv4");
   if (fam !== 6) return true;
   const g = parseV6(addr);
   if (!g) return true;
-  if (g.every((x) => x === 0)) return true; // ::
-  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
-  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff)
-    return isPrivateV4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
-  if ((g[0] & 0xfe00) === 0xfc00) return true; // ULA
-  if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local
+  if (blocked.check(addr.split("%")[0], "ipv6")) return true;
+  const low5 = g.slice(0, 5).every((x) => x === 0);
+  if (low5 && (g[5] === 0xffff || g[5] === 0)) return blocked.check(v4From(g[6], g[7]), "ipv4"); // mapped, compatible
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0))
+    return blocked.check(v4From(g[6], g[7]), "ipv4"); // NAT64
+  if (g[0] === 0x2002) return blocked.check(v4From(g[1], g[2]), "ipv4"); // 6to4
   return false;
 }
 
