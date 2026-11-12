@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings"];
-const SESSION_ONLY = ["2fa"];
+const SESSION_ONLY = [] as string[]; // session required, no 2FA gate
 const MAX_AGE = 30 * 86_400;
 
 export function proxy(req: NextRequest) {
@@ -35,7 +35,6 @@ export const config = {
     "/assistant", "/assistant/:path*",
     "/memory", "/memory/:path*",
     "/settings", "/settings/:path*",
-    "/2fa", "/2fa/:path*",
-    "/api/auth/2fa/:path*",
+    "/api/auth/sessions",
   ],
 };

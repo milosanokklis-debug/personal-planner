@@ -3,8 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { decodeIdToken } from "arctic";
 import { STATE_COOKIE, VERIFIER_COOKIE, appRedirect, googleClient, isAllowedEmail } from "@/lib/auth/google";
-import { SESSION_COOKIE, createSession, markSessionVerified, sessionCookieOptions } from "@/lib/auth/session";
-import { isTrustedDevice } from "@/lib/auth/trusted-devices";
+import { SESSION_COOKIE, createSession, sessionCookieOptions } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 
 function safeEq(a: string, b: string) {
@@ -60,11 +59,7 @@ export async function GET(req: NextRequest) {
     return u.id;
   })();
 
-  const { token, id } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
+  const { token } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
   jar.set(SESSION_COOKIE, token, sessionCookieOptions());
-  if (await isTrustedDevice(userId)) {
-    markSessionVerified(id);
-    return NextResponse.redirect(appRedirect("/calendar"));
-  }
-  return NextResponse.redirect(appRedirect("/2fa"));
+  return NextResponse.redirect(appRedirect("/calendar"));
 }

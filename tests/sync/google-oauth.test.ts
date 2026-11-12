@@ -201,7 +201,7 @@ describe("AC-4.2 callback", () => {
     expect(fetchCalls).toEqual([]);
   });
 
-  it("AC-4.2 callback without a 2FA-verified user redirects to /login and stores nothing", async () => {
+  it("AC-4.2 callback without a signed-in session redirects to /login and stores nothing", async () => {
     stubFetch(() => ({ body: tokenBody("token-with-refresh.json", "sub-A", "a@gmail.com") }));
     const res = await callback();
     expect(loc(res).pathname).toBe("/login");

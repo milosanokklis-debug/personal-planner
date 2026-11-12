@@ -56,9 +56,8 @@ describe("session hardening", () => {
     db.prepare("DELETE FROM users").run();
     db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run("u1", "sub-1", "me@example.com");
     const { token, id } = await createSession("u1");
-    db.prepare("UPDATE auth_sessions SET created_at=?, mfa_verified_at=? WHERE id=?").run(
+    db.prepare("UPDATE auth_sessions SET created_at=? WHERE id=?").run(
       new Date(Date.now() - createdAgeDays * DAY).toISOString(),
-      new Date().toISOString(),
       id,
     );
     jar.set(SESSION_COOKIE, token);
@@ -66,7 +65,7 @@ describe("session hardening", () => {
   }
   const exists = (id: string) => !!db.prepare("SELECT 1 FROM auth_sessions WHERE id=?").get(id);
 
-  it("rejects and deletes a session older than 90 days", async () => {
+  it("AC-1.7 rejects and deletes a session older than 90 days", async () => {
     vi.stubEnv("ALLOWED_EMAILS", "me@example.com");
     const id = await seed(91);
     const { getSession } = await import("@/lib/auth/session");
@@ -74,7 +73,7 @@ describe("session hardening", () => {
     expect(exists(id)).toBe(false);
   });
 
-  it("keeps a session younger than 90 days", async () => {
+  it("AC-1.2 keeps a session (mfa_verified_at NULL) younger than 90 days", async () => {
     vi.stubEnv("ALLOWED_EMAILS", "me@example.com");
     const id = await seed(10);
     const { getCurrentUser } = await import("@/lib/auth/session");
@@ -82,10 +81,11 @@ describe("session hardening", () => {
     expect(exists(id)).toBe(true);
   });
 
-  it("returns null when the email is no longer allowed", async () => {
+  it("AC-1.7 getSession deletes the session and returns null when the email is no longer allowed", async () => {
     vi.stubEnv("ALLOWED_EMAILS", "other@example.com");
-    await seed(1);
-    const { getCurrentUser } = await import("@/lib/auth/session");
-    expect(await getCurrentUser()).toBeNull();
+    const id = await seed(1);
+    const { getSession } = await import("@/lib/auth/session");
+    expect(await getSession()).toBeNull();
+    expect(exists(id)).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ const TTL_MS = 30 * DAY;
 const MAX_AGE_MS = 90 * DAY;
 
 export type AuthUser = { id: string; email: string; name: string | null; picture: string | null };
-export type Session = { id: string; userId: string; expiresAt: string; mfaVerifiedAt: string | null };
+export type Session = { id: string; userId: string; expiresAt: string };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const isSecure = () => appUrl().protocol === "https:";
@@ -45,7 +45,7 @@ export async function getSession(): Promise<Session | null> {
   if (!token) return null;
   const db = getDb();
   const row = db
-    .prepare("SELECT id,user_id,expires_at,created_at,mfa_verified_at FROM auth_sessions WHERE token_hash=?")
+    .prepare("SELECT id,user_id,expires_at,created_at FROM auth_sessions WHERE token_hash=?")
     .get(hashToken(token)) as Row | undefined;
   if (!row) return null;
   const now = Date.now();
@@ -65,12 +65,12 @@ export async function getSession(): Promise<Session | null> {
     new Date(now).toISOString(),
     row.id,
   );
-  return { id: row.id, userId: row.user_id, expiresAt, mfaVerifiedAt: row.mfa_verified_at };
+  return { id: row.id, userId: row.user_id, expiresAt };
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {
   const s = await getSession();
-  if (!s || !s.mfaVerifiedAt) return null;
+  if (!s) return null;
   const u = getDb().prepare("SELECT id,email,name,picture FROM users WHERE id=?").get(s.userId) as
     | AuthUser
     | undefined;
@@ -80,7 +80,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 export async function requireUser(): Promise<AuthUser> {
   const u = await getCurrentUser();
   if (u) return u;
-  redirect((await getSession()) ? "/2fa" : "/login");
+  redirect("/login");
 }
 
 /** For app APIs: the verified user, or a 401 Response. */
@@ -89,8 +89,4 @@ export async function requireApiUser(): Promise<AuthUser | Response> {
     (await getCurrentUser()) ??
     Response.json({ error: "unauthorized" }, { status: 401 })
   );
-}
-
-export function markSessionVerified(sessionId: string) {
-  getDb().prepare("UPDATE auth_sessions SET mfa_verified_at=? WHERE id=?").run(new Date().toISOString(), sessionId);
 }
