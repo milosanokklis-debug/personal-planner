@@ -94,18 +94,19 @@ export const EMAILS: EmailSpec[] = [
   { key: "appt", sender: "clinic@health.test", subject: "Appointment Feb 11", snippet: "Dentist appointment Feb 11 10:00.", extracted: [{ kind: "event", title: "Dentist appointment", date: "2026-02-11T15:00:00Z", confidence: 0.8 }] },
   { key: "promo", sender: "noreply@shop.test", subject: "50% off everything - unsubscribe anytime", snippet: "Sale ends Feb 8", extracted: [{ kind: "deadline", title: "Sale ends", date: "2026-02-08T23:59:00Z", confidence: 0.5 }] },
   { key: "news", sender: "newsletter@digest.test", subject: "Your weekly digest", snippet: "Read online. Unsubscribe.", extracted: null },
-  { key: "canvasdup", sender: "notifications@instructure.test", subject: "Reminder: ENGL 201 Essay 2", snippet: "Due Feb 6.", extracted: [{ kind: "deadline", title: "ENGL 201 Essay 2 due Friday", date: "2026-02-06T23:59:00Z", confidence: 0.7 }] },
+  { key: "canvasdup", sender: "ta.jordan@uni.test", subject: "Reminder: ENGL 201 Essay 2", snippet: "Due Feb 6.", extracted: [{ kind: "deadline", title: "ENGL 201 Essay 2 due Friday", date: "2026-02-06T23:59:00Z", confidence: 0.7 }] },
 ];
 type Task = Extraction["tasks"][number];
-const T = (ref: string, title: string, due: string | null, priority: number, extra: Partial<Task> = {}): Task =>
+export const emailTask = (ref: string, title: string, due: string | null, priority: number, extra: Partial<Task> = {}): Task =>
   ({ source: "email", ref, title, due_at: due, estimate_min: 30, priority, area: null, explainer: null, link: null, ...extra });
 export const EMAIL_TASKS: Task[] = [
-  T("em-reply", "Reply to advisor about course choices", "2026-02-06T17:00:00Z", 2, { explainer: "Your advisor needs your picks to hold seats." }),
-  T("em-form", "Submit housing form", "2026-02-10T17:00:00Z", 1, { explainer: "should be dropped: priority < 2" }),
-  T("em-fee", "Pay lab fee", "2026-02-12T17:00:00Z", 2, { explainer: "Late fees apply after the 12th." }),
-  T("em-prof", "Reading response 3", "2026-02-09T23:59:00Z", 3, { area: "school", explainer: "Counts toward participation." }),
-  T("em-schol", "Upload scholarship transcript", "2026-02-14T23:59:00Z", 2, { area: "scholarships", explainer: "Required step of the application." }),
-  T("em-appt", "Book dentist follow-up", null, 0),
-  T("em-promo", "Use 50% off coupon", "2026-02-08T23:59:00Z", 1),
-  T("em-canvasdup", "ENGL 201 Essay 2", "2026-02-06T23:59:00Z", 2),
+  emailTask("em-reply", "Reply to advisor about course choices", "2026-02-06T17:00:00Z", 2, { explainer: "Your advisor needs your picks to hold seats." }),
+  emailTask("em-form", "Submit housing form", "2026-02-10T17:00:00Z", 1, { explainer: "should be dropped: priority < 2" }),
+  emailTask("em-fee", "Pay lab fee", "2026-02-12T17:00:00Z", 2, { explainer: "Late fees apply after the 12th." }),
+  emailTask("em-prof", "Reading response 3", "2026-02-09T23:59:00Z", 3, { area: "school", explainer: "Counts toward participation." }),
+  emailTask("em-schol", "Upload scholarship transcript", "2026-02-14T23:59:00Z", 2, { area: "scholarships", explainer: "Required step of the application." }),
+  emailTask("em-appt", "Book dentist follow-up", null, 0),
+  emailTask("em-promo", "Use 50% off coupon", "2026-02-08T23:59:00Z", 1),
 ];
+/** Task for the email about a Canvas assignment; sender is a human TA (not automated noise). */
+export const CANVAS_DUP_TASK: Task = emailTask("em-canvasdup", "ENGL 201 Essay 2", "2026-02-06T23:59:00Z", 2);

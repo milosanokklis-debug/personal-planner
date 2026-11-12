@@ -62,6 +62,26 @@ describe("AC-4.1 extractor classification", () => {
   });
 });
 
+describe("AC-4.1 fallback rules and noise", () => {
+  it("AC-4.1 a triage rule wins over the fallback heuristics", () => {
+    const db = fresh();
+    seedWeek(db, A);
+    addRule(db, A, { calendarId: "cal-main-u-a", titleNorm: "Office Hours", class: "essential", origin: "user" });
+    fallbackClassify(db, A, loadEvents(db, A));
+    expect(cls(db, "ev-office")?.class).toBe("essential");
+    expect(cls(db, "ev-club")?.class).toBe("ask");
+  });
+  it("AC-4.1 fallback treats cancelled events and others' holidays/holds as noise", () => {
+    const db = fresh();
+    addAccount(db, A);
+    const cancelled = addEvent(db, A, { key: "cxl", title: "Team lunch", start: "2026-02-03T17:00:00Z", raw: { status: "cancelled", organizer: { self: true } } });
+    const holiday = addEvent(db, A, { key: "hol", title: "Alex holiday", start: "2026-02-04T00:00:00Z", end: "2026-02-05T00:00:00Z", raw: { status: "confirmed", eventType: "outOfOffice", organizer: { self: false, email: "alex@x.test" } } });
+    const hold = addEvent(db, A, { key: "hold", title: "Hold: Sam", start: "2026-02-04T15:00:00Z", raw: { status: "confirmed", transparency: "transparent", organizer: { self: false, email: "sam@x.test" } } });
+    fallbackClassify(db, A, loadEvents(db, A));
+    for (const id of [cancelled, holiday, hold]) expect(cls(db, id)?.class, id).toBe("noise");
+  });
+});
+
 describe("AC-4.2 confidence rule", () => {
   it("AC-4.2 essential at 0.5 becomes ask with exactly one open confirm question, even on rerun", () => {
     const db = fresh();
@@ -73,6 +93,23 @@ describe("AC-4.2 confidence rule", () => {
     const qs = listQuestions(db, A, "open").filter((q) => q.ref_id === "ev-meeting");
     expect(qs).toHaveLength(1);
     expect(qs[0].prompt).toMatch(/confirm/i);
+  });
+  it("AC-4.2 essential at 0.6 or 0.65 stays essential with no confirm question; high confidence too", () => {
+    const db = fresh();
+    seedWeek(db, A);
+    const out = {
+      ...EXTRACTION,
+      events: [
+        { event_id: "ev-meeting", class: "essential" as const, reason: "borderline", confidence: 0.6 },
+        { event_id: "ev-class", class: "essential" as const, reason: "likely", confidence: 0.65 },
+        { event_id: "ev-exam", class: "essential" as const, reason: "sure", confidence: 0.98 },
+      ],
+    };
+    applyExtraction(db, A, out, loadEvents(db, A));
+    for (const id of ["ev-meeting", "ev-class", "ev-exam"]) {
+      expect(cls(db, id)?.class, id).toBe("essential");
+      expect(listQuestions(db, A, "open").filter((q) => q.ref_id === id), id).toHaveLength(0);
+    }
   });
   it("AC-4.2 a fixed commitment inferred from an email becomes ask with a confirm question", () => {
     const db = fresh();
@@ -111,6 +148,31 @@ describe("AC-4.3 incremental extraction and rules", () => {
     expect(selectForExtraction(db, A).map((e) => e.id)).toEqual(expect.not.arrayContaining(["ev-office"]));
     db.prepare(`UPDATE events SET "start"='2026-02-05T16:00:00Z', "end"='2026-02-05T17:00:00Z' WHERE id='ev-office'`).run();
     expect(selectForExtraction(db, A).map((e) => e.id)).toEqual(["ev-office"]);
+  });
+  it("AC-4.3 an answered event is re-selected when its title or status changes", () => {
+    const db = fresh();
+    seedWeek(db, A);
+    applyExtraction(db, A, EXTRACTION, loadEvents(db, A));
+    markAnswered(db, A, "ev-office", "essential");
+    markAnswered(db, A, "ev-exam", "essential");
+    db.prepare("UPDATE events SET title='Office hours (moved to Zoom)' WHERE id='ev-office'").run();
+    db.prepare("UPDATE events SET raw=? WHERE id='ev-exam'").run(JSON.stringify({ status: "cancelled", organizer: { self: false } }));
+    expect(selectForExtraction(db, A).map((e) => e.id).sort()).toEqual(["ev-exam", "ev-office"]);
+  });
+  it("AC-4.3 an unanswered triaged event is re-selected when its location or calendar changes", () => {
+    const db = fresh();
+    seedWeek(db, A);
+    applyExtraction(db, A, EXTRACTION, loadEvents(db, A));
+    expect(selectForExtraction(db, A)).toHaveLength(0);
+    db.prepare("UPDATE events SET location='Room 9' WHERE id='ev-club'").run();
+    db.prepare("UPDATE events SET calendar_id='cal-work-u-a' WHERE id='ev-meeting'").run();
+    expect(selectForExtraction(db, A).map((e) => e.id).sort()).toEqual(["ev-club", "ev-meeting"]);
+  });
+  it("AC-4.3 the default cap is 150 events", () => {
+    const db = fresh();
+    addAccount(db, A);
+    for (let i = 0; i < 160; i++) addEvent(db, A, { key: `bulk${String(i).padStart(3, "0")}`, title: `Bulk ${i}`, start: "2026-02-03T10:00:00Z" });
+    expect(selectForExtraction(db, A)).toHaveLength(150);
   });
   it("AC-4.3 selection is capped by maxEvents and is per user", () => {
     const db = fresh();
