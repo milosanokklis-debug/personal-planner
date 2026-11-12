@@ -20,15 +20,23 @@ const SYSTEM_PROMPT = `You are a personal planning assistant. Help the user plan
 
 export const assistantEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 
-function readPrefs(db: Db, userId: string): { exists: boolean; prefs: Record<string, unknown> } {
+/** Thrown instead of overwriting stored prefs that are not a JSON object. Carries no prefs content. */
+export class PrefsCorruptError extends Error {
+  constructor() {
+    super("prefs-corrupt");
+    this.name = "PrefsCorruptError";
+  }
+}
+
+function readPrefs(db: Db, userId: string): { exists: boolean; prefs: Record<string, unknown>; corrupt: boolean } {
   const row = db.prepare("SELECT prefs FROM user_settings WHERE user_id = ?").get(userId) as { prefs: string } | undefined;
   try {
     const p = JSON.parse(row?.prefs ?? "{}");
-    if (p && typeof p === "object" && !Array.isArray(p)) return { exists: !!row, prefs: p };
+    if (p && typeof p === "object" && !Array.isArray(p)) return { exists: !!row, prefs: p, corrupt: false };
   } catch {
     /* fall through */
   }
-  return { exists: !!row, prefs: {} };
+  return { exists: !!row, prefs: {}, corrupt: true };
 }
 
 export function getModel(db: Db, userId: string): ModelChoice {
@@ -69,7 +77,9 @@ function recentFailures(db: Db, userId: string, now: number): number[] {
 }
 
 function writePlanner(db: Db, userId: string, patch: Record<string, unknown>): void {
-  const { exists, prefs } = readPrefs(db, userId);
+  const { exists, prefs, corrupt } = readPrefs(db, userId);
+  // Never overwrite prefs we could not parse: that would destroy the user's other settings.
+  if (corrupt) throw new PrefsCorruptError();
   const planner = prefs.planner && typeof prefs.planner === "object" ? (prefs.planner as object) : {};
   prefs.planner = { ...planner, ...patch };
   const s = JSON.stringify(prefs);
@@ -94,7 +104,13 @@ export function reserveSlot(db: Db, userId: string): { finish: (ok: boolean) => 
       if (rest.length) inFlight.set(userId, rest);
       else inFlight.delete(userId);
       // A success is counted via its persisted user message; a failure is recorded here.
-      if (!ok) writePlanner(db, userId, { assistantFailures: [...recentFailures(db, userId, Date.now()), now] });
+      if (ok) return;
+      try {
+        writePlanner(db, userId, { assistantFailures: [...recentFailures(db, userId, Date.now()), now] });
+      } catch (e) {
+        // Corrupt prefs are left untouched; the failure simply is not recorded.
+        if (!(e instanceof PrefsCorruptError)) throw e;
+      }
     },
   };
 }
