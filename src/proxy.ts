@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings"];
+const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents"];
 const MAX_AGE = 30 * 86_400;
 
 export function proxy(req: NextRequest) {
@@ -34,5 +34,6 @@ export const config = {
     "/assistant", "/assistant/:path*",
     "/memory", "/memory/:path*",
     "/settings", "/settings/:path*",
+    "/documents", "/documents/:path*",
   ],
 };

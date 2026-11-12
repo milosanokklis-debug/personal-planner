@@ -1,4 +1,4 @@
-import { Bot, Brain, CalendarDays, CheckSquare, HelpCircle, Landmark, ListOrdered, Settings, Target, type LucideIcon } from "lucide-react";
+import { Bot, Brain, CalendarDays, CheckSquare, FileText, HelpCircle, Landmark, ListOrdered, Settings, Target, type LucideIcon } from "lucide-react";
 
 export const NAV_ITEMS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
@@ -9,5 +9,6 @@ export const NAV_ITEMS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Accounts", href: "/accounts", icon: Landmark },
   { label: "Assistant", href: "/assistant", icon: Bot },
   { label: "Memory", href: "/memory", icon: Brain },
+  { label: "Documents", href: "/documents", icon: FileText },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

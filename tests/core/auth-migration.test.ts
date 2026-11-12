@@ -45,6 +45,10 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO user_profile(user_id,data,updated_at) VALUES('u','{}',?)", NOW);
     run("INSERT INTO priorities(id,user_id,name,area,weight,rank) VALUES('r22','u','n','a',3,1)");
     run("INSERT INTO task_log(id,user_id,todo_id,kind,created_at) VALUES('r23','u','r9','done',?)", NOW);
+    run("INSERT INTO doc_grants(id,user_id,linked_account_id,scopes,access_token_enc,created_at,updated_at) VALUES('r24','u','r6','s','a',?,?)", NOW, NOW);
+    run("INSERT INTO documents(id,user_id,grant_id,file_id,title,created_at) VALUES('r25','u','r24','f','T',?)", NOW);
+    run("INSERT INTO doc_extractions(id,document_id,status,created_at) VALUES('r26','r25','ready',?)", NOW);
+    run("INSERT INTO doc_items(id,extraction_id,document_id,key,kind,payload,change) VALUES('r27','r26','r25','k','todo','{}','new')");
     const names = () =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_migrations'").all() as { name: string }[]).map((r) => r.name);
     const counts = () =>
