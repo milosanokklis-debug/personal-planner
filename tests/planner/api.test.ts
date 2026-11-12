@@ -253,6 +253,19 @@ describe("planner API behavior (AC-5.3)", () => {
     expect(row("SELECT status FROM memories WHERE id='p1'")).toMatchObject({ status: "active" });
     expect(row("SELECT status FROM memories WHERE id='p2'")).toMatchObject({ status: "rejected" });
   });
+  it("AC-5.3 PATCH memory with status active on a non-proposed memory returns 409 not-proposed and changes nothing", async () => {
+    mkMemory("m1", "ua", "keep me");
+    const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
+    const res = await PATCH(req("/memories/m1", "PATCH", { content: "changed", pinned: true, status: "active" }), ctx("m1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "not-proposed" });
+    expect(row("SELECT content, pinned FROM memories WHERE id='m1'")).toMatchObject({ content: "keep me", pinned: 0 });
+  });
+  it("AC-5.3 POST sessions also records one active user decision memory", async () => {
+    const { POST } = await import("@/app/api/planner/sessions/route");
+    expect((await POST(req("/sessions", "POST", { title: "Study", start: iso(2), end: iso(3) }))).status).toBe(201);
+    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua' AND kind='decision' AND source='user' AND status='active'")).toBe(1);
+  });
   it("AC-5.3 PATCH memory with content over 500 returns 400 and keeps the old text", async () => {
     mkMemory("m1", "ua", "keep me");
     const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
