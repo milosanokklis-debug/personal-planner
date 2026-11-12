@@ -52,6 +52,9 @@ export async function GET(req: NextRequest) {
   const linked = linkedRows[0] as { user_id: string } | undefined;
   let userId: string;
   if (linked) {
+    // If this sub is another user's primary login, refuse rather than sign in as the linked owner.
+    const primary = db.prepare("SELECT id FROM users WHERE google_sub=?").get(sub) as { id: string } | undefined;
+    if (primary && primary.id !== linked.user_id) return reject("not_allowed");
     const owner = db.prepare("SELECT email FROM users WHERE id=?").get(linked.user_id) as { email: string } | undefined;
     if (!owner || !isAllowedEmail(owner.email)) return reject("not_allowed");
     userId = linked.user_id;
