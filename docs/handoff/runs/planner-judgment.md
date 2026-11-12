@@ -146,8 +146,9 @@ Deps: 3, 4
 Owns: src/lib/planner/** (in place/** only the frozen-soft location fix), src/lib/triage/index.ts, src/lib/todos/maintenance.ts (step 4 leftovers), tests/judgment/step5-*.test.ts, tests/planner/place.test.ts (new test only), tests/planner/run.test.ts, tests/planner/judgment-run.test.ts, tests/planner/slots.test.ts, tests/planner/followups.test.ts, tests/planner/todo-fallback.test.ts
 Status: done
 
-### 6. APIs: questions, triage overrides, profile, priorities, estimate actuals — status: todo
-batch: 4
+### 6. APIs: questions, triage overrides, profile, priorities, estimate actuals — status: done
+batch: 4  commit: 4073628 (RED 068b38d; test fix 676437c before green, accepted: clash query excludes the event's own fixed/soft block; locked since; reviewer + simplicity ran; 1148 tests)
+API: GET /api/questions → {questions,count}; POST /api/questions/:id {answer: required|optional|skip|skip_all, text?} → 200/202 {question,replanning}, 400/404/409. PATCH /api/planner/triage/:eventId {action: always_required|skip|skip_all_like_this} → {triage}. GET/PUT /api/planner/profile → {profile}. /api/priorities GET → {priorities}; POST {name,area,weight,notes?} → 201; PATCH {order:[ids]}; /api/priorities/:id PATCH/DELETE. PATCH /api/todos/:id {done, actual_min?}. Replan: in-process, retries 30 s ×6 when a run is active (src/lib/triage/replan.ts).
 Goal: route handlers (origin-checked, auth-scoped like existing routes) for the UI.
 Files: src/app/api/questions/route.ts (GET open list + count), src/app/api/questions/[id]/route.ts (POST answer per D17 → replan affected dates via the step-5 entry point, run async like /api/runs), src/app/api/planner/triage/[eventId]/route.ts (PATCH Always required / Skip this / Skip all like this), src/app/api/planner/profile/route.ts (GET/PUT), src/app/api/priorities/route.ts + [id]/route.ts (CRUD + reorder), src/app/api/todos/[id]/route.ts (accept optional actual_min, log task_log per D21), tests/judgment/api.test.ts.
 Accept:
@@ -161,8 +162,9 @@ TDD: required
 Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/judgment/api.test.ts tests/planner/api.test.ts
 Deps: 5
-Owns: src/app/api/questions/**, src/app/api/planner/**, src/app/api/priorities/**, src/app/api/todos/**, tests/judgment/api.test.ts
-Status: todo
+Also (push-review minors on step 5): untriaged events (no event_triage row, e.g. beyond the 150 cap) must count as tentative `ask`/soft in inputs.ts, never be planned over; email.ts due-date dedupe compares instants, not raw strings; reviewer question `kind` coerced to an allowed value in index.ts.
+Owns: src/app/api/questions/**, src/app/api/planner/**, src/app/api/priorities/**, src/app/api/todos/**, tests/judgment/api.test.ts, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/todos/email.ts, tests/judgment/step6-leftovers.test.ts
+Status: done
 
 ### 7a. UI: questions inbox, nav badge, Day-view cards, calendar layers and event class — status: todo
 branch: pj-s7a  batch: 5
