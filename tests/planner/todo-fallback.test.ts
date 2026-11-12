@@ -41,19 +41,31 @@ const goal = (db: Db, title: string, kind: string, pref: string) =>
 const all = (db: Db, sql: string, ...a: unknown[]) => db.prepare(sql).all(...a) as Row[];
 
 describe("planner todo fallback", () => {
-  it("AC-3.1 deterministic fallback plans 2 sessions today and links 2 todos to them", async () => {
+  it("AC-3.1 deterministic fallback links one todo to each deterministic session", async () => {
     const db = setup();
     goal(db, "Gym", "gym", "afternoons");
     goal(db, "Study", "homework", "evenings");
     await runForUser({ id: A, email: "a@x.test" }, "manual", {
       db, now: () => NOW, runSync: async () => ({ status: "skipped" as const }),
     });
-    const today = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? ORDER BY "start"', A).filter(
-      (s) => s.source === "deterministic" && (s.start as string) < "2026-11-13T05:00:00.000Z",
-    );
-    expect(today).toHaveLength(2);
+    const sessions = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? AND source=? ORDER BY "start"', A, "deterministic");
+    expect(sessions.length).toBeGreaterThanOrEqual(2);
     const todos = all(db, "SELECT * FROM todos WHERE user_id=?", A);
-    expect(todos).toHaveLength(2);
-    expect(todos.map((t) => t.session_id).sort()).toEqual(today.map((s) => s.id as string).sort());
+    expect(todos).toHaveLength(sessions.length);
+    expect(todos.map((t) => t.session_id).sort()).toEqual(sessions.map((s) => s.id as string).sort());
+  });
+
+  it("AC-3.4 fallback over a multi-day plan creates a linked todo per session on every ET day", async () => {
+    const db = setup();
+    goal(db, "Gym", "gym", "afternoons");
+    await runForUser({ id: A, email: "a@x.test" }, "manual", {
+      db, now: () => NOW, runSync: async () => ({ status: "skipped" as const }),
+    });
+    const sessions = all(db, 'SELECT * FROM planned_sessions WHERE user_id=? AND source=? ORDER BY "start"', A, "deterministic");
+    const days = new Set(sessions.map((s) => new Date(new Date(s.start as string).getTime() - 5 * 3600e3).toISOString().slice(0, 10)));
+    expect(days.size).toBeGreaterThanOrEqual(3);
+    const todos = all(db, "SELECT * FROM todos WHERE user_id=?", A);
+    expect(todos).toHaveLength(sessions.length);
+    expect(todos.map((t) => t.session_id).sort()).toEqual(sessions.map((s) => s.id as string).sort());
   });
 });

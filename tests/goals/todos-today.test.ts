@@ -20,14 +20,14 @@ const todo = (db: Db, sid: string, title: string) =>
   db.prepare("INSERT INTO todos(id,user_id,session_id,title) VALUES(?,?,?,?)").run(randomUUID(), "u", sid, title);
 
 describe("getTodayView sessions", () => {
-  it("AC-3.2 excludes skipped and moved sessions, keeps empty planned ones", () => {
+  it("AC-3.2 hides skipped sessions, shows moved ones, keeps empty planned ones", () => {
     const db = setup();
     const a = sess(db, "Planned", "2026-11-12T18:00:00Z", "2026-11-12T19:00:00Z");
     sess(db, "Skipped", "2026-11-12T19:00:00Z", "2026-11-12T20:00:00Z", "skipped");
-    sess(db, "Moved", "2026-11-12T20:00:00Z", "2026-11-12T21:00:00Z", "moved");
+    const m = sess(db, "Moved", "2026-11-12T20:00:00Z", "2026-11-12T21:00:00Z", "moved");
     const v = getTodayView(db, "u", NOW);
-    expect(v.groups.map((g) => g.key)).toEqual([a]);
-    expect(v.groups[0].todos).toEqual([]);
+    expect(v.groups.map((g) => g.key)).toEqual([a, m]);
+    expect(v.groups.map((g) => g.todos)).toEqual([[], []]);
   });
 
   it("AC-3.3 ET day boundaries: 00:30 and 23:30 today in, 00:30 tomorrow out", () => {
@@ -40,5 +40,23 @@ describe("getTodayView sessions", () => {
     const v = getTodayView(db, "u", NOW);
     expect(v.groups.map((g) => g.key)).toEqual([a, b]);
     expect(v.groups.map((g) => g.todos.map((t) => t.title))).toEqual([["ta"], ["tb"]]);
+  });
+
+  it("AC-3.5 a todo linked to a session tomorrow (ET) is not on today's view", () => {
+    const db = setup();
+    const t = sess(db, "Tomorrow", "2026-11-13T15:00:00Z", "2026-11-13T16:00:00Z");
+    todo(db, t, "tt");
+    const v = getTodayView(db, "u", NOW);
+    expect(v.groups.flatMap((g) => g.todos.map((x) => x.title))).not.toContain("tt");
+    expect(v.groups.map((g) => g.key)).not.toContain("unscheduled");
+  });
+
+  it("AC-3.6 the same todo appears in its session group once that day is today", () => {
+    const db = setup();
+    const t = sess(db, "Tomorrow", "2026-11-13T15:00:00Z", "2026-11-13T16:00:00Z");
+    todo(db, t, "tt");
+    const v = getTodayView(db, "u", new Date("2026-11-13T15:00:00Z"));
+    expect(v.groups.map((g) => g.key)).toEqual([t]);
+    expect(v.groups[0].todos.map((x) => x.title)).toEqual(["tt"]);
   });
 });
