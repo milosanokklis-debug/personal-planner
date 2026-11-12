@@ -440,6 +440,19 @@ describe("assistant backend", () => {
     expect(storedPrefs()).toBe(raw);
   });
 
+  it("AC-6.4 failure recording that throws any error still returns the original 502", async () => {
+    const db = getDb();
+    db.exec(`CREATE TRIGGER fail_us_ins BEFORE INSERT ON user_settings BEGIN SELECT RAISE(ABORT,'boom'); END;
+             CREATE TRIGGER fail_us_upd BEFORE UPDATE ON user_settings BEGIN SELECT RAISE(ABORT,'boom'); END;`);
+    try {
+      fetchMock.mockReset().mockRejectedValue(new Error("down"));
+      const { POST } = await routes();
+      expect((await POST(post("x"))).status).toBe(502);
+    } finally {
+      db.exec("DROP TRIGGER fail_us_ins; DROP TRIGGER fail_us_upd;");
+    }
+  });
+
   it.each([401, 500])("AC-6.3 upstream %i returns fixed 502 with generic body and writes no usage row", async (status) => {
     fetchMock.mockReset().mockImplementation(async () => new Response(`boom ${KEY} secret-detail`, { status }));
     const { POST } = await routes();

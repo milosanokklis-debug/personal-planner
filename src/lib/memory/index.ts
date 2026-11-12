@@ -111,15 +111,33 @@ const toIso = (s: unknown): string | null => {
   return d.toISOString().slice(0, 10) === s.slice(0, 10) ? d.toISOString() : null;
 };
 
-const ET = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-const etTime = (iso: string): string => ET.format(new Date(iso));
+export const DEFAULT_TZ = "America/New_York";
+
+/** The user's IANA timezone from user_settings; default when unset or invalid. */
+export function userTimezone(db: Db, userId: string): string {
+  const r = db.prepare("SELECT timezone FROM user_settings WHERE user_id = ?").get(userId) as
+    | { timezone: string | null }
+    | undefined;
+  const tz = r?.timezone;
+  if (!tz) return DEFAULT_TZ;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return DEFAULT_TZ;
+  }
+}
+
+/** "Mon, Mar 2, 9:00 AM" in tz; never throws (a malformed iso is returned as given). */
+export function formatWhen(iso: string, tz: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 export function recordSessionDecision(
   db: Db,
@@ -129,8 +147,8 @@ export function recordSessionDecision(
   times?: { start: string; end: string },
 ): Result {
   const s = db
-    .prepare('SELECT title, "start", status FROM planned_sessions WHERE id = ? AND user_id = ?')
-    .get(sessionId, userId) as { title: string; start: string; status: string } | undefined;
+    .prepare('SELECT title, "start", "end", status, locked FROM planned_sessions WHERE id = ? AND user_id = ?')
+    .get(sessionId, userId) as { title: string; start: string; end: string; status: string; locked: number } | undefined;
   if (!s) return NOT_FOUND;
   if (s.status !== "planned" && s.status !== "moved") return { ok: false, error: "invalid-state" };
   const upd = (set: string, ...args: string[]) =>
@@ -146,17 +164,22 @@ export function recordSessionDecision(
     start = a;
     end = b;
   }
+  // repeating a decision that is already in effect changes nothing and adds no memory
+  if (action === "accept" && s.locked === 1) return { ok: true };
+  if (action === "move" && s.status === "moved" && s.start === start && s.end === end) return { ok: true };
+  const tz = userTimezone(db, userId);
+  const at = (iso: string) => `${formatWhen(iso, tz)} ${tz}`;
   db.transaction(() => {
     let content: string;
     if (action === "accept") {
       upd("locked = 1");
-      content = `Accepted "${s.title}" at ${etTime(s.start)} ET.`;
+      content = `Accepted "${s.title}" at ${at(s.start)}.`;
     } else if (action === "reject") {
       upd("status = 'skipped'");
-      content = `Rejected "${s.title}" planned for ${etTime(s.start)} ET.`;
+      content = `Rejected "${s.title}" planned for ${at(s.start)}.`;
     } else {
       upd(`"start" = ?, "end" = ?, status = 'moved', locked = 1`, start, end);
-      content = `Moved "${s.title}" from ${etTime(s.start)} to ${etTime(start)} ET.`;
+      content = `Moved "${s.title}" from ${at(s.start)} to ${at(start)}.`;
     }
     insert(db, userId, { kind: "decision", content: content.slice(0, MAX_CONTENT) }, "user", "active");
   })();

@@ -1,5 +1,6 @@
 import { chat, assistantEnabled, getModel, history, monthSpend, reserveSlot, MAX_MESSAGE } from "@/lib/agent/assistant";
-import { json, originOk, readBody } from "@/lib/auth/origin";
+import { json, originOk } from "@/lib/auth/origin";
+import { readCappedBody } from "@/lib/planner/body";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 
@@ -20,7 +21,9 @@ export async function POST(req: Request) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   if (!assistantEnabled()) return json({ error: "Assistant disabled", disabled: true }, 503);
-  const body = await readBody(req);
+  const raw = await readCappedBody(req);
+  if (raw instanceof Response) return raw;
+  const body = raw;
   const message = body.message;
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE) return json({ error: "Invalid message" }, 400);
   const db = getDb();

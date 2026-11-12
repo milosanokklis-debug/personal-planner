@@ -480,6 +480,16 @@ describe("planner run", () => {
     expect(r2.summary.warnings.join(" ")).toMatch(/no free time/);
   });
 
+  it("AC-4.5 weekly copy: an existing same-title session at another time does not suppress the copy", async () => {
+    const db = setup();
+    const gym = goal(db, { kind: "gym", title: "Gym", duration: 60, frequency: "weekly" });
+    sess(db, { goal: gym, title: "Gym", start: "2026-11-11T22:00:00.000Z", end: "2026-11-11T23:00:00.000Z" });
+    sess(db, { goal: gym, title: "Gym", start: "2026-11-19T14:00:00.000Z", end: "2026-11-19T15:00:00.000Z" }); // same title, other time
+    agent(plan({}));
+    await run(db, MON);
+    expect(copiesOf(db).map((x) => x.start)).toContain("2026-11-18T22:00:00.000Z");
+  });
+
   it("AC-4.5 missed Sunday: a conflict-moved copy never lands before now", async () => {
     const db = setup();
     const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });

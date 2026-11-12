@@ -68,7 +68,8 @@ export function history(db: Db, userId: string): { role: string; content: string
  * Rate limit window = DB user messages (successes) + failed requests (timestamps kept in
  * prefs.planner.assistantFailures, so no schema change) + in-flight requests (module memory).
  */
-const inFlight = new Map<string, number[]>();
+const inFlight = new Map<string, { token: number; at: number }[]>();
+let nextToken = 0;
 const HOUR = 3600_000;
 
 function recentFailures(db: Db, userId: string, now: number): number[] {
@@ -90,17 +91,17 @@ function writePlanner(db: Db, userId: string, patch: Record<string, unknown>): v
 /** Synchronously reserves a slot (call before any await). Returns null when limited. */
 export function reserveSlot(db: Db, userId: string): { finish: (ok: boolean) => void } | null {
   const now = Date.now();
-  const flying = (inFlight.get(userId) ?? []).filter((t) => t > now - HOUR);
+  const flying = (inFlight.get(userId) ?? []).filter((t) => t.at > now - HOUR);
   const failures = recentFailures(db, userId, now);
   const r = db
     .prepare("SELECT COUNT(*) AS n FROM assistant_messages WHERE user_id=? AND role='user' AND created_at>?")
     .get(userId, new Date(now - HOUR).toISOString()) as { n: number };
   if (r.n + failures.length + flying.length >= RATE_LIMIT) return null;
-  const mine = now + flying.length / 1e6;
-  inFlight.set(userId, [...flying, mine]);
+  const mine = ++nextToken;
+  inFlight.set(userId, [...flying, { token: mine, at: now }]);
   return {
     finish: (ok) => {
-      const rest = (inFlight.get(userId) ?? []).filter((t) => t !== mine);
+      const rest = (inFlight.get(userId) ?? []).filter((t) => t.token !== mine);
       if (rest.length) inFlight.set(userId, rest);
       else inFlight.delete(userId);
       // A success is counted via its persisted user message; a failure is recorded here.
@@ -108,8 +109,8 @@ export function reserveSlot(db: Db, userId: string): { finish: (ok: boolean) => 
       try {
         writePlanner(db, userId, { assistantFailures: [...recentFailures(db, userId, Date.now()), now] });
       } catch (e) {
-        // Corrupt prefs are left untouched; the failure simply is not recorded.
-        if (!(e instanceof PrefsCorruptError)) throw e;
+        // Recording is best effort: any error is swallowed so the original response survives.
+        void e;
       }
     },
   };

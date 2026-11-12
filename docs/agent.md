@@ -5,6 +5,8 @@
 The scheduler runs at 06:00, 12:00 and 18:00 America/New_York (`0 6,12,18 * * *`).
 A run for a user is skipped when nothing changed since the last run ("no changes").
 The weekly build of next week is due from Sunday 18:00 and on Monday. It is not skipped.
+If the Sunday build was missed, any later run in that week catches up: it builds the current week
+from last week's recurring sessions, copying only sessions that start in the future, once.
 "Run now" in the app starts a manual run.
 
 ## The Claude run

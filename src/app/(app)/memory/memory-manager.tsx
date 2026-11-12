@@ -40,9 +40,7 @@ async function call(url: string, method: string, body?: unknown): Promise<Res> {
 const errText = (d: Record<string, unknown>) =>
   d.error === "invalid-content"
     ? `Content must be 1 to ${MAX} characters.`
-    : d.error === "network"
-      ? "Could not save. Check your connection and try again."
-      : "Could not save. Check your connection and try again.";
+    : "Could not save. Check your connection and try again.";
 
 function Err({ msg }: { msg: string | null }) {
   return msg ? (

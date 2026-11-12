@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PLAN_JSON_SCHEMA, runClaude, validatePlan } from "@/lib/agent/cli";
+import { PLAN_JSON_SCHEMA, childEnv, runClaude, validatePlan } from "@/lib/agent/cli";
 
 const FIX = fileURLToPath(new URL("../fixtures/planner/", import.meta.url));
 const FAKE = join(FIX, "fake-claude.mjs");
@@ -227,5 +227,34 @@ describe("AC-3.3 failures return an error result and kill the child", () => {
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).toMatch(/time/i);
     expect(await waitDead(pid)).toBe(true);
+  });
+
+  it("AC-3.3 timeout kills the whole process group, including grandchildren", async () => {
+    const pidFile = join(tmp, "pid");
+    setEnv({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_PID_FILE: pidFile });
+    await runClaude({ bin: FAKE, context, timeoutMs: 300 });
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(await waitDead(pid)).toBe(true);
+    expect(() => process.kill(-pid, 0)).toThrow(); // group is gone
+  });
+
+  it("child env: FAKE_CLAUDE_* reaches only a non-default bin; API keys never reach it", () => {
+    setEnv({ FAKE_CLAUDE_MODE: "x", ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CONFIG_DIR: "/d" });
+    expect(childEnv("claude").FAKE_CLAUDE_MODE).toBeUndefined();
+    expect(childEnv(FAKE).FAKE_CLAUDE_MODE).toBe("x");
+    for (const b of ["claude", FAKE]) {
+      expect(childEnv(b).ANTHROPIC_API_KEY).toBeUndefined();
+      expect(childEnv(b).ANTHROPIC_AUTH_TOKEN).toBeUndefined();
+      expect(childEnv(b).CLAUDE_CONFIG_DIR).toBe("/d");
+    }
+  });
+
+  it("validatePlan rejects a session_id used twice across move and drop", () => {
+    const base = JSON.parse(readFileSync(join(fileURLToPath(new URL("../fixtures/planner/", import.meta.url)), "valid-plan.json"), "utf8"));
+    const mv = { session_id: 7, start: "2026-11-16T15:00:00Z", end: "2026-11-16T16:00:00Z" };
+    const mk = (move: unknown[], drop: unknown[]) => ({ ...base, sessions: { ...base.sessions, move, drop } });
+    expect(validatePlan(mk([mv], [{ session_id: 7 }])).ok).toBe(false);
+    expect(validatePlan(mk([mv, mv], [])).ok).toBe(false);
+    expect(validatePlan(mk([mv], [{ session_id: 8 }])).ok).toBe(true);
   });
 });

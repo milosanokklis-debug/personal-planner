@@ -177,6 +177,11 @@ function parsePlan(input: unknown): Plan {
     }
     return { kind: o.kind, content: nonEmpty(o.content, `${p}.content`, 500) };
   });
+  const seen = new Set<number>();
+  for (const x of [...move, ...drop]) {
+    if (seen.has(x.session_id)) throw new Error(`session_id ${x.session_id} appears more than once in move/drop`);
+    seen.add(x.session_id);
+  }
   const plan: Plan = { sessions: { add, move, drop }, memories };
   if (root.notes !== undefined) plan.notes = text(root.notes, "notes", 1000);
   return plan;
@@ -233,9 +238,11 @@ function fromEnvelope(stdout: string): PlanResult {
 
 const MAX_OUT = 5 * 1024 * 1024;
 const MAX_ERR = 64 * 1024;
-function childEnv(): NodeJS.ProcessEnv {
-  const keep = /^(PATH|HOME|LANG|TMPDIR|ANTHROPIC_.*|CLAUDE_.*|FAKE_CLAUDE_.*)$/;
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k))) as NodeJS.ProcessEnv;
+export function childEnv(bin: string): NodeJS.ProcessEnv {
+  // FAKE_CLAUDE_* only reaches a non-default binary (tests); API keys are dropped so the run uses the claude login.
+  const keep = bin === "claude" ? /^(PATH|HOME|LANG|TMPDIR|ANTHROPIC_.*|CLAUDE_.*)$/ : /^(PATH|HOME|LANG|TMPDIR|ANTHROPIC_.*|CLAUDE_.*|FAKE_CLAUDE_.*)$/;
+  const drop = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/;
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k) && !drop.test(k))) as NodeJS.ProcessEnv;
 }
 
 export async function runClaude(opts: { bin?: string; context: unknown; timeoutMs?: number }): Promise<PlanResult> {
@@ -273,17 +280,25 @@ export async function runClaude(opts: { bin?: string; context: unknown; timeoutM
       let child: ReturnType<typeof spawn>;
       try {
         // spawn runs without a shell by default; args are never shell-interpreted
-        child = spawn(bin, args, { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+        child = spawn(bin, args, { cwd, env: childEnv(bin), detached: true, stdio: ["pipe", "pipe", "pipe"] });
       } catch (e) {
         return resolve({ ok: false, error: `could not start claude: ${String(e)}` });
       }
+      const killGroup = (sig: NodeJS.Signals) => {
+        try {
+          if (child.pid) process.kill(-child.pid, sig);
+          else child.kill(sig);
+        } catch {
+          child.kill(sig);
+        }
+      };
       const abort = (error: string) => {
-        child.kill("SIGKILL");
+        killGroup("SIGKILL");
         finish({ ok: false, error });
       };
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill("SIGTERM");
+        killGroup("SIGTERM");
         killTimer = setTimeout(() => abort(`claude timed out after ${timeoutMs}ms`), 1000);
       }, timeoutMs);
       child.stdout!.setEncoding("utf8").on("data", (d: string) => {

@@ -80,19 +80,8 @@ export function buildNextWeek(
     const start = zonedToUtc(addDays(localDate(a, tz), 7), localHm(a, tz), tz);
     return { start, end: start + (b - a) };
   };
-  // A source is already copied when the target week holds as many same-goal sessions with its title as were consumed so far.
-  const have = new Map<string, number>();
-  for (const x of nextExisting) have.set(`${x.goal_id}|${x.title}`, (have.get(`${x.goal_id}|${x.title}`) ?? 0) + 1);
-  const dup = (s: Src, start: number) => {
-    if (nextExisting.some((x) => x.goal_id === s.goal_id && Date.parse(x.start) === start)) return true;
-    const k = `${s.goal_id}|${s.title}`;
-    const n = have.get(k) ?? 0;
-    if (n > 0) {
-      have.set(k, n - 1);
-      return true;
-    }
-    return false;
-  };
+  // A source is already copied when the target week holds a same-goal session at its shifted start.
+  const dup = (s: Src, start: number) => nextExisting.some((x) => x.goal_id === s.goal_id && Date.parse(x.start) === start);
   const blocked = periods
     .filter((p) => p.kind === "break" || p.kind === "holiday")
     .map((p) => ({ s: parseInstant(p.start, tz), e: parseInstant(p.end, tz, true) }))
