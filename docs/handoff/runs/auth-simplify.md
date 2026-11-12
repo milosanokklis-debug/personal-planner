@@ -66,7 +66,7 @@ Deps: 1
 Owns: src/app/api/auth/google/**, src/lib/auth/**, src/app/(app)/accounts/account-card.tsx, tests/core/auth*
 Status: todo
 
-### 3. Public /privacy and /terms pages + sign-in footer links — status: doing
+### 3. Public /privacy and /terms pages + sign-in footer links — status: done
 batch: 1
 Goal: static, signed-out, plain-language privacy policy and terms, linked from the sign-in page footer, styled with the existing tokens/components.
 Files: src/app/privacy/page.tsx, src/app/terms/page.tsx, src/app/login/page.tsx (footer links), .env.example (SUPPORT_EMAIL), tests.
