@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Canvas feed", () => {
-  it("AC-7.1 imports assignments (kind assignment, start=end=due) and other items as events", async () => {
+  it("AC-7.1 imports assignments (kind assignment, start=due, end=due+15min) and other items as events", async () => {
     feedStub(() => fx("feed.ics"));
     const { id } = await addCanvasAccount(db, U, { feedUrl: FEED, lookup: pub });
     const res = await syncCanvas(db, U, id, { now: NOW, lookup: pub });
@@ -64,7 +64,7 @@ describe("Canvas feed", () => {
     expect(byUrl.map((r) => r.title).sort()).toEqual(["Essay 1 [DEMO 101]", "Linked by url"]);
     const essay = byUrl.find((r) => r.title.startsWith("Essay"))!;
     expect(essay.start).toBe("2026-10-15T23:59:00.000Z");
-    expect(essay.end).toBe(essay.start);
+    expect(essay.end).toBe(new Date(Date.parse(essay.start) + 15 * 60000).toISOString());
     expect(JSON.parse(essay.raw).html_url).toBe("https://lms.example.edu/courses/9/assignments/123");
     expect(rows.filter((r) => r.kind === "event").map((r) => r.title)).toEqual(["Review session"]);
   });
@@ -152,7 +152,7 @@ describe("Canvas REST", () => {
     expect(JSON.parse(ev[0].raw).html_url).toBe("https://lms.example.edu/calendar?event_id=77");
     const lab = asg.find((r) => r.external_id.endsWith(":790"))!;
     expect(lab.start).toBe("2026-11-09T04:59:00.000Z");
-    expect(lab.end).toBe(lab.start);
+    expect(lab.end).toBe(new Date(Date.parse(lab.start) + 15 * 60000).toISOString());
     expect(JSON.parse(lab.raw).html_url).toBe("https://lms.example.edu/courses/9/assignments/790");
   });
 

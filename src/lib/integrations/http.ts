@@ -191,3 +191,22 @@ export async function fetchUserUrl(url: string, opts: UserUrlOptions = {}): Prom
     clearTimeout(timer);
   }
 }
+
+// TODO(AC-7.x): inert stubs; real SSRF checks, paging and caps still to implement.
+export async function assertPublicUrl(raw: string, _lookup?: LookupFn): Promise<URL> {
+  return new URL(raw);
+}
+
+export interface JsonPagesOptions {
+  token: string;
+  lookup?: LookupFn;
+  timeoutMs?: number;
+  maxBytes?: number;
+  maxPages?: number;
+}
+
+export async function fetchJsonPages(url: string, opts: JsonPagesOptions): Promise<unknown[]> {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${opts.token}` } });
+  const body = await res.json();
+  return Array.isArray(body) ? body : [body];
+}
