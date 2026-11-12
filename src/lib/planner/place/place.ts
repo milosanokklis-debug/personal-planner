@@ -58,7 +58,7 @@ function buildBase(ctx: Ctx): Base {
   const raw: Interval[] = [];
   const timed: Timed[] = [];
   const frozenRefs = new Set(input.frozen.map((f) => f.ref));
-  const frozenLoc = new Map(input.fixed.map((f) => [f.ref, f.location]));
+  const fixedLoc = new Map(input.fixed.map((f) => [f.ref, f.location]));
   const parse = (v: string) => parseInstant(v, ctx.tz);
   const inWindow = (s: number, e: number) => e > ctx.start && s < ctx.end;
 
@@ -68,7 +68,7 @@ function buildBase(ctx: Ctx): Base {
     if (!inWindow(s, e)) continue;
     addBlock(board, f.category, f.title, s, e, f.ref);
     raw.push([s, e]);
-    timed.push({ title: f.title, location: frozenLoc.get(f.ref), s, e });
+    timed.push({ title: f.title, location: f.location ?? fixedLoc.get(f.ref), s, e });
   }
   for (const f of input.fixed) {
     const s = parse(f.start);

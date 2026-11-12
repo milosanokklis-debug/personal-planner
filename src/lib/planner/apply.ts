@@ -1,160 +1,76 @@
 import { randomUUID } from "node:crypto";
-import type { Plan } from "@/lib/agent/cli";
 import type { Db } from "@/lib/db";
-import { loadLive, type PlannerContext } from "./context";
-import { freeSlots, parseInstant } from "./slots";
-import { isAnchorKind } from "./weekly";
+import type { SessionRow } from "./inputs";
+import type { PlacedBlock } from "./place";
+import { localDate } from "./slots";
 
-export type Dropped = { reason: string; op: string };
-export type ApplyResult = { added: number; moved: number; dropped: Dropped[] };
+export type ApplyResult = { added: number; removed: number; kept: number };
 
-type Cur = { id: string; goal_id: string | null; start: string; end: string; status: string; locked: number; source: string; updated_at: string };
-/** Shared guard: a planner-owned, unlocked, planned/moved, future session unchanged since the snapshot. */
-const OWNED_GUARD = `WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status IN ('planned','moved') AND "start" > ? AND updated_at = ?`;
-const RESTRICTED = new Set(["homework", "class", "work", "study", "job"]);
+const key = (b: { category: string | null; title: string; start: string; end: string }) =>
+  `${b.category}|${b.title}|${Date.parse(b.start)}|${Date.parse(b.end)}`;
 
-/** Agent-supplied time as a canonical UTC ISO string, or null when it does not parse. */
-function instant(v: string): string | null {
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-}
+type ApplyInput = {
+  blocks: PlacedBlock[];
+  /** Every session overlapping the window; a placed block equal to one of these is already stored. */
+  existing: SessionRow[];
+  /** The only rows this run may delete (planner-owned, unlocked, planned, after the freeze). */
+  replaceable: SessionRow[];
+  todoIds: Set<string>;
+  now: Date;
+  tz: string;
+  /** Only touch sessions starting on these local dates (an answered question's affected dates). */
+  days?: string[];
+};
 
-function explainerFor(title: string, reason: string): string {
-  const t = `${title.slice(0, 200)}: work on this now because ${reason}.`;
-  return t.length <= 500 ? t : `${t.slice(0, 499)}.`;
-}
-
-export function applyPlan(db: Db, userId: string, now: Date, c: PlannerContext, plan: Plan): ApplyResult {
-  const dropped: Dropped[] = [];
+/**
+ * Writes the placement: keeps replaceable sessions the new plan reproduces (same id), deletes the others, inserts the
+ * rest as source 'deterministic' with category, goal_id and todo_id, and points each task to-do at its first block.
+ */
+export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResult {
+  const nowMs = a.now.getTime();
+  const inDays = (start: string) => !a.days || a.days.includes(localDate(Date.parse(start), a.tz));
+  const pool = new Map<string, string[]>();
+  for (const s of a.existing) pool.set(key(s), [...(pool.get(key(s)) ?? []), s.id]);
+  const kept = new Set<string>();
+  const replaceableIds = new Set(a.replaceable.map((s) => s.id));
+  const insert = db.prepare(
+    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source,category,todo_id) VALUES(?,?,?,?,?,?,'planned',0,'deterministic',?,?)`,
+  );
+  const del = db.prepare(
+    `DELETE FROM planned_sessions WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status = 'planned' AND updated_at = ?`,
+  );
   let added = 0;
-  let moved = 0;
-  const nowMs = now.getTime();
-  const toMs = Date.parse(c.to);
-  let goalKind = new Map<string, string>();
-  let goalTitle = new Map<string, string>();
-  const cur = new Map<string, Cur>();
-  const snapUpdated = new Map(c.sessions.map((x) => [x.id, x.updated_at]));
-  let events = c.events;
-  const periods = c.periods.map((p) => ({ kind: p.kind, s: parseInstant(p.start, c.tz), e: parseInstant(p.end, c.tz, true) }));
-  const drop = (op: string, reason: string) => dropped.push({ op, reason });
-
-  const movable = (s: Cur): string | null => {
-    if (s.locked) return "session is locked";
-    if (s.source !== "agent" && s.source !== "deterministic") return "session is not planner-owned";
-    if (s.status !== "planned" && s.status !== "moved") return `session is ${s.status}`;
-    const st = Date.parse(s.start);
-    if (!(st > nowMs)) return "session is in the past";
-    if (st >= toMs) return "session is outside the plan window";
-    if (s.goal_id && isAnchorKind(goalKind.get(s.goal_id))) return "session is a work anchor";
-    return null;
-  };
-  const fits = (start: string, end: string, goalId: string | null, exclude?: string): string | null => {
-    const a = Date.parse(start);
-    const b = Date.parse(end);
-    if (!(a > nowMs) || !(b > a) || b > toMs) return "outside the plan window";
-    const kind = goalId ? goalKind.get(goalId) : undefined;
-    if (kind && RESTRICTED.has(kind) && periods.some((p) => (p.kind === "break" || p.kind === "holiday") && a < p.e && b > p.s)) {
-      return "falls in a break or holiday";
-    }
-    const slots = freeSlots({
-      from: c.from, to: c.to, tz: c.tz, events, boundaries: c.boundaries, periods: c.periods,
-      fixedSessions: [...cur.values()].filter((s) => s.status !== "skipped" && s.id !== exclude),
-    });
-    return slots.some((s) => Date.parse(s.start) <= a && Date.parse(s.end) >= b) ? null : "does not fit free time";
-  };
-
-  const del = db.prepare(`DELETE FROM planned_sessions ${OWNED_GUARD}`);
-  const upd = db.prepare(
-    `UPDATE planned_sessions SET "start" = ?, "end" = ?, status = 'moved', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') ${OWNED_GUARD}`,
-  );
-  const insS = db.prepare(
-    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'agent')`,
-  );
-  const insT = db.prepare(
-    `INSERT INTO todos(id,user_id,session_id,goal_id,title,explainer,link_url,priority) VALUES(?,?,?,?,?,?,?,?)`,
-  );
-
-  const nowIso = now.toISOString();
+  let removed = 0;
   db.transaction(() => {
-    const live = loadLive(db, userId, now, toMs, true);
-    events = live.events;
-    goalKind = new Map(live.goals.map((g) => [g.id, g.kind]));
-    goalTitle = new Map(live.goals.map((g) => [g.id, g.title]));
-    for (const s of live.sessions) cur.set(s.id, { ...s });
-    for (const d of plan.sessions.drop) {
-      const id = c.sessionRefs.get(d.session_id);
-      const s = id ? cur.get(id) : undefined;
-      if (!id || !s) { drop("drop", id ? "changed during run" : "unknown session ref"); continue; }
-      const why = movable(s);
-      if (why) { drop("drop", why); continue; }
-      if (del.run(id, userId, nowIso, snapUpdated.get(id) ?? "").changes === 0) { drop("drop", "changed during run"); continue; }
-      cur.delete(id);
-    }
-    for (const m of plan.sessions.move) {
-      const id = c.sessionRefs.get(m.session_id);
-      const s = id ? cur.get(id) : undefined;
-      if (!id || !s) { drop("move", id ? "changed during run" : "unknown session ref"); continue; }
-      const st = instant(m.start);
-      const en = instant(m.end);
-      if (!st || !en) { drop("move", "invalid start or end"); continue; }
-      const why = movable(s) ?? fits(st, en, s.goal_id, id);
-      if (why) { drop("move", why); continue; }
-      if (upd.run(st, en, id, userId, nowIso, snapUpdated.get(id) ?? "").changes === 0) { drop("move", "changed during run"); continue; }
-      s.start = st;
-      s.end = en;
-      s.status = "moved";
-      moved++;
-    }
-    for (const a of plan.sessions.add) {
-      let goalId: string | null = null;
-      if (a.goal_id !== null) {
-        goalId = c.goalRefs.get(a.goal_id) ?? null;
-        if (!goalId) { drop("add", "unknown goal ref"); continue; }
-        if (!goalKind.has(goalId)) { drop("add", "changed during run"); continue; }
+    const goals = new Set((db.prepare("SELECT id FROM goals WHERE user_id = ?").all(userId) as { id: string }[]).map((g) => g.id));
+    for (const b of a.blocks) {
+      if (Date.parse(b.end) <= nowMs || !inDays(b.start)) continue;
+      const k = key(b);
+      const ids = pool.get(k) ?? [];
+      const hit = ids.find((id) => replaceableIds.has(id)) ?? ids[0];
+      if (hit !== undefined) {
+        pool.set(k, ids.filter((id) => id !== hit));
+        kept.add(hit);
+        continue;
       }
-      const st = instant(a.start);
-      const en = instant(a.end);
-      if (!st || !en) { drop("add", "invalid start or end"); continue; }
-      const why = fits(st, en, goalId);
-      if (why) { drop("add", why); continue; }
-      const id = randomUUID();
-      insS.run(id, userId, goalId, a.title, st, en);
-      cur.set(id, { id, goal_id: goalId, start: st, end: en, status: "planned", locked: 0, source: "agent", updated_at: "" });
+      const goalId = b.ref?.startsWith("goal:") ? b.ref.slice(5) : null;
+      insert.run(
+        randomUUID(), userId, goalId && goals.has(goalId) ? goalId : null, b.title, b.start, b.end, b.category,
+        b.category === "task" && b.ref && a.todoIds.has(b.ref) ? b.ref : null,
+      );
       added++;
-      for (const t of a.todos) {
-        const ref = t.source_ref;
-        const link = ref ? (ref.type === "event" ? c.eventLinks : c.emailLinks).get(ref.id) ?? null : null;
-        const known = ref ? (ref.type === "event" ? c.eventLinks : c.emailLinks).has(ref.id) : false;
-        const reason = known
-          ? ref!.type === "event" ? "it comes from your calendar" : "it comes from your email"
-          : goalId ? `it moves your "${(goalTitle.get(goalId) ?? "goal").slice(0, 80)}" goal forward` : "it is part of your plan";
-        const ex = t.explainer && t.explainer.trim() ? t.explainer.trim() : explainerFor(t.title, reason);
-        insT.run(randomUUID(), userId, id, goalId, t.title, ex.slice(0, 500), link, t.priority);
-      }
     }
-  })();
-  return { added, moved, dropped };
-}
-
-export function applyDeterministic(
-  db: Db,
-  userId: string,
-  sessions: { goal_id: string; title: string; start: string; end: string }[],
-): number {
-  if (sessions.length === 0) return 0;
-  // Every created session gets one linked to-do, whatever day it falls on.
-  const ins = db.prepare(
-    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'deterministic')`,
-  );
-  const insT = db.prepare(
-    `INSERT INTO todos(id,user_id,session_id,goal_id,title,explainer,priority) VALUES(?,?,?,?,?,?,1)`,
-  );
-  db.transaction(() => {
-    for (const s of sessions) {
-      const id = randomUUID();
-      ins.run(id, userId, s.goal_id, s.title, s.start, s.end);
-      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), `${s.title}: part of your plan for ${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/New_York" }).format(new Date(s.start))}.`.slice(0, 500));
+    for (const s of a.replaceable) {
+      if (kept.has(s.id) || !inDays(s.start)) continue;
+      removed += del.run(s.id, userId, s.updated_at).changes;
     }
+    const link = db.prepare("UPDATE todos SET session_id = ? WHERE id = ? AND user_id = ? AND (session_id IS NOT ? )");
+    const first = new Map<string, string>();
+    const rows = db
+      .prepare(`SELECT id, todo_id FROM planned_sessions WHERE user_id = ? AND todo_id IS NOT NULL AND status != 'skipped' ORDER BY "start", id`)
+      .all(userId) as { id: string; todo_id: string }[];
+    for (const r of rows) if (!first.has(r.todo_id)) first.set(r.todo_id, r.id);
+    for (const [todo, session] of first) link.run(session, todo, userId, session);
   })();
-  return sessions.length;
+  return { added, removed, kept: kept.size };
 }

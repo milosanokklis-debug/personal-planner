@@ -27,6 +27,9 @@ export function createMaintenanceTodos(db: Db, userId: string, now: string): str
   const old = promo.filter((m) => m.received && Date.parse(m.received) < d.getTime() - 30 * DAY);
   const account = old[0]?.account ?? promo[0]?.account ?? "your mailbox";
 
+  const bySender = new Map<string, number>();
+  for (const m of promo) if (m.sender) bySender.set(m.sender, (bySender.get(m.sender) ?? 0) + 1);
+  const topSenders = [...bySender.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3).map(([s]) => s);
   const dow = d.getUTCDay();
   const rules: { key: string; title: string }[] = [];
   if (old.length) rules.push({ key: "clean-old", title: `Clean out old emails (${old.length} promo-like messages older than 30 days in ${account})` });
@@ -36,17 +39,18 @@ export function createMaintenanceTodos(db: Db, userId: string, now: string): str
 
   const month = d.toISOString().slice(0, 7);
   const ref = (k: string) => `${k === "backup-files" ? month : week}:${k}`;
-  const have = db.prepare("SELECT source_ref FROM todos WHERE user_id=? AND source='maintenance' AND source_ref LIKE ?")
-    .all(userId, `${week}:%`) as { source_ref: string }[];
-  const monthly = db.prepare("SELECT source_ref FROM todos WHERE user_id=? AND source='maintenance' AND source_ref=?")
-    .all(userId, ref("backup-files")) as { source_ref: string }[];
-  const done = new Set([...have, ...monthly].map((h) => h.source_ref));
+  const mine = db.prepare("SELECT source_ref, created_at FROM todos WHERE user_id=? AND source='maintenance'")
+    .all(userId) as { source_ref: string; created_at: string }[];
+  const done = new Set(mine.map((h) => h.source_ref));
+  // The cap counts by the ISO week the to-do was created in, so it holds across month boundaries.
+  const thisWeek = mine.filter((h) => { const t = new Date(h.created_at); return !Number.isNaN(t.getTime()) && isoWeek(t) === week; }).length;
   const ids: string[] = [];
   for (const r of rules) {
-    if (have.length + (d.getUTCDate() <= 7 ? monthly.length : 0) + ids.length >= MAX_PER_WEEK) break;
+    if (thisWeek + ids.length >= MAX_PER_WEEK) break;
     if (done.has(ref(r.key))) continue;
     const id = upsertSourceTodo(db, userId, { source: "maintenance", sourceRef: ref(r.key), title: r.title, estimateMin: 15 });
-    db.prepare("UPDATE todos SET priority=0 WHERE id=? AND user_id=?").run(id, userId);
+    const why = r.key === "unsubscribe-top" ? `You get the most promo-like mail from: ${topSenders.join(", ")}. Gmail stays untouched; unsubscribe yourself.` : null;
+    db.prepare("UPDATE todos SET priority=0, explainer=COALESCE(?, explainer), created_at=? WHERE id=? AND user_id=?").run(why, d.toISOString(), id, userId);
     ids.push(id);
   }
   return ids;

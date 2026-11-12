@@ -132,10 +132,12 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[]): vo
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) [c, reason, conf] = ["essential", "class, work or exam", 0.7];
     else if (r.organizer?.self === true || myResponse(r) === "accepted") [c, reason, conf] = ["essential", "you organise or accepted it", 0.7];
     upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
+    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e);
   }
 }
 
-function ratios(db: Db, userId: string): Record<string, number> {
+/** Median actual/estimate per task kind from task_log (D8): needs 3 samples, clamped 0.5-2. */
+export function estimateRatios(db: Db, userId: string): Record<string, number> {
   const rows = db.prepare("SELECT kind, estimate_min e, actual_min a FROM task_log WHERE user_id=? AND estimate_min>0 AND actual_min>0")
     .all(userId) as { kind: string; e: number; a: number }[];
   const by: Record<string, number[]> = {};
@@ -166,7 +168,7 @@ export function buildExtractorContext(db: Db, userId: string, now: string): Extr
     profile: getProfile(db, userId), priorities: listPriorities(db, userId), rules: listRules(db, userId),
     memories: listContextMemories(db, userId),
     periods: db.prepare(`SELECT id, kind, title, "start", "end" FROM academic_periods WHERE user_id=? ORDER BY "start"`).all(userId),
-    ratios: ratios(db, userId),
+    ratios: estimateRatios(db, userId),
   };
 }
 const safeJson = (s: string): unknown => {
