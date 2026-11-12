@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StreakWidget } from "@/components/streak/streak-widget";
@@ -49,11 +49,11 @@ describe("todo helpers", () => {
       { key: "s1", title: "Study", session: { id: "s1", title: "Study", start: "2026-01-15T14:00:00Z", end: "2026-01-15T15:00:00Z" }, todos: [todo({ id: "a", done_at: "x" }), todo({ id: "b" })] },
     ],
   };
-  it("buildGroups orders sessions, carried, unscheduled and omits empty", () => {
+  it("AC-3.2 buildGroups keeps empty session groups; orders sessions, carried, unscheduled", () => {
     const g = buildGroups(view);
-    expect(g.map((x) => x.key)).toEqual(["s1", "carried", "unscheduled"]);
-    expect(g[0].timeRange).toBe("9:00 AM - 10:00 AM");
-    expect(g[1].timeRange).toBeNull();
+    expect(g.map((x) => x.key)).toEqual(["empty", "s1", "carried", "unscheduled"]);
+    expect(g[1].timeRange).toBe("9:00 AM - 10:00 AM");
+    expect(g[2].timeRange).toBeNull();
   });
   it("isPriorityTodo", () => {
     expect(isPriorityTodo(todo())).toBe(false);
@@ -146,6 +146,29 @@ describe("AC-5.1 groups render", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not update"));
     expect(screen.getByTestId("todo-progress").textContent).toContain("0 of 4");
     expect(screen.getByRole("checkbox", { name: /Read ch1/ }).getAttribute("aria-checked")).toBe("false");
+  });
+});
+
+describe("AC-3.2 / AC-3.4 empty states", () => {
+  const empty = { current: 0, best: 0, freezeUsed: false };
+  it("AC-3.2 empty session group renders with an Add a to-do control; empty carried omitted", () => {
+    const g = buildGroups({
+      today: "2026-01-15",
+      groups: [
+        { key: "s0", title: "Gym", session: { id: "s0", title: "Gym", start: "2026-01-15T14:00:00Z", end: "2026-01-15T15:00:00Z" }, todos: [] },
+        { key: "carried", title: "Carried over", session: null, todos: [] },
+      ],
+    });
+    render(<TodoView initialGroups={g} streak={empty} goalStreaks={[]} />);
+    const sec = screen.getByRole("region", { name: "Gym" });
+    expect(within(sec).getByRole("button", { name: "Add a to-do" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Carried over" })).toBeNull();
+  });
+  it("AC-3.4 no groups: empty state has Run planner now and Add a to-do buttons", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    render(<TodoView initialGroups={[]} streak={empty} goalStreaks={[]} />);
+    expect(screen.getByRole("button", { name: "Run planner now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add a to-do" })).toBeTruthy();
   });
 });
 
