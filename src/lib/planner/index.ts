@@ -77,12 +77,12 @@ async function extract(db: Db, uid: string, now: Date): Promise<{ warning: strin
   const ectx = buildExtractorContext(db, uid, now.toISOString());
   const r = await runExtractor({ now: now.toISOString(), ...ectx });
   if (r.ok) {
-    applyExtraction(db, uid, r.data, ectx.events);
+    applyExtraction(db, uid, r.data, ectx.events, now);
     createEmailTodos(db, uid, r.data.tasks);
     markJudged(db, uid, ectx.emails);
     return { warning: null, agent: "ok" };
   }
-  fallbackClassify(db, uid, ectx.events);
+  fallbackClassify(db, uid, ectx.events, now);
   createEmailTodos(db, uid);
   createEmailTodos(db, uid, canvasTasks(ectx.assignments));
   markJudged(db, uid, ectx.emails);

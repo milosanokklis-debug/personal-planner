@@ -11,6 +11,10 @@ import { createQuestion, answerQuestion } from "@/lib/triage/questions";
 import { addRule, getTriage, markAnswered } from "@/lib/triage/store";
 import { EXTRACTION, addEmail, addUser, seedWeek } from "../fixtures/judgment/week";
 
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
+
 // Step 5: the planner run is extract -> place -> validate -> review -> apply. The extractor, reviewer and the Google
 // writer are fakes (no model, no network); placement and validation are the real code.
 const h = vi.hoisted(() => ({

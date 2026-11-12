@@ -79,9 +79,9 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
   return { matched, remaining: events.filter((e) => !hits.has(e.id)) };
 }
 
-function confirm(db: Db, userId: string, e: EventRow): void {
+function confirm(db: Db, userId: string, e: EventRow, now: Date): void {
   const affectedDates = questionDates(db, userId, "event", e.id);
-  if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates })) return;
+  if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates }, now.getTime())) return;
   createQuestion(db, userId, {
     kind: "event", refType: "event", refId: e.id, affectedDates,
     prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
@@ -89,7 +89,7 @@ function confirm(db: Db, userId: string, e: EventRow): void {
 }
 
 /** Writes event_triage and questions from extractor output (D5). */
-export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[]): void {
+export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
   for (const o of output.events) {
     const e = byId.get(o.event_id);
@@ -98,13 +98,13 @@ export function applyExtraction(db: Db, userId: string, output: Extraction, even
     upsertTriage(db, userId, {
       eventId: e.id, class: doubtful ? "ask" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e),
     });
-    if (doubtful && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e);
+    if (doubtful && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
   }
   const kinds = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
   for (const q of output.questions) {
     const kind = kinds.find((k) => k === q.kind) ?? "other";
     const affectedDates = questionDates(db, userId, q.ref_type, q.ref_id);
-    if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates })) continue;
+    if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates }, now.getTime())) continue;
     createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt });
   }
 }
@@ -117,7 +117,7 @@ function jobOrg(profile: Record<string, unknown>): string | null {
 }
 
 /** Rule-based classification when the extractor failed (D6). */
-export function fallbackClassify(db: Db, userId: string, events: EventRow[]): void {
+export function fallbackClassify(db: Db, userId: string, events: EventRow[], now: Date = new Date()): void {
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
@@ -139,7 +139,7 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[]): vo
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) [c, reason, conf] = ["essential", "class, work or exam", 0.7];
     else if (r.organizer?.self === true || myResponse(r) === "accepted") [c, reason, conf] = ["essential", "you organise or accepted it", 0.7];
     upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
-    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e);
+    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
   }
 }
 
