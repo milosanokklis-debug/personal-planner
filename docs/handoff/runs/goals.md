@@ -133,7 +133,7 @@ Verifier: independent
 Verify: scripts/verify.sh && npm run build
 Deps: 4, 5
 Owns: tests/goals/e2e-flow.test.ts, docs/screenshots/goals/**, src/lib/goals/**, src/lib/todos/**, src/lib/streaks/**, src/app/(app)/goals/**, src/app/(app)/todo/**, src/app/api/goals/**, src/app/api/todos/**, src/components/goals/**, src/components/todo/**, src/components/streak/**
-Status: todo
+Status: done (cdda2b3; merged; whole-branch verifier PASS at 6d2f874)
 
 ## Batches
 1: steps 1, 2 (disjoint Owns, parallel, worktrees). 2: steps 3, 4 (parallel). 3: step 5. 4: step 6.
@@ -143,6 +143,7 @@ Usage limit reached. Next: merge branch goals-step5 (1d622a0) into sup-goals (`-
 Pickup line: /kit-core:supervise goals
 
 ## Decisions
+- Finish: reviewer + simplicity-reviewer ran, no blockers; whole-branch VERDICT PASS at 6d2f874 (src/lib/todos/day.ts was deleted as dead code; etDay lives in src/lib/streaks/logic.ts). Step 4 WIP worktree goals-step4 superseded by goals-step4b.
 - Batch 1 merged at 6da3365 (verify.sh + build green). Leftover branches/worktrees for the owner to delete (guard blocks it): worktree-agent-a446c6956fa7d0276, worktree-agent-a86a30e40790f3270, goals-step2-fix.
 - inbox 06:36Z: session accept/reject/move call planner's /api/planner/sessions/[id]. That route and its signature are not in this branch, so step 5 renders session headers without those actions and exposes an optional `actions` slot; wiring is left to planner/controller. No edits to Dockerfile, env example or architecture doc.
 - Step 3 must import `etDay` from `@/lib/streaks/logic` (no second copy); `src/lib/todos/day.ts` re-exports it.
