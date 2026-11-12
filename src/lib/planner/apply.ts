@@ -154,7 +154,7 @@ export function applyDeterministic(
     for (const s of sessions) {
       const id = randomUUID();
       ins.run(id, userId, s.goal_id, s.title, s.start, s.end);
-      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), explainerFor(s.title, "it is on today's plan"));
+      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), explainerFor(s.title, "it is part of your plan"));
     }
   })();
   return sessions.length;
