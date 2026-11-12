@@ -1,0 +1,9 @@
+.env*
+node_modules
+.next
+.git
+data
+.claude
+.worktrees
+*.db
+*.db-*
