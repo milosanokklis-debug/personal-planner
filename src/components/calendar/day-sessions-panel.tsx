@@ -53,7 +53,7 @@ export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
   }
 
   return (
-    <section role="region" aria-label="Sessions and to-dos" className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+    <section role="region" aria-label="Sessions and to-dos" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-surface p-4">
       <CardHeader>
         <CardTitle className="text-lg">Sessions and to-dos</CardTitle>
       </CardHeader>
