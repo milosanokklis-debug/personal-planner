@@ -69,7 +69,7 @@ Verify: npm run typecheck && npm run lint && npx vitest run tests/core/calendar-
 Deps: 2
 Owns: src/app/(app)/layout.tsx, src/app/(app)/calendar/**, src/components/calendar/calendar-view.tsx, src/components/calendar/time-grid.tsx, src/components/calendar/day-view.tsx, src/components/calendar/day-sessions-panel.tsx, src/components/shell/mobile-nav.tsx, tests/core/calendar-view.test.tsx
 
-### 4. Left rail: mini-calendar and calendar list — status: todo
+### 4. Left rail: mini-calendar and calendar list — status: done (commit 488a675, RED 491d2f1)
 Goal: D5.
 Files: src/components/calendar/left-rail.tsx (new), mini-month.tsx (new), calendar-shell.tsx (new client wrapper that owns visibility state and filters items), data.ts (only if a calendar list loader is needed), calendar-view.tsx (mount rail), tests/core/calendar-rail.test.ts (new).
 Accept:
