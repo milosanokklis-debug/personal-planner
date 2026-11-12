@@ -93,6 +93,10 @@ describe("doc extraction", () => {
     const submit = ms.findIndex((m) => /^submit/i.test(m.title));
     expect(lastLetter).toBeGreaterThanOrEqual(0);
     expect(lastLetter).toBeLessThan(submit);
+    const essayMs = ms.filter((m) => /draft|final/i.test(m.title));
+    expect(essayMs).toHaveLength(2);
+    const draft = ms.find((m) => /draft/i.test(m.title))!;
+    expect(ms[lastLetter].due <= draft.due).toBe(true);
   });
 
   it("AC-4.4 sonnet input has previous items, goal titles and the document block", async () => {
@@ -109,7 +113,8 @@ describe("doc extraction", () => {
     expect(sonnet.input).toMatch(/<document>[\s\S]*SYLLABUS-MARKER[\s\S]*<\/document>/);
     const haiku = calls.find((c) => c.model === "haiku")!;
     expect(haiku.input).toMatch(/<document>[\s\S]*SYLLABUS-MARKER[\s\S]*<\/document>/);
-    expect(haiku.input).toMatch(/untrusted|data/i);
+    expect(haiku.input).toMatch(/untrusted/i);
+    expect(sonnet.input).toMatch(/untrusted/i);
   });
 
   const item = (o: Record<string, unknown> = {}) => ({ key: "t1", kind: "todo", payload: { title: "x" }, ...o });
@@ -238,5 +243,51 @@ describe("doc extraction", () => {
     }
     expect(ms.map((m) => m.due)).not.toContain("2026-02-20");
     expect(ms[ms.length - 1]).toEqual({ title: "Submit Rotary Award", due: "2026-04-14" });
+  });
+
+  const sch = (deadline: string, extra: Record<string, unknown> = {}, reqs: unknown[] = [{ type: "essay", label: "Personal essay" }]) =>
+    ({ items: [{ key: "s1", kind: "scholarship", payload: { title: "Rotary Award", deadline, requirements: reqs, ...extra } }] });
+
+  it.each([["2026-02-30"], ["April 15"]])("AC-4.2 scholarship bad deadline %s -> failed, zero items", async (d) => {
+    const bad = sch(d);
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(bad, bad)));
+    expect(r.ok).toBe(false);
+    expect(latestExtraction(db, U, docId)?.status).toBe("failed");
+    expect(listReview(db, U, docId)).toEqual([]);
+  });
+
+  it.each([
+    ["due exactly today", "2026-03-01"],
+    ["due on the deadline", "2026-04-15"],
+  ])("AC-4.1 model milestone %s is out of window and replaced", async (_n, due) => {
+    const out = sch("2026-04-15", { milestones: [{ title: "Bogus", due }, { title: "Submit Rotary Award", due: "2026-04-14" }] });
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(out, out)));
+    expect(r.ok).toBe(true);
+    const ms = msOf();
+    expect(ms.map((m) => m.title)).not.toContain("Bogus");
+    for (const m of ms) {
+      expect(m.due > TODAY).toBe(true);
+      expect(m.due < "2026-04-15").toBe(true);
+    }
+    expect(ms[ms.length - 1]).toEqual({ title: "Submit Rotary Award", due: "2026-04-14" });
+  });
+
+  it("AC-4.1 short window: built milestones stay strictly inside, sorted, Submit is deadline-1", async () => {
+    const reqs = [
+      { type: "letters", label: "Letter 1" }, { type: "letters", label: "Letter 2" },
+      { type: "transcript", label: "Transcript" }, { type: "essay", label: "Personal essay" },
+    ];
+    const short = sch("2026-03-04", {}, reqs);
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(short, short)));
+    expect(r.ok).toBe(true);
+    const ms = msOf();
+    expect(ms.length).toBeGreaterThan(0);
+    for (const m of ms) {
+      expect(m.due > TODAY).toBe(true);
+      expect(m.due < "2026-03-04").toBe(true);
+    }
+    const dues = ms.map((m) => m.due);
+    expect(dues).toEqual([...dues].sort());
+    expect(ms[ms.length - 1]).toEqual({ title: "Submit Rotary Award", due: "2026-03-03" });
   });
 });
