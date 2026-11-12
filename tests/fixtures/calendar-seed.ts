@@ -62,13 +62,12 @@ db.prepare("INSERT INTO user_settings(id,user_id,timezone) VALUES(?,?,?)").run(r
 const token = randomBytes(32).toString("base64url");
 const now = Date.now();
 db.prepare(
-  "INSERT INTO auth_sessions(id,user_id,token_hash,expires_at,mfa_verified_at,user_agent,last_seen_at) VALUES(?,?,?,?,?,?,?)",
+  "INSERT INTO auth_sessions(id,user_id,token_hash,expires_at,user_agent,last_seen_at) VALUES(?,?,?,?,?,?)",
 ).run(
   randomUUID(),
   userId,
   createHash("sha256").update(token).digest("hex"),
   new Date(now + 30 * 86_400_000).toISOString(),
-  new Date(now).toISOString(),
   "fixture",
   new Date(now).toISOString(),
 );
