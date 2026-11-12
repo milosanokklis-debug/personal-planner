@@ -200,6 +200,11 @@ Deps: 6, 8, 9
 Owns: Dockerfile, .dockerignore, docker-compose.yml, .env.example, docs/architecture.md
 Status: done (batch 5, branch: worktree-agent-adce4ed211bf5cee5, commit 771bb80, VERDICT PASS; docker needs sudo on this host; ./data bind mount needs chown 1000:1000)
 
+## Handoff
+- State (2026-11-12 06:20Z): steps 1–10 done and merged on sup-core (HEAD 098221b, verify 193/193, build ok). Draft PR https://github.com/milosanokklis-debug/personal-planner/pull/6 (Closes #2).
+- Next: Finish. (1) Fresh orchestrator: reviewer + simplicity-reviewer over main..HEAD, fix blockers; update docs/architecture.md for todos.explainer/link_url/priority (0–3, http(s)-only CHECK); browser pass with Playwright at 1440x900 and 390x844 over login, 2fa, calendar (week/month/year/day), todo, goals, accounts, assistant, memory, settings, settings/security using a seeded 2FA-verified session in a throwaway DB (no auth bypass in code); commit screenshots under docs/screenshots/core/; remove leftover agent-* worktrees and their worktree-agent-* branches with `git branch -d`. (2) kit-code:verifier over main..HEAD. (3) report verdict, merge origin/main, push, put screenshot links in the PR body, `gh pr ready`, automerge check, CI watch, merge.
+- Pickup: `/kit-core:supervise core`
+
 ## Batches
 - Batch 1: step 1
 - Batch 2: steps 2, 3, 4 (parallel, worktrees)
