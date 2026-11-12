@@ -44,9 +44,12 @@ export async function GET(req: NextRequest) {
 
   const db = getDb();
   // A Google account linked to an owner signs in as that owner. The allowlist is checked against the owner's email; nothing is written.
-  const linked = db
-    .prepare("SELECT user_id FROM linked_accounts WHERE provider='google' AND external_id=?")
-    .get(sub) as { user_id: string } | undefined;
+  // The same Google sub may be linked by more than one user (UNIQUE is per user). Fail closed when it is ambiguous.
+  const linkedRows = db
+    .prepare("SELECT DISTINCT user_id FROM linked_accounts WHERE provider='google' AND external_id=?")
+    .all(sub) as { user_id: string }[];
+  if (linkedRows.length > 1) return reject("not_allowed");
+  const linked = linkedRows[0] as { user_id: string } | undefined;
   let userId: string;
   if (linked) {
     const owner = db.prepare("SELECT email FROM users WHERE id=?").get(linked.user_id) as { email: string } | undefined;

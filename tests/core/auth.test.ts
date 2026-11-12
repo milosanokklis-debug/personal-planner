@@ -312,3 +312,21 @@ describe("route guard", () => {
     expect(res.headers.get("location")).toBeNull();
   });
 });
+
+describe("linked Google account sign-in", () => {
+  it("AC-2.2 ambiguous linked sub is rejected", async () => {
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES('u1','g-1','me@example.com')").run();
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES('u2','g-3','me@example.com')").run();
+    const link = db.prepare(
+      `INSERT INTO linked_accounts(id,user_id,provider,external_id,account_email,scopes,access_token_enc,refresh_token_enc,expires_at,status)
+       VALUES(?,?,'google','g-2','second@other.com','gmail calendar','enc-access','enc-refresh','2030-01-01T00:00:00.000Z','active')`,
+    );
+    link.run("la1", "u1");
+    link.run("la2", "u2");
+    currentClaims = { ...claims, sub: "g-2", email: "second@other.com" };
+    const res = await callback();
+    expect(new URL(res.headers.get("location")!, ORIGIN).searchParams.get("error")).toBe("not_allowed");
+    expect(count("auth_sessions")).toBe(0);
+    expect(count("users")).toBe(2);
+  });
+});
