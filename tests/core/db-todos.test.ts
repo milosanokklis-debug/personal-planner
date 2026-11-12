@@ -41,18 +41,31 @@ describe("todos new columns", () => {
     expect(() => insert(db, "link_url", "data:text/html,x")).toThrow(/CHECK constraint/);
     expect(() => insert(db, "link_url", "https://example.com")).not.toThrow();
     expect(() => insert(db, "link_url", "http://example.com")).not.toThrow();
+    for (const bad of [
+      "httpx://a",
+      "http:evil",
+      " javascript:alert(1)",
+      "vbscript:x",
+      "JavaScript:alert(1)",
+      "DATA:text/html,x",
+    ]) {
+      expect(() => insert(db, "link_url", bad)).toThrow(/CHECK constraint/);
+    }
   });
 
   it("TODO-3 explainer over 500 chars rejected", () => {
     const db = setup();
     expect(() => insert(db, "explainer", "a".repeat(501))).toThrow(/CHECK constraint/);
     expect(() => insert(db, "explainer", "a".repeat(500))).not.toThrow();
+    expect(() => insert(db, "explainer", "é".repeat(500))).not.toThrow();
+    expect(() => insert(db, "explainer", "a\0" + "x".repeat(2000))).toThrow(/CHECK constraint/);
   });
 
   it("TODO-4 priority out of range rejected", () => {
     const db = setup();
     expect(() => insert(db, "priority", -1)).toThrow(/CHECK constraint/);
     expect(() => insert(db, "priority", 4)).toThrow(/CHECK constraint/);
+    expect(() => insert(db, "priority", 1.5)).toThrow(/CHECK constraint/);
     expect(() => insert(db, "priority", 0)).not.toThrow();
     expect(() => insert(db, "priority", 3)).not.toThrow();
   });
