@@ -141,4 +141,28 @@ describe("AC-contract writePlannedSessions as called by the planner", () => {
     expect(session("s1").external_event_id).toBeNull();
     expect(r.deleted).toBe(1);
   });
+
+  it("AC-contract deletes events of skipped sessions when no rows are passed", async () => {
+    await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
+    addSession("s1", 9, "skipped", "gev-1");
+    addSession("s2", 11, "skipped", "gev-2");
+    stub();
+    const r = await write([]);
+    expect(by("DELETE", /\/events\/gev-1$/)).toHaveLength(1);
+    expect(by("DELETE", /\/events\/gev-2$/)).toHaveLength(1);
+    expect(session("s1").external_event_id).toBeNull();
+    expect(session("s2").external_event_id).toBeNull();
+    expect(r.deleted).toBe(2);
+  });
+
+  it("AC-contract deletes a skipped session's event outside the span of the passed rows", async () => {
+    await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
+    addSession("s1", 20, "skipped", "gev-far");
+    const s2 = addSession("s2", 9);
+    stub();
+    const r = await write([s2]);
+    expect(by("DELETE", /\/events\/gev-far$/)).toHaveLength(1);
+    expect(session("s1").external_event_id).toBeNull();
+    expect(r.deleted).toBe(1);
+  });
 });
