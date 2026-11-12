@@ -1,0 +1,67 @@
+import Link from "next/link";
+
+import { calHref, dayLabel, dayNumber, groupByDay, isSession, monthName } from "@/components/calendar/format";
+import { monthGrid } from "@/components/calendar/layout";
+import type { CalItem } from "@/components/calendar/layout";
+import { cn } from "@/lib/utils";
+
+export function YearGrid({ items, date, today }: { items: CalItem[]; date: string; today: string }) {
+  const year = date.slice(0, 4);
+  const byDay = groupByDay(items);
+  const months = Array.from({ length: 12 }, (_, m) => `${year}-${String(m + 1).padStart(2, "0")}-01`);
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {months.map((first) => (
+        <section key={first} aria-label={`${monthName(first)} ${year}`} className="flex flex-col gap-2">
+          <h3 className="text-md font-semibold">
+            <Link
+              href={calHref("month", first)}
+              className="w-fit rounded-md outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              {monthName(first)}
+            </Link>
+          </h3>
+          <div className="flex flex-col gap-0.5">
+            {monthGrid(first).map((row) => (
+              <div
+                key={row.days[0]?.date}
+                className={cn("grid grid-cols-7 rounded-md", row.band && "bg-accent-band")}
+              >
+                {row.days.map((cell) => {
+                  const isToday = cell.date === today;
+                  const dayItems = byDay.get(cell.date) ?? [];
+                  const sessionsOnly = dayItems.length > 0 && dayItems.every(isSession);
+                  return (
+                    <Link
+                      key={cell.date}
+                      href={calHref("day", cell.date)}
+                      aria-label={dayLabel(cell.date, dayItems)}
+                      aria-current={isToday ? "date" : undefined}
+                      className={cn(
+                        "relative flex h-7 items-center justify-center rounded-full text-xs outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/60",
+                        cell.muted ? "text-subtle" : "text-muted",
+                        isToday && "ring-2 ring-accent",
+                      )}
+                    >
+                      {dayNumber(cell.date)}
+                      {dayItems.length > 0 && !cell.muted && (
+                        <span
+                          className={cn(
+                            "absolute bottom-0.5 size-1 rounded-full",
+                            sessionsOnly ? "border border-accent" : "bg-accent",
+                          )}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
