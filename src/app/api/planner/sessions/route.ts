@@ -3,14 +3,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { randomUUID } from "node:crypto";
 
-const ISO_Z = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/;
-const DAY = 86_400_000;
-
-function parseIso(s: unknown): number | null {
-  if (typeof s !== "string" || !ISO_Z.test(s)) return null;
-  const t = Date.parse(s);
-  return Number.isNaN(t) ? null : t;
-}
+import { DAY_MS as DAY, parseRange } from "../_time";
 
 export async function GET(_req: Request) {
   const user = await requireApiUser();
@@ -30,11 +23,11 @@ export async function POST(req: Request) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   const b = await readBody(req);
-  const a = parseIso(b.start);
-  const z = parseIso(b.end);
-  const title = b.title;
-  if (typeof title !== "string" || title.length < 1 || title.length > 120) return json({ error: "invalid-title" }, 400);
-  if (a === null || z === null || z <= a || z - a > DAY) return json({ error: "invalid-times" }, 400);
+  const title = typeof b.title === "string" ? b.title.trim() : "";
+  if (title.length < 1 || title.length > 120) return json({ error: "invalid-title" }, 400);
+  const range = parseRange(b.start, b.end);
+  if (!range) return json({ error: "invalid-times" }, 400);
+  const { a, z } = range;
   const db = getDb();
   let goalId: string | null = null;
   if (b.goal_id !== undefined && b.goal_id !== null) {

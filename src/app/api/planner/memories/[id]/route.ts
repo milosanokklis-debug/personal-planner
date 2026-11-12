@@ -1,10 +1,10 @@
 import { getDb } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
-import { acceptProposal, deleteMemory, pinMemory, rejectProposal, updateMemory, type Fail, type MemoryKind } from "@/lib/memory";
+import { fail } from "../../_time";
+import { acceptProposal, listMemories, deleteMemory, pinMemory, rejectProposal, updateMemory, type MemoryKind } from "@/lib/memory";
 
 type Ctx = { params: Promise<{ id: string }> };
-const fail = (r: Fail) => json({ error: r.error }, r.error === "not-found" ? 404 : 400);
 
 export async function PATCH(req: Request, ctx: Ctx) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
@@ -15,6 +15,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (b.pinned !== undefined && typeof b.pinned !== "boolean") return json({ error: "invalid-pinned" }, 400);
   if (b.status !== undefined && b.status !== "active" && b.status !== "rejected") return json({ error: "invalid-status" }, 400);
   const db = getDb();
+  if (!listMemories(db, user.id).some((m) => m.id === id)) return json({ error: "not-found" }, 404);
   if (b.content !== undefined || b.kind !== undefined) {
     const r = updateMemory(db, user.id, id, { content: b.content as string | undefined, kind: b.kind as MemoryKind | undefined });
     if (!r.ok) return fail(r);
