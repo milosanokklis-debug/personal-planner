@@ -6,6 +6,7 @@ import { getAccessToken } from "./tokens";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const MAX_INITIAL = 500;
+const MAX_FAILS = 3;
 
 export type GmailSyncResult = { inserted: number; updated: number; unchanged: number };
 
@@ -41,10 +42,30 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** fetchWithRetry drops the body, so a 403 is re-fetched once to tell quota errors (transient) from real denials. */
+async function isRateLimited(url: URL, init: RequestInit): Promise<boolean> {
+  try {
+    const b = (await (await fetch(url, init)).json()) as { error?: { status?: string; errors?: { reason?: string }[] } };
+    return (
+      b.error?.status === "RESOURCE_EXHAUSTED" ||
+      !!b.error?.errors?.some((x) => x.reason === "rateLimitExceeded" || x.reason === "userRateLimitExceeded")
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function get<T>(token: string, path: string, params: [string, string][] = []): Promise<T> {
   const url = new URL(BASE + path);
   for (const [k, v] of params) url.searchParams.append(k, v);
-  const res = await fetchWithRetry(url, { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+  const init = { method: "GET", headers: { Authorization: `Bearer ${token}` } };
+  let res: Response;
+  try {
+    res = await fetchWithRetry(url, init);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 403 && (await isRateLimited(url, init))) throw new HttpError(429);
+    throw e;
+  }
   return (await res.json()) as T;
 }
 
@@ -55,20 +76,6 @@ function parseMeta(raw: string | null | undefined): Record<string, unknown> {
   } catch {
     return {};
   }
-}
-
-function saveHistoryId(
-  db: Db,
-  userId: string,
-  accountId: string,
-  meta: Record<string, unknown>,
-  historyId: string,
-): void {
-  db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(
-    JSON.stringify({ ...meta, historyId }),
-    accountId,
-    userId,
-  );
 }
 
 async function listRecent(token: string): Promise<string[]> {
@@ -143,8 +150,10 @@ export async function syncGmail(
   const counts: GmailSyncResult = { inserted: 0, updated: 0, unchanged: 0 };
   let failed = 0;
   let lastError: unknown;
+  const failures: Record<string, number> = { ...(meta.failedMessages as Record<string, number> | undefined) };
   for (const id of ids) {
     if (stored.get(userId, accountId, id)) continue;
+    if ((failures[id] ?? 0) >= MAX_FAILS) continue;
     let m: Msg;
     try {
       m = await get<Msg>(token, `messages/${encodeURIComponent(id)}`, [
@@ -155,7 +164,13 @@ export async function syncGmail(
       ]);
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
-      if (e.status !== 404) {
+      if (e.status === 404) continue;
+      // Only permanent 4xx errors count toward the cap; 408/429/5xx are transient and retried.
+      const permanent = e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+      const n = permanent ? (failures[id] ?? 0) + 1 : 0;
+      if (permanent) failures[id] = n;
+      // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
+      if (!(permanent && n >= MAX_FAILS)) {
         failed++;
         lastError = e;
       }
@@ -178,9 +193,14 @@ export async function syncGmail(
       linkUrl: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${m.id}`,
     });
     counts[r]++;
+    delete failures[m.id];
   }
+  const idSet = new Set(ids);
+  for (const k of Object.keys(failures)) if (!idSet.has(k)) delete failures[k];
+  const nextMeta: Record<string, unknown> = { ...meta, failedMessages: failures };
   // Advance the cursor only when every message was handled; a failed message is retried on the next run.
+  if (newHistoryId && failed === 0) nextMeta.historyId = newHistoryId;
+  db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
   if (failed > 0) throw new GmailSyncError(failed, counts, lastError);
-  if (newHistoryId) saveHistoryId(db, userId, accountId, meta, newHistoryId);
   return counts;
 }
