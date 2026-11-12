@@ -1,5 +1,5 @@
 // Seeds a throwaway DB for the Documents page: a user, a login session, two Google accounts (one with a
-// doc grant, one without), two documents and a ready extraction with items to review. No real data.
+// doc grant, one without), two documents and two ready extractions (an older accepted one, then one with items to review). No real data.
 // Run: DATABASE_PATH=/tmp/x/gdocs.db node --experimental-strip-types tests/documents/seed.ts
 // Then start the dev server with the same DATABASE_PATH and ALLOWED_EMAILS=test@example.test and send the
 // printed SESSION_COOKIE as the cookie named `session`.
@@ -116,6 +116,19 @@ const addDoc = (fileId: string, title: string, checkedH: number): string => {
 const planDoc = addDoc("1FakeSpringPlanFakeSpringPlan000000001", "Spring 2027 plan", 1);
 addDoc("1FakeScholarshipTrackerFakeTracker00000002", "Scholarship tracker", 26);
 
+// Earlier extraction (accepted items) so the "changed" items below can show what they were before.
+const oldExtId = randomUUID();
+db.prepare("INSERT INTO doc_extractions(id,document_id,modified_time,content_hash,status,created_at) VALUES(?,?,?,?,'ready',?)").run(
+  oldExtId,
+  planDoc,
+  hoursAgo(30),
+  "hash-plan-old",
+  hoursAgo(28),
+);
+const insOld = db.prepare("INSERT INTO doc_items(id,extraction_id,document_id,key,kind,payload,change,status) VALUES(?,?,?,?,?,?,?,'accepted')");
+insOld.run(randomUUID(), oldExtId, planDoc, "goal-gpa", "goal", JSON.stringify({ title: "Finish the semester with a 3.5 GPA", goal_kind: "homework", deadline: "2027-05-21", notes: "Aim for A- or better in every class." }), "new");
+insOld.run(randomUUID(), oldExtId, planDoc, "todo-advisor", "todo", JSON.stringify({ title: "Email the advisor about the spring schedule" }), "new");
+
 const extId = randomUUID();
 db.prepare("INSERT INTO doc_extractions(id,document_id,modified_time,content_hash,status,created_at) VALUES(?,?,?,?,'ready',?)").run(
   extId,
@@ -128,7 +141,7 @@ db.prepare("INSERT INTO doc_extractions(id,document_id,modified_time,content_has
 type Item = { key: string; kind: string; change: string; payload: Record<string, unknown> };
 const items: Item[] = [
   { key: "goal-marathon", kind: "goal", change: "new", payload: { title: "Run a half marathon", goal_kind: "personal", deadline: "2027-04-18", notes: "Build to 10 miles by March." } },
-  { key: "goal-gpa", kind: "goal", change: "changed", payload: { title: "Finish the semester with a 3.7 GPA", goal_kind: "homework", deadline: "2027-05-07" } },
+  { key: "goal-gpa", kind: "goal", change: "changed", payload: { title: "Finish the semester with a 3.7 GPA", goal_kind: "homework", deadline: "2027-05-07", notes: "Aim for straight A grades; check in monthly." } },
   {
     key: "sch-rhodes",
     kind: "scholarship",

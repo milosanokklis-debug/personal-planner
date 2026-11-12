@@ -12,6 +12,7 @@ interface Item {
   change: "new" | "changed" | "removed" | "same";
   status: "pending" | "accepted" | "rejected" | "superseded";
   payload: Record<string, unknown>;
+  previous?: Record<string, unknown> | null;
 }
 interface Review {
   extraction: { status: string; error: string | null } | null;
@@ -35,19 +36,63 @@ const STATUS_LABEL = { pending: "", accepted: "Accepted", rejected: "Rejected", 
 const field = (k: Kind) => (k === "profile_fact" ? "text" : "title");
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+type Milestone = { title: string; due: string };
+// Keep only object entries; missing title/due become "" so nothing renders as "undefined".
+const msList = (v: unknown): Milestone[] =>
+  Array.isArray(v)
+    ? v
+        .filter((m): m is Record<string, unknown> => typeof m === "object" && m !== null)
+        .map((m) => ({ title: str(m.title), due: str(m.due) }))
+    : [];
+const msText = (ms: Milestone[]) => ms.map((m) => `${m.title} (${m.due})`).join(", ");
+const msKey = (v: unknown) => msText(msList(v));
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// Old value, struck through and spelled out so it does not rely on colour alone.
+function Was({ children }: { children: string }) {
+  return (
+    <del className="text-sm text-muted">
+      was {children}
+    </del>
+  );
+}
+
 function Detail({ item }: { item: Item }) {
   const p = item.payload;
+  const prev = item.change === "changed" ? item.previous : null;
+  // Previous value of a field, only when it differs from the current one.
+  const old = (k: string) => (prev && !same(prev[k], p[k]) ? prev[k] : undefined);
   const bits: string[] = [];
+  const was: string[] = [];
+  const addWas = (v: unknown, fmt: (x: string) => string = (x) => x) => {
+    if (v !== undefined) was.push(v === null || v === "" ? "(empty)" : fmt(String(v)));
+  };
   if (item.kind === "scholarship") {
     if (p.deadline) bits.push(`Deadline ${str(p.deadline)}`);
     if (p.amount) bits.push(str(p.amount));
+    addWas(old("deadline"), (x) => `Deadline ${x}`);
+    addWas(old("amount"));
   } else if (item.kind === "commitment") {
     bits.push(`${str(p.frequency)}, ${String(p.duration_min)} min`);
-  } else if (p.deadline || p.due) bits.push(`Due ${str(p.deadline || p.due)}`);
-  const ms = Array.isArray(p.milestones) ? (p.milestones as { title?: string; due?: string }[]) : [];
+    addWas(old("frequency"));
+    addWas(old("duration_min"), (x) => `${x} min`);
+  } else {
+    if (p.deadline || p.due) bits.push(`Due ${str(p.deadline || p.due)}`);
+    addWas(old("deadline"), (x) => `Due ${x}`);
+    addWas(old("due"), (x) => `Due ${x}`);
+  }
+  const ms = msList(p.milestones);
+  const oldMs = prev && msKey(prev.milestones) !== msKey(p.milestones) ? msList(prev.milestones) : null;
+  const notes = str(p.notes);
+  const oldNotes = old("notes");
   return (
     <>
       {bits.length > 0 && <p className="text-sm text-muted">{bits.join(" · ")}</p>}
+      {was.map((w, i) => (
+        <Was key={i}>{w}</Was>
+      ))}
+      {notes && <p className="text-sm text-muted break-words">{notes}</p>}
+      {oldNotes !== undefined && <Was>{str(oldNotes) || "(empty)"}</Was>}
       {ms.length > 0 && (
         <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted marker:text-border-strong">
           {ms.map((m, i) => (
@@ -57,6 +102,7 @@ function Detail({ item }: { item: Item }) {
           ))}
         </ul>
       )}
+      {oldMs && <Was>{msText(oldMs) || "(none)"}</Was>}
     </>
   );
 }
@@ -238,6 +284,10 @@ export function ReviewPanel({ documentId }: { documentId: string }) {
                             <h3 className={`font-medium break-words ${it.change === "removed" ? "text-muted line-through" : ""}`}>
                               {title}
                             </h3>
+                            {it.change === "changed" && it.previous && !same(it.previous[field(it.kind)], it.payload[field(it.kind)]) && (
+                              <Was>{str(it.previous[field(it.kind)]) || "(empty)"}</Was>
+                            )}
+                            {it.change === "removed" && <p className="text-sm text-muted">No longer in the document</p>}
                             <Detail item={it} />
                           </>
                         )}
@@ -265,7 +315,7 @@ export function ReviewPanel({ documentId }: { documentId: string }) {
                                   disabled={busy}
                                   onClick={() => post({ decisions: [{ itemId: it.id, action: "accept" }] }, `review-item-${it.id}`)}
                                 >
-                                  Accept
+                                  {it.change === "removed" ? "Remove from planner" : "Accept"}
                                 </Button>
                                 <Button
                                   size="sm"

@@ -10,22 +10,46 @@ export class ReviewError extends Error {}
 export type Decision = { itemId: string; action: "accept" | "reject" | "edit"; payload?: unknown };
 export type DecideInput = Decision[] | { acceptAllNew: true };
 
+export type ReviewItem = DocItem & { previous?: unknown };
+
+// Stored payloads are JSON text; a corrupt row must not break the whole review.
+function parsePayload(raw: string): unknown | undefined {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+// Nearest earlier row for the same document+key (the prior extraction's item).
+function priorRow(db: Db, docId: string, i: DocItem): { status: string; payload: string } | undefined {
+  return db.prepare(
+    `SELECT status, payload FROM doc_items WHERE document_id=? AND key=? AND id<>?
+     AND rowid < (SELECT rowid FROM doc_items WHERE id=?) ORDER BY rowid DESC LIMIT 1`,
+  ).get(docId, i.key, i.id, i.id) as { status: string; payload: string } | undefined;
+}
+
 export function getReview(
   db: Db,
   userId: string,
   docId: string,
   opts: { includeSame?: boolean } = {},
-): { document: DocumentRow; extraction: DocExtraction | null; items: DocItem[] } {
+): { document: DocumentRow; extraction: DocExtraction | null; items: ReviewItem[] } {
   const document = getDocument(db, userId, docId);
   if (!document) throw new ReviewError("not found");
   const extraction = latestExtraction(db, userId, docId, "ready") ?? null;
-  let items = listReview(db, userId, docId).map((i) => {
+  let items: ReviewItem[] = listReview(db, userId, docId).map((i): ReviewItem => {
+    if (i.change === "changed") {
+      const p = priorRow(db, docId, i);
+      const previous = p ? parsePayload(p.payload) : undefined;
+      return previous !== undefined ? { ...i, previous } : i;
+    }
     if (i.change !== "same" || i.status !== "pending") return i;
-    const r = db.prepare(
-      `SELECT status, payload FROM doc_items WHERE document_id=? AND key=? AND id<>?
-       AND rowid < (SELECT rowid FROM doc_items WHERE id=?) ORDER BY rowid DESC LIMIT 1`,
-    ).get(docId, i.key, i.id, i.id) as { status: string; payload: string } | undefined;
-    return r && r.status === "rejected" && isDeepStrictEqual(JSON.parse(r.payload), i.payload) ? { ...i, status: "rejected" as const } : i;
+    const r = priorRow(db, docId, i);
+    const prior = r ? parsePayload(r.payload) : undefined;
+    return r && r.status === "rejected" && prior !== undefined && isDeepStrictEqual(prior, i.payload)
+      ? { ...i, status: "rejected" as const }
+      : i;
   });
   if (!opts.includeSame) items = items.filter((i) => i.change !== "same");
   return { document, extraction, items };
