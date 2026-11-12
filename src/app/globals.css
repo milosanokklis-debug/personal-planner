@@ -1,1 +1,117 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* Northlane design tokens (dark only). */
+:root {
+  color-scheme: dark;
+
+  --canvas: #0a0d16;
+  --sidebar: #10141f;
+  --surface: #161b29;
+  --surface-2: #1d2334;
+  --border: #232a3c;
+  --border-strong: #2a3145;
+  --text: #f4f5f8;
+  --text-muted: #b7bcca;
+  --text-subtle: #7b8296;
+  --accent: #a596ff;
+  --accent-strong: #8b7bf7;
+  --accent-band: rgb(165 150 255 / 0.25);
+  --success: #3ecf8e;
+  --danger: #f4685a;
+  --cta-bg: #ffffff;
+  --cta-fg: #1a1a1a;
+  --overlay: rgb(6 8 14 / 0.6);
+}
+
+@theme inline {
+  /* Northlane names: bg-canvas, bg-surface, text-muted, text-accent, border-border ... */
+  --color-canvas: var(--canvas);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-text-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-text-subtle: var(--text-subtle);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-band: var(--accent-band);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-cta-bg: var(--cta-bg);
+  --color-cta-fg: var(--cta-fg);
+  --color-overlay: var(--overlay);
+
+  /* shadcn standard names mapped onto the tokens. */
+  --color-background: var(--canvas);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface-2);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--canvas);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--text);
+  --color-muted-foreground: var(--text-muted);
+  --color-accent-foreground: var(--canvas);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--text);
+  --color-input: var(--border-strong);
+  --color-ring: var(--accent);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  /* Type scale (px values 11.5 / 12 / 12.5 / 13.5 / 14.5 / 15 / 19 / 24 / 26 / 34). */
+  --text-2xs: 11.5px;
+  --text-xs: 12px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-body: 14.5px;
+  --text-lg: 15px;
+  --text-xl: 19px;
+  --text-2xl: 24px;
+  --text-3xl: 26px;
+  --text-title: 34px;
+  --text-title--font-weight: 700;
+
+  /* Radii 9 / 11 / 16 / 20 / 22 / pill. */
+  --radius-sm: 9px;
+  --radius-md: 11px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 22px;
+  --radius-pill: 999px;
+
+  --blur-stat: 3px;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    overflow-x: clip;
+  }
+  body {
+    background-color: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    overflow-x: clip;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
