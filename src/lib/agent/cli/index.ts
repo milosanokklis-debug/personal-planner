@@ -94,11 +94,11 @@ export const PLAN_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown, p: string): Obj => {
+export const obj = (v: unknown, p: string): Obj => {
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error(`${p} must be an object`);
   return v as Obj;
 };
-const arr = (v: unknown, p: string, max = Infinity): unknown[] => {
+export const arr = (v: unknown, p: string, max = Infinity): unknown[] => {
   if (!Array.isArray(v)) throw new Error(`${p} must be an array`);
   if (v.length > max) throw new Error(`${p} has more than ${max} items`);
   return v;
@@ -214,27 +214,8 @@ const AGENTS = {
 };
 
 function fromEnvelope(stdout: string): PlanResult {
-  let env: unknown;
-  try {
-    env = JSON.parse(stdout);
-  } catch {
-    return { ok: false, error: "claude output was not JSON" };
-  }
-  if (typeof env !== "object" || env === null) return { ok: false, error: "claude output was not an object" };
-  const e = env as Obj;
-  if (e.is_error === true || (typeof e.subtype === "string" && e.subtype !== "success")) {
-    return { ok: false, error: `claude reported an error: ${typeof e.result === "string" ? e.result : String(e.subtype)}` };
-  }
-  if (e.structured_output !== undefined && e.structured_output !== null) return validatePlan(e.structured_output);
-  if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
-  let t = e.result.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(t);
-  if (fence) t = fence[1];
-  try {
-    return validatePlan(JSON.parse(t));
-  } catch {
-    return { ok: false, error: "claude result was not valid JSON" };
-  }
+  const r = envelopeValue(stdout);
+  return r.ok ? validatePlan(r.value) : r;
 }
 
 const MAX_OUT = 5 * 1024 * 1024;

@@ -1,21 +1,11 @@
-import { claudeBin, envelopeValue, isolationArgs, spawnClaude } from "@/lib/agent/cli";
+import { arr, claudeBin, obj, envelopeValue, isolationArgs, spawnClaude } from "@/lib/agent/cli";
 import { loadInstruction, type InstructionName } from "@/lib/agent/instructions";
 
-export type AgentContext = { now: string; marker?: string; [k: string]: unknown };
+export type AgentContext = { now: string; [k: string]: unknown };
 export type AgentResult<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
 
-type Obj = Record<string, unknown>;
 const MAXS = 500;
 
-export const obj = (v: unknown, p: string): Obj => {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error(`${p} must be an object`);
-  return v as Obj;
-};
-export const arr = (v: unknown, p: string, max: number): unknown[] => {
-  if (!Array.isArray(v)) throw new Error(`${p} must be an array`);
-  if (v.length > max) throw new Error(`${p} has more than ${max} items`);
-  return v;
-};
 export const str = (v: unknown, p: string, max = MAXS): string => {
   if (typeof v !== "string" || v.length > max) throw new Error(`${p} must be a string of at most ${max} characters`);
   return v;
@@ -24,6 +14,11 @@ export const strOrNull = (v: unknown, p: string, max = MAXS): string | null => (
 export const oneOf = <T extends string>(v: unknown, p: string, set: readonly T[]): T => {
   if (typeof v !== "string" || !(set as readonly string[]).includes(v)) throw new Error(`${p} must be one of ${set.join(", ")}`);
   return v as T;
+};
+const isoOrNull = (v: unknown, p: string): string | null => {
+  const s = strOrNull(v, p);
+  if (s !== null && Number.isNaN(Date.parse(s))) throw new Error(`${p} must be an ISO date-time or null`);
+  return s;
 };
 export const num = (v: unknown, p: string, min: number, max: number, integer = false): number => {
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
@@ -87,7 +82,7 @@ export const EXTRACTOR_SCHEMA: Record<string, unknown> = {
           area: nullableS,
           explainer: nullableS,
           link: { type: ["string", "null"], maxLength: 2000 },
-          chunks: { type: "array", maxItems: 50, items: { type: "integer", minimum: 1, maximum: 1000 } },
+          chunks: { type: "array", maxItems: 50, items: { type: "integer", minimum: 45, maximum: 90 } },
         },
         required: ["source", "ref", "title", "due_at", "estimate_min", "priority", "area", "explainer", "link"],
       },
@@ -121,11 +116,13 @@ export function parseExtraction(input: unknown): Extraction {
   const events = arr(r.events, "events", 150).map((x, i) => {
     const p = `events[${i}]`;
     const o = obj(x, p);
+    const cls = oneOf(o.class, `${p}.class`, ["essential", "optional", "noise", "ask"] as const);
+    const confidence = num(o.confidence, `${p}.confidence`, 0, 1);
     return {
       event_id: str(o.event_id, `${p}.event_id`, 200),
-      class: oneOf(o.class, `${p}.class`, ["essential", "optional", "noise", "ask"] as const),
+      class: cls === "essential" && confidence < 0.6 ? ("ask" as const) : cls,
       reason: str(o.reason, `${p}.reason`),
-      confidence: num(o.confidence, `${p}.confidence`, 0, 1),
+      confidence,
     };
   });
   const tasks = arr(r.tasks, "tasks", 100).map((x, i) => {
@@ -135,14 +132,14 @@ export function parseExtraction(input: unknown): Extraction {
       source: oneOf(o.source, `${p}.source`, ["email", "canvas"] as const),
       ref: str(o.ref, `${p}.ref`, 200),
       title: str(o.title, `${p}.title`, 200),
-      due_at: strOrNull(o.due_at, `${p}.due_at`),
+      due_at: isoOrNull(o.due_at, `${p}.due_at`),
       estimate_min: num(o.estimate_min, `${p}.estimate_min`, 1, 10000, true),
       priority: num(o.priority, `${p}.priority`, 0, 3, true),
       area: strOrNull(o.area, `${p}.area`),
       explainer: strOrNull(o.explainer, `${p}.explainer`),
       link: strOrNull(o.link, `${p}.link`, 2000),
     };
-    if (o.chunks !== undefined) t.chunks = arr(o.chunks, `${p}.chunks`, 50).map((c, j) => num(c, `${p}.chunks[${j}]`, 1, 1000, true));
+    if (o.chunks !== undefined) t.chunks = arr(o.chunks, `${p}.chunks`, 50).map((c, j) => num(c, `${p}.chunks[${j}]`, 45, 90, true));
     return t;
   });
   const questions = arr(r.questions, "questions", 20).map((x, i) => parseQuestion(x, `questions[${i}]`));

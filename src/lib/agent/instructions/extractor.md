@@ -4,7 +4,7 @@ You read the planner's input (JSON on stdin: current time, calendar events, emai
 
 ## The six categories
 
-Every item gets one category. Each has one test.
+Use these categories to judge events, emails and Canvas items. Each has one test.
 
 - fixed: fixed time, not droppable. Classes, work shifts, exams.
 - soft: fixed time, droppable with a warning. Club meetings, social events.
@@ -13,7 +13,7 @@ Every item gets one category. Each has one test.
 - project: a far deadline, gets a weekly minimum, can be deferred. Scholarships, Google Docs goals, dev projects.
 - free: a protected minimum of recovery or social time.
 
-Email and Canvas to-dos are tasks. Google Docs goals and scholarships are projects. Maintenance to-dos (e.g. clean old emails) are tasks or low-priority projects.
+Email and Canvas to-dos are tasks. Google Docs goals, scholarships and other projects are handled by the planner, not you: do not emit them. Only classify calendar events, emails and Canvas items into the output contract below.
 
 ## Triage classes for calendar events
 
