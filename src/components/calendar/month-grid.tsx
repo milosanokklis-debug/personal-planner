@@ -1,0 +1,75 @@
+import Link from "next/link";
+
+import { calHref, dayLabel, dayNumber, groupByDay, isSession } from "@/components/calendar/format";
+import { ItemChip } from "@/components/calendar/item-chip";
+import { monthGrid } from "@/components/calendar/layout";
+import type { CalItem } from "@/components/calendar/layout";
+import { cn } from "@/lib/utils";
+
+const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function MonthGrid({ items, date, today }: { items: CalItem[]; date: string; today: string }) {
+  const rows = monthGrid(date);
+  const byDay = groupByDay(items);
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid grid-cols-7 gap-1 px-1 text-center text-xs text-subtle">
+        {DOW.map((d) => (
+          <div key={d}>{d}</div>
+        ))}
+      </div>
+      {rows.map((row) => (
+        <div
+          key={row.days[0]?.date}
+          className={cn("grid grid-cols-7 gap-1 rounded-xl p-1", row.band && "bg-accent-band")}
+        >
+          {row.days.map((cell, i) => {
+            const isToday = cell.date === today;
+            const isSelected = cell.date === date;
+            const dayItems = byDay.get(cell.date) ?? [];
+            const bandEnd = row.band && (i === 0 || i === 6);
+            return (
+              <Link
+                key={cell.date}
+                href={calHref("day", cell.date)}
+                aria-label={dayLabel(cell.date, dayItems)}
+                aria-current={isToday ? "date" : undefined}
+                className={cn(
+                  "flex min-h-20 min-w-0 flex-col gap-1 rounded-lg p-1.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-h-24",
+                  cell.muted && "text-subtle",
+                  isSelected && "ring-1 ring-inset ring-border-strong bg-surface-2",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex size-7 items-center justify-center rounded-full text-md",
+                    bandEnd && "bg-accent font-semibold text-primary-foreground",
+                    isToday && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
+                  )}
+                >
+                  {dayNumber(cell.date)}
+                </span>
+                <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
+                  {dayItems.slice(0, 2).map((it) => (
+                    <ItemChip key={it.id} item={it} />
+                  ))}
+                  {dayItems.length > 2 && <span className="text-2xs text-subtle">+{dayItems.length - 2} more</span>}
+                </span>
+                <span className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
+                  {dayItems.slice(0, 3).map((it) =>
+                    isSession(it) ? (
+                      <span key={it.id} className="size-1.5 rounded-full border border-accent" />
+                    ) : (
+                      <span key={it.id} className="size-1.5 rounded-full bg-accent" />
+                    ),
+                  )}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}

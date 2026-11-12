@@ -1,4 +1,4 @@
-# agent-kit green light.  makes both jobs required checks (branch protection),
+# agent-kit green light. `agent-kit.sh repo` makes both jobs required checks (branch protection),
 # so a pull request can't merge into main until they pass.
 name: greenlight
 on:
