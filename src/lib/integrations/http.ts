@@ -134,20 +134,6 @@ function isPrivateAddress(addr: string): boolean {
   return false;
 }
 
-async function checkUrl(raw: string, lookup: LookupFn): Promise<URL> {
-  const u = new URL(raw.replace(/^webcal:/i, "https:"));
-  if (u.protocol !== "https:") throw new Error("Only https URLs are allowed");
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (isIP(host)) {
-    if (isPrivateAddress(host)) throw new Error("Refusing private address");
-    return u;
-  }
-  const addrs = await lookup(host);
-  if (addrs.length === 0 || addrs.some((a) => isPrivateAddress(a.address)))
-    throw new Error("Refusing host that resolves to a private address");
-  return u;
-}
-
 async function readCapped(res: Response, max: number): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return "";
@@ -175,7 +161,7 @@ export async function fetchUserUrl(url: string, opts: UserUrlOptions = {}): Prom
   try {
     let current = url;
     for (let hop = 0; ; hop++) {
-      const u = await checkUrl(current, lookup);
+      const u = await assertPublicUrl(current, lookup);
       const res = await fetchWithRetry(u.toString(), { redirect: "manual", signal: ctrl.signal }, {});
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("Location");
@@ -190,4 +176,78 @@ export async function fetchUserUrl(url: string, opts: UserUrlOptions = {}): Prom
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Trim, webcal -> https, require https and a public host. */
+export async function assertPublicUrl(raw: string | undefined, lookup: LookupFn = defaultLookup): Promise<URL> {
+  let u: URL;
+  try {
+    u = new URL((raw ?? "").trim().replace(/^webcal:/i, "https:"));
+  } catch {
+    throw new Error("Invalid URL");
+  }
+  if (u.protocol !== "https:") throw new Error("Only https URLs are allowed");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) {
+    if (isPrivateAddress(host)) throw new Error("Refusing private address");
+    return u;
+  }
+  const addrs = await lookup(host);
+  if (addrs.length === 0 || addrs.some((a) => isPrivateAddress(a.address)))
+    throw new Error("Refusing host that resolves to a private address");
+  return u;
+}
+
+
+export interface JsonPagesOptions {
+  token: string;
+  lookup?: LookupFn;
+  timeoutMs?: number;
+  maxBytes?: number;
+  maxPages?: number;
+}
+
+/** Bearer GET of a paginated JSON API; follows same-host Link rel=next, concatenating array pages. */
+export async function fetchJsonPages(url: string, opts: JsonPagesOptions): Promise<unknown[]> {
+  const lookup = opts.lookup ?? defaultLookup;
+  const maxPages = opts.maxPages ?? 20;
+  const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
+  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const host = new URL(url).host;
+  const out: unknown[] = [];
+  let next: URL | null = new URL(url);
+  for (let i = 0; next; i++) {
+    if (i >= maxPages) throw new Error("Pagination truncated: too many pages");
+    const u: URL = await assertPublicUrl(next.toString(), lookup);
+    // Each page gets its own timeout; the timer covers the request and the body read.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res: Response = await fetchWithRetry(
+        u.toString(),
+        {
+          headers: { Authorization: `Bearer ${opts.token}`, Accept: "application/json" },
+          redirect: "manual",
+          signal: ctrl.signal,
+        },
+        {},
+      );
+      if (res.status >= 300) {
+        await res.body?.cancel().catch(() => {});
+        throw new HttpError(res.status);
+      }
+      const data = JSON.parse(await readCapped(res, maxBytes)) as unknown;
+      if (Array.isArray(data)) out.push(...data);
+      next = null;
+      const m = res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel="?next"?/);
+      if (m) {
+        const n = new URL(m[1], u);
+        if (n.host !== host) throw new Error("Refusing cross-host pagination link");
+        next = n;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return out;
 }
