@@ -58,6 +58,7 @@ function buildBase(ctx: Ctx): Base {
   const raw: Interval[] = [];
   const timed: Timed[] = [];
   const frozenRefs = new Set(input.frozen.map((f) => f.ref));
+  const frozenLoc = new Map(input.fixed.map((f) => [f.ref, f.location]));
   const parse = (v: string) => parseInstant(v, ctx.tz);
   const inWindow = (s: number, e: number) => e > ctx.start && s < ctx.end;
 
@@ -67,11 +68,13 @@ function buildBase(ctx: Ctx): Base {
     if (!inWindow(s, e)) continue;
     addBlock(board, f.category, f.title, s, e, f.ref);
     raw.push([s, e]);
+    timed.push({ title: f.title, location: frozenLoc.get(f.ref), s, e });
   }
   for (const f of input.fixed) {
     const s = parse(f.start);
     const e = parse(f.end);
-    if (frozenRefs.has(f.ref) || !inWindow(s, e)) continue;
+    if (!inWindow(s, e)) continue;
+    if (frozenRefs.has(f.ref)) continue;
     addBlock(board, "fixed", f.title, s, e, f.ref);
     raw.push([s, e]);
     timed.push({ title: f.title, location: f.location, s, e });
@@ -281,7 +284,10 @@ function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): 
 }
 
 function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, tail: number, guarded: boolean): number | undefined {
-  for (const limit of [job.deadline - DAY, job.deadline]) {
+  const dl = localDate(job.deadline, ctx.tz);
+  const wall = new Intl.DateTimeFormat("en-GB", { timeZone: ctx.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(job.deadline));
+  const dayBefore = zonedToUtc(addDays(dl, -1), wall, ctx.tz);
+  for (const limit of [dayBefore, job.deadline]) {
     for (const ok of taskPreds(ctx, job)) {
       const guard: Pred = (c) => ok(c) && (!guarded || floorOk(ctx, board, c, c + (len + tail) * MIN, true));
       const slot = firstFit(ctx, board.busy, { from: ctx.from, limit, len: len * MIN, tail: tail * MIN, ok: guard });
