@@ -14,7 +14,7 @@ afterEach(cleanup);
 // Nov 2026 is EST (UTC-5): 09:00 ET = 14:00Z.
 const D = "2026-11-12";
 const DATES = ["2026-11-08", "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14"];
-const z = (h: number, m = 0) => `${D}T${String(h + 5).padStart(2, "0")}:${String(m).padStart(2, "0")}:00.000Z`;
+const z = (h: number, m = 0) => new Date(Date.UTC(2026, 10, 12, h + 5, m)).toISOString();
 const mk = (id: string, start: string, end: string, extra: Partial<CalItem> = {}): CalItem => ({
   id, kind: "event", title: id, start, end, allDay: false, ...extra,
 });
