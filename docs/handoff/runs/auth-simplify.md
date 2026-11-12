@@ -45,7 +45,8 @@ Deps: none
 Owns: src/lib/auth/**, src/app/api/auth/**, src/app/2fa/**, src/app/(app)/settings/**, src/app/(app)/layout.tsx, src/proxy.ts, src/lib/db/migrations/auth-*, tests/core/auth*, tests/core/twofactor.test.ts, tests/core/fixups.test.ts, tests/core/fixups2.test.ts, tests/core/gate.test.tsx, tests/core/db.test.ts, and (per Q1) the 2FA assertions in tests/sync/google-oauth.test.ts, tests/sync/google-oauth-scopes.test.ts, tests/planner/api.test.ts, tests/planner/assistant.test.ts
 Status: todo
 
-### 2. Sign in with any linked Google account → same user — status: doing
+### 2. Sign in with any linked Google account → same user — status: done
+Result: RED a27e695, GREEN fb4cf21, fae9761 (two linkers of one sub → not_allowed). Verifier FAIL 1: a sub that is user V's primary and linked by U let V in as U. Fixed: RED e944aa9, GREEN 800d89c (collision → not_allowed). Verifier re-run: VERDICT PASS at 800d89c. Reviewer ran on both; simplicity ran on the main change (the 2-line fix gets it at Finish).
 batch: 2
 Goal: the sign-in callback resolves the user by linked Google `sub` first, then users.google_sub, then allowlist-create; linked accounts follow the owner's allowed status; accounts page says so.
 Files: src/app/api/auth/google/callback/route.ts, src/lib/auth/** (a small resolveSignInUser helper), src/app/(app)/accounts/account-card.tsx (one line), tests.
@@ -83,7 +84,7 @@ Owns: src/app/privacy/**, src/app/terms/**, src/app/login/**, .env.example, test
 branch: auth-step3
 Status: done, merged 712c910 (RED 3c5f1bb, lock checked; commit 461e224; reviewer + simplicity ran; privacy discloses the Assistant sends data to Anthropic; pages force-dynamic for SUPPORT_EMAIL)
 
-### 4. Docs — status: todo
+### 4. Docs — status: doing
 batch: 3
 Goal: docs/setup-google.md and docs/architecture.md describe the new auth.
 Accept:
@@ -97,7 +98,7 @@ Deps: 1, 2, 3
 Owns: docs/setup-google.md, docs/architecture.md
 Status: todo
 
-### 5. Screenshots — status: todo
+### 5. Screenshots — status: doing
 batch: 3
 Goal: screenshots of /login, /privacy, /accounts and Settings › Security at 1440x900 and 390x844 under docs/screenshots/auth-simplify/ (Playwright MCP, local dev server, seeded test user; no real creds).
 Accept:
