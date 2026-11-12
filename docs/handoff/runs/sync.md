@@ -210,7 +210,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/accounts-page.test.tsx && npm run typecheck && npm run lint && npm run build
 Deps: 8, 9
 Owns: src/app/(app)/accounts/**, tests/sync/accounts-page.test.tsx, docs/screenshots/sync/**
-Status: todo
+Status: doing (batch 5, sup-sync checkout)
 
 ## Batches (plan)
 - Batch 1: steps 1, 2, 3 (parallel, worktrees).
@@ -249,4 +249,6 @@ Status: todo
 - Step 9 (adcf12e): reported TESTS-LOCKED no, but all test edits (7c00446, ceb8768, 4d37768) are test-only commits before green; `git diff --quiet 4d37768 HEAD -- tests` passes → treated as locked. OPENs: other user's period DELETE → 404 (A keep); stale plannerAccountId after unlink harmless (GET falls back).
 - Step 8 verifier FAIL #1 (39161b6): transient-not-counted untested; Gmail rate-limit 403s treated as permanent; capped id restarts count when another message fails; tokens.ts decrypt failure → 'error' not 'reauth'. Fix sent (adds google/tokens.ts to step 8's files; new gmail-cap + run-sync-decrypt tests).
 - Step 9 verifier FAIL #1 (adcf12e): Planner host stored under flat key "sync.plannerAccountId" vs nested prefs.sync.plannerAccountId read by planner-calendar.ts; default host differs; test asserted the flat key (test wrong → new red); mirror-event DELETE untested; raw BEGIN/COMMIT across awaits. Fix sent: shared plannerHostAccountId helper in planner-calendar.ts (added to step 9's files; disjoint from step 8 fix).
+- Batch 4 merged (8106481, 7e2dd0d; verify.sh 464 tests + build pass). Finish follow-up: run.ts:70 decides reauth by regex on the message — use typed errors.
+- src/components/ui has only avatar, button, card, dropdown-menu, input, label, sheet, tabs (no dialog/badge despite docs/architecture.md); step 10 builds any badge/confirm locally under src/app/(app)/accounts/ (core-owned ui/ not edited).
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
