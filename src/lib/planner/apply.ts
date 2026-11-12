@@ -4,7 +4,7 @@ import type { SessionRow } from "./inputs";
 import type { PlacedBlock } from "./place";
 import { localDate } from "./slots";
 
-export type ApplyResult = { added: number; removed: number };
+export type ApplyResult = { added: number; removed: number; warnings: string[] };
 
 const key = (b: { category: string | null; title: string; start: string; end: string }) =>
   `${b.category}|${b.title}|${Date.parse(b.start)}|${Date.parse(b.end)}`;
@@ -41,7 +41,17 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
   );
   let added = 0;
   let removed = 0;
+  let dropped = 0;
   db.transaction(() => {
+    // Sessions the user created or changed since the snapshot: live, not planner-replaceable, not seen in `existing`.
+    const seen = new Set(a.existing.map((s) => `${s.id}|${s.updated_at}`));
+    const times = a.blocks.flatMap((b) => [Date.parse(b.start), Date.parse(b.end)]);
+    const fresh = times.length
+      ? (db
+          .prepare(`SELECT id, "start", "end", updated_at FROM planned_sessions WHERE user_id = ? AND status != 'skipped' AND "end" > ? AND "start" < ?`)
+          .all(userId, new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times)).toISOString()) as { id: string; start: string; end: string; updated_at: string }[]
+        ).filter((s) => !seen.has(`${s.id}|${s.updated_at}`))
+      : [];
     const goals = new Set((db.prepare("SELECT id FROM goals WHERE user_id = ?").all(userId) as { id: string }[]).map((g) => g.id));
     for (const b of a.blocks) {
       if (Date.parse(b.end) <= nowMs || !inDays(b.start)) continue;
@@ -51,6 +61,10 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
       if (hit !== undefined) {
         pool.set(k, ids.filter((id) => id !== hit));
         kept.add(hit);
+        continue;
+      }
+      if (fresh.some((f) => Date.parse(f.start) < Date.parse(b.end) && Date.parse(b.start) < Date.parse(f.end))) {
+        dropped++;
         continue;
       }
       const goalId = b.ref?.startsWith("goal:") ? b.ref.slice(5) : null;
@@ -72,5 +86,6 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     for (const r of rows) if (!first.has(r.todo_id)) first.set(r.todo_id, r.id);
     for (const [todo, session] of first) link.run(session, todo, userId, session);
   })();
-  return { added, removed };
+  const warnings = dropped ? [`dropped ${dropped} planned block(s) that overlapped sessions you added during the run`] : [];
+  return { added, removed, warnings };
 }

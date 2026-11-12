@@ -152,7 +152,9 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
   }
-  ({ added, removed } = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days }));
+  const applied = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days });
+  ({ added, removed } = applied);
+  warnings.push(...applied.warnings);
 
   const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
