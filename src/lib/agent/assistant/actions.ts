@@ -70,8 +70,8 @@ function owned(db: Db, table: "planned_sessions" | "todos", userId: string, id: 
   if (!db.prepare(`SELECT 1 FROM ${table} WHERE id=? AND user_id=?`).get(i, userId)) return no("not found");
   return i;
 }
-const sessionDays = (db: Db, id: string): string[] => {
-  const s = db.prepare(`SELECT "start", "end" FROM planned_sessions WHERE id=?`).get(id) as { start: string; end: string };
+const sessionDays = (db: Db, userId: string, id: string): string[] => {
+  const s = db.prepare(`SELECT "start", "end" FROM planned_sessions WHERE id=? AND user_id=?`).get(id, userId) as { start: string; end: string };
   return datesOf(s.start, s.end);
 };
 
@@ -91,6 +91,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       return { summary: `Added "${title}"`, days: datesOf(start, end) };
     }
     case "clear_range": {
+      // APPROVED exception: writes a locked, category-free block, only for a date/time range the owner stated.
       const date = typeof a.date === "string" ? a.date : "";
       const from = hhmm(a.from, "from");
       const to = hhmm(a.to, "to");
@@ -139,7 +140,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       const id = owned(db, "todos", userId, a.id);
       const sets: string[] = [];
       const vals: unknown[] = [];
-      const old = (db.prepare("SELECT due FROM todos WHERE id=?").get(id) as { due: string | null }).due;
+      const old = (db.prepare("SELECT due FROM todos WHERE id=? AND user_id=?").get(id, userId) as { due: string | null }).due;
       const days: string[] = [];
       if (a.title !== undefined) (sets.push("title=?"), vals.push(str(a.title, 200, "title")));
       if (a.due_at !== undefined) {
@@ -159,7 +160,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
     case "unlock_session": {
       const id = owned(db, "planned_sessions", userId, a.id);
       db.prepare("UPDATE planned_sessions SET locked=?, updated_at=? WHERE id=? AND user_id=?").run(type === "lock_session" ? 1 : 0, now, id, userId);
-      return { summary: type === "lock_session" ? "Locked a session" : "Unlocked a session", days: sessionDays(db, id) };
+      return { summary: type === "lock_session" ? "Locked a session" : "Unlocked a session", days: sessionDays(db, userId, id) };
     }
     case "answer_question": {
       const id = str(a.id, 80, "id");
