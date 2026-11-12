@@ -6,7 +6,8 @@ export const LINK_VERIFIER_COOKIE = "link_oauth_verifier";
 export const LINK_COOKIE_MAX_AGE = 600;
 
 const G = "https://www.googleapis.com/auth/";
-export const GOOGLE_LINK_SCOPES = ["openid", "email", `${G}gmail.readonly`, `${G}calendar.readonly`, `${G}calendar.events`];
+export const GOOGLE_REQUIRED_SCOPES = [`${G}gmail.readonly`, `${G}calendar.readonly`, `${G}calendar.events`];
+export const GOOGLE_LINK_SCOPES = ["openid", "email", ...GOOGLE_REQUIRED_SCOPES];
 
 export function linkClient(): Google {
   return new Google(

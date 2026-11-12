@@ -6,7 +6,7 @@ import { appRedirect } from "@/lib/auth/google";
 import { getCurrentUser } from "@/lib/auth/session";
 import { encrypt } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
-import { LINK_STATE_COOKIE, LINK_VERIFIER_COOKIE, linkClient } from "@/lib/integrations/google/oauth";
+import { GOOGLE_REQUIRED_SCOPES, LINK_STATE_COOKIE, LINK_VERIFIER_COOKIE, linkClient } from "@/lib/integrations/google/oauth";
 
 const safeEq = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -44,8 +44,7 @@ export async function GET(req: NextRequest) {
   }
   if (typeof sub !== "string" || typeof email !== "string") return back("error=oauth_failed");
   const granted = new Set(scopes.split(" "));
-  const G = "https://www.googleapis.com/auth/";
-  if (!["gmail.readonly", "calendar.readonly", "calendar.events"].every((s) => granted.has(G + s))) return back("error=insufficient_scope");
+  if (!GOOGLE_REQUIRED_SCOPES.every((s) => granted.has(s))) return back("error=insufficient_scope");
 
   getDb()
     .prepare(
