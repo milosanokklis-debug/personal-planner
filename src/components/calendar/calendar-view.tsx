@@ -48,11 +48,11 @@ function weekStats(items: CalItem[], date: string) {
 export function CalendarView({ view, date, today, items, sessions = [], explicitView = true }: CalendarViewProps) {
   const stats = weekStats(items, date);
   const stat = [
-    { label: "Events this week", value: String(stats.events) },
+    { label: view === "day" ? "Events this day" : "Events this week", value: String(stats.events) },
     { label: "Planned hours", value: `${Math.round(stats.hours * 10) / 10} h` },
     { label: "Sessions done", value: String(stats.done) },
   ];
-  const nav = "size-9 border border-border-strong";
+  const nav = "size-10 border border-border-strong";
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-6", !explicitView && "max-md:invisible")}>
@@ -82,7 +82,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
             </Link>
             <Link
               href={calHref(view, today)}
-              className={cn(buttonVariants({ variant: "outline" }), "rounded-pill")}
+              className={cn(buttonVariants({ variant: "outline" }), "min-h-10 rounded-pill")}
             >
               Today
             </Link>
@@ -105,7 +105,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
                     href={calHref(t.view, date)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex items-center justify-center rounded-pill border border-transparent px-4 py-1.5 text-md font-medium whitespace-nowrap text-muted transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+                      "inline-flex items-center justify-center rounded-pill border border-transparent px-4 py-2 min-h-10 text-md font-medium whitespace-nowrap text-muted transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
                       active && "border-border-strong bg-surface-2 text-foreground",
                     )}
                   >
@@ -118,7 +118,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         </CardHeader>
 
         <CardContent className="min-w-0">
-          {items.length === 0 && (
+          {items.length === 0 && sessions.length === 0 && (
             <p
               data-testid="calendar-empty"
               className="mb-4 rounded-lg border border-dashed border-border-strong px-4 py-3 text-md text-muted"

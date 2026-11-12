@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatTime } from "@/components/calendar/layout";
 import { PlannerRunButton } from "@/components/todo/planner-run-button";
 import { TodoItem } from "@/components/todo/todo-item";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DaySession, TodoRow } from "@/lib/todos";
 
 /** Sessions planned for the day, with their to-dos (optimistic toggle). */
@@ -48,41 +48,41 @@ export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
   }
 
   return (
-    <Card role="region" aria-label="Sessions and to-dos" className="min-w-0">
-        <CardHeader>
-          <CardTitle className="text-lg">Sessions and to-dos</CardTitle>
-        </CardHeader>
-        <CardContent className="flex min-w-0 flex-col gap-4">
-          {error ? (
-            <p role="alert" className="rounded-lg border border-border-strong px-3 py-2 text-md">
-              {error}
-            </p>
-          ) : null}
-          {sorted.length === 0 ? (
-            <div className="flex flex-col items-start gap-3">
-              <CardDescription>No sessions planned</CardDescription>
-              <PlannerRunButton />
-            </div>
-          ) : (
-            sorted.map((s) => (
-              <div key={s.id} className="flex min-w-0 flex-col gap-2">
-                <div className="flex min-w-0 flex-col">
-                  <h4 className="text-body font-medium break-words">{s.title}</h4>
-                  <p className="text-sm text-muted">
-                    {formatTime(s.start)} – {formatTime(s.end)}
-                  </p>
-                </div>
-                {s.todos.length > 0 ? (
-                  <ul className="flex flex-col gap-2">
-                    {s.todos.map((t) => (
-                      <TodoItem key={t.id} todo={view(t)} onToggle={toggle} />
-                    ))}
-                  </ul>
-                ) : null}
+    <section role="region" aria-label="Sessions and to-dos" className="flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-surface p-4">
+      <CardHeader>
+        <CardTitle className="text-lg">Sessions and to-dos</CardTitle>
+      </CardHeader>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        {error ? (
+          <p role="alert" className="rounded-lg border border-border-strong px-3 py-2 text-md">
+            {error}
+          </p>
+        ) : null}
+        {sorted.length === 0 ? (
+          <div className="flex flex-col items-start gap-3">
+            <CardDescription>No sessions planned</CardDescription>
+            <PlannerRunButton />
+          </div>
+        ) : (
+          sorted.map((s) => (
+            <div key={s.id} className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col">
+                <h4 className="text-body font-medium break-words">{s.title}</h4>
+                <p className="text-sm text-muted">
+                  {formatTime(s.start)} – {formatTime(s.end)}
+                </p>
               </div>
-            ))
-          )}
-        </CardContent>
-    </Card>
+              {s.todos.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {s.todos.map((t) => (
+                    <TodoItem key={t.id} todo={view(t)} onToggle={toggle} />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))
+        )}
+      </CardContent>
+    </section>
   );
 }
