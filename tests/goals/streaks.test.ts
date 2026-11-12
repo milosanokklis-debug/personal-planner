@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { migrate, openDb } from "@/lib/db";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { MIGRATIONS_DIR, migrate, openDb } from "@/lib/db";
 
 // Modules are imported lazily so each test fails on its own assertion while
 // src/lib/streaks does not exist yet (RED phase).
@@ -245,5 +247,26 @@ describe("AC-2.5 recomputeStreaks", () => {
     expect(() => ins("s2", null)).toThrow();
     ins("s3", "ga");
     expect(() => ins("s4", "ga")).toThrow();
+  });
+  it("AC-2.5 migration dedupe keeps the highest best per (user, goal)", () => {
+    const dir = join(MIGRATIONS_DIR);
+    const db = openDb(":memory:");
+    db.exec(readFileSync(join(dir, "core-0001-init.sql"), "utf8"));
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(U, "g", "a@b.c");
+    db.prepare("INSERT INTO goals(id,user_id,kind,title) VALUES('ga',?,'personal','ga')").run(U);
+    const ins = (id: string, goal: string | null, best: number) =>
+      db.prepare("INSERT INTO streaks(id,user_id,goal_id,best) VALUES(?,?,?,?)").run(id, U, goal, best);
+    ins("s1", null, 1);
+    ins("s2", null, 9);
+    ins("s3", "ga", 2);
+    ins("s4", "ga", 5);
+    db.exec(readFileSync(join(dir, "goals-0001-streak-unique.sql"), "utf8"));
+    const r = db
+      .prepare("SELECT goal_id, best FROM streaks WHERE user_id=? ORDER BY COALESCE(goal_id,'')")
+      .all(U);
+    expect(r).toEqual([
+      { goal_id: null, best: 9 },
+      { goal_id: "ga", best: 5 },
+    ]);
   });
 });
