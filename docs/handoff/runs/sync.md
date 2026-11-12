@@ -62,7 +62,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/store.test.ts tests/core/db.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/db/migrations/sync-0001-sync.sql, src/lib/integrations/store.ts, tests/sync/store.test.ts
-Status: doing (batch 1)
+Status: done (batch 1, branch: worktree-agent-a053ed34dd9ca6623, red 3551cb6, green e456732, VERDICT PASS; low: upsertEmailItem trusts linkedAccountId ownership — callers must pass the user's own account; period test uses bare dates — later steps write contract format)
 
 ### 2. Safe HTTP helper and ICS parser
 Goal: one fetch helper with SSRF guard, timeout, size cap, retry/backoff; and an ICS parser that turns a feed into normalized events in a time window.
@@ -79,7 +79,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/http.test.ts tests/sync/ics.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/integrations/http.ts, src/lib/integrations/ics.ts, tests/sync/http.test.ts, tests/sync/ics.test.ts, tests/sync/fixtures/ics/**
-Status: doing (batch 1)
+Status: done (batch 1, branch: worktree-agent-ae1f3203a6eaa5295, red 5830699, commit 561e0ec, VERDICT PASS; minor untested branches: date-only EXDATE, cancelled RECURRENCE-ID)
 
 ### 3. Setup docs for Google and Canvas
 Goal: owner-facing setup guides.
@@ -94,7 +94,7 @@ Verifier: standard
 Verify: test -s docs/setup-google.md && test -s docs/setup-canvas.md
 Deps: none
 Owns: docs/setup-google.md, docs/setup-canvas.md
-Status: doing (batch 1)
+Status: done (batch 1, branch: worktree-agent-aae955e3c2491ed53, commit 0fae45a, not merged yet; recheck labels/route names at Finish)
 
 ### 4. Google account linking and token management
 Goal: link any number of Google accounts per user with offline access, store tokens encrypted, refresh them, and unlink.
@@ -231,4 +231,6 @@ Status: todo
 - inbox 06:01 + 06:36: deep links kept in `events.raw` (htmlLink / html_url); `email_items.link_url` added because that table has no raw column.
 - inbox 06:06 changesSince: superseded by inbox 06:36 (dropped).
 - inbox 06:06 academic calendar: step 7; table shape per inbox 06:36 plus source/external_id/linked_account_id for idempotent upserts.
+- Step 1 OPEN (simplicity: drop 3-state result / linked_account_id, reuse core upsertEvent): keep as specified — callers need the result for counts, and core's upsertEvent always bumps updated_at (breaks idempotency check). Follow-ups for step 4: unlink deletes academic mirror events; callers pass only the user's own linked_account_id.
+- Step 2 OPEN (DNS rebinding between check and fetch): accept for now (B) — sign-in is allowlisted and URLs are the user's own feeds; noted as a follow-up (pin the address with node:https `lookup`) in the PR body.
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
