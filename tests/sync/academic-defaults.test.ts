@@ -9,7 +9,7 @@ describe("academic_periods defaults", () => {
     const ins = () =>
       db
         .prepare(`INSERT INTO academic_periods(id,user_id,kind,title,"start","end") VALUES(?,?,?,?,?,?)`)
-        .run("p1", "acc1", "exam", "exam", "2026-11-16T05:00:00.000Z", "2026-11-17T05:00:00.000Z");
+        .run("p1", "acc1", "break", "break", "2026-11-16T05:00:00.000Z", "2026-11-17T05:00:00.000Z");
     expect(ins).not.toThrow();
     const row = db.prepare("SELECT source, external_id FROM academic_periods WHERE id=?").get("p1") as
       | { source: string; external_id: string }

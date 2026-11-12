@@ -8,8 +8,8 @@ CREATE TABLE academic_periods (
   title TEXT NOT NULL,
   "start" TEXT NOT NULL,
   "end" TEXT NOT NULL,
-  source TEXT NOT NULL,
-  external_id TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual',
+  external_id TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   UNIQUE(user_id, source, external_id)

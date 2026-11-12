@@ -173,6 +173,19 @@ export async function writePlannedSessions(
       out.created++;
     }
 
+    // skipped sessions (any, not only those passed in) still holding a calendar event
+    const stale = db
+      .prepare("SELECT id, external_event_id FROM planned_sessions WHERE user_id=? AND status='skipped' AND external_event_id IS NOT NULL")
+      .all(user.id) as { id: string; external_event_id: string }[];
+    for (const r of stale) {
+      if (!gone.has(r.external_event_id)) {
+        await del(calId, r.external_event_id);
+        gone.add(r.external_event_id);
+        out.deleted++;
+      }
+      setExt(r.id, null);
+    }
+
     // orphans: Planner events whose session no longer exists for this user
     const known = new Map((db.prepare("SELECT id,status FROM planned_sessions WHERE user_id=?").all(user.id) as { id: string; status: string }[]).map((r) => [r.id, r.status]));
     for (const e of existing) {
