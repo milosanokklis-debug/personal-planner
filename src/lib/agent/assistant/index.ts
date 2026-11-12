@@ -78,7 +78,7 @@ export type HistoryMessage = { id: string; role: "user" | "assistant"; content: 
 /** Last 100 chat messages, oldest first. */
 export function loadHistory(db: Db, userId: string): HistoryMessage[] {
   const rows = db
-    .prepare("SELECT id, role, content, actions, created_at FROM assistant_messages WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 100")
+    .prepare("SELECT id, role, content, actions, created_at FROM assistant_messages WHERE user_id=? ORDER BY rowid DESC LIMIT 100")
     .all(userId) as { id: string; role: "user" | "assistant"; content: string; actions: string | null; created_at: string }[];
   return rows.reverse().map(({ actions, ...m }) => {
     let a: unknown;

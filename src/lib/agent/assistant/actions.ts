@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
+import { DEFAULT_TZ } from "@/lib/memory";
 import { setProfile } from "@/lib/memory/profile";
 import { ANSWER_CLASS, getEvent, setEventClass, skipAllLikeEvent, skipAllLikeSender } from "@/lib/triage/actions";
 import { answerQuestion } from "@/lib/triage/questions";
 
-const TZ = "America/New_York";
+const TZ = DEFAULT_TZ;
 export const MAX_ACTIONS = 10;
 const MAX_TITLE = 120;
 const MAX_TEXT = 500;
