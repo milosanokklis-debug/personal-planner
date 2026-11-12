@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TodoView } from "@/components/todo/todo-view";
 import { buildGroups } from "@/components/todo/helpers";
-import type { TodoRow } from "@/lib/todos";
+import type { TodayGroup, TodoRow } from "@/lib/todos";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 afterEach(() => {
@@ -22,8 +22,8 @@ const email = todo({
   due_at: "2026-11-12T22:00:00.000Z", priority: 2, explainer: "Advisor wants a reply",
 });
 const group = (title: string) => ({ key: "unscheduled", title, session: null, todos: [email, todo({ id: "p", title: "Plain" })] });
-const render7 = (groups: any[]) =>
-  render(<TodoView initialGroups={buildGroups({ today: "2026-11-12", groups } as any)} streak={{ current: 0, best: 0, freezeUsed: false }} goalStreaks={[]} />);
+const render7 = (groups: TodayGroup[]) =>
+  render(<TodoView initialGroups={buildGroups({ today: "2026-11-12", groups })} streak={{ current: 0, best: 0, freezeUsed: false }} goalStreaks={[]} />);
 
 describe("AC-7b.3 todo list", () => {
   it("AC-7b.3 email to-do shows an Open in Gmail link and its due date without expanding", () => {

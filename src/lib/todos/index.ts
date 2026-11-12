@@ -17,6 +17,8 @@ export type TodoRow = {
   explainer: string | null;
   link_url: string | null;
   priority: number | null;
+  source: string;
+  due_at: string | null;
 };
 export type TodayGroup = {
   key: string;
@@ -30,6 +32,21 @@ type Candidate = TodoRow & { created_at: string; session_start: string | null };
 
 /** ET day a to-do belongs to: due, else its session's start, else creation. */
 const dayOf = (t: Candidate) => t.due ?? etDay(t.session_start ?? t.created_at);
+
+const validDay = (iso: string | null | undefined): string | null => {
+  if (!iso || Number.isNaN(Date.parse(iso))) return null;
+  try {
+    return etDay(iso);
+  } catch {
+    return null;
+  }
+};
+
+/** True when an unscheduled to-do belongs to ET day `day`: due_at, else due (noon-ish), else creation. Never throws. */
+export function unscheduledBelongsToDay(t: { due_at: string | null; due: string | null; created_at: string }, day: string): boolean {
+  const d = validDay(t.due_at) ?? (t.due ? validDay(`${t.due}T17:00:00Z`) ?? t.due : null) ?? validDay(t.created_at);
+  return d === day;
+}
 
 /** Copy each unfinished, uncopied to-do from before today onto today. Returns copies made. */
 export function carryOver(db: Db, userId: string, today: string): number {
@@ -45,11 +62,11 @@ export function carryOver(db: Db, userId: string, today: string): number {
     .all(userId) as Candidate[];
   const old = rows.filter((t) => dayOf(t) < today);
   const ins = db.prepare(
-    `INSERT INTO todos(id,user_id,goal_id,title,due,carried_from,explainer,link_url,priority)
-     VALUES(?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO todos(id,user_id,goal_id,title,due,carried_from,explainer,link_url,priority,source,due_at)
+     VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
   );
   db.transaction(() => {
-    for (const t of old) ins.run(randomUUID(), userId, t.goal_id, t.title, today, t.id, t.explainer, t.link_url, t.priority);
+    for (const t of old) ins.run(randomUUID(), userId, t.goal_id, t.title, today, t.id, t.explainer, t.link_url, t.priority, t.source, t.due_at);
   })();
   return old.length;
 }
@@ -82,9 +99,9 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
       !t.carried_from &&
       !t.done_at &&
       !copied.has(t.id) &&
-      (t.due ? t.due === today : etDay(t.created_at) === today),
+      unscheduledBelongsToDay(t, today),
   );
-  if (unsched.length) groups.push({ key: "unscheduled", title: "Unscheduled", session: null, todos: unsched });
+  if (unsched.length) groups.push({ key: "unscheduled", title: "Anytime today", session: null, todos: unsched });
   if (carried.length) groups.push({ key: "carried", title: "Carried over", session: null, todos: carried });
   return { today, groups };
 }
@@ -106,12 +123,23 @@ export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): Da
       `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? ORDER BY "start"`,
     )
     .all(userId, lo, hi) as Omit<DaySession, "todos">[];
-  if (!sessions.length) return [];
+  const anytime = (
+    db.prepare("SELECT * FROM todos WHERE user_id=? AND session_id IS NULL AND done_at IS NULL ORDER BY created_at, rowid").all(userId) as (TodoRow & {
+      created_at: string;
+    })[]
+  ).filter((t) => unscheduledBelongsToDay(t, dayISO));
+  const tail: DaySession[] = anytime.length
+    ? (() => {
+        const last = new Date(Date.parse(hi) - 1).toISOString();
+        return [{ id: "anytime", title: "Anytime today", start: last, end: last, status: "planned", todos: anytime }];
+      })()
+    : [];
+  if (!sessions.length) return tail;
   const marks = sessions.map(() => "?").join(",");
   const todos = db
     .prepare(`SELECT * FROM todos WHERE user_id=? AND session_id IN (${marks}) ORDER BY created_at, rowid`)
     .all(userId, ...sessions.map((s) => s.id)) as TodoRow[];
-  return sessions.map((s) => ({ ...s, todos: todos.filter((t) => t.session_id === s.id) }));
+  return [...sessions.map((s) => ({ ...s, todos: todos.filter((t) => t.session_id === s.id) })), ...tail];
 }
 
 const STR = (v: unknown, max: number) => typeof v === "string" && v.length >= 1 && v.length <= max;
