@@ -84,7 +84,9 @@ Owns: src/app/privacy/**, src/app/terms/**, src/app/login/**, .env.example, test
 branch: auth-step3
 Status: done, merged 712c910 (RED 3c5f1bb, lock checked; commit 461e224; reviewer + simplicity ran; privacy discloses the Assistant sends data to Anthropic; pages force-dynamic for SUPPORT_EMAIL)
 
-### 4. Docs — status: doing
+### 4. Docs — status: done
+branch: auth-step4
+Result: commit d894658, reviewer ran (no blockers; nits for Finish: architecture.md ~143 wording). Merged.
 batch: 3
 Goal: docs/setup-google.md and docs/architecture.md describe the new auth.
 Accept:
@@ -98,7 +100,9 @@ Deps: 1, 2, 3
 Owns: docs/setup-google.md, docs/architecture.md
 Status: todo
 
-### 5. Screenshots — status: doing
+### 5. Screenshots — status: done
+branch: auth-step5
+Result: commit cbbcce0, 8 PNGs, no horizontal scroll at 390px, design-auditor no blockers (minor: small muted back link, login alert band, Unlink wraps on phone). Merged. `next dev` re-adds a nextjs-agent-rules block to AGENTS.md; not committed.
 batch: 3
 Goal: screenshots of /login, /privacy, /accounts and Settings › Security at 1440x900 and 390x844 under docs/screenshots/auth-simplify/ (Playwright MCP, local dev server, seeded test user; no real creds).
 Accept:
