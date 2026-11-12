@@ -1,3 +1,4 @@
+import { TokenFailureError } from "@/lib/integrations/errors";
 import type { Db } from "@/lib/db";
 import { extractCandidates } from "@/lib/integrations/extract";
 import { fetchWithRetry, HttpError } from "@/lib/integrations/http";
@@ -42,10 +43,10 @@ function decodeEntities(s: string): string {
   });
 }
 
-/** fetchWithRetry drops the body, so a 403 is re-fetched once to tell quota errors (transient) from real denials. */
-async function isRateLimited(url: URL, init: RequestInit): Promise<boolean> {
+/** A 403 with a quota reason is transient (rate limited); any other 403 is a real denial. */
+function isRateLimited(e: HttpError): boolean {
   try {
-    const b = (await (await fetch(url, init)).json()) as { error?: { status?: string; errors?: { reason?: string }[] } };
+    const b = JSON.parse(e.body ?? "") as { error?: { status?: string; errors?: { reason?: string }[] } };
     return (
       b.error?.status === "RESOURCE_EXHAUSTED" ||
       !!b.error?.errors?.some((x) => x.reason === "rateLimitExceeded" || x.reason === "userRateLimitExceeded")
@@ -63,7 +64,7 @@ async function get<T>(token: string, path: string, params: [string, string][] = 
   try {
     res = await fetchWithRetry(url, init);
   } catch (e) {
-    if (e instanceof HttpError && e.status === 403 && (await isRateLimited(url, init))) throw new HttpError(429);
+    if (e instanceof HttpError && e.status === 403 && isRateLimited(e)) throw new HttpError(429);
     throw e;
   }
   return (await res.json()) as T;
@@ -118,7 +119,7 @@ export async function syncGmail(
 ): Promise<GmailSyncResult> {
   const now = opts.now ?? new Date();
   const tok = await getAccessToken(db, userId, accountId);
-  if (!tok.ok) throw new Error(`gmail sync: no access token (${tok.reason})`);
+  if (!tok.ok) throw new TokenFailureError(`gmail sync: no access token (${tok.reason})`, tok.reason);
   const token = tok.token;
   const acct = db
     .prepare("SELECT account_email, meta FROM linked_accounts WHERE id = ? AND user_id = ?")

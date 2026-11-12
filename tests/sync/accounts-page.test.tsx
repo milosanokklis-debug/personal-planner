@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  getDb().exec("DELETE FROM calendars; DELETE FROM linked_accounts; DELETE FROM users;");
+  getDb().exec("DELETE FROM calendars; DELETE FROM academic_periods; DELETE FROM linked_accounts; DELETE FROM user_settings; DELETE FROM users;");
 });
 
 describe("Accounts page", () => {

@@ -4,12 +4,11 @@ import { syncAcademic } from "./academic";
 import { syncCanvas } from "./canvas";
 import { syncCalendars } from "./google/calendar";
 import { syncGmail } from "./google/gmail";
-import { DecryptError, syncIcs } from "./ics-source";
+import { DecryptError, TokenFailureError } from "./errors";
+import { syncIcs } from "./ics-source";
 
 type Acct = { id: string; provider: string; status: string | null; meta: string | null };
 type Out = { id: string; provider: string; status: "ok" | "error" | "skipped"; counts: Record<string, number>; error?: string };
-
-const REAUTH = /invalid_grant|no_refresh_token|decrypt/i;
 
 const clean = (m: string, n: number) => m.replace(/https?:\/\/\S+/g, "<url>").slice(0, n);
 
@@ -78,7 +77,7 @@ export const runSync: RunSync = async (user, ctx) => {
         accounts.push({ id: a.id, provider: a.provider, status: "ok", counts });
       } catch (e) {
         const msg = clean(e instanceof Error ? e.message : String(e), 200);
-        const reauth = e instanceof DecryptError || REAUTH.test(msg);
+        const reauth = e instanceof DecryptError || (e instanceof TokenFailureError && e.needsReauth);
         const counts: Record<string, number> = {};
         const partial = (e as { counts?: Record<string, unknown> }).counts;
         if (partial) add(counts, partial);

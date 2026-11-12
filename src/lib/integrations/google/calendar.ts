@@ -1,13 +1,22 @@
+import { TokenFailureError } from "@/lib/integrations/errors";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { fetchWithRetry, HttpError } from "../http";
 import { removeEvent, removeMissing, upsertSyncedEvent } from "../store";
+import { syncWindow } from "../ics-source";
 import { getAccessToken } from "./tokens";
 
 type CalendarSyncCounts = { calendars: number; inserted: number; updated: number; unchanged: number; removed: number };
 
+function plannerIdOf(meta: string | null | undefined): string | undefined {
+  try {
+    return (JSON.parse(meta || "{}") as { plannerCalendarId?: string }).plannerCalendarId;
+  } catch {
+    return undefined;
+  }
+}
+
 const API = "https://www.googleapis.com/calendar/v3";
-const DAY = 86_400_000;
 
 type GCalendar = { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string };
 type GTime = { date?: string; dateTime?: string };
@@ -45,11 +54,11 @@ export async function syncCalendars(
 ): Promise<CalendarSyncCounts> {
   const counts: CalendarSyncCounts = { calendars: 0, inserted: 0, updated: 0, unchanged: 0, removed: 0 };
   const tok = await getAccessToken(db, userId, accountId);
-  if (!tok.ok) throw new Error(`google token unavailable: ${tok.reason}`);
+  if (!tok.ok) throw new TokenFailureError(`google token unavailable: ${tok.reason}`, tok.reason);
   const token = tok.token;
 
   const acct = db.prepare("SELECT meta FROM linked_accounts WHERE id=? AND user_id=?").get(accountId, userId) as { meta: string | null } | undefined;
-  const plannerId = (JSON.parse(acct?.meta || "{}") as { plannerCalendarId?: string }).plannerCalendarId;
+  const plannerId = plannerIdOf(acct?.meta);
 
   // 1. calendarList -> calendars rows
   const list: GCalendar[] = [];
@@ -112,8 +121,9 @@ export async function syncCalendars(
         const params: Record<string, string> = { singleEvents: "true", maxResults: "250" };
         if (incremental) params.syncToken = cal.sync_token!;
         else {
-          params.timeMin = new Date(opts.now.getTime() - 30 * DAY).toISOString();
-          params.timeMax = new Date(opts.now.getTime() + 365 * DAY).toISOString();
+          const w = syncWindow(opts.now);
+          params.timeMin = w.from;
+          params.timeMax = w.to;
         }
         if (page) params.pageToken = page;
         const p = await getJson<Page<GEvent>>(token, path, params);

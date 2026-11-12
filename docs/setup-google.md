@@ -74,10 +74,10 @@ ALLOWED_EMAILS=you@example.com
 ## 6. Link accounts
 
 1. Open the Accounts page.
-2. Click to link a Google account and approve the scopes.
+2. Click **Connect Google** and approve the scopes. Once an account is linked, the button reads **Connect another Google account**.
 3. Repeat for each account. You can link several, including Workspace accounts.
 
-Page and button labels may differ in your version of the app. Look for the Google link action on the Accounts page.
+If a linked account shows **Needs reconnect**, click **Reconnect** on its card.
 
 ## 7. If a Workspace admin blocks the app
 
@@ -87,7 +87,7 @@ Use the calendar's secret iCal address instead. This gives calendar events only,
 2. Settings, then click the calendar in the left list.
 3. Open **Integrate calendar**.
 4. Copy **Secret address in iCal format**.
-5. Paste it on the Accounts page.
+5. On the Accounts page, click **Add calendar feed** and paste it into **Calendar address (ICS URL)**.
 
 Treat this URL like a password. Anyone with it can read the calendar.
 
@@ -97,6 +97,6 @@ Some admins also disable external sharing of secret addresses. If that blocks th
 
 1. Open https://myaccount.google.com/permissions.
 2. Pick the app and choose **Delete all connections**.
-3. In the app, click **Unlink** on the Accounts page.
+3. In the app, click **Unlink** on the account's card on the Accounts page, then confirm **Unlink**.
 
-For the iCal fallback, reset the secret address in Google Calendar and remove the feed in the app.
+For the iCal fallback, reset the secret address in Google Calendar and click **Unlink** on the feed's card in the app.

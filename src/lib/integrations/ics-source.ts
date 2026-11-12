@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { decrypt, encrypt } from "@/lib/crypto";
+import { DECRYPT_REASON, DecryptError } from "@/lib/integrations/errors";
 import { assertPublicUrl, fetchUserUrl, HttpError, type LookupFn } from "@/lib/integrations/http";
 import { parseIcs } from "@/lib/integrations/ics";
 import { removeMissing, upsertSyncedEvent, type SyncedEvent } from "@/lib/integrations/store";
@@ -29,13 +30,15 @@ export function insertAccount(
   return id;
 }
 
-export class DecryptError extends Error {}
-const DECRYPT_MSG = "stored credentials could not be decrypted; reconnect this account";
+// Messages thrown by decrypt() for a bad stored token; anything else (e.g. a missing key) is rethrown.
+const STORED_DECRYPT_MESSAGES = new Set(["unrecognised token format", "token decryption failed"]);
+const DECRYPT_MSG = DECRYPT_REASON;
 const dec = (v: string) => {
   try {
     return decrypt(v);
-  } catch {
-    throw new DecryptError(DECRYPT_MSG);
+  } catch (e) {
+    if (e instanceof Error && STORED_DECRYPT_MESSAGES.has(e.message)) throw new DecryptError(DECRYPT_MSG);
+    throw e;
   }
 };
 

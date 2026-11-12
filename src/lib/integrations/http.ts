@@ -3,10 +3,13 @@ import { BlockList, isIP } from "node:net";
 
 export class HttpError extends Error {
   readonly status: number;
-  constructor(status: number, message?: string) {
+  /** Bounded response body (error responses only). Not part of the message, so it never reaches logs or sync summaries. */
+  readonly body?: string;
+  constructor(status: number, message?: string, body?: string) {
     super(message ?? `HTTP ${status}`);
     this.name = "HttpError";
     this.status = status;
+    if (body) this.body = body;
   }
 }
 
@@ -16,6 +19,24 @@ export interface RetryOptions {
 }
 
 const MAX_WAIT_MS = 30_000;
+const MAX_ERROR_BODY = 2048;
+
+async function errorBody(res: Response): Promise<string | undefined> {
+  try {
+    const reader = res.body?.getReader();
+    if (!reader) return undefined;
+    let out = "";
+    while (out.length < MAX_ERROR_BODY) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      out += Buffer.from(value).toString("utf8");
+    }
+    await reader.cancel().catch(() => {});
+    return out.slice(0, MAX_ERROR_BODY);
+  } catch {
+    return undefined;
+  }
+}
 
 function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -50,9 +71,9 @@ export async function fetchWithRetry(
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, init);
     if (res.status < 400) return res;
-    await res.body?.cancel().catch(() => {});
     const retryable = res.status === 429 || res.status >= 500;
-    if (!retryable || attempt >= maxRetries) throw new HttpError(res.status);
+    if (!retryable || attempt >= maxRetries) throw new HttpError(res.status, undefined, await errorBody(res));
+    await res.body?.cancel().catch(() => {});
     const wait = Math.min(
       retryAfterMs(res.headers.get("Retry-After")) ?? base * 2 ** attempt + Math.random() * base,
       MAX_WAIT_MS,

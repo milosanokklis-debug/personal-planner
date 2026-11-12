@@ -28,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         ) : null}
         {err ? (
           <p role="alert" className="rounded-xl border border-danger/40 bg-surface px-4 py-3 text-md text-danger">
-            {ERRORS[err] ?? "Something went wrong linking the account. Please try again."}
+            {(Object.hasOwn(ERRORS, err) ? ERRORS[err] : undefined) ?? "Something went wrong linking the account. Please try again."}
           </p>
         ) : null}
         <AccountsView data={data} />
