@@ -488,9 +488,39 @@ describe("planner run", () => {
     agent(plan({}));
     const r = await run(db, MON);
     expect(r.summary.mode).toBe("weekly");
+    expect(copiesOf(db).length).toBeGreaterThan(0);
     for (const c of copiesOf(db)) {
       expect(Date.parse(c.start as string)).toBeGreaterThanOrEqual(MON.getTime());
     }
+  });
+
+  it("AC-4.5 weekly copy clash: moved homework copy never lands inside a break and starts after now", async () => {
+    const db = setup();
+    period(db, "break", "2026-11-16", "2026-11-17");
+    const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    sess(db, { goal: hw, title: "HW wed", start: "2026-11-11T14:00:00.000Z", end: "2026-11-11T15:00:00.000Z" });
+    event(db, { start: "2026-11-18T14:00:00.000Z", end: "2026-11-18T15:00:00.000Z" });
+    agent(plan({}));
+    await run(db, SUN);
+    const c = copiesOf(db);
+    expect(c).toHaveLength(1);
+    const s = Date.parse(c[0].start as string);
+    expect(s).toBeGreaterThan(SUN.getTime());
+    expect(s).toBeGreaterThanOrEqual(Date.parse("2026-11-18T05:00:00.000Z")); // after the Mon-Tue break
+    expect(c[0].start).not.toBe("2026-11-18T14:00:00.000Z");
+  });
+
+  it("AC-4.5 weekly copy clash: every free slot inside a break drops the copy with a warning", async () => {
+    const db = setup();
+    period(db, "break", "2026-11-16", "2026-11-17");
+    period(db, "break", "2026-11-19", "2026-11-22");
+    const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    sess(db, { goal: hw, title: "HW wed", start: "2026-11-11T14:00:00.000Z", end: "2026-11-11T15:00:00.000Z" });
+    event(db, { start: "2026-11-18T05:00:00.000Z", end: "2026-11-19T05:00:00.000Z" });
+    agent(plan({}));
+    const r = await run(db, SUN);
+    expect(copiesOf(db)).toHaveLength(0);
+    expect(r.summary.warnings.length).toBeGreaterThan(0);
   });
 
   it("AC-4.3 anchor work block start/end unchanged in the DB after the agent tries to move it", async () => {
