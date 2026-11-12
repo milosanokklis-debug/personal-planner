@@ -211,6 +211,7 @@ describe("enroll", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { secret: string; otpauthUri: string };
     expect(body.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
+    expect(body.otpauthUri).toContain("Golem%20Planner");
     const row = db.prepare("SELECT secret_enc, confirmed_at FROM totp_credentials").get() as { secret_enc: string; confirmed_at: string | null };
     expect(row.confirmed_at).toBeNull();
     expect(row.secret_enc).not.toContain(body.secret);

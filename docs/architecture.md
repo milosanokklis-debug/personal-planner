@@ -221,7 +221,7 @@ The app is at `http://localhost:3000`; data persists on the volume mounted at `/
 For a bind mount (`./data:/data`) instead of the named volume, run `chown 1000:1000 data` on the host first:
 the container user is `node` (uid 1000).
 
-## 11. Golem Planner
+## 11. Planner
 
 How it runs, safety rules and set-up are in `docs/agent.md`.
 
