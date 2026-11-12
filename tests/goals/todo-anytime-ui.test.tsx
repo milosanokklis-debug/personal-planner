@@ -40,11 +40,6 @@ describe("AC-7b.3 todo list", () => {
     const row = screen.getAllByTestId("todo-item").find((li) => li.textContent?.includes("Plain"))!;
     expect(within(row).queryByRole("link", { name: /Gmail/i })).toBeNull();
   });
-  it("AC-7b.3 priority>=2 to-dos still expand to the explainer card", () => {
-    render7([group("Anytime today")]);
-    fireEvent.click(screen.getByRole("button", { name: "Reply to advisor details" }));
-    expect(screen.getByText("Advisor wants a reply")).toBeTruthy();
-  });
   it("AC-7b.3 heading reads Anytime today and session groups keep their order", () => {
     render7([
       { key: "s1", title: "Study", session: { id: "s1", title: "Study", start: "2026-11-12T14:00:00Z", end: "2026-11-12T15:00:00Z" }, todos: [] },

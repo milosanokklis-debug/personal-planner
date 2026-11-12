@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DEFAULT_PROFILE } from "@/lib/memory/profile";
 import { ProfileEditor } from "@/app/(app)/memory/profile-editor";
 import { PrioritiesManager } from "@/app/(app)/priorities/priorities-manager";
 
@@ -53,11 +54,36 @@ describe("AC-7b.1 profile editor", () => {
     expect(val(/program/i)).toBe("CS");
     expect(val(/^job/i)).toBe("Barista");
     expect(val(/commute/i)).toBe("20 min bus");
-    expect(screen.getByText(/lunch/i)).toBeTruthy();
+    expect(screen.getAllByLabelText(/lunch/i).length).toBeGreaterThanOrEqual(3);
+    expect(val(/lunch.*start/i)).toBe("11:30");
+    expect(val(/lunch.*end/i)).toBe("14:00");
+    expect(val(/lunch.*min/i)).toBe("30");
+    expect(val(/breakfast.*start/i)).toBe("07:00");
+    expect(val(/dinner.*end/i)).toBe("20:30");
+    expect(val(/workout.*min/i)).toBe("45");
+    expect(val(/shower.*start/i)).toBe("06:30");
+    expect(val(/best hours end/i)).toBe("12:00");
+    expect(val(/project.*(weekly|min)/i)).toBe("120");
+  });
+
+  it("AC-7b.1 with no saved profile (empty or partial) shows the defaults", () => {
+    const d = DEFAULT_PROFILE as any;
+    for (const initial of [{}, { school: "State U" }]) {
+      const { unmount } = render(<ProfileEditor initialProfile={initial as any} />);
+      expect(val(/sleep start/i)).toBe(d.sleep.start);
+      expect(val(/sleep end/i)).toBe(d.sleep.end);
+      expect(val(/lunch.*start/i)).toBe(d.routines.lunch.start);
+      expect(val(/best hours end/i)).toBe(d.bestHours.end);
+      expect(val(/free.?time floor/i)).toBe(String(d.freeFloorMin));
+      expect(val(/travel buffer/i)).toBe(String(d.travelBufferMin));
+      expect(val(/project.*(weekly|min)/i)).toBe(String(d.projectWeeklyMinMin));
+      unmount();
+    }
   });
 
   it("AC-7b.1 Save profile PUTs a partial JSON body and shows a status", async () => {
     render(<ProfileEditor initialProfile={profile} />);
+    expect(screen.queryByRole("status")).toBeNull();
     fireEvent.change(screen.getByLabelText(/travel buffer/i), { target: { value: "25" } });
     fireEvent.change(screen.getByLabelText(/^school/i), { target: { value: "Tech" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
@@ -68,7 +94,7 @@ describe("AC-7b.1 profile editor", () => {
     const body = JSON.parse(init.body);
     expect(body.travelBufferMin).toBe(25);
     expect(body.school).toBe("Tech");
-    expect(await screen.findByRole("status")).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toMatch(/saved/i);
   });
 
   it("AC-7b.1 a 400 error shows inline in role=alert and keeps the edits", async () => {
@@ -97,11 +123,12 @@ describe("AC-7b.2 priorities manager", () => {
   it("AC-7b.2 add form POSTs name, area, weight and notes", async () => {
     fetchMock.mockResolvedValueOnce(json({ priority: { ...pr("n", "Read", 4, "social", 4), notes: "weekly" } }, 201));
     render(<PrioritiesManager initialPriorities={items} />);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: "Read" } });
-    fireEvent.change(screen.getByLabelText(/area/i), { target: { value: "social" } });
-    fireEvent.change(screen.getByLabelText(/weight/i), { target: { value: "4" } });
-    fireEvent.change(screen.getByLabelText(/notes/i), { target: { value: "weekly" } });
-    fireEvent.click(screen.getByRole("button", { name: /^add/i }));
+    const form = within(screen.getByRole("form", { name: /add/i }));
+    fireEvent.change(form.getByLabelText(/name/i), { target: { value: "Read" } });
+    fireEvent.change(form.getByLabelText(/area/i), { target: { value: "social" } });
+    fireEvent.change(form.getByLabelText(/weight/i), { target: { value: "4" } });
+    fireEvent.change(form.getByLabelText(/notes/i), { target: { value: "weekly" } });
+    fireEvent.click(form.getByRole("button", { name: /^add/i }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/priorities");
@@ -142,6 +169,20 @@ describe("AC-7b.2 priorities manager", () => {
     expect(url).toBe("/api/priorities/b");
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(init.body)).toEqual({ weight: 5 });
+  });
+
+  it("AC-7b.2 editing notes PATCHes that priority", async () => {
+    render(<PrioritiesManager initialPriorities={items} />);
+    const box = screen.getByLabelText("Notes: Gym");
+    fireEvent.change(box, { target: { value: "3x a week" } });
+    const save = screen.queryByRole("button", { name: "Save notes: Gym" });
+    if (save) fireEvent.click(save);
+    else fireEvent.blur(box);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/priorities/b");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body)).toEqual({ notes: "3x a week" });
   });
 
   it("AC-7b.2 delete sends DELETE and removes the row", async () => {
