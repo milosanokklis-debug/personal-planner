@@ -24,7 +24,7 @@ const input = (blocks: PlacedBlock[], existing: SessionRow[] = [], replaceable: 
   blocks, existing, replaceable, todoIds: new Set<string>(), now: NOW, tz: "America/New_York",
 });
 const task: PlacedBlock = { category: "task", title: "Paper task", start: D("16:00"), end: D("17:00"), ref: "t1" };
-const free: PlacedBlock = { category: "recovery", title: "Free time", start: D("17:00"), end: D("17:15") };
+const free: PlacedBlock = { category: "free", title: "Free time", start: D("17:00"), end: D("17:15"), label: "recovery" };
 const overlap = (a: Row, b: Row) => Date.parse(a.start as string) < Date.parse(b.end as string) && Date.parse(b.start as string) < Date.parse(a.end as string);
 
 describe("applyPlacement mid-run conflicts", () => {
@@ -54,7 +54,7 @@ describe("applyPlacement mid-run conflicts", () => {
   it("a free block not adjacent to a dropped task is still inserted", () => {
     const db = setup();
     ins(db, "user-mid", "Mid-run user", D("16:00"), D("17:00"), "user", "2026-02-02T09:00:30.000Z");
-    const far: PlacedBlock = { category: "recovery", title: "Free time", start: D("19:00"), end: D("19:15") };
+    const far: PlacedBlock = { category: "free", title: "Free time", start: D("19:00"), end: D("19:15"), label: "recovery" };
     applyPlacement(db, A, input([task, free, far]));
     const det = rows(db).filter((s) => s.source === "deterministic");
     expect(det.map((s) => s.start), "far free block inserted").toContain(far.start);
