@@ -82,7 +82,7 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
       now: c.from,
       tz,
     });
-    added = applyDeterministic(db, uid, out.sessions, now);
+    added = applyDeterministic(db, uid, out.sessions);
     for (const u of out.unplaced) dropped.push({ op: "plan", reason: u.reason });
   }
 

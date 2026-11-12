@@ -140,7 +140,6 @@ export function applyDeterministic(
   db: Db,
   userId: string,
   sessions: { goal_id: string; title: string; start: string; end: string }[],
-  now: Date,
 ): number {
   if (sessions.length === 0) return 0;
   // Every created session gets one linked to-do, whatever day it falls on.
@@ -154,7 +153,7 @@ export function applyDeterministic(
     for (const s of sessions) {
       const id = randomUUID();
       ins.run(id, userId, s.goal_id, s.title, s.start, s.end);
-      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), explainerFor(s.title, "it is part of your plan"));
+      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), `${s.title}: part of your plan for ${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/New_York" }).format(new Date(s.start))}.`.slice(0, 500));
     }
   })();
   return sessions.length;

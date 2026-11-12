@@ -17,7 +17,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
     )
     .all(userId, toISO, fromISO) as EventRow[];
   const sessions = db
-    .prepare(`SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ?`)
+    .prepare(`SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
     .all(userId, toISO, fromISO) as Row[];
   const merged = new Map<string, CalItem>();
   const evItems: CalItem[] = [];

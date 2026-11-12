@@ -65,11 +65,11 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         </noscript>
       )}
       {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
         {stat.map((s) => (
-          <Card key={s.label} variant="stat" className="gap-1">
-            <CardDescription>{s.label}</CardDescription>
-            <p className="text-xl font-semibold">{s.value}</p>
+          <Card key={s.label} variant="stat" className="gap-1 max-md:p-3">
+            <CardDescription className="max-md:text-xs">{s.label}</CardDescription>
+            <p className="text-lg font-semibold md:text-xl">{s.value}</p>
           </Card>
         ))}
       </div>

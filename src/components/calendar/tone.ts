@@ -1,19 +1,16 @@
 import { colorKeyOf, isSession, sourceColorIndex } from "@/components/calendar/format";
 import type { CalItem } from "@/components/calendar/layout";
 
-/**
- * Eight source palettes built from existing tokens (accent, success, danger, text-muted),
- * each a tinted fill over surface-2 with a stronger border; text stays text-foreground.
- */
+/** Eight clearly different hues: tinted fill plus a coloured border; text stays text-foreground. */
 const PALETTE = [
-  "border-[color-mix(in_oklab,var(--accent)_65%,var(--surface-2))] bg-[color-mix(in_oklab,var(--accent)_22%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,var(--success)_65%,var(--surface-2))] bg-[color-mix(in_oklab,var(--success)_20%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,var(--danger)_65%,var(--surface-2))] bg-[color-mix(in_oklab,var(--danger)_20%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,color-mix(in_oklab,var(--accent)_50%,var(--success))_65%,var(--surface-2))] bg-[color-mix(in_oklab,color-mix(in_oklab,var(--accent)_50%,var(--success))_22%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,color-mix(in_oklab,var(--accent)_50%,var(--danger))_65%,var(--surface-2))] bg-[color-mix(in_oklab,color-mix(in_oklab,var(--accent)_50%,var(--danger))_22%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,color-mix(in_oklab,var(--success)_50%,var(--danger))_65%,var(--surface-2))] bg-[color-mix(in_oklab,color-mix(in_oklab,var(--success)_50%,var(--danger))_22%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,var(--text-muted)_55%,var(--surface-2))] bg-[color-mix(in_oklab,var(--text-muted)_16%,var(--surface-2))]",
-  "border-[color-mix(in_oklab,color-mix(in_oklab,var(--accent-strong)_70%,var(--success))_65%,var(--surface-2))] bg-[color-mix(in_oklab,color-mix(in_oklab,var(--accent-strong)_70%,var(--success))_22%,var(--surface-2))]",
+  "border-sky-400 bg-sky-500/20",
+  "border-emerald-400 bg-emerald-500/20",
+  "border-amber-400 bg-amber-500/20",
+  "border-rose-400 bg-rose-500/20",
+  "border-violet-400 bg-violet-500/20",
+  "border-teal-400 bg-teal-500/20",
+  "border-orange-400 bg-orange-500/20",
+  "border-lime-400 bg-lime-500/20",
 ] as const;
 
 /** Event vs planned-session styling shared by every view. Sessions keep accent + dashed. */
