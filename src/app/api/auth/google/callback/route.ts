@@ -41,23 +41,34 @@ export async function GET(req: NextRequest) {
   const { sub, email, email_verified, name, picture } = claims;
   if (typeof sub !== "string" || typeof email !== "string") return reject("oauth_failed");
   if (email_verified !== true) return reject("unverified_email");
-  if (!isAllowedEmail(email)) return reject("not_allowed");
 
   const db = getDb();
-  const nm = typeof name === "string" ? name : null;
-  const pic = typeof picture === "string" ? picture : null;
-  const userId = db.transaction(() => {
-    const u = db
-      .prepare(
-        `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
-         ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
-         updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-         RETURNING id`,
-      )
-      .get(randomUUID(), sub, email, nm, pic) as { id: string };
-    db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
-    return u.id;
-  })();
+  // A Google account linked to an owner signs in as that owner. The allowlist is checked against the owner's email; nothing is written.
+  const linked = db
+    .prepare("SELECT user_id FROM linked_accounts WHERE provider='google' AND external_id=?")
+    .get(sub) as { user_id: string } | undefined;
+  let userId: string;
+  if (linked) {
+    const owner = db.prepare("SELECT email FROM users WHERE id=?").get(linked.user_id) as { email: string } | undefined;
+    if (!owner || !isAllowedEmail(owner.email)) return reject("not_allowed");
+    userId = linked.user_id;
+  } else {
+    if (!isAllowedEmail(email)) return reject("not_allowed");
+    const nm = typeof name === "string" ? name : null;
+    const pic = typeof picture === "string" ? picture : null;
+    userId = db.transaction(() => {
+      const u = db
+        .prepare(
+          `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
+           ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
+           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           RETURNING id`,
+        )
+        .get(randomUUID(), sub, email, nm, pic) as { id: string };
+      db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
+      return u.id;
+    })();
+  }
 
   const { token } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
   jar.set(SESSION_COOKIE, token, sessionCookieOptions());

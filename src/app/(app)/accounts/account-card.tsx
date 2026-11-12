@@ -71,6 +71,7 @@ function AccountCardInner({ account: a }: { account: AccountRow }) {
         {a.host ? <span className="mr-3 text-muted">{a.host}</span> : null}
         Last sync: {formatLastSync(a.last_sync_at)}
       </p>
+      {a.kind === "google" ? <p className="text-sm text-muted">You can also sign in with this account.</p> : null}
       {a.last_error ? <p className="text-md break-words text-danger">{a.last_error}</p> : null}
       {a.kind === "google" && a.calendars.length > 0 ? (
         <fieldset className="flex flex-col gap-2 border-t border-border pt-3" aria-describedby={calError ? `${a.id}-cal-error` : undefined}>
