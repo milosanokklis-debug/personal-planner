@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { calHref, dayLabel, dayNumber, groupByDay, isSession } from "@/components/calendar/format";
+import { MoreButton } from "@/components/calendar/event-detail";
 import { ItemChip } from "@/components/calendar/item-chip";
 import { monthGrid } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
@@ -30,42 +31,46 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
             const dayItems = byDay.get(cell.date) ?? [];
             const bandEnd = row.band && (i === 0 || i === 6);
             return (
-              <Link
+              <div
                 key={cell.date}
-                href={calHref("day", cell.date)}
-                aria-label={dayLabel(cell.date, dayItems)}
-                aria-current={isToday ? "date" : undefined}
                 className={cn(
-                  "flex min-h-20 min-w-0 flex-col gap-1 rounded-lg p-1.5 outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/60 sm:min-h-24",
+                  "relative flex min-h-20 min-w-0 flex-col gap-1 rounded-lg p-1.5 sm:min-h-24",
                   cell.muted && "text-subtle",
                   isSelected && "ring-1 ring-inset ring-border-strong bg-surface-2",
                 )}
               >
-                <span
-                  className={cn(
-                    "flex size-7 items-center justify-center rounded-full text-md",
-                    bandEnd && "bg-accent font-semibold text-primary-foreground",
-                    isToday && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
-                  )}
+                <Link
+                  href={calHref("day", cell.date)}
+                  aria-label={dayLabel(cell.date, dayItems)}
+                  aria-current={isToday ? "date" : undefined}
+                  className="flex min-h-11 min-w-11 w-fit flex-col items-center justify-center gap-1 rounded-md outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/80 sm:min-h-0 sm:min-w-0 sm:items-start sm:justify-start"
                 >
-                  {dayNumber(cell.date)}
-                </span>
-                <span className="hidden min-w-0 flex-col gap-0.5 sm:flex">
+                  <span
+                    className={cn(
+                      "flex size-7 items-center justify-center rounded-full text-md",
+                      bandEnd && "bg-accent font-semibold text-primary-foreground",
+                      isToday && "ring-2 ring-accent ring-offset-2 ring-offset-canvas",
+                    )}
+                  >
+                    {dayNumber(cell.date)}
+                  </span>
+                  <span className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
+                    {dayItems.slice(0, 3).map((it) =>
+                      isSession(it) ? (
+                        <span key={it.id} className="size-1.5 rounded-full border border-accent" />
+                      ) : (
+                        <span key={it.id} className="size-1.5 rounded-full bg-accent" />
+                      ),
+                    )}
+                  </span>
+                </Link>
+                <div className="hidden min-w-0 flex-col gap-0.5 sm:flex">
                   {dayItems.slice(0, 2).map((it) => (
                     <ItemChip key={it.id} item={it} />
                   ))}
-                  {dayItems.length > 2 && <span className="text-2xs text-subtle">+{dayItems.length - 2} more</span>}
-                </span>
-                <span className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
-                  {dayItems.slice(0, 3).map((it) =>
-                    isSession(it) ? (
-                      <span key={it.id} className="size-1.5 rounded-full border border-accent" />
-                    ) : (
-                      <span key={it.id} className="size-1.5 rounded-full bg-accent" />
-                    ),
-                  )}
-                </span>
-              </Link>
+                  {dayItems.length > 2 && <MoreButton items={dayItems.slice(2)} date={cell.date} />}
+                </div>
+              </div>
             );
           })}
         </div>

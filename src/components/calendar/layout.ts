@@ -249,7 +249,7 @@ export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay 
     }
     if (hidden.length) {
       out.more.push({
-        lane: MAX_COLS - 1, top: Math.min(...cluster.map((p) => p.top)), topPx: Math.min(...cluster.map((p) => p.topPx)),
+        lane: MAX_COLS - 1, top: Math.min(...hidden.map((p) => p.top)), topPx: Math.min(...hidden.map((p) => p.topPx)),
         count: hidden.length, ids: hidden.map((p) => p.item.id),
       });
     }

@@ -1,35 +1,51 @@
 import { Check } from "lucide-react";
 
+import { EventChipButton } from "@/components/calendar/event-detail";
 import { isDone, isSession } from "@/components/calendar/format";
 import { formatTime } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
+import { itemTone } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
-/** Event vs planned-session styling shared by every view. */
-export const itemTone = (item: CalItem) =>
-  isSession(item)
-    ? "border-accent/50 bg-accent-band text-foreground"
-    : "border-border-strong bg-surface-2 text-foreground";
-
 /** Non-colour cue for a completed planned session. */
-export function DoneMark({ item }: { item: CalItem }) {
+function DoneMark({ item }: { item: CalItem }) {
   if (!isSession(item) || !isDone(item)) return null;
   return <Check role="img" aria-label="Done" className="ml-1 inline size-3 align-[-2px]" />;
 }
 
-export function ItemChip({ item }: { item: CalItem }) {
+/**
+ * Clickable chip shared by every view; opens the event detail. Title first, then time.
+ * `compact` renders a single ellipsised line; otherwise title and time stack (timed grid chips).
+ */
+export function ItemChip({
+  item,
+  compact = true,
+  className,
+  style,
+}: {
+  item: CalItem;
+  compact?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const time = item.allDay ? null : formatTime(item.start);
   return (
-    <span
-      title={item.title}
+    <EventChipButton
+      item={item}
+      compact={compact}
+      style={style}
       className={cn(
-        "block truncate rounded-sm border px-1.5 py-0.5 text-2xs",
+        "flex min-w-0 overflow-hidden whitespace-nowrap",
+        compact ? "items-center gap-1" : "flex-col",
         itemTone(item),
-        isSession(item) && "border-dashed",
+        className,
       )}
     >
-      {!item.allDay && <span className="mr-1 text-muted">{formatTime(item.start)}</span>}
-      {item.title}
-      <DoneMark item={item} />
-    </span>
+      <span className="min-w-0 truncate font-medium">
+        {item.title}
+        <DoneMark item={item} />
+      </span>
+      {time && <span className={cn("text-muted", "min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
+    </EventChipButton>
   );
 }
