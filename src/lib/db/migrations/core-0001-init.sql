@@ -178,7 +178,7 @@ CREATE TABLE streaks (
 CREATE TABLE memories (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('decision','boundary','preference')),
   content TEXT NOT NULL,
   pinned INTEGER NOT NULL DEFAULT 0,
   source TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user','agent')),
@@ -189,7 +189,7 @@ CREATE TABLE memories (
 CREATE TABLE agent_runs (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('sync','planner','scheduled')),
   "trigger" TEXT NOT NULL CHECK ("trigger" IN ('cron','manual')),
   status TEXT NOT NULL CHECK (status IN ('running','ok','error','skipped')),
   started_at TEXT NOT NULL,
