@@ -43,6 +43,9 @@ export async function GET(req: NextRequest) {
     return back("error=oauth_failed");
   }
   if (typeof sub !== "string" || typeof email !== "string") return back("error=oauth_failed");
+  const granted = new Set(scopes.split(" "));
+  const G = "https://www.googleapis.com/auth/";
+  if (!["gmail.readonly", "calendar.readonly", "calendar.events"].every((s) => granted.has(G + s))) return back("error=insufficient_scope");
 
   getDb()
     .prepare(

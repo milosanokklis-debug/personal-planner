@@ -35,11 +35,14 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
         client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
       }),
     });
-    const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+    const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; refresh_token?: string; error?: string };
     if (body.error === "invalid_grant") return fail(db, accountId, "reauth", "invalid_grant");
     if (!res.ok || !body.access_token) return { ok: false, reason: body.error ?? `http_${res.status}` };
-    db.prepare("UPDATE linked_accounts SET access_token_enc=?, expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=?").run(
+    db.prepare(
+      "UPDATE linked_accounts SET access_token_enc=?, refresh_token_enc=COALESCE(?, refresh_token_enc), expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=?",
+    ).run(
       encrypt(body.access_token),
+      body.refresh_token ? encrypt(body.refresh_token) : null,
       new Date(Date.now() + (body.expires_in ?? 3600) * 1000).toISOString(),
       new Date().toISOString(),
       accountId,
