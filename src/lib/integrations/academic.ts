@@ -84,16 +84,24 @@ function parseHtmlPeriods(html: string, now: Date): Found[] {
   return out;
 }
 
+const NY_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+
+/** Timed event to America/New_York local date range, end exclusive. */
+function localDays(start: string, end: string) {
+  const day = (iso: string) => Date.parse(`${NY_DAY.format(new Date(iso))}T00:00:00.000Z`);
+  return { start: new Date(day(start)).toISOString(), end: new Date(day(end) + DAY).toISOString() };
+}
+
 export async function syncAcademic(db: Db, userId: string, id: string, opts: SyncOpts = {}): Promise<SyncResult> {
-  const acct = loadAccount(db, userId, id, "ics");
-  if (!acct || acct.meta.kind !== "academic")
-    return { status: "error", added: 0, updated: 0, removed: 0, error: "Account not found" };
-  const url = metaUrl(acct.meta);
+  let url: string | null = null;
   return runAccountSync(
     db,
     userId,
     id,
     async () => {
+      const acct = loadAccount(db, userId, id, "ics");
+      if (!acct || acct.meta.kind !== "academic") throw new Error("Account not found");
+      url = metaUrl(acct.meta);
       if (!url) throw new Error("Missing source URL");
       const now = opts.now ?? new Date();
       const text = await fetchUserUrl(url, { lookup: opts.lookup });
@@ -103,7 +111,7 @@ export async function syncAcademic(db: Db, userId: string, id: string, opts: Syn
       if (/BEGIN:VCALENDAR/i.test(text)) {
         for (const e of parseIcs(text, syncWindow(now))) {
           const kind = classify(e.title);
-          if (kind) add(`${id}:${e.externalId}`, { kind, title: e.title, start: e.start, end: e.end });
+          if (kind) add(`${id}:${e.externalId}`, { kind, title: e.title, ...(e.allDay ? { start: e.start, end: e.end } : localDays(e.start, e.end)) });
         }
       } else {
         for (const f of parseHtmlPeriods(text, now)) add(`${id}:html:${f.kind}:${f.start}:${f.title.toLowerCase()}`, f);

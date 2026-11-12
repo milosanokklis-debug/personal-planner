@@ -198,6 +198,12 @@ export async function assertPublicUrl(raw: string | undefined, lookup: LookupFn 
   return u;
 }
 
+export class TruncatedError extends Error {
+  constructor() {
+    super("Pagination truncated: too many pages");
+  }
+}
+
 export interface JsonPagesOptions {
   token: string;
   lookup?: LookupFn;
@@ -215,7 +221,8 @@ export async function fetchJsonPages(url: string, opts: JsonPagesOptions): Promi
   const host = new URL(url).host;
   const out: unknown[] = [];
   let next: URL | null = new URL(url);
-  for (let i = 0; next && i < maxPages; i++) {
+  for (let i = 0; next; i++) {
+    if (i >= maxPages) throw new TruncatedError();
     const u: URL = await assertPublicUrl(next.toString(), lookup);
     // Each page gets its own timeout; the timer covers the request and the body read.
     const ctrl = new AbortController();

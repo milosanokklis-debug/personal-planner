@@ -154,15 +154,19 @@ async function fromRest(
 }
 
 export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncOpts = {}): Promise<SyncResult> {
-  const acct = loadAccount(db, userId, id, "canvas");
-  if (!acct) return { status: "error", added: 0, updated: 0, removed: 0, error: "Account not found" };
-  const feedUrl = metaUrl(acct.meta);
-  const baseUrl = metaUrl(acct.meta, "baseUrlEnc");
+  let feedUrl: string | null = null;
+  let baseUrl: string | null = null;
+  let token: string | null = null;
   return runAccountSync(
     db,
     userId,
     id,
     async () => {
+      const acct = loadAccount(db, userId, id, "canvas");
+      if (!acct) throw new Error("Account not found");
+      token = acct.token;
+      feedUrl = metaUrl(acct.meta);
+      baseUrl = metaUrl(acct.meta, "baseUrlEnc");
       const win = syncWindow(opts.now ?? new Date());
       const items = new Map<string, SyncedEvent>();
       if (feedUrl) {
@@ -170,12 +174,11 @@ export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncO
         for (const e of fromFeed(id, text, win)) items.set(e.externalId, e);
       }
       if (baseUrl) {
-        if (!acct.token) throw new Error("Missing token");
-        await assertPublicUrl(baseUrl, opts.lookup);
-        for (const e of await fromRest(id, baseUrl, acct.token, win, opts.lookup)) items.set(e.externalId, e);
+        if (!token) throw new Error("Missing token");
+        for (const e of await fromRest(id, baseUrl, token, win, opts.lookup)) items.set(e.externalId, e);
       }
       return applyEvents(db, userId, "canvas", id, [...items.values()]);
     },
-    () => [feedUrl ?? "", baseUrl ?? "", acct.token ?? ""],
+    () => [feedUrl ?? "", baseUrl ?? "", token ?? ""],
   );
 }

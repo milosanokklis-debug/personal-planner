@@ -104,14 +104,15 @@ export async function addIcsAccount(
 }
 
 export async function syncIcs(db: Db, userId: string, id: string, opts: SyncOpts = {}): Promise<SyncResult> {
-  const acct = loadAccount(db, userId, id, "ics");
-  if (!acct || acct.meta.kind === "academic") return { status: "error", added: 0, updated: 0, removed: 0, error: "Account not found" };
-  const url = metaUrl(acct.meta);
+  let url: string | null = null;
   return runAccountSync(
     db,
     userId,
     id,
     async () => {
+      const acct = loadAccount(db, userId, id, "ics");
+      if (!acct || acct.meta.kind === "academic") throw new Error("Account not found");
+      url = metaUrl(acct.meta);
       if (!url) throw new Error("Missing feed URL");
       const text = await fetchUserUrl(url, { lookup: opts.lookup });
       const evs = parseIcs(text, syncWindow(opts.now ?? new Date())).map((e): SyncedEvent => ({
