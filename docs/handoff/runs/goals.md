@@ -50,7 +50,7 @@ Verifier: independent
 Verify: npx vitest run tests/goals/goals.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/goals/**, src/app/api/goals/**, tests/goals/goals.test.ts
-Status: doing
+Status: done (58a2349, verifier PASS; parseFrequency: daily={perWeek:7}, weekly={perWeek:1})
 
 ### 2. Streak logic (pure) and persistence
 Goal: pure streak function per Decided with ET day boundaries, plus `recomputeStreaks(db,userId,today)` writing `streaks` rows and a unique-index migration.
@@ -67,7 +67,7 @@ Verifier: independent (migration)
 Verify: npx vitest run tests/goals/streaks.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/streaks/**, src/lib/db/migrations/goals-0001-streak-unique.sql, tests/goals/streaks.test.ts
-Status: doing
+Status: done (c6c40b1 after one fix round, verifier PASS; etDay exported from src/lib/streaks/logic.ts)
 
 ### 3. To-do data layer and API
 Goal: today view data, check/uncheck, quick-add, carry-over, update streaks on change.
@@ -139,6 +139,8 @@ Status: todo
 1: steps 1, 2 (disjoint Owns, parallel, worktrees). 2: steps 3, 4 (parallel). 3: step 5. 4: step 6.
 
 ## Decisions
+- Batch 1 merged at 6da3365 (verify.sh + build green). Leftover branches/worktrees for the owner to delete (guard blocks it): worktree-agent-a446c6956fa7d0276, worktree-agent-a86a30e40790f3270, goals-step2-fix.
+- Step 3 must import `etDay` from `@/lib/streaks/logic` (no second copy); `src/lib/todos/day.ts` re-exports it.
 - Sonnet supervisor; no questions needed for the controller: all open points settled above from the brief, code and defaults (frequency/constraint text shapes, recompute-not-increment streaks, carry-over at read time, Monday-start freeze weeks).
 - Extra owned paths beyond the brief: tests/goals/**, src/components/goals/**, src/components/todo/**, docs/screenshots/goals/** (same pattern core used).
 - scripts/verify.sh has no --only/--list here; per-step checks use targeted vitest, typecheck, lint and build.
