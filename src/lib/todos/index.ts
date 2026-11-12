@@ -123,7 +123,7 @@ export function validateTodoInput(
     if (typeof b.link_url === "string" && b.link_url.length > 2000) return { ok: false, error: "link_url must be at most 2000 chars" };
     let ok = false;
     try {
-      ok = typeof b.link_url === "string" && ["http:", "https:"].includes(new URL(b.link_url).protocol);
+      ok = typeof b.link_url === "string" && /^https?:\/\//i.test(b.link_url) && ["http:", "https:"].includes(new URL(b.link_url).protocol);
     } catch {
       ok = false;
     }
