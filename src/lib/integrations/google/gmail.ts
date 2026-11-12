@@ -58,20 +58,6 @@ function parseMeta(raw: string | null | undefined): Record<string, unknown> {
   }
 }
 
-function saveHistoryId(
-  db: Db,
-  userId: string,
-  accountId: string,
-  meta: Record<string, unknown>,
-  historyId: string,
-): void {
-  db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(
-    JSON.stringify({ ...meta, historyId }),
-    accountId,
-    userId,
-  );
-}
-
 async function listRecent(token: string): Promise<string[]> {
   const ids: string[] = [];
   let pageToken: string | undefined;
@@ -144,8 +130,7 @@ export async function syncGmail(
   const counts: GmailSyncResult = { inserted: 0, updated: 0, unchanged: 0 };
   let failed = 0;
   let lastError: unknown;
-  const prev = meta.failedMessages && typeof meta.failedMessages === "object" ? (meta.failedMessages as Record<string, number>) : {};
-  const failures: Record<string, number> = { ...prev };
+  const failures: Record<string, number> = { ...(meta.failedMessages as Record<string, number> | undefined) };
   for (const id of ids) {
     if (stored.get(userId, accountId, id)) continue;
     let m: Msg;
@@ -158,14 +143,16 @@ export async function syncGmail(
       ]);
     } catch (e) {
       if (!(e instanceof HttpError)) throw e;
-      if (e.status !== 404) {
-        const n = (Number(failures[id]) || 0) + 1;
-        failures[id] = n;
-        // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
-        if (n < MAX_FAILS) {
-          failed++;
-          lastError = e;
-        }
+      if (e.status === 404) continue;
+      // Only permanent 4xx errors count toward the cap; 408/429/5xx are transient and retried.
+      const permanent = e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+      const n = permanent ? (failures[id] ?? 0) + 1 : 0;
+      if (permanent) failures[id] = n;
+      // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
+      if (permanent && n >= MAX_FAILS) delete failures[id];
+      else {
+        failed++;
+        lastError = e;
       }
       continue;
     }
@@ -188,14 +175,12 @@ export async function syncGmail(
     counts[r]++;
     delete failures[m.id];
   }
+  const idSet = new Set(ids);
+  for (const k of Object.keys(failures)) if (!idSet.has(k)) delete failures[k];
   const nextMeta: Record<string, unknown> = { ...meta, failedMessages: failures };
-  if (Object.keys(failures).length === 0) delete nextMeta.failedMessages;
   // Advance the cursor only when every message was handled; a failed message is retried on the next run.
-  if (failed > 0) {
-    db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
-    throw new GmailSyncError(failed, counts, lastError);
-  }
-  if (newHistoryId) saveHistoryId(db, userId, accountId, nextMeta, newHistoryId);
-  else db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
+  if (newHistoryId && failed === 0) nextMeta.historyId = newHistoryId;
+  db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(JSON.stringify(nextMeta), accountId, userId);
+  if (failed > 0) throw new GmailSyncError(failed, counts, lastError);
   return counts;
 }

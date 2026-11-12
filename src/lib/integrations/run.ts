@@ -9,7 +9,9 @@ import { DecryptError, syncIcs } from "./ics-source";
 type Acct = { id: string; provider: string; status: string | null; meta: string | null };
 type Out = { id: string; provider: string; status: "ok" | "error" | "skipped"; counts: Record<string, number>; error?: string };
 
-const REAUTH = /invalid_grant|token unavailable|no access token|no_refresh_token|decrypt/i;
+const REAUTH = /invalid_grant|no_refresh_token|decrypt/i;
+
+const clean = (m: string, n: number) => m.replace(/https?:\/\/\S+/g, "<url>").slice(0, n);
 
 function add(into: Record<string, number>, from: Record<string, unknown>) {
   for (const [k, v] of Object.entries(from)) if (typeof v === "number") into[k] = (into[k] ?? 0) + v;
@@ -17,15 +19,23 @@ function add(into: Record<string, number>, from: Record<string, unknown>) {
 
 function mark(db: Db, userId: string, id: string, status: string, error: string | null, syncedAt: string | null) {
   db.prepare(
-    "UPDATE linked_accounts SET status=?, last_error=?, last_sync_at=COALESCE(?, last_sync_at), updated_at=? WHERE id=? AND user_id=?",
-  ).run(status, error, syncedAt, new Date().toISOString(), id, userId);
+    "UPDATE linked_accounts SET status=CASE WHEN ?='error' AND status='reauth' THEN 'reauth' ELSE ? END, last_error=?, last_sync_at=COALESCE(?, last_sync_at), updated_at=? WHERE id=? AND user_id=?",
+  ).run(status, status, error, syncedAt, new Date().toISOString(), id, userId);
 }
 
 async function syncOne(db: Db, userId: string, a: Acct, now: Date): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   if (a.provider === "google") {
     add(counts, await syncCalendars(db, userId, a.id, { now }));
-    add(counts, await syncGmail(db, userId, a.id, { now }));
+    try {
+      add(counts, await syncGmail(db, userId, a.id, { now }));
+    } catch (e) {
+      const partial = (e as { counts?: Record<string, unknown> }).counts;
+      const merged: Record<string, number> = { ...counts };
+      if (partial) add(merged, partial);
+      if (e !== null && typeof e === "object") (e as { counts?: unknown }).counts = merged;
+      throw e;
+    }
     return counts;
   }
   if (a.provider === "canvas" || a.provider === "ics") {
@@ -67,7 +77,7 @@ export const runSync: RunSync = async (user, ctx) => {
         mark(db, user.id, a.id, "active", null, now.toISOString());
         accounts.push({ id: a.id, provider: a.provider, status: "ok", counts });
       } catch (e) {
-        const msg = (e instanceof Error ? e.message : String(e)).replace(/https?:\/\/\S+/g, "<url>").slice(0, 200);
+        const msg = clean(e instanceof Error ? e.message : String(e), 200);
         const reauth = e instanceof DecryptError || REAUTH.test(msg);
         const counts: Record<string, number> = {};
         const partial = (e as { counts?: Record<string, unknown> }).counts;
@@ -81,9 +91,9 @@ export const runSync: RunSync = async (user, ctx) => {
         accounts.push({ id: a.id, provider: a.provider, status: "error", counts, error: msg });
       }
     }
-    if (errors.length) return { status: "error", summary: { error: errors.join("; ").slice(0, 500), accounts } };
+    if (errors.length) return { status: "error", summary: { error: clean(errors.join("; "), 500), accounts } };
     return { status: "ok", summary: { accounts } };
   } catch (e) {
-    return { status: "error", summary: { error: (e instanceof Error ? e.message : "sync failed").slice(0, 200) } };
+    return { status: "error", summary: { error: clean(e instanceof Error ? e.message : "sync failed", 200) } };
   }
 };
