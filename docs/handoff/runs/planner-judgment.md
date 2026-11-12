@@ -80,8 +80,9 @@ Deps: none
 Owns: src/lib/agent/**, tests/planner/agent-judgment.test.ts, tests/fixtures/planner/extract-*, tests/fixtures/planner/review-*
 Status: done
 
-### 3. Placement engine and validator (pure code) — status: todo
-branch: pj-s3  batch: 1
+### 3. Placement engine and validator (pure code) — status: done
+branch: pj-s3  batch: 1  commit: 8a3f79e (RED 31dee6f, 9620b60, 154fd38 each locked; reviewer + simplicity ran; verifier FAIL at ec00eb1 (frozen buffers, local deadline−1 day) → VERDICT PASS at 8a3f79e; 1014 tests)
+API: `place(input: PlaceInput): PlaceResult`, `validate(result, input): Violation[]` (severity error|warning) from src/lib/planner/place/index.ts; types PlaceInput, PlaceResult, PlacedBlock, PlaceWarning, AtRisk, Cut, Violation, Routine, PlaceTask, PlaceProject, PlaceProfile, FrozenSession, TimedItem, Period. Soft collision → not placed, `soft-collision` warning, ref in softNeedsAnswer.
 Goal: deterministic placement per the spec's placement order, overflow rule and D7–D12, plus the validator; no DB, no I/O.
 Files: src/lib/planner/place/types.ts, place.ts, overflow.ts, validate.ts, index.ts; tests/planner/place.test.ts, tests/planner/validate.test.ts.
 Interface: `place(input: PlaceInput): PlaceResult` where PlaceInput = {window {start,end}, tz, now, frozen sessions, fixed[], soft[], routines[], tasks[], projects[], periods[], profile (best_hours, free floor), priorities rank map, estimate ratios}; PlaceResult = {blocks[{category, title, start, end, ref, label?}], warnings[{code, text, date?}], atRisk[{ref, deadline}], cuts[{stage, ref, minutes}], softNeedsAnswer[ref]}. `validate(result, input): Violation[]`.
@@ -101,7 +102,7 @@ Verifier: independent
 Verify: npm run typecheck && npm run lint && npx vitest run tests/planner/place.test.ts tests/planner/validate.test.ts
 Deps: none
 Owns: src/lib/planner/place/**, tests/planner/place.test.ts, tests/planner/validate.test.ts
-Status: todo
+Status: done
 
 ### 4. Triage, email to-dos and maintenance to-dos — status: todo
 batch: 2
@@ -215,6 +216,7 @@ Status: todo
 - 2: step 4 · 3: step 5 · 4: step 6 · 5: steps 7a, 7b (parallel) · 6: step 8
 
 ## Decisions log
+- 2026-11-12 step 3 verifier note (not blocking): frozen soft items lose their location (place.ts:61 `frozenLoc` built from input.fixed only) → step 5 fixes it test-first (FrozenSession carries location; Owns of step 5 includes this one place.ts change).
 - 2026-11-12 step 3 retry (RED 9620b60 locked, GREEN 4a83a61, review fix ec00eb1; 1002 tests): recovery tails after task blocks do not count toward the daily free floor (accepted); the task floor guard also applies at level 0 (accepted); the engine owes a full weekly base per project, so step 5's inputs.ts prorates `weeklyMinMin` by window length / 7 for windows under a week (no engine change).
 - 2026-11-12 step 3 OPEN settled (from the spec): R1 a project's base weekly minimum is protected; when it cannot be met, cut free above floor then routines to minimum first, and only then warn `project-below-minimum`; time above the minimum stays cut stage 2. R2 stage 1 cuts free time only down to the daily floor; the trailing free block after a task is never cut. R3 strengthen the AC-3.6 order test. New red phase on pj-s3 (first attempt 7c1eb61: RED 31dee6f locked, reviewer + simplicity ran). Default tz America/New_York accepted.
 - 2026-11-12 step 1 OPEN settled: todo_id TEXT accepted (matches todos.id). Answered reset on any content-hash change accepted: the hash fields (title, start, end, location, status, calendar, response) are all material. Step 4 adds the three missing store tests (bad profile patch is atomic, per-user event_triage uniqueness, updatePriority weight range) in its own red phase.
