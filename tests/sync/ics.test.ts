@@ -124,7 +124,9 @@ describe("recurrence", () => {
     expect(r).toHaveLength(3);
     expect(starts(r)).toContain("2026-01-06T15:00:00.000Z");
     expect(starts(r)).not.toContain("2026-01-06T10:00:00.000Z");
-    expect(r.find((e) => e.start === "2026-01-06T15:00:00.000Z")!.title).toBe("moved");
+    const moved = r.find((e) => e.start === "2026-01-06T15:00:00.000Z")!;
+    expect(moved.title).toBe("moved");
+    expect(moved.externalId).toBe("o:2026-01-06T10:00:00.000Z");
   });
   it("AC-2.4 STATUS:CANCELLED is dropped", () => {
     const r = parseIcs(vcal(vev("UID:x", "DTSTART:20260105T100000Z", "STATUS:CANCELLED", "SUMMARY:x")), win);
@@ -134,6 +136,21 @@ describe("recurrence", () => {
     const r = base("FREQ=SECONDLY;BYSETPOS=3;COUNT=5");
     expect(r).toHaveLength(1);
     expect(r[0].start).toBe("2026-01-05T10:00:00.000Z");
+  });
+  it("AC-2.4 unsupported BYSETPOS rule yields first instance only", () => {
+    const r = base("FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-1");
+    expect(starts(r)).toEqual(["2026-01-05T10:00:00.000Z"]);
+  });
+  it("AC-2.4 an instance exactly on UNTIL is included", () => {
+    expect(starts(base("FREQ=DAILY;UNTIL=20260107T100000Z"))).toEqual([
+      "2026-01-05T10:00:00.000Z", "2026-01-06T10:00:00.000Z", "2026-01-07T10:00:00.000Z",
+    ]);
+    expect(starts(base("FREQ=MONTHLY;INTERVAL=2;UNTIL=20260505T100000Z"))).toEqual([
+      "2026-01-05T10:00:00.000Z", "2026-03-05T10:00:00.000Z", "2026-05-05T10:00:00.000Z",
+    ]);
+    expect(starts(base("FREQ=YEARLY;INTERVAL=2;UNTIL=20280105T100000Z"))).toEqual([
+      "2026-01-05T10:00:00.000Z", "2028-01-05T10:00:00.000Z",
+    ]);
   });
   it("AC-2.4 recurring TZID events keep local time across DST", () => {
     const r = parseIcs(
@@ -145,11 +162,26 @@ describe("recurrence", () => {
   });
 });
 
+describe("text unescaping and floating time", () => {
+  it("AC-2.3 unescapes backslash-n literal and \\N", () => {
+    const [e] = parseIcs(
+      vcal(vev("UID:u", "DTSTART:20260501T100000Z", "SUMMARY:x", "DESCRIPTION:a\\\\nb\\Nc")),
+      win,
+    );
+    expect(e.description).toBe("a\\nb\nc");
+  });
+  it("AC-2.3 floating time in winter is EST (UTC-5)", () => {
+    const [e] = parseIcs(vcal(vev("UID:f", "DTSTART:20260115T090000", "SUMMARY:f")), win);
+    expect(e.start).toBe("2026-01-15T14:00:00.000Z");
+  });
+});
+
 describe("malformed input", () => {
   it.each([
     ["empty", ""],
     ["garbage", "not an ics \u0000\u0001 file"],
     ["unterminated", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z\r\nDTSTART:2026"],
+    ["unterminated with valid DTSTART", "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:z\r\nDTSTART:20260105T100000Z"],
     ["bad date", vcal(vev("UID:b", "DTSTART:garbage", "SUMMARY:b"))],
     ["no dtstart", vcal(vev("UID:n", "SUMMARY:n"))],
   ])("AC-2.5 %s returns [] without throwing", (_n, text) => {
