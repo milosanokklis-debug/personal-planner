@@ -6,6 +6,12 @@ export type CalItem = {
   end: string;
   allDay: boolean;
   status?: string;
+  eventKind?: string;
+  source?: string;
+  calendarId?: string | null;
+  calendars?: { id: string; name: string }[];
+  url?: string | null;
+  location?: string | null;
 };
 
 export type CalView = "day" | "week" | "month" | "year";
@@ -16,12 +22,24 @@ export type TimedPlacement = {
   height: number;
   lane: number;
   lanes: number;
+  /** Fractional horizontal position and width (0..1) after column expansion. */
+  left: number;
+  width: number;
+  /** Pixel position in ET wall-clock hours (DST-correct); height is at least MIN_PX. */
+  topPx: number;
+  heightPx: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
 };
+
+export type MoreEntry = { lane: number; top: number; topPx: number; count: number; ids: string[] };
 
 export type WeekDay = {
   date: string;
   allDay: CalItem[];
   timed: TimedPlacement[];
+  due: CalItem[];
+  more: MoreEntry[];
 };
 
 export type WeekLayout = { days: WeekDay[] };
@@ -167,43 +185,86 @@ export function formatTime(iso: string): string {
   return timeFmt.format(new Date(iso));
 }
 
-export function weekLayout(items: CalItem[], date: string): WeekLayout {
-  const days: WeekDay[] = weekDays(date).map((d) => ({ date: d, allDay: [], timed: [] }));
-  const sorted = [...items].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
-  for (const day of days) {
-    const s = etDayStart(day.date);
-    const e = etDayStart(addDays(day.date, 1));
-    const placed: TimedPlacement[] = [];
-    for (const it of sorted) {
-      if (it.allDay) {
-        const sd = it.start.slice(0, 10);
-        const ed = it.end.slice(0, 10);
-        if (sd <= day.date && (day.date < ed || sd === day.date)) day.allDay.push(it);
-        continue;
-      }
-      const a = Date.parse(it.start);
-      const b = Math.max(Date.parse(it.end), a);
-      if (a >= e || (b <= s && !(a === b && a === s))) continue;
-      const cs = Math.max(a, s);
-      const ce = Math.min(b, e);
-      placed.push({ item: it, top: ((cs - s) / DAY_MS) * 100, height: ((ce - cs) / DAY_MS) * 100, lane: 0, lanes: 1 });
+const MIN_PX = 22;
+const MAX_COLS = 4;
+const HOUR_MS = 3_600_000;
+
+/** Lay out one ET day: all-day, due strip, timed columns and overflow entries. */
+export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay {
+  const out: WeekDay = { date, allDay: [], timed: [], due: [], more: [] };
+  const s = etDayStart(date);
+  const e = etDayStart(addDays(date, 1));
+  const wallBase = toMs(date);
+  const sorted = [...items].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
+  const placed: TimedPlacement[] = [];
+  for (const it of sorted) {
+    const a = Date.parse(it.start);
+    const b = Math.max(Date.parse(it.end), a);
+    if (it.allDay) {
+      const sd = it.start.slice(0, 10);
+      const ed = it.end.slice(0, 10);
+      if (sd <= date && (date < ed || sd === date)) out.allDay.push(it);
+      continue;
     }
-    // cluster-based lanes
-    let cluster: TimedPlacement[] = [];
-    let laneEnds: number[] = [];
-    let clusterEnd = -Infinity;
-    const flush = () => { for (const p of cluster) p.lanes = laneEnds.length; cluster = []; laneEnds = []; };
-    for (const p of placed) {
-      if (p.top >= clusterEnd) { flush(); clusterEnd = -Infinity; }
-      let lane = laneEnds.findIndex((end) => end <= p.top);
-      if (lane < 0) { lane = laneEnds.length; laneEnds.push(0); }
-      laneEnds[lane] = p.top + p.height;
-      p.lane = lane;
-      clusterEnd = Math.max(clusterEnd, p.top + p.height);
-      cluster.push(p);
+    if (it.eventKind === "assignment" || a === b) {
+      if (a >= s && a < e) out.due.push(it);
+      continue;
     }
-    flush();
-    day.timed = placed;
+    if (a >= e || b <= s) continue;
+    if (b - a >= 24 * HOUR_MS) { out.allDay.push(it); continue; }
+    const cs = Math.max(a, s);
+    const ce = Math.min(b, e);
+    const topPx = ((etWall(cs) - wallBase) / HOUR_MS) * hourPx;
+    const realPx = ((etWall(ce) - etWall(cs)) / HOUR_MS) * hourPx;
+    const heightPx = Math.max(realPx, MIN_PX);
+    const dayPx = 24 * hourPx;
+    placed.push({
+      item: it, top: (topPx / dayPx) * 100, height: (heightPx / dayPx) * 100,
+      lane: 0, lanes: 1, left: 0, width: 1, topPx, heightPx,
+      continuesBefore: a < s, continuesAfter: b > e,
+    });
   }
-  return { days };
+  placed.sort((x, y) => x.topPx - y.topPx || y.heightPx - x.heightPx);
+  let cluster: TimedPlacement[] = [];
+  let clusterEnd = -Infinity;
+  const flush = () => {
+    if (!cluster.length) return;
+    const colEnds: number[] = [];
+    for (const p of cluster) {
+      let c = colEnds.findIndex((end) => end <= p.topPx + 1e-9);
+      if (c < 0) { c = colEnds.length; colEnds.push(0); }
+      colEnds[c] = p.topPx + p.heightPx;
+      p.lane = c;
+    }
+    const lanes = Math.min(colEnds.length, MAX_COLS);
+    const shown = cluster.filter((p) => p.lane < MAX_COLS);
+    const hidden = cluster.filter((p) => p.lane >= MAX_COLS);
+    for (const p of shown) {
+      let k = 1;
+      while (p.lane + k < lanes && !shown.some((q) =>
+        q.lane === p.lane + k && q.topPx < p.topPx + p.heightPx - 1e-9 && p.topPx < q.topPx + q.heightPx - 1e-9)) k++;
+      p.lanes = lanes;
+      p.left = p.lane / lanes;
+      p.width = k / lanes;
+    }
+    if (hidden.length) {
+      out.more.push({
+        lane: MAX_COLS - 1, top: Math.min(...hidden.map((p) => p.top)), topPx: Math.min(...hidden.map((p) => p.topPx)),
+        count: hidden.length, ids: hidden.map((p) => p.item.id),
+      });
+    }
+    out.timed.push(...shown);
+    cluster = [];
+  };
+  for (const p of placed) {
+    if (p.topPx >= clusterEnd - 1e-9) { flush(); clusterEnd = -Infinity; }
+    clusterEnd = Math.max(clusterEnd, p.topPx + p.heightPx);
+    cluster.push(p);
+  }
+  flush();
+  return out;
+}
+
+export function weekLayout(items: CalItem[], date: string, hourPx = 56): WeekLayout {
+  return { days: weekDays(date).map((d) => dayLayout(items, d, hourPx)) };
 }

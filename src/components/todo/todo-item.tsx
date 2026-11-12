@@ -47,6 +47,7 @@ export function TodoItem({ todo, onToggle }: { todo: TodoRow; onToggle: (t: Todo
           <button
             type="button"
             aria-expanded={open}
+            aria-label={`${todo.title} details`}
             aria-controls={open ? panelId : undefined}
             onClick={() => setOpen((o) => !o)}
             className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-1.5 pr-3 focus-visible:outline-2 focus-visible:outline-ring"
@@ -73,7 +74,7 @@ export function TodoItem({ todo, onToggle }: { todo: TodoRow; onToggle: (t: Todo
               rel="noopener noreferrer"
               className="inline-flex min-h-10 w-fit items-center gap-1.5 text-md text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             >
-              Open task <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+              Open task<span className="sr-only"> (opens in new tab)</span> <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
             </a>
           ) : null}
           {!todo.explainer && !href ? <p className="text-md text-muted">No extra details.</p> : null}

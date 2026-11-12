@@ -4,11 +4,14 @@ import Link from "next/link";
 import { calHref, hoursOf, isDone, isSession, longDay } from "@/components/calendar/format";
 import { navigate, rangeLabel, weekLayout } from "@/components/calendar/layout";
 import type { CalItem, CalView } from "@/components/calendar/layout";
+import { DayView } from "@/components/calendar/day-view";
+import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
 import { MonthGrid } from "@/components/calendar/month-grid";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DaySession } from "@/lib/todos";
 import { cn } from "@/lib/utils";
 
 export type CalendarViewProps = {
@@ -16,12 +19,15 @@ export type CalendarViewProps = {
   date: string;
   today: string;
   items: CalItem[];
+  sessions?: DaySession[];
+  explicitView?: boolean;
 };
 
-const TABS: { view: Exclude<CalView, "day">; label: string }[] = [
-  { view: "week", label: "Weekly" },
-  { view: "month", label: "Monthly" },
-  { view: "year", label: "Yearly" },
+const TABS: { view: CalView; label: string }[] = [
+  { view: "day", label: "Day" },
+  { view: "week", label: "Week" },
+  { view: "month", label: "Month" },
+  { view: "year", label: "Year" },
 ];
 
 function weekStats(items: CalItem[], date: string) {
@@ -39,22 +45,31 @@ function weekStats(items: CalItem[], date: string) {
   };
 }
 
-export function CalendarView({ view, date, today, items }: CalendarViewProps) {
+export function CalendarView({ view, date, today, items, sessions = [], explicitView = true }: CalendarViewProps) {
   const stats = weekStats(items, date);
   const stat = [
-    { label: "Events this week", value: String(stats.events) },
+    { label: view === "day" ? "Events this day" : "Events this week", value: String(stats.events) },
     { label: "Planned hours", value: `${Math.round(stats.hours * 10) / 10} h` },
     { label: "Sessions done", value: String(stats.done) },
   ];
-  const nav = "size-9 border border-border-strong";
+  const nav = "size-10 border border-border-strong";
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div
+      className={cn("flex min-w-0 flex-col gap-6", !explicitView && "max-md:invisible")}
+      data-pending={explicitView ? undefined : ""}
+    >
+      {!explicitView && (
+        <noscript>
+          <style>{"[data-pending]{visibility:visible !important}"}</style>
+        </noscript>
+      )}
+      {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
+      <div className="grid grid-cols-3 gap-2 md:gap-4">
         {stat.map((s) => (
-          <Card key={s.label} variant="stat" className="gap-1">
-            <CardDescription>{s.label}</CardDescription>
-            <p className="text-xl font-semibold">{s.value}</p>
+          <Card key={s.label} variant="stat" className="gap-1 max-md:p-3">
+            <CardDescription className="max-md:text-xs">{s.label}</CardDescription>
+            <p className="text-lg font-semibold md:text-xl">{s.value}</p>
           </Card>
         ))}
       </div>
@@ -75,7 +90,7 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
             </Link>
             <Link
               href={calHref(view, today)}
-              className={cn(buttonVariants({ variant: "outline" }), "rounded-pill")}
+              className={cn(buttonVariants({ variant: "outline" }), "min-h-10 rounded-pill")}
             >
               Today
             </Link>
@@ -98,7 +113,7 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
                     href={calHref(t.view, date)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex items-center justify-center rounded-pill border border-transparent px-4 py-1.5 text-md font-medium whitespace-nowrap text-muted transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+                      "inline-flex items-center justify-center rounded-pill border border-transparent px-4 py-2 min-h-10 text-md font-medium whitespace-nowrap text-muted transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
                       active && "border-border-strong bg-surface-2 text-foreground",
                     )}
                   >
@@ -111,7 +126,7 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
         </CardHeader>
 
         <CardContent className="min-w-0">
-          {items.length === 0 && (
+          {items.length === 0 && sessions.length === 0 && (
             <p
               data-testid="calendar-empty"
               className="mb-4 rounded-lg border border-dashed border-border-strong px-4 py-3 text-md text-muted"
@@ -127,8 +142,10 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
             <MonthGrid items={items} date={date} today={today} />
           ) : view === "year" ? (
             <YearGrid items={items} date={date} today={today} />
+          ) : view === "day" ? (
+            <DayView items={items} date={date} today={today} sessions={sessions} />
           ) : (
-            <WeekGrid items={items} date={date} today={today} single={view === "day"} />
+            <WeekGrid items={items} date={date} today={today} />
           )}
         </CardContent>
       </Card>

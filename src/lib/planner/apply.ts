@@ -141,11 +141,20 @@ export function applyDeterministic(
   userId: string,
   sessions: { goal_id: string; title: string; start: string; end: string }[],
 ): number {
+  if (sessions.length === 0) return 0;
+  // Every created session gets one linked to-do, whatever day it falls on.
   const ins = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'deterministic')`,
   );
+  const insT = db.prepare(
+    `INSERT INTO todos(id,user_id,session_id,goal_id,title,explainer,priority) VALUES(?,?,?,?,?,?,1)`,
+  );
   db.transaction(() => {
-    for (const s of sessions) ins.run(randomUUID(), userId, s.goal_id, s.title, s.start, s.end);
+    for (const s of sessions) {
+      const id = randomUUID();
+      ins.run(id, userId, s.goal_id, s.title, s.start, s.end);
+      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), `${s.title}: part of your plan for ${new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "America/New_York" }).format(new Date(s.start))}.`.slice(0, 500));
+    }
   })();
   return sessions.length;
 }

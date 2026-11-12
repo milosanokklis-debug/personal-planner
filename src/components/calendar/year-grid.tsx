@@ -17,7 +17,7 @@ export function YearGrid({ items, date, today }: { items: CalItem[]; date: strin
           <h3 className="text-md font-semibold">
             <Link
               href={calHref("month", first)}
-              className="w-fit rounded-md outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="inline-flex min-h-6 w-fit items-center rounded-md outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-ring/80"
             >
               {monthName(first)}
             </Link>
@@ -39,8 +39,8 @@ export function YearGrid({ items, date, today }: { items: CalItem[]; date: strin
                       aria-label={dayLabel(cell.date, dayItems)}
                       aria-current={isToday ? "date" : undefined}
                       className={cn(
-                        "relative flex h-7 items-center justify-center rounded-full text-xs outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/60",
-                        cell.muted ? "text-subtle" : "text-muted",
+                        "relative flex h-7 items-center justify-center rounded-full text-xs outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/80",
+                        cell.muted ? "text-muted" : "text-foreground",
                         isToday && "ring-2 ring-accent",
                       )}
                     >

@@ -58,7 +58,7 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   const today = etDay(now.toISOString());
   carryOver(db, userId, today);
   const sessions = (
-    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? ORDER BY "start"`).all(userId) as {
+    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? AND status <> 'skipped' ORDER BY "start"`).all(userId) as {
       id: string;
       title: string;
       start: string;
@@ -87,6 +87,31 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   if (unsched.length) groups.push({ key: "unscheduled", title: "Unscheduled", session: null, todos: unsched });
   if (carried.length) groups.push({ key: "carried", title: "Carried over", session: null, todos: carried });
   return { today, groups };
+}
+
+export type DaySession = { id: string; title: string; start: string; end: string; status: string; todos: TodoRow[] };
+
+/** UTC ISO instant of ET midnight starting dayISO (DST-correct; midnight is 04:00Z in EDT, 05:00Z in EST). */
+function etMidnightISO(dayISO: string): string {
+  const edt = Date.parse(`${dayISO}T04:00:00Z`);
+  return new Date(etDay(new Date(edt).toISOString()) === dayISO ? edt : edt + 3_600_000).toISOString();
+}
+
+/** Read-only: the user's non-skipped sessions starting on dayISO (ET), each with its to-dos. No carryOver. */
+export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): DaySession[] {
+  const lo = etMidnightISO(dayISO);
+  const hi = etMidnightISO(new Date(Date.parse(`${dayISO}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10));
+  const sessions = db
+    .prepare(
+      `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? ORDER BY "start"`,
+    )
+    .all(userId, lo, hi) as Omit<DaySession, "todos">[];
+  if (!sessions.length) return [];
+  const marks = sessions.map(() => "?").join(",");
+  const todos = db
+    .prepare(`SELECT * FROM todos WHERE user_id=? AND session_id IN (${marks}) ORDER BY created_at, rowid`)
+    .all(userId, ...sessions.map((s) => s.id)) as TodoRow[];
+  return sessions.map((s) => ({ ...s, todos: todos.filter((t) => t.session_id === s.id) }));
 }
 
 const STR = (v: unknown, max: number) => typeof v === "string" && v.length >= 1 && v.length <= max;
