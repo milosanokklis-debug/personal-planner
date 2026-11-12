@@ -183,3 +183,4 @@ Status: todo
 - Boundaries stored in prefs.planner.boundaries (structured, for the slot finder), edited on the Memory page.
 - Assistant rate limit 30/hour/user to bound API spend (sensible default).
 - No get_usage tool: logged, continue.
+- Batch 1 merged (aa1f05a, no conflicts; verify.sh 241 tests + build pass). Guard blocks deleting worktree-agent-* branches (same as core); left for the owner: worktree-agent-a7c66175620cc128f, -aa3c7d2586e1aa5e7, -a3ef1c0794bee696e, -a54998d7adc634a84, -a06cb9fae46523548.
