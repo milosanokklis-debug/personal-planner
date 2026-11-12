@@ -210,7 +210,14 @@ Verifier: independent
 Verify: npx vitest run tests/sync/accounts-page.test.tsx && npm run typecheck && npm run lint && npm run build
 Deps: 8, 9
 Owns: src/app/(app)/accounts/**, tests/sync/accounts-page.test.tsx, docs/screenshots/sync/**
-Status: doing (batch 5, sup-sync checkout)
+Status: doing (batch 5, built at 44766dd: tests/typecheck/lint/build pass, reviewer+simplicity+design-auditor ran; independent verifier NOT run yet)
+
+## Handoff
+- Stopped: usage limit reached (2026-11-12).
+- Next: spawn kit-code:verifier for step 10 (commit 44766dd, AC-10.x); then Finish (full-branch reviewer + simplicity + verify.sh, whole-branch verifier, verdict record, `gh pr ready`, automerge/merge).
+- Finish follow-ups: run.ts:70 reauth via regex → typed errors; accounts/data.ts duplicates GET loader; gmail.ts 403 refetch; extract.ts tz helpers duplicate ics.ts; docs/setup-google.md labels vs real page; DNS-rebinding note in PR body; banners/sheet/dialog not yet seen in a real browser.
+- Branch sup-sync, draft PR https://github.com/milosanokklis-debug/personal-planner/pull/9. No open questions.
+- Pickup: `/kit-core:supervise sync`
 
 ## Batches (plan)
 - Batch 1: steps 1, 2, 3 (parallel, worktrees).
