@@ -1,13 +1,22 @@
-// Non-functional stub: exists so tests/core/calendar.test.ts fails on assertions, not imports.
-
 import type { Db } from "@/lib/db";
 import type { CalItem } from "@/components/calendar/layout";
 
-export function loadCalendarItems(
-  _db: Db,
-  _userId: string,
-  _fromISO: string,
-  _toISO: string,
-): CalItem[] {
-  return [];
+type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string };
+
+export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string): CalItem[] {
+  const events = db
+    .prepare(`SELECT id, title, "start", "end", all_day FROM events WHERE user_id = ? AND "start" < ? AND "end" > ?`)
+    .all(userId, toISO, fromISO) as Row[];
+  const sessions = db
+    .prepare(`SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ?`)
+    .all(userId, toISO, fromISO) as Row[];
+  const out: CalItem[] = [
+    ...events.map((r): CalItem => ({
+      id: r.id, kind: "event", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: !!r.all_day,
+    })),
+    ...sessions.map((r): CalItem => ({
+      id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status,
+    })),
+  ];
+  return out.sort((a, b) => a.start.localeCompare(b.start));
 }
