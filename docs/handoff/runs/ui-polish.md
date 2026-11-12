@@ -29,7 +29,7 @@ Pre-flight: gh auth ok; ls-remote ok; Basic Memory ok; orchestrator probe: coder
 - planner-judgment runs in parallel and will add a layer toggle and question cards to the calendar after this part lands.
 
 ## Steps
-### 1. "Before" screenshots — status: todo
+### 1. "Before" screenshots — status: done (commit 202874b)
 Goal: capture the current state (unmodified code) for the PR.
 Files: docs/screenshots/ui-polish/before-{week,day}-{desktop,phone}.png.
 Accept:
@@ -41,7 +41,7 @@ Verify: ls docs/screenshots/ui-polish/before-*
 Deps: none
 Owns: docs/screenshots/ui-polish/**
 
-### 2. Solid colour palette and session style — status: todo
+### 2. Solid colour palette and session style — status: done (commit 43b69fc, RED 1fbd247 locked)
 Goal: D1–D2. Opaque event/session fills with AA text; solid today/band tokens; month/year dots and chips follow.
 Files: src/components/calendar/tone.ts, item-chip.tsx, month-grid.tsx, year-grid.tsx, time-grid.tsx (colour classes only), src/app/globals.css (tokens), tests/core/calendar-tone.test.ts (new).
 Accept:
