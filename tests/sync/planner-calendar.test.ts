@@ -55,8 +55,12 @@ function addSession(id: string, h: number, status = "planned", ext: string | nul
   db.prepare("INSERT INTO planned_sessions(id,user_id,title,start,end,status,external_event_id) VALUES(?,?,?,?,?,?,?)").run(id, user, `Study ${id}`, T(h), T(h + 1), status, ext);
   return { id, title: `Study ${id}`, start: T(h), end: T(h + 1), status, external_event_id: ext };
 }
-const write = async (sessions: ReturnType<typeof addSession>[]) =>
-  (await import("@/lib/integrations/google/planner-calendar")).writePlannedSessions(db, { id: U }, sessions);
+const write = async (sessions: { id: string; title: string; start: string; end: string }[]) =>
+  (await import("@/lib/integrations/google/planner-calendar")).writePlannedSessions(
+    { id: U },
+    sessions.map(({ id, title, start, end }) => ({ id, title, start, end })),
+    { db },
+  );
 
 beforeAll(async () => {
   process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), "pcal-")), "t.db");
@@ -97,6 +101,7 @@ describe("AC-5.5 writePlannedSessions", () => {
     const s2 = addSession("s2", 11);
     const r = await write([s1, s2]);
     expect(r).toMatchObject({ status: "ok", created: 2, updated: 0, deleted: 0 });
+    expect(r.errors).toEqual([]);
     const cc = by("POST", /^\/calendar\/v3\/calendars$/);
     expect(cc).toHaveLength(1);
     expect(cc[0].body.summary).toBe("Planner");
@@ -181,11 +186,16 @@ describe("AC-5.5 writePlannedSessions", () => {
     expect(by("POST", /^\/calendar\/v3\/calendars$/)).toHaveLength(0);
   });
 
-  it("AC-5.5 deletes the Google event for skipped sessions and clears external_event_id", async () => {
+  it("AC-5.5 deletes the Google event for sessions skipped in the DB and clears external_event_id", async () => {
     await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
     stub();
-    const s = addSession("s1", 9, "skipped", "gev-1");
-    const r = await write([s]);
+    addSession("s1", 9, "skipped", "gev-1");
+    const s2 = addSession("s2", 9, "planned", "gev-2");
+    plannerEvents = [
+      { id: "gev-1", summary: "Study s1", start: { dateTime: T(9) }, end: { dateTime: T(10) }, extendedProperties: { private: { plannerSessionId: "s1" } } },
+      { id: "gev-2", summary: "Study s2", start: { dateTime: T(9) }, end: { dateTime: T(10) }, extendedProperties: { private: { plannerSessionId: "s2" } } },
+    ];
+    const r = await write([s2]);
     expect(r).toMatchObject({ status: "ok", created: 0, updated: 0, deleted: 1 });
     expect(by("DELETE", /\/events\/gev-1$/)).toHaveLength(1);
     expect(session("s1").external_event_id).toBeNull();
@@ -237,7 +247,7 @@ describe("AC-5.5 writePlannedSessions", () => {
     const r = await write([s]);
     expect(by("POST", /\/events$/)).toHaveLength(1);
     expect(r.status).toBe("error");
-    expect(typeof r.error).toBe("string");
+    expect(Array.isArray(r.errors) && r.errors.length > 0).toBe(true);
     expect(session("s1").external_event_id).toBeNull();
   });
 });

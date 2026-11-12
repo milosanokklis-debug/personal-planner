@@ -162,9 +162,11 @@ describe("planner host preference contract", () => {
     getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,start,end,status) VALUES(?,?,?,?,?,?)")
       .run("s1", "u1", "Study", "2026-03-12T09:00:00.000Z", "2026-03-12T10:00:00.000Z", "planned");
     const { writePlannedSessions } = await import("@/lib/integrations/google/planner-calendar");
-    const r = await writePlannedSessions(getDb(), { id: "u1" }, [
-      { id: "s1", title: "Study", start: "2026-03-12T09:00:00.000Z", end: "2026-03-12T10:00:00.000Z", status: "planned", external_event_id: null },
-    ]);
+    const r = await writePlannedSessions(
+      { id: "u1" },
+      [{ id: "s1", title: "Study", start: "2026-03-12T09:00:00.000Z", end: "2026-03-12T10:00:00.000Z" }],
+      { db: getDb() },
+    );
     expect(r.status).toBe("ok");
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((c) => c.auth === "Bearer tok-g2")).toBe(true);
