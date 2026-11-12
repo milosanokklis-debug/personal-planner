@@ -1,5 +1,6 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
+import { startPlanRun } from "../start-run";
 import { getDb } from "@/lib/db";
 import { addIcsAccount } from "@/lib/integrations/ics-source";
 
@@ -12,6 +13,7 @@ export async function POST(req: Request, _ctx?: unknown) {
   const label = typeof b.label === "string" && b.label.trim() ? b.label.trim().slice(0, 80) : undefined;
   try {
     const { id } = await addIcsAccount(getDb(), u.id, { url: b.url.trim(), label });
+    startPlanRun(u);
     return json({ id }, 201);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "invalid request" }, 400);

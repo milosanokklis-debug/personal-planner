@@ -48,8 +48,9 @@ const TRIAGE: [string, string, string][] = [
 ];
 
 /** Hash (`withTriage` false leaves out triage answers, rules and questions) of ids + updated_at of everything the planner reads, plus the settings and memories it uses. */
-export function changeHash(db: Db, userId: string, withTriage = true): string {
+export function changeHash(db: Db, userId: string, withTriage = true, windowEnd = 0): string {
   const h = createHash("sha256");
+  h.update(`window:${windowEnd}`);
   for (const [t, cols, order] of withTriage ? [...WATCHED, ...TRIAGE] : WATCHED) {
     if (!hasTable(db, t)) continue;
     h.update(t);

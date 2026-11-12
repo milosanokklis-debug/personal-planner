@@ -1,5 +1,6 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
+import { startPlanRun } from "../start-run";
 import { getDb } from "@/lib/db";
 import { addCanvasAccount } from "@/lib/integrations/canvas";
 
@@ -16,6 +17,7 @@ export async function POST(req: Request, _ctx?: unknown) {
       baseUrl: str(b.baseUrl),
       token: str(b.token),
     });
+    startPlanRun(u);
     return json({ id }, 201);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "invalid request" }, 400);
