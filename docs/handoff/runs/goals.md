@@ -118,7 +118,7 @@ Verifier: standard
 Verify: npx vitest run tests/goals && npm run typecheck && npm run lint && npm run build
 Deps: 3
 Owns: src/app/(app)/todo/**, src/components/todo/**, src/components/streak/**, tests/goals/todo-ui.test.tsx
-Status: done, NOT yet merged (1d622a0, branch goals-step5, based on 46963dd; reviewer + auditor ran, no blockers)
+Status: done (1d622a0, merged at 2b6b914; reviewer + auditor ran, no blockers)
 
 ### 6. End-to-end check and polish
 Goal: prove "goals entered through the UI appear in the DB in the shape the planner reads; to-dos check off and update streaks across days/timezone". Run the app against a temp DB, sign in via a test session row, add goals through the UI, check off to-dos on two ET days, confirm DB rows and streaks, fix defects, take desktop and phone screenshots.
