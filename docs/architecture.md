@@ -12,8 +12,8 @@
   `startScheduler()` unless `DISABLE_SCHEDULER=1`.
 - Auth gate: `src/proxy.ts` redirects to `/login` when the `session` cookie is missing for
   `/calendar /todo /goals /accounts /assistant /memory /settings`, and slides the 30-day cookie.
-  Its matcher only covers those pages plus `/api/auth/sessions`. `/login`, `/privacy` and `/terms` are public. Any other API route (for example
-  `/api/runs`, `/api/integrations/*`) is NOT guarded by the proxy and must check auth itself.
+  Its matcher only covers those pages. `/login`, `/privacy` and `/terms` are public. API routes are NOT guarded by the proxy,
+  including `/api/auth/sessions`, `/api/runs` and `/api/integrations/*`; each one must check auth itself (`getSession` or `requireApiUser`, 401 JSON).
 - Login is Google OAuth (arctic, scopes `openid email profile`) restricted to `ALLOWED_EMAILS`. There is no app 2FA (removed; use Google 2-Step Verification). See section 5.
 
 ## 2. Database
@@ -28,7 +28,7 @@ timestamps are ISO-8601 UTC strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')` defa
   transaction, recorded in `_migrations`. Applied files are never re-run.
 - Naming: `core-0001-init.sql` (core), then each part adds NEW files only: `sync-0001-*.sql`,
   `planner-0001-*.sql`, `goals-0001-*.sql`, `auth-0001-*.sql`. Never edit `core-0001-init.sql` or any applied file; change
-  schema with a new `ALTER TABLE`/`CREATE TABLE` file. Plain `.sort()` order means `auth-*` < `core-*` < `goals-*` < `planner-*` < `sync-*`;
+  schema with a new `ALTER TABLE`/`CREATE TABLE` file. `migrate()` sorts `auth-*` right after `core-*` (it maps `auth-` to `core-~`), so the order is `core-*` < `auth-*` < `goals-*` < `planner-*` < `sync-*`;
   do not make a new file depend on another part's new file.
 
 ### Tables (from `core-0001-init.sql`, plus later files)
@@ -147,7 +147,8 @@ Sessions: an httpOnly cookie `session`, 30-day sliding expiry, hard cap of 90 da
 
 - `GET /api/auth/google` and `GET /api/auth/google/callback`: login.
 - `POST /api/auth/signout`: sign out.
-- `GET /api/auth/sessions`: list the user's signed-in devices. `POST /api/auth/sessions`: revoke one. Shown in Settings > Security.
+- `GET /api/auth/sessions`: list the user's signed-in devices. Shown in Settings > Security.
+- `POST /api/auth/sessions` (same-origin check, then 401 if signed out). Body `{id}` revokes one of the user's sessions: 400 if it is the current session, 404 if it is not the user's. Body `{allOthers:true}` revokes every session except the current one.
 
 `/privacy` and `/terms` are public pages. They show `SUPPORT_EMAIL` (read per request).
 
