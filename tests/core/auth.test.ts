@@ -202,9 +202,9 @@ describe("google sign-in", () => {
 
 describe("sessions", () => {
   it("AC-5.5 getCurrentUser returns user for valid cookie", async () => {
-    // Returns the user regardless of mfa_verified_at until step 6 adds the 2FA gate
-    // (getSession exposes mfaVerifiedAt for that).
+    // getCurrentUser() returns null unless the session has passed 2FA (mfa_verified_at set).
     seedSession(new Date(Date.now() + DAY).toISOString());
+    db.prepare("UPDATE auth_sessions SET mfa_verified_at=? WHERE token_hash=?").run(new Date().toISOString(), sha256("tok"));
     jar.set("session", "tok");
     h.reqHeaders = new Headers({ cookie: "session=tok" });
     const { getCurrentUser } = await import("@/lib/auth/session");
