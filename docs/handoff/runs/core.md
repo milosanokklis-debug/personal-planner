@@ -112,7 +112,7 @@ Verifier: independent
 Verify: npx vitest run tests/core/auth.test.ts && scripts/verify.sh
 Deps: 2, 3
 Owns: src/lib/auth/**, src/app/api/auth/**, src/app/login/**, src/middleware.ts, src/proxy.ts, tests/core/auth.test.ts
-Status: todo
+Status: done (batch 3, branch: worktree-agent-a9a6196f33dc75605, commit f9e4c54, red 003cb52, VERDICT PASS; minor test gaps: oauth_failed paths, Secure cookie flag → step 6)
 
 ### 6. Two-factor auth (TOTP), recovery codes, trusted devices
 Goal: every user passes TOTP 2FA after Google sign-in. First login forces enrollment (QR + manual key, confirm with a code, then show 10 one-time recovery codes once). Later logins ask for a code or a recovery code, with a "Trust this device for 30 days" checkbox. Settings › Security lists trusted devices (label from user agent, created, last used) with Revoke and Revoke all, and lets the user regenerate recovery codes. No SMS.
@@ -149,7 +149,7 @@ Verifier: standard
 Verify: npx vitest run tests/core/scheduler.test.ts && scripts/verify.sh
 Deps: 3
 Owns: src/lib/scheduler/**, src/lib/integrations/index.ts, src/lib/planner/index.ts, src/instrumentation.ts, tests/core/scheduler.test.ts
-Status: todo
+Status: done (batch 3, branch: worktree-agent-a3b40945d3fd7a28e, commit 6eecf78, red 816a917, lock checked by supervisor; stale running rows >30 min become error)
 
 ### 8. App shell, placeholder pages, run-now API
 Goal: the Northlane sidebar dashboard: left sidebar (brand mark, nav to Calendar, To-do, Goals, Accounts, Assistant, Memory, Settings, user menu with sign-out), top bar with page title (34px/700); responsive (sidebar collapses to a sheet/drawer under 768px). Placeholder pages; Settings has a white pill "Run now" button and a recent-runs list; `/api/runs` for run-now and recent runs.
@@ -218,4 +218,5 @@ Status: todo
 - 2026-11-12 Step 6 is the only step after step 1 that may edit package.json (adds `qrcode`); its batch-mates (8, 9) never touch it.
 - 2026-11-12 Step 3 needs-decision: AC-3.5's test inserts invalid kinds ('fact', 'k'), so memories.kind and agent_runs.kind lost their CHECKs. Decision: the schema is unreleased, so core-0001-init.sql itself gets the CHECKs (no follow-up migration). After the batch 2 merge, a fresh orchestrator runs a new red phase (fix AC-3.5 data to valid kinds and add CHECK tests for memories.kind and agent_runs.kind), then green. Step 3's independent verifier runs after that.
 - 2026-11-12 Step 3 leftovers assigned: migrations dir must resolve in the standalone build (step 10 copies src/lib/db/migrations into the image and sets the path); migrate on startup belongs in src/instrumentation.ts (step 7).
+- 2026-11-12 Next 16 uses src/proxy.ts (not middleware.ts). Step 5 leftovers assigned to step 6 (owns proxy + lib/auth): 2FA gate in requireUser and proxy; refresh the session cookie maxAge in the proxy so expiry slides; test for the ?error=oauth_failed path. Step 5's red tests were tightened in a second test-only commit (003cb52) before green; accepted.
 - inbox 05:10: DECISION website only → PWA manifest dropped (old AC-6.3 removed). DECISION Northlane UI (Kombai ref) → tokens measured from the live page into Decided; shell is a sidebar dashboard; calendar gets Weekly/Monthly/Yearly tabs, week band, blurred stat cards.
