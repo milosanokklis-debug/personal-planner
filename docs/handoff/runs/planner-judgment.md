@@ -166,8 +166,8 @@ Also (push-review minors on step 5): untriaged events (no event_triage row, e.g.
 Owns: src/app/api/questions/**, src/app/api/planner/**, src/app/api/priorities/**, src/app/api/todos/**, tests/judgment/api.test.ts, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/todos/email.ts, tests/judgment/step6-leftovers.test.ts
 Status: done
 
-### 7a. UI: questions inbox, nav badge, Day-view cards, calendar layers and event class — status: todo
-branch: pj-s7a  batch: 5
+### 7a. UI: questions inbox, nav badge, Day-view cards, calendar layers and event class — status: done
+branch: pj-s7a  batch: 5  commit: 88ebfd0 (RED 7b90a25; fixture-only change in green accepted: 5 events moved to distinct hours because MAX_COLS=4 hid one, assertions unchanged; reviewer + simplicity + design-auditor (code) ran; 1207 tests). Known: layer param not kept on drill-down from month/year/week/mini-month; no browser check yet (step 8 screenshots).
 Goal: D17/D19 in the UI.
 Files: src/app/(app)/questions/page.tsx, src/components/questions/** (card, card stack, answer buttons + free text), src/components/shell/{nav-items.ts,sidebar-nav.tsx,mobile-nav.tsx}, src/app/(app)/layout.tsx (open-question count badge on Questions; Priorities nav item), src/components/calendar/** (layer toggle My plan / All events, greyed-by-class rendering, tentative dashed ask, class + reason + three buttons in event detail, question card stack on the Day view), src/components/calendar/data.ts (join event_triage), tests/judgment/questions-ui.test.tsx, tests/core/calendar*.test.ts (update only where layers change behaviour).
 Accept:
@@ -181,10 +181,10 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/judgment/questions-ui.test.tsx tests/core
 Deps: 6
 Owns: src/app/(app)/questions/**, src/components/questions/**, src/components/shell/nav-items.ts, src/components/shell/sidebar-nav.tsx, src/components/shell/mobile-nav.tsx, src/app/(app)/layout.tsx, src/components/calendar/**, tests/judgment/questions-ui.test.tsx, tests/core/calendar*
-Status: todo
+Status: done
 
-### 7b. UI: profile on Memory page, Priorities page, To-do grouping — status: todo
-branch: pj-s7b  batch: 5
+### 7b. UI: profile on Memory page, Priorities page, To-do grouping — status: done
+branch: pj-s7b  batch: 5  commit: 7ca4a60 (RED def9c3e → tightened 9eb60ea, locked; type-only fixes in tests/goals/todo-ui and todo-anytime-ui; reviewer + simplicity + design-auditor (code) ran; 1204 tests ×2; memory-page focus test made deterministic). Left for step 8: Gmail link not restricted to https://mail.google.com; profile "learned preferences" field is a guess with no writer → show active preference memories instead; add-priority button disabled with empty name gives no hint.
 Goal: D13, D20 and the brief's to-do layout.
 Files: src/app/(app)/memory/** (structured, editable profile section above memories), src/app/(app)/priorities/** (rank areas, weight 1–5, notes, reorder), src/components/todo/**, src/app/(app)/todo/**, src/lib/todos/index.ts (view data: email/maintenance todos with link, due, priority, explainer card; grouped by scheduled session; unscheduled → "Anytime today"), tests/judgment/profile-priorities-ui.test.tsx, tests/**/todo* (update).
 Accept:
@@ -197,7 +197,7 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/judgment/profile-priorities-ui.test.tsx tests/core
 Deps: 6
 Owns: src/app/(app)/memory/**, src/app/(app)/priorities/**, src/components/todo/**, src/app/(app)/todo/**, src/lib/todos/index.ts, tests/judgment/profile-priorities-ui.test.tsx, tests/**/todo*
-Status: todo
+Status: done
 
 ### 8. End-to-end fixtures, docs/agent.md, screenshots — status: todo
 batch: 6
