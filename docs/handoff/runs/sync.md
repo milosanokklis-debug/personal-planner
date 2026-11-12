@@ -111,7 +111,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/google-oauth.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1, 2
 Owns: src/lib/integrations/google/oauth.ts, src/lib/integrations/google/tokens.ts, src/lib/integrations/accounts.ts, src/app/api/integrations/google/**, tests/sync/google-oauth.test.ts, tests/sync/fixtures/google/oauth/**
-Status: doing (batch 2, in sup-sync checkout)
+Status: done (batch 2, sup-sync; red b8318b8/2a2ea13/3229320, head fc1b5c5; VERDICT PASS on re-run; verify.sh 297 tests pass)
 
 ### 5. Google Calendar sync and the Planner calendar
 Goal: import the chosen calendars of each Google account incrementally, and write planned sessions to a dedicated "Planner" calendar.
@@ -128,7 +128,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/google-calendar.test.ts tests/sync/planner-calendar.test.ts && npm run typecheck && npm run lint
 Deps: 4
 Owns: src/lib/integrations/google/calendar.ts, src/lib/integrations/google/planner-calendar.ts, tests/sync/google-calendar.test.ts, tests/sync/planner-calendar.test.ts, tests/sync/fixtures/google/calendar/**
-Status: todo
+Status: doing (batch 3)
 
 ### 6. Gmail sync and deadline extraction
 Goal: incremental read-only Gmail import per Google account with candidate deadlines/events extracted.
@@ -144,7 +144,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/gmail.test.ts tests/sync/extract.test.ts && npm run typecheck && npm run lint
 Deps: 4
 Owns: src/lib/integrations/google/gmail.ts, src/lib/integrations/extract.ts, tests/sync/gmail.test.ts, tests/sync/extract.test.ts, tests/sync/fixtures/google/gmail/**
-Status: todo
+Status: doing (batch 3)
 
 ### 7. Canvas, ICS calendars and the academic calendar
 Goal: sources that are not Google OAuth: Canvas (feed primary, REST optional), any secret ICS calendar, and the college academic calendar.
@@ -161,7 +161,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/canvas.test.ts tests/sync/ics-source.test.ts tests/sync/academic.test.ts && npm run typecheck && npm run lint
 Deps: 1, 2
 Owns: src/lib/integrations/canvas.ts, src/lib/integrations/ics-source.ts, src/lib/integrations/academic.ts, tests/sync/canvas.test.ts, tests/sync/ics-source.test.ts, tests/sync/academic.test.ts, tests/sync/fixtures/canvas/**, tests/sync/fixtures/academic/**
-Status: todo
+Status: doing (batch 3)
 
 ### 8. runSync orchestration and public exports
 Goal: replace the runSync stub: run every active source of the user, record per-account status, and export runSync and writePlannedSessions from src/lib/integrations/index.ts.
@@ -234,4 +234,6 @@ Status: todo
 - Step 1 OPEN (simplicity: drop 3-state result / linked_account_id, reuse core upsertEvent): keep as specified — callers need the result for counts, and core's upsertEvent always bumps updated_at (breaks idempotency check). Follow-ups for step 4: unlink deletes academic mirror events; callers pass only the user's own linked_account_id.
 - Step 2 OPEN (DNS rebinding between check and fetch): accept for now (B) — sign-in is allowlisted and URLs are the user's own feeds; noted as a follow-up (pin the address with node:https `lookup`) in the PR body.
 - Batch 1 merged into sup-sync (cd6791e, 7178940, 953de6b; verify.sh 277 tests + build pass). Worktrees removed; merged branches worktree-agent-{a053ed34dd9ca6623,ae1f3203a6eaa5295,aae955e3c2491ed53} left: kit hook blocks branch deletion for agents (owner can `git branch -d` them).
+- Step 4 OPEN (red commit b8318b8 only added ALLOWED_EMAILS test setup after 3ff6bf7): accepted (A) — setup only, no assertion changed. Follow-up fix sent: require granted scopes (granular consent) and store rotated refresh tokens, new test file tests/sync/google-oauth-scopes.test.ts. Duplicated linkClient/safeEq vs src/lib/auth (core-owned) left as is.
+- Step 4 verifier FAIL #1 (bdcd816): vacuous AC-4.3 relink test (fixture lacked required scopes) and two UPDATEs in tokens.ts without user_id. Decision: test is wrong → new red for AC-4.3 with a full-scope fixture; add user_id filters. Fresh orchestrator sent.
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
