@@ -59,6 +59,11 @@ function withYear(m: number, d: number, today: Ymd): Ymd {
   return c;
 }
 
+function validYmd(c: Ymd): boolean {
+  const d = new Date(Date.UTC(c.y, c.m - 1, c.d));
+  return c.m >= 1 && c.m <= 12 && d.getUTCFullYear() === c.y && d.getUTCMonth() === c.m - 1 && d.getUTCDate() === c.d;
+}
+
 function findDate(text: string, today: Ymd): Ymd | null {
   let m: RegExpMatchArray | null;
   if ((m = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/))) return { y: +m[1], m: +m[2], d: +m[3] };
@@ -96,7 +101,7 @@ export function extractCandidates(text: string, ref: Date, tz = "America/New_Yor
   const day = findDate(text, { y: p.y, m: p.m, d: p.d });
   if (!day) return [];
   const t = findTime(text) ?? (kind === "deadline" ? { h: 23, mi: 59 } : { h: 9, mi: 0 });
+  if (!validYmd(day)) return [];
   const date = localToUtc(day, t.h, t.mi, tz);
-  if (Number.isNaN(date.getTime())) return [];
   return [{ kind, title: text.trim().slice(0, 120), date: date.toISOString(), confidence: 0.6 }];
 }
