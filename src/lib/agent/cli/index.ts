@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 export type Plan = {
   sessions: {
@@ -239,11 +239,38 @@ function fromEnvelope(stdout: string): PlanResult {
 
 const MAX_OUT = 5 * 1024 * 1024;
 const MAX_ERR = 64 * 1024;
+/** Dedicated Claude config dir for backend spawns: never the host's own ~/.claude or the parent's CLAUDE_CONFIG_DIR. */
+function claudeConfigDir(): string {
+  const set = process.env.PLANNER_CLAUDE_CONFIG_DIR;
+  if (set) return resolve(set);
+  const db = process.env.DATABASE_PATH;
+  const dir = db && db !== ":memory:" ? dirname(db) : ".";
+  return resolve(dir === "." && (!db || db === ":memory:") ? "data" : dir, "claude");
+}
+
+/** Flags on every spawn so no user/project settings, skills, commands, plugins-by-config or MCP servers load. No --bare: it needs an API key, the app uses the subscription login. */
+function isolationArgs(): string[] {
+  return [
+    "--setting-sources", "",
+    "--disable-slash-commands",
+    "--strict-mcp-config",
+    "--mcp-config", JSON.stringify({ mcpServers: {} }),
+  ];
+}
+
+/** Allowlist env: PATH, LANG, TMPDIR (+ FAKE_CLAUDE_* for non-default bins), app-owned HOME and CLAUDE_CONFIG_DIR. */
 export function childEnv(bin: string): NodeJS.ProcessEnv {
-  // FAKE_CLAUDE_* only reaches a non-default binary (tests); API keys are dropped so the run uses the claude login.
-  const keep = bin === "claude" ? /^(PATH|HOME|LANG|TMPDIR|ANTHROPIC_.*|CLAUDE_.*)$/ : /^(PATH|HOME|LANG|TMPDIR|ANTHROPIC_.*|CLAUDE_.*|FAKE_CLAUDE_.*)$/;
-  const drop = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/;
-  return Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k) && !drop.test(k))) as NodeJS.ProcessEnv;
+  const keep = bin === "claude" ? /^(PATH|LANG|TMPDIR)$/ : /^(PATH|LANG|TMPDIR|FAKE_CLAUDE_.*)$/;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k))) as NodeJS.ProcessEnv;
+  const cfg = claudeConfigDir();
+  const home = join(cfg, "home");
+  env.CLAUDE_CONFIG_DIR = cfg;
+  env.HOME = home;
+  return env;
+}
+
+function ensureHome(): void {
+  mkdirSync(join(claudeConfigDir(), "home"), { recursive: true, mode: 0o700 });
 }
 
 type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
@@ -251,9 +278,10 @@ type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
 async function spawnClaude(bin: string, args: string[], input: string, timeoutMs: number): Promise<Spawned> {
   let cwd: string;
   try {
+    ensureHome();
     cwd = await mkdtemp(join(tmpdir(), "planner-agent-"));
   } catch (e) {
-    return { ok: false, error: `could not create temp dir: ${String(e)}` };
+    return { ok: false, error: `could not prepare claude dirs: ${String(e)}` };
   }
   try {
     return await new Promise<Spawned>((resolve) => {
@@ -324,7 +352,7 @@ export async function runClaude(opts: { bin?: string; context: unknown; timeoutM
     "--output-format", "json",
     "--agents", JSON.stringify(AGENTS),
     "--tools", "Task",
-    "--strict-mcp-config",
+    ...isolationArgs(),
     "--json-schema", JSON.stringify(PLAN_JSON_SCHEMA),
   ];
   const r = await spawnClaude(claudeBin(opts.bin), args, JSON.stringify(opts.context), opts.timeoutMs ?? 240000);
@@ -362,7 +390,7 @@ export async function runClaudeChat(opts: {
     "--model", "sonnet",
     "--output-format", "json",
     "--tools", "",
-    "--strict-mcp-config",
+    ...isolationArgs(),
     "--json-schema", JSON.stringify(CHAT_JSON_SCHEMA),
   ];
   const input = `${opts.system}\n\nConversation (oldest first):\n${opts.messages.map((m) => `[${m.role}] ${m.content}`).join("\n")}`;

@@ -18,7 +18,8 @@ COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
 RUN mkdir -p /data && chown node:node /data
 RUN npm install -g @anthropic-ai/claude-code@2.1.322 && mkdir -p /data/claude && chown node:node /data/claude
-ENV CLAUDE_CONFIG_DIR=/data/claude
+ENV CLAUDE_CONFIG_DIR=/data/claude \
+    PLANNER_CLAUDE_CONFIG_DIR=/data/claude
 USER node
 VOLUME /data
 EXPOSE 3000
