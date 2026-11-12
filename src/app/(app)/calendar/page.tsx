@@ -2,7 +2,6 @@ import { CalendarView } from "@/components/calendar/calendar-view";
 import { loadCalendarItems } from "@/components/calendar/data";
 import { parseDate, parseView, todayET, viewRange } from "@/components/calendar/layout";
 import { requireUser } from "@/lib/auth/session";
-import { PageHeader } from "@/components/shell/page-header";
 import { getDb } from "@/lib/db";
 import { getSessionsWithTodos } from "@/lib/todos";
 
@@ -26,11 +25,8 @@ export default async function CalendarPage({
   const sessions = view === "day" ? getSessionsWithTodos(getDb(), user.id, date) : [];
 
   return (
-    <>
-      <PageHeader title="Calendar" />
-      <div className="p-4 md:p-8">
-        <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} />
-      </div>
-    </>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden p-2 md:p-3">
+      <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} />
+    </div>
   );
 }

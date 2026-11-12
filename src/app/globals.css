@@ -17,6 +17,8 @@
   --accent: #a596ff;
   --accent-strong: #8b7bf7;
   --accent-band: rgb(165 150 255 / 0.25);
+  --today-bg: #1f2038;
+  --band-bg: #1a1e30;
   --success: #3ecf8e;
   --danger: #f4685a;
   --cta-bg: #ffffff;
@@ -40,6 +42,8 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-band: var(--accent-band);
+  --color-today-bg: var(--today-bg);
+  --color-band-bg: var(--band-bg);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-cta-bg: var(--cta-bg);

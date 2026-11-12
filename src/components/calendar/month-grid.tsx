@@ -14,7 +14,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
   const byDay = groupByDay(items);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
       <div className="grid grid-cols-7 gap-1 px-1 text-center text-xs text-muted">
         {DOW.map((d) => (
           <div key={d}>{d}</div>
@@ -23,7 +23,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
       {rows.map((row) => (
         <div
           key={row.days[0]?.date}
-          className={cn("grid grid-cols-7 gap-1 rounded-xl p-1", row.band && "bg-accent-band")}
+          className={cn("grid min-h-28 flex-1 grid-cols-7 gap-1 rounded-xl p-1", row.band && "bg-band-bg")}
         >
           {row.days.map((cell, i) => {
             const isToday = cell.date === today;
@@ -34,7 +34,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
               <div
                 key={cell.date}
                 className={cn(
-                  "relative flex min-h-20 min-w-0 flex-col gap-1 rounded-lg p-1.5 sm:min-h-24",
+                  "relative flex min-h-0 min-w-0 flex-col gap-1 overflow-y-auto rounded-lg p-1.5",
                   cell.muted && "text-muted",
                   isSelected && "ring-1 ring-inset ring-border-strong bg-surface-2",
                 )}

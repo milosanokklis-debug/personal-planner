@@ -1,0 +1,119 @@
+"use client";
+
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { DayView } from "@/components/calendar/day-view";
+import type { CalItem, CalView } from "@/components/calendar/layout";
+import { LeftRail } from "@/components/calendar/left-rail";
+import { MonthGrid } from "@/components/calendar/month-grid";
+import { SESSIONS_ID, filterHidden, railCalendars } from "@/components/calendar/rail-filter";
+import { WeekGrid } from "@/components/calendar/week-grid";
+import { YearGrid } from "@/components/calendar/year-grid";
+import type { DaySession } from "@/lib/todos";
+
+const HIDDEN_KEY = "golem.cal.hidden";
+const COLLAPSED_KEY = "golem.cal.rail.collapsed";
+
+type CalendarShellProps = {
+  view: CalView;
+  date: string;
+  today: string;
+  items: CalItem[];
+  sessions?: DaySession[];
+};
+
+export function CalendarShell({ view, date, today, items, sessions = [] }: CalendarShellProps) {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsed, setCollapsed] = useState(false);
+  // null until matchMedia is read, so the rail filter never applies on a guess.
+  const [wide, setWide] = useState<boolean | null>(null);
+
+  // Persisted state loads after mount so server and first client render match.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+      if (Array.isArray(raw)) setHidden(new Set(raw.filter((x): x is string => typeof x === "string")));
+    } catch {
+      /* storage unavailable or corrupt: keep defaults */
+    }
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
+    } catch {
+      /* storage unavailable: keep defaults */
+    }
+  }, []);
+
+  // The rail is hidden below md, so the filter only applies at md and up.
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") {
+      setWide(true);
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const toggle = (id: string) => {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const calendars = useMemo(() => railCalendars(items), [items]);
+  const visible = useMemo(() => (wide ? filterHidden(items, hidden) : items), [items, hidden, wide]);
+  const visibleSessions = wide && hidden.has(SESSIONS_ID) ? [] : sessions;
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+      <div className="hidden min-h-0 shrink-0 flex-col gap-2 md:flex">
+        <button
+          type="button"
+          aria-label={collapsed ? "Show calendar sidebar" : "Hide calendar sidebar"}
+          aria-expanded={!collapsed}
+          onClick={toggleCollapsed}
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
+        </button>
+        {!collapsed && (
+          <div id="calendar-rail" className="flex min-h-0 flex-1 flex-col">
+            <LeftRail date={date} today={today} calendars={calendars} hidden={hidden} onToggle={toggle} />
+          </div>
+        )}
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {view === "month" ? (
+          <MonthGrid items={visible} date={date} today={today} />
+        ) : view === "year" ? (
+          <YearGrid items={visible} date={date} today={today} />
+        ) : view === "day" ? (
+          <DayView items={visible} date={date} today={today} sessions={visibleSessions} />
+        ) : (
+          <WeekGrid items={visible} date={date} today={today} />
+        )}
+      </div>
+    </div>
+  );
+}

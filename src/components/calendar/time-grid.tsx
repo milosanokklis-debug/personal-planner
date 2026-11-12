@@ -93,8 +93,7 @@ export function TimeGrid({
       tabIndex={0}
       role="region"
       aria-label={dates.length > 1 ? "Week schedule" : "Day schedule"}
-      className="overflow-auto overscroll-contain rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/80"
-      style={{ maxHeight: "calc(100dvh - 12rem)" }}
+      className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/80"
     >
       <div style={{ minWidth: `calc(3.5rem + ${dates.length * COL_MIN}px)` }}>
         <div className="sticky top-0 z-20 bg-surface">
@@ -176,7 +175,7 @@ export function TimeGrid({
             return (
               <div
                 key={d.date}
-                className={cn("relative border-l border-border", d.date === today && "bg-accent-band")}
+                className={cn("relative border-l border-border", d.date === today && "bg-today-bg")}
                 style={{
                   height: 24 * hourPx,
                   backgroundImage: "linear-gradient(to bottom, var(--border) 1px, transparent 1px)",
