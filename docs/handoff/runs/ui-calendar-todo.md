@@ -158,4 +158,6 @@ Status: todo
 - Step 3: local planner-run-button.tsx ("Run planner now") accepted instead of editing shell/run-now-button.tsx (outside Owns). planner/index.ts one-line `now` pass accepted (src/lib/planner/** minimal fix).
 - Batch 1 started (steps 1, 2, 3 in worktrees).
 - Batch 1 merged at 3f8ad93 (no conflicts, verify.sh pass, 901 tests). Step branches ui-cal-s1/s2/s3 are merged but the hook blocks deleting them: the owner deletes them.
+- inbox 2026-11-12T17:07:24Z: SCOPE+ calendar data.ts must hide skipped planned_sessions; per-calendar colours must be visibly distinct (owner sees all events the same grey) → Finish pass (inside Owns).
+- Pre-push verify once failed on a flaky focus test outside this part ("No blocked hours yet" settings test); full rerun 946/946 pass; push succeeded on retry. Follow-up for the owner, not fixed here.
 - Step 4 also gets layout.ts: place the "+N more" entry at the first hidden item's top, not the cluster start. Usage at start: 5h 16%, weekly 56%.
