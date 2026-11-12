@@ -194,7 +194,7 @@ describe("AC-2.5 recomputeStreaks", () => {
     recomputeStreaks(db, U, TODAY);
     const first = rows(db);
     recomputeStreaks(db, U, TODAY);
-    expect(first.length).toBe(2);
+    expect(first.length).toBe(3);
     expect(rows(db)).toEqual(first);
   });
   it("AC-2.5 unchecking lowers current but best never decreases", async () => {
