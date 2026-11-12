@@ -111,7 +111,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/google-oauth.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1, 2
 Owns: src/lib/integrations/google/oauth.ts, src/lib/integrations/google/tokens.ts, src/lib/integrations/accounts.ts, src/app/api/integrations/google/**, tests/sync/google-oauth.test.ts, tests/sync/fixtures/google/oauth/**
-Status: todo
+Status: doing (batch 2, in sup-sync checkout)
 
 ### 5. Google Calendar sync and the Planner calendar
 Goal: import the chosen calendars of each Google account incrementally, and write planned sessions to a dedicated "Planner" calendar.
@@ -233,4 +233,5 @@ Status: todo
 - inbox 06:06 academic calendar: step 7; table shape per inbox 06:36 plus source/external_id/linked_account_id for idempotent upserts.
 - Step 1 OPEN (simplicity: drop 3-state result / linked_account_id, reuse core upsertEvent): keep as specified — callers need the result for counts, and core's upsertEvent always bumps updated_at (breaks idempotency check). Follow-ups for step 4: unlink deletes academic mirror events; callers pass only the user's own linked_account_id.
 - Step 2 OPEN (DNS rebinding between check and fetch): accept for now (B) — sign-in is allowlisted and URLs are the user's own feeds; noted as a follow-up (pin the address with node:https `lookup`) in the PR body.
+- Batch 1 merged into sup-sync (cd6791e, 7178940, 953de6b; verify.sh 277 tests + build pass). Worktrees removed; merged branches worktree-agent-{a053ed34dd9ca6623,ae1f3203a6eaa5295,aae955e3c2491ed53} left: kit hook blocks branch deletion for agents (owner can `git branch -d` them).
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
