@@ -26,7 +26,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="flex max-w-4xl flex-col gap-6 p-4 md:p-8">
+      <div className="grid grid-cols-1 items-start gap-6 p-4 md:p-8 xl:grid-cols-2 w-full max-w-screen-2xl">
         <Card>
           <CardHeader>
             <CardTitle>Account</CardTitle>

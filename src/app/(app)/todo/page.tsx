@@ -29,7 +29,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="To-do" />
-      <div className="p-4 md:p-8">
+      <div className="p-4 md:p-8 w-full max-w-screen-2xl">
         <TodoView
           initialGroups={buildGroups(view)}
           streak={{
