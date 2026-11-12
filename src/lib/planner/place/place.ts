@@ -174,7 +174,7 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       }
       placed[r.ref] += got / MIN;
       if (got < minMin * MIN && lo === ws && hi === we) {
-        warnings.push({ code: "routine-short", text: `${r.title} on ${date} got ${got / MIN + have} of ${r.minMin} min`, date });
+        warnings.push({ code: "routine-short", text: `${r.title} on ${date} got ${got / MIN + have} of ${r.minMin} min`, date, ref: r.ref });
       }
     }
   }

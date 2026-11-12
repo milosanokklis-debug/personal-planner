@@ -4,7 +4,7 @@ import type { SessionRow } from "./inputs";
 import type { PlacedBlock } from "./place";
 import { localDate } from "./slots";
 
-export type ApplyResult = { added: number; removed: number; kept: number };
+export type ApplyResult = { added: number; removed: number };
 
 const key = (b: { category: string | null; title: string; start: string; end: string }) =>
   `${b.category}|${b.title}|${Date.parse(b.start)}|${Date.parse(b.end)}`;
@@ -72,5 +72,5 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     for (const r of rows) if (!first.has(r.todo_id)) first.set(r.todo_id, r.id);
     for (const [todo, session] of first) link.run(session, todo, userId, session);
   })();
-  return { added, removed, kept: kept.size };
+  return { added, removed };
 }

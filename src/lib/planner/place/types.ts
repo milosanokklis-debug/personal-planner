@@ -61,7 +61,7 @@ export type PlacedBlock = {
   label?: string;
 };
 
-export type PlaceWarning = { code: string; text: string; date?: string };
+export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };
 export type AtRisk = { ref: string; deadline: string };
 export type Cut = { stage: "free" | "project" | "routine"; ref?: string; minutes: number };
 
@@ -75,4 +75,12 @@ export type PlaceResult = {
 
 export type ViolationCode = "overlap" | "task-past-deadline" | "routine-missing" | "no-free-after-task" | "below-free-floor";
 export type ViolationSeverity = "error" | "warning";
-export type Violation = { code: ViolationCode; severity: ViolationSeverity; text: string; ref?: string; date?: string };
+export type Violation = {
+  code: ViolationCode;
+  severity: ViolationSeverity;
+  text: string;
+  ref?: string;
+  date?: string;
+  /** Overlaps only: true when at least one block involved was placed by the planner (not frozen, fixed or soft). */
+  placed?: boolean;
+};

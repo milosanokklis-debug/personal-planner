@@ -3,13 +3,15 @@ import type { PlaceInput, PlaceResult, PlacedBlock, Violation } from "./types";
 
 const ms = (iso: string) => Date.parse(iso);
 
-function findOverlaps(blocks: PlacedBlock[]): Violation[] {
+function findOverlaps(blocks: PlacedBlock[], input: PlaceInput): Violation[] {
+  const frozen = new Set(input.frozen.map((f) => `${f.ref}|${ms(f.start)}|${ms(f.end)}`));
+  const isPlaced = (b: PlacedBlock) => b.category !== "fixed" && b.category !== "soft" && !frozen.has(`${b.ref}|${ms(b.start)}|${ms(b.end)}`);
   const sorted = [...blocks].sort((a, b) => ms(a.start) - ms(b.start));
   const out: Violation[] = [];
   let last = sorted[0];
   for (const b of sorted.slice(1)) {
     if (ms(b.start) < ms(last.end)) {
-      out.push({ code: "overlap", severity: "error", text: `"${last.title}" overlaps "${b.title}"`, ref: b.ref ?? last.ref });
+      out.push({ code: "overlap", severity: "error", text: `"${last.title}" overlaps "${b.title}"`, ref: b.ref ?? last.ref, ...(isPlaced(b) || isPlaced(last) ? { placed: true } : {}) });
     }
     if (ms(b.end) > ms(last.end)) last = b;
   }
@@ -81,7 +83,7 @@ function findLowFreeDays(result: PlaceResult, input: PlaceInput): Violation[] {
 /** Hard-rule check of a placement: overlaps, deadlines, routines, free-after-task, plus the free-time floor. */
 export function validate(result: PlaceResult, input: PlaceInput): Violation[] {
   return [
-    ...findOverlaps(result.blocks),
+    ...findOverlaps(result.blocks, input),
     ...findPastDeadline(result, input),
     ...findMissingRoutines(result, input),
     ...findTasksWithoutFree(result, input),

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import * as integrations from "@/lib/integrations";
+import { writePlannedSessions } from "@/lib/integrations";
 import { runExtractor, type Extraction } from "@/lib/agent/extractor";
 import { runReviewer } from "@/lib/agent/reviewer";
 import type { Db } from "@/lib/db";
@@ -12,7 +12,7 @@ import { createQuestion } from "@/lib/triage/questions";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { place, validate, type PlaceInput } from "./place";
+import { place, validate, type PlaceInput, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -115,31 +115,35 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   createMaintenanceTodos(db, uid, now.toISOString());
 
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied });
-  const { result, errors, widened } = placeAndValidate(frame.input);
+  const { result, errors, notes, widened } = placeAndValidate(frame.input);
+  if (errors.length) {
+    // Nothing was written and no state is saved, so the next run looks again (and answered-question replans are kept).
+    return {
+      status: "error",
+      summary: { error: `plan failed validation; nothing new was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
+    };
+  }
+  warnings.push(...notes.map((v) => v.text));
   if (widened.length) warnings.push(`a fixed commitment fills the usual window, so ${widened.join(", ")} may run later than usual`);
   let added = 0;
   let removed = 0;
   let review: "ok" | "failed" | "skipped" = "skipped";
-  if (errors.length) {
-    warnings.push(`plan failed validation; nothing new was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`);
+  warnings.push(...result.warnings.map((x) => x.text));
+  openOverflowQuestions(db, uid, result);
+  const rv = await runReviewer({
+    now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
+    at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
+    profile: frame.input.profile, memories: listContextMemories(db, uid),
+  });
+  if (rv.ok) {
+    review = "ok";
+    for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
+    for (const q of rv.data.questions) createQuestion(db, uid, { kind: q.kind, refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
   } else {
-    warnings.push(...result.warnings.map((x) => x.text));
-    openOverflowQuestions(db, uid, result);
-    const rv = await runReviewer({
-      now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
-      at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
-      profile: frame.input.profile, memories: listContextMemories(db, uid),
-    });
-    if (rv.ok) {
-      review = "ok";
-      for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
-      for (const q of rv.data.questions) createQuestion(db, uid, { kind: q.kind, refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
-    } else {
-      review = "failed";
-      warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
-    }
-    ({ added, removed } = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days }));
+    review = "failed";
+    warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
   }
+  ({ added, removed } = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days }));
 
   const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
@@ -172,22 +176,29 @@ function placeAndValidate(input: PlaceInput) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const short = new Set(
       cur.routines
-        .filter((r) => r.kind !== "sleep" && r.windowStart <= r.windowEnd && result.warnings.some((w) => w.code === "routine-short" && w.text.startsWith(`${r.title} on `)))
+        .filter((r) => r.kind !== "sleep" && r.windowStart <= r.windowEnd && result.warnings.some((w) => w.code === "routine-short" && w.ref === r.ref))
         .map((r) => r.ref),
     );
-    if (short.size === 0) break;
+    let changed = false;
     cur = {
       ...cur,
       routines: cur.routines.map((r) => {
-        if (!short.has(r.ref)) return r;
+        const end = short.has(r.ref) ? widenEnd(r.windowEnd) : r.windowEnd;
+        if (end === r.windowEnd) return r;
+        changed = true;
         widened.add(r.title.toLowerCase());
-        return { ...r, windowEnd: widenEnd(r.windowEnd) };
+        return { ...r, windowEnd: end };
       }),
     };
+    if (!changed) break;
     result = place(cur);
   }
-  const errors = validate(result, cur).filter((v) => v.severity === "error");
-  return { result, errors, widened: [...widened], input: cur };
+  const all = validate(result, cur);
+  // An error among only frozen, fixed or user-made blocks is not the planner's to fix: it must not block planning.
+  const blocking = (v: Violation) => v.severity === "error" && (v.code !== "overlap" || v.placed === true);
+  const errors = all.filter(blocking);
+  const notes = all.filter((v) => v.severity === "error" && !blocking(v));
+  return { result, errors, notes, widened: [...widened], input: cur };
 }
 
 /** Deadlines at risk and soft commitments that need an answer become questions (D10); ask events already have one. */
@@ -204,13 +215,6 @@ function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>)
 }
 
 async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {
-  let fn: unknown;
-  try {
-    fn = Reflect.get(integrations, "writePlannedSessions");
-  } catch {
-    fn = undefined; // strict module mocks throw on a missing export
-  }
-  if (typeof fn !== "function") return "writePlannedSessions is not available; calendar write skipped";
   // Events (fixed and soft) are already on the calendar; only planner-made blocks are pushed.
   const rows = ctx.db
     .prepare(
@@ -220,7 +224,7 @@ async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {
-    const res = (await fn(user, rows, ctx)) as { errors?: unknown } | undefined;
+    const res = (await writePlannedSessions(user, rows, ctx)) as { errors?: unknown } | undefined;
     if (res && Array.isArray(res.errors) && res.errors.length) {
       return `writePlannedSessions reported ${res.errors.length} error(s): ${res.errors.slice(0, 3).join("; ").slice(0, 300)}`;
     }
