@@ -47,11 +47,13 @@ function seed() {
   cal.run("cal2", "u1", "g1", "other", "Other", "#00ff00", 1);
   cal.run("calx", "u2", "x1", "primary", "Theirs", null, 1);
   const ev = db.prepare(
-    `INSERT INTO events(id,user_id,source,external_id,title,"start","end") VALUES(?,?,?,?,?,'2026-06-01T10:00:00.000Z','2026-06-01T11:00:00.000Z')`,
+    `INSERT INTO events(id,user_id,source,external_id,calendar_id,title,"start","end") VALUES(?,?,?,?,?,?,'2026-06-01T10:00:00.000Z','2026-06-01T11:00:00.000Z')`,
   );
-  ev.run("e1", "u1", "google", "g1:primary:ev1", "A");
-  ev.run("e2", "u1", "google", "g1:primary:ev2", "B");
-  ev.run("e3", "u1", "google", "g1:other:ev3", "C");
+  ev.run("e1", "u1", "google", "g1:primary:ev1", "cal1", "A");
+  ev.run("e2", "u1", "google", "g1:primary:ev2", "cal1", "B");
+  ev.run("e3", "u1", "google", "g1:other:ev3", "cal2", "C");
+  ev.run("e4", "u1", "google", "g2:primary:ev4", null, "D");
+  ev.run("e5", "u1", "ics", "i1:ev5", null, "E");
   const per = db.prepare(
     `INSERT INTO academic_periods(id,user_id,kind,title,"start","end",source,external_id) VALUES(?,?,?,?,?,?,?,?)`,
   );
@@ -96,7 +98,12 @@ describe("GET /api/integrations/accounts (AC-9.1)", () => {
   it("AC-9.1 response never contains tokens, URLs, *_enc or meta", async () => {
     const { GET } = await import("@/app/api/integrations/accounts/route");
     const text = JSON.stringify(await (await GET(req("/accounts"))).json());
-    for (const bad of ["ACCESSSECRET", "REFRESHSECRET", "CANVASTOKEN", "SECRETPATH123", "SECRETQUERY456", "_enc", "Enc", "meta", "https://", "OTHER", "Theirs"])
+    const seeded = (getDb().prepare("SELECT access_token_enc a, refresh_token_enc r, meta m FROM linked_accounts").all() as Record<string, string | null>[]).flatMap(
+      (x) => [x.a, x.r, ...Object.values(JSON.parse(x.m ?? "{}")).map(String)].filter((v): v is string => !!v && v.length > 8),
+    );
+    expect(seeded.length).toBeGreaterThan(0);
+    for (const enc of seeded) expect(text).not.toContain(enc);
+    for (const bad of ["ACCESSSECRET", "REFRESHSECRET", "CANVASTOKEN", "SECRETPATH123", "SECRETQUERY456", "_enc", "Enc", "meta", "https://", "OTHER", "Theirs", "ACCESS2", "REFRESH2", "93.184.216.34/feeds", "canvas.edu"])
       expect(text).not.toContain(bad);
   });
 });
@@ -127,6 +134,13 @@ describe("auth, origin and ownership (AC-9.2)", () => {
     return mod[method](req(path, method, body, origin), ctx(id));
   };
 
+  const snapshot = () => {
+    const db = getDb();
+    return ["linked_accounts", "calendars", "events", "academic_periods", "user_settings"].map(
+      (t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all(),
+    );
+  };
+
   it.each(cases)("AC-9.2 %s without session returns 401", async (name, path, method, body) => {
     h.user = null;
     expect((await call(name, path, method, body, ORIGIN)).status).toBe(401);
@@ -135,9 +149,11 @@ describe("auth, origin and ownership (AC-9.2)", () => {
   it.each(cases.filter((c) => c[2] !== "GET"))(
     "AC-9.2 %s with foreign Origin returns 403 forbidden",
     async (name, path, method, body) => {
+      const before = snapshot();
       const res = await call(name, path, method, body, "https://evil.example.com");
       expect(res.status).toBe(403);
       expect(await res.json()).toEqual({ error: "forbidden" });
+      expect(snapshot()).toEqual(before);
     },
   );
 
@@ -203,6 +219,13 @@ describe("mutations and validation (AC-9.3)", () => {
     expect(count()).toBe(before + 3);
   });
 
+  it("AC-9.3 canvas base URL + token creates account, 201 {id}", async () => {
+    const { POST } = await import("@/app/api/integrations/canvas/route");
+    const res = await POST(req("/canvas", "POST", { baseUrl: "https://93.184.216.34", token: "tok" }), none);
+    expect(res.status).toBe(201);
+    expect(typeof (await res.json()).id).toBe("string");
+  });
+
   it("AC-9.3 ics rejects missing or non-https url with 400", async () => {
     const { POST } = await import("@/app/api/integrations/ics/route");
     expect((await POST(req("/ics", "POST", {}), none)).status).toBe(400);
@@ -215,7 +238,7 @@ describe("mutations and validation (AC-9.3)", () => {
     expect(res.status).toBe(200);
     const db = getDb();
     expect(db.prepare("SELECT included FROM calendars WHERE id='cal1'").get()).toEqual({ included: 0 });
-    expect(db.prepare("SELECT id FROM events ORDER BY id").all()).toEqual([{ id: "e3" }]);
+    expect(db.prepare("SELECT id FROM events ORDER BY id").all()).toEqual([{ id: "e3" }, { id: "e4" }, { id: "e5" }]);
     const bad = await PATCH(req("/calendars/cal2", "PATCH", { included: "no" }), ctx("cal2"));
     expect(bad.status).toBe(400);
   });
@@ -235,15 +258,18 @@ describe("mutations and validation (AC-9.3)", () => {
   });
 
   it("AC-9.3 DELETE unlinks the account and its synced events", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}")));
+    const fetchMock = vi.fn(async (..._a: unknown[]) => new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
     const { DELETE } = await import("@/app/api/integrations/accounts/[id]/route");
     const res = await DELETE(req("/accounts/g1", "DELETE"), ctx("g1"));
     vi.unstubAllGlobals();
     expect(res.status).toBe(200);
     const db = getDb();
     expect(db.prepare("SELECT 1 FROM linked_accounts WHERE id='g1'").get()).toBeUndefined();
-    expect(db.prepare("SELECT COUNT(*) n FROM events WHERE user_id='u1'").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT id FROM events ORDER BY id").all()).toEqual([{ id: "e4" }, { id: "e5" }]);
     expect(db.prepare("SELECT 1 FROM linked_accounts WHERE id='g2'").get()).toBeTruthy();
+    expect(db.prepare("SELECT 1 FROM linked_accounts WHERE id='i1'").get()).toBeTruthy();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("oauth2.googleapis.com/revoke"))).toBe(true);
   });
 });
 
@@ -277,6 +303,17 @@ describe("manual academic periods (AC-9.4)", () => {
     expect(res.status).toBe(400);
     expect(typeof (await res.json()).error).toBe("string");
     expect(getDb().prepare("SELECT COUNT(*) n FROM academic_periods WHERE user_id='u1'").get()).toEqual({ n: 1 });
+  });
+
+  it("AC-9.4 POST /academic rejects http url and empty bodies with 400", async () => {
+    const before = () => getDb().prepare("SELECT COUNT(*) n FROM linked_accounts").get();
+    const b = before();
+    for (const body of [{ url: "http://93.184.216.34/a.ics" }, {}, { periods: [] }]) {
+      const res = await post(body);
+      expect(res.status).toBe(400);
+      expect(typeof (await res.json()).error).toBe("string");
+    }
+    expect(before()).toEqual(b);
   });
 
   it("AC-9.4 DELETE /academic?id removes own period", async () => {
