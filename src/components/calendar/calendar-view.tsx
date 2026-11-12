@@ -4,11 +4,8 @@ import Link from "next/link";
 import { calHref, longDay } from "@/components/calendar/format";
 import { navigate, rangeLabel } from "@/components/calendar/layout";
 import type { CalItem, CalView } from "@/components/calendar/layout";
-import { DayView } from "@/components/calendar/day-view";
+import { CalendarShell } from "@/components/calendar/calendar-shell";
 import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
-import { MonthGrid } from "@/components/calendar/month-grid";
-import { WeekGrid } from "@/components/calendar/week-grid";
-import { YearGrid } from "@/components/calendar/year-grid";
 import { buttonVariants } from "@/components/ui/button";
 import type { DaySession } from "@/lib/todos";
 import { cn } from "@/lib/utils";
@@ -100,17 +97,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
           , or plan a session to see it here.
         </p>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {view === "month" ? (
-          <MonthGrid items={items} date={date} today={today} />
-        ) : view === "year" ? (
-          <YearGrid items={items} date={date} today={today} />
-        ) : view === "day" ? (
-          <DayView items={items} date={date} today={today} sessions={sessions} />
-        ) : (
-          <WeekGrid items={items} date={date} today={today} />
-        )}
-      </div>
+      <CalendarShell view={view} date={date} today={today} items={items} sessions={sessions} />
     </div>
   );
 }
