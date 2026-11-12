@@ -198,7 +198,7 @@ Verifier: independent
 Verify: docker compose build && scripts/verify.sh
 Deps: 6, 8, 9
 Owns: Dockerfile, .dockerignore, docker-compose.yml, .env.example, docs/architecture.md
-Status: todo
+Status: done (batch 5, branch: worktree-agent-adce4ed211bf5cee5, commit 771bb80, VERDICT PASS; docker needs sudo on this host; ./data bind mount needs chown 1000:1000)
 
 ## Batches
 - Batch 1: step 1
@@ -223,5 +223,8 @@ Status: todo
 - 2026-11-12 Step 9 done (branch worktree-agent-a16c8f6a1c225aa80, commit 3f935b4, red f913f3d, lock checked). Rule fixed for sync: all-day events are stored with start = `YYYY-MM-DDT00:00:00Z` of the local date and end exclusive; step 10 documents it in docs/architecture.md. Dates are clamped to 1970–2100. Tabs became nav links (they change the URL).
 - 2026-11-12 Step 6 reported done (branch worktree-agent-acf9a6c1c3229c5c5, commit 9063803, red 7d0cf7d); it changed tests/core/auth.test.ts AC-5.5 to set mfa_verified_at (accepted: the gate changes that contract). Follow-up for Finish: regenerating recovery codes requires a fresh TOTP code.
 - 2026-11-12 Step 6 VERDICT PASS. Batch 4 merged (b6676b6, 6f2cdfe, d995dd6): verify.sh 176/176 pass, but `npm run build` failed (non-static proxy matcher) and warned about whole-project tracing. Merge fix-up orchestrator dispatched (FIX-1 regenerate recovery codes needs fresh TOTP, FIX-2 enroll lockout re-read, FIX-3 proxy cookie flags test, plus build fixes). Lesson: per-step checks did not include `npm run build`; step 10 and Finish must run it. Usage at batch 4 end: 5h 25%, weekly 42%.
+- inbox 06:05: DECISION nullable todo columns explainer, link_url, priority → batch 5 schema fix-up (edit core-0001 directly; link_url limited to http(s) by CHECK; explainer ≤ 500 chars; priority matches goals.priority). Finish updates docs/architecture.md for these columns (step 10 started before this decision).
+- 2026-11-12 FIX-4..6 done (branch worktree-agent-ae08c4885d0c3d1ad, commit ffe2854, red 36199af). Tests not byte-locked: supervisor reviewed the diff — a type-only annotation in fixups2 and FIX-1 now expecting 400 for a missing code (the new spec); accepted.
+- 2026-11-12 Batch 5 runs 3 in parallel: step 10, FIX-4..6 (regenerate codes UI + matcher drift test), TODO-1..4 (todo columns).
 - inbox 05:40: DECISION desktop website is the main focus; check each page at desktop and phone width (390x844) with Playwright/chrome-devtools; attach desktop and phone screenshots to the PR. → Finish adds a browser pass (seeded 2FA-verified dev session, `npm run dev`) over login, 2fa, calendar (week/month/year/day), todo, goals, accounts, assistant, memory, settings, settings/security at 1440x900 and 390x844; screenshots committed under docs/screenshots/core/ and linked in the PR body. Covers AC-8.4.
 - inbox 05:10: DECISION website only → PWA manifest dropped (old AC-6.3 removed). DECISION Northlane UI (Kombai ref) → tokens measured from the live page into Decided; shell is a sidebar dashboard; calendar gets Weekly/Monthly/Yearly tabs, week band, blurred stat cards.
