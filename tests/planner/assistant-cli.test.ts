@@ -285,3 +285,51 @@ describe("assistant CLI fallback", () => {
     expect(JSON.stringify(s)).not.toContain(KEY);
   });
 });
+
+describe("assistant CLI fallback guards (restored)", () => {
+  const noFallback: [string, () => Response | Promise<Response>][] = [
+    ["429", () => errRes(429, "rate limited")],
+    ["plain 400", () => errRes(400, "messages: invalid")],
+    ["unparseable 200 body", () => new Response("<html>not json</html>", { status: 200 })],
+  ];
+  for (const [name, mk] of noFallback) {
+    it(`AC-1.3 no-fallback ${name}: kind other gives 502, no CLI spawn, backend stays api`, async () => {
+      process.env.ANTHROPIC_API_KEY = KEY;
+      fetchMock.mockReset().mockImplementation(async () => mk());
+      const { GET, POST } = await routes();
+      const res = await POST(post());
+      expect(res.status).toBe(502);
+      expect(await res.text()).not.toContain(KEY);
+      expect(spawns()).toHaveLength(0);
+      expect((await (await GET(get())).json()).backend).toBe("api");
+    });
+  }
+
+  it("AC-1.4 CLI failing: 502 with a string error and nothing stored in history", async () => {
+    setSeq([{ mode: "exit" }]);
+    const { POST } = await routes();
+    const res = await POST(post());
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM assistant_messages").get()).toEqual({ n: 0 });
+  });
+
+  it("AC-1.7 locked session untouched when a CLI reply carries actions that apply and replan", async () => {
+    const start = new Date(Date.now() + 2 * 864e5);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 36e5);
+    const db = getDb();
+    db.prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source) VALUES('L1','u1','Locked one',?,?,'planned',1,'user')`).run(
+      start.toISOString(),
+      end.toISOString(),
+    );
+    const snap = () => db.prepare("SELECT * FROM planned_sessions WHERE id='L1'").get();
+    const before = snap();
+    setSeq([ok({ reply: "Done", actions: [{ type: "add_task", title: "Study", due_at: end.toISOString().replace(".000Z", "Z") }] })]);
+    const { POST } = await routes();
+    const res = await POST(post("add study"));
+    expect(res.status).toBe(200);
+    expect((await res.json()).applied).toHaveLength(1);
+    expect(snap()).toEqual(before);
+  });
+});
