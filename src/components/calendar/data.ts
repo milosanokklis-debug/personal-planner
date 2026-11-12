@@ -1,21 +1,25 @@
 import type { Db } from "@/lib/db";
 import type { SlottedItem } from "@/components/calendar/format";
+import type { CalLayer } from "@/components/calendar/layer-toggle";
 import { eventLink } from "@/lib/planner/links";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string };
 type EventRow = Row & {
   kind: string | null; source: string; calendar_id: string | null; calendar_name: string | null;
   location: string | null; raw: string | null;
+  triage_class: string | null; triage_reason: string | null; kept: number | null;
 };
 
-export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string): SlottedItem[] {
+export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string, layer: CalLayer = "plan"): SlottedItem[] {
   const slots = new Map(
     (db.prepare("SELECT id FROM calendars WHERE user_id = ? ORDER BY id").all(userId) as { id: string }[]).map((c, i) => [c.id, i % 8]),
   );
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name
+      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name,
+              t.class AS triage_class, t.reason AS triage_reason, t.kept AS kept
        FROM events e LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
+       LEFT JOIN event_triage t ON t.event_id = e.id AND t.user_id = e.user_id
        WHERE e.user_id = ? AND e."start" < ? AND e."end" > ? ORDER BY e."start", e.id`,
     )
     .all(userId, toISO, fromISO) as EventRow[];
@@ -25,16 +29,23 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
   for (const r of events) {
+    const triageClass = r.triage_class ?? "ask";
+    const kept = !!r.kept;
+    if (layer === "plan" && (triageClass === "noise" || (triageClass === "optional" && !kept))) continue;
     const cal = r.calendar_id ? { id: r.calendar_id, name: r.calendar_name ?? r.calendar_id } : null;
     const key = cal && r.source.startsWith("google") ? JSON.stringify([r.title, r.start, r.end, !!r.all_day]) : null;
     const seen = key && cal ? merged.get(key)?.find((i) => !i.calendars!.some((c) => c.id === cal.id)) : undefined;
     if (seen) {
       seen.calendars!.push(cal!);
+      if (seen.triageClass === "noise" && triageClass !== "noise") {
+        seen.triageClass = triageClass; seen.triageReason = r.triage_reason; seen.kept = kept;
+      }
       continue;
     }
     const it: SlottedItem = {
       id: r.id, kind: "event", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: !!r.all_day,
       eventKind: r.kind ?? "event", source: r.source, calendarId: r.calendar_id, calendars: cal ? [cal] : [],
+      triageClass, triageReason: r.triage_reason, kept,
       url: eventLink(r.raw), location: r.location,
       colorSlot: r.calendar_id ? slots.get(r.calendar_id) : undefined,
     };

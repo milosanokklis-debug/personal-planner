@@ -1,0 +1,936 @@
+{
+ "events": [
+  {
+   "event_id": "e0",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e1",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e2",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e3",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e4",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e5",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e6",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e7",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e8",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e9",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e10",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e11",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e12",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e13",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e14",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e15",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e16",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e17",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e18",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e19",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e20",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e21",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e22",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e23",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e24",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e25",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e26",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e27",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e28",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e29",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e30",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e31",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e32",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e33",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e34",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e35",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e36",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e37",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e38",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e39",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e40",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e41",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e42",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e43",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e44",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e45",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e46",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e47",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e48",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e49",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e50",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e51",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e52",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e53",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e54",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e55",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e56",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e57",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e58",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e59",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e60",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e61",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e62",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e63",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e64",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e65",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e66",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e67",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e68",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e69",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e70",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e71",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e72",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e73",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e74",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e75",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e76",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e77",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e78",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e79",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e80",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e81",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e82",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e83",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e84",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e85",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e86",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e87",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e88",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e89",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e90",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e91",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e92",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e93",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e94",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e95",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e96",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e97",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e98",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e99",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e100",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e101",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e102",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e103",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e104",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e105",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e106",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e107",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e108",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e109",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e110",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e111",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e112",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e113",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e114",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e115",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e116",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e117",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e118",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e119",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e120",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e121",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e122",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e123",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e124",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e125",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e126",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e127",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e128",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e129",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e130",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e131",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e132",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e133",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e134",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e135",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e136",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e137",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e138",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e139",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e140",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e141",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e142",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e143",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e144",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e145",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e146",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e147",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e148",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e149",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  },
+  {
+   "event_id": "e150",
+   "class": "essential",
+   "reason": "fixed class",
+   "confidence": 0.9
+  }
+ ],
+ "tasks": [
+  {
+   "source": "email",
+   "ref": "m1",
+   "title": "Reply",
+   "due_at": null,
+   "estimate_min": 15,
+   "priority": 1,
+   "area": null,
+   "explainer": null,
+   "link": null
+  }
+ ],
+ "questions": [
+  {
+   "kind": "estimate",
+   "ref_type": "task",
+   "ref_id": "1",
+   "prompt": "How long?"
+  }
+ ],
+ "profile_suggestions": [
+  {
+   "text": "Prefers mornings"
+  }
+ ]
+}

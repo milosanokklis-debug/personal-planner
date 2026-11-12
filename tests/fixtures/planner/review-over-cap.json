@@ -1,0 +1,136 @@
+{
+ "warnings": [
+  {
+   "text": "w0",
+   "date": null
+  },
+  {
+   "text": "w1",
+   "date": null
+  },
+  {
+   "text": "w2",
+   "date": null
+  },
+  {
+   "text": "w3",
+   "date": null
+  },
+  {
+   "text": "w4",
+   "date": null
+  },
+  {
+   "text": "w5",
+   "date": null
+  },
+  {
+   "text": "w6",
+   "date": null
+  },
+  {
+   "text": "w7",
+   "date": null
+  },
+  {
+   "text": "w8",
+   "date": null
+  },
+  {
+   "text": "w9",
+   "date": null
+  },
+  {
+   "text": "w10",
+   "date": null
+  },
+  {
+   "text": "w11",
+   "date": null
+  },
+  {
+   "text": "w12",
+   "date": null
+  },
+  {
+   "text": "w13",
+   "date": null
+  },
+  {
+   "text": "w14",
+   "date": null
+  },
+  {
+   "text": "w15",
+   "date": null
+  },
+  {
+   "text": "w16",
+   "date": null
+  },
+  {
+   "text": "w17",
+   "date": null
+  },
+  {
+   "text": "w18",
+   "date": null
+  },
+  {
+   "text": "w19",
+   "date": null
+  },
+  {
+   "text": "w20",
+   "date": null
+  },
+  {
+   "text": "w21",
+   "date": null
+  },
+  {
+   "text": "w22",
+   "date": null
+  },
+  {
+   "text": "w23",
+   "date": null
+  },
+  {
+   "text": "w24",
+   "date": null
+  },
+  {
+   "text": "w25",
+   "date": null
+  },
+  {
+   "text": "w26",
+   "date": null
+  },
+  {
+   "text": "w27",
+   "date": null
+  },
+  {
+   "text": "w28",
+   "date": null
+  },
+  {
+   "text": "w29",
+   "date": null
+  },
+  {
+   "text": "w30",
+   "date": null
+  }
+ ],
+ "questions": [
+  {
+   "kind": "email",
+   "ref_type": "email",
+   "ref_id": "m1",
+   "prompt": "Reply today?"
+  }
+ ]
+}

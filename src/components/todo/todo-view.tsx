@@ -22,7 +22,7 @@ function addLoose(groups: TodoGroup[], todo: TodoRow): TodoGroup[] {
   if (groups.some((g) => g.todos.some((t) => t.id === todo.id))) return groups;
   if (groups.some((g) => g.kind === "unscheduled"))
     return groups.map((g) => (g.kind === "unscheduled" ? { ...g, todos: [...g.todos, todo] } : g));
-  return [...groups, { key: "unscheduled", kind: "unscheduled", title: "Unscheduled", timeRange: null, todos: [todo] }];
+  return [...groups, { key: "unscheduled", kind: "unscheduled", title: "Anytime today", timeRange: null, todos: [todo] }];
 }
 
 function addToSession(groups: TodoGroup[], key: string, todo: TodoRow): TodoGroup[] {

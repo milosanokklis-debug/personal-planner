@@ -12,6 +12,9 @@ export type CalItem = {
   calendars?: { id: string; name: string }[];
   url?: string | null;
   location?: string | null;
+  triageClass?: string;
+  triageReason?: string | null;
+  kept?: boolean;
 };
 
 export type CalView = "day" | "week" | "month" | "year";

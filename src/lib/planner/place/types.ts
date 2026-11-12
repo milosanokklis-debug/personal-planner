@@ -1,0 +1,86 @@
+import type { Period } from "../slots";
+
+export type { Period };
+
+export type SessionCategory = "fixed" | "soft" | "routine" | "task" | "project" | "free";
+
+export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; location?: string };
+export type TimedItem = { ref: string; title: string; start: string; end: string; location?: string };
+export type RoutineKind = "sleep" | "meal" | "shower" | "workout" | (string & {});
+
+export type Routine = {
+  ref: string;
+  kind: RoutineKind;
+  title: string;
+  /** Local wall-clock "HH:MM"; windowStart > windowEnd means the window crosses midnight (sleep). */
+  windowStart: string;
+  windowEnd: string;
+  minMin: number;
+  targetMin?: number;
+  perWeek?: number;
+};
+
+export type PlaceTask = {
+  ref: string;
+  title: string;
+  deadline: string;
+  estimateMin: number;
+  priority: number;
+  area?: string;
+  kind?: string;
+  maintenance?: boolean;
+};
+
+export type PlaceProject = { ref: string; title: string; deadline?: string; weeklyMinMin?: number; area?: string };
+
+export type PlaceProfile = { bestHours: { start: string; end: string }; freeFloorMin?: number };
+
+export type PlaceInput = {
+  window: { start: string; end: string };
+  tz?: string;
+  now: string;
+  frozen: FrozenSession[];
+  fixed: TimedItem[];
+  soft: TimedItem[];
+  routines: Routine[];
+  tasks: PlaceTask[];
+  projects: PlaceProject[];
+  periods: Period[];
+  profile: PlaceProfile;
+  priorityRank: Record<string, number>;
+  estimateRatios: Record<string, number>;
+  bufferMin: number;
+};
+
+export type PlacedBlock = {
+  category: SessionCategory;
+  title: string;
+  start: string;
+  end: string;
+  ref?: string;
+  label?: string;
+};
+
+export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };
+export type AtRisk = { ref: string; deadline: string };
+export type Cut = { stage: "free" | "project" | "routine"; ref?: string; minutes: number };
+
+export type PlaceResult = {
+  blocks: PlacedBlock[];
+  warnings: PlaceWarning[];
+  atRisk: AtRisk[];
+  cuts: Cut[];
+  softNeedsAnswer: string[];
+};
+
+export type ViolationCode = "overlap" | "task-past-deadline" | "routine-missing" | "no-free-after-task" | "below-free-floor";
+export type ViolationSeverity = "error" | "warning";
+export type Violation = {
+  code: ViolationCode;
+  severity: ViolationSeverity;
+  text: string;
+  ref?: string;
+  date?: string;
+  /** Overlaps only: true when at least one block involved was placed by the planner (not frozen, fixed or soft). */
+  placed?: boolean;
+};

@@ -9,12 +9,14 @@ export function WeekGrid({
   items,
   date,
   today,
+  layer,
 }: {
   items: CalItem[];
   date: string;
   today: string;
+  layer?: string;
 }) {
   // Memoised so TimeGrid sees a stable `dates` array across re-renders.
   const dates = React.useMemo(() => weekLayout([], date).days.map((d) => d.date), [date]);
-  return <TimeGrid items={items} dates={dates} today={today} />;
+  return <TimeGrid items={items} dates={dates} today={today} layer={layer} />;
 }

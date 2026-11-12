@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import { Dialog } from "radix-ui";
+import { useRouter } from "next/navigation";
 import { XIcon } from "lucide-react";
 
 import { isDone, isSession, longDay } from "@/components/calendar/format";
 import { formatTime } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
-import { itemTone } from "@/components/calendar/tone";
+import { isMuted, isTentative, itemTone } from "@/components/calendar/tone";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const timeRange = (item: CalItem) =>
@@ -17,7 +19,7 @@ const timeRange = (item: CalItem) =>
 const chipLabel = (item: CalItem) => {
   if (item.allDay) return `${item.title}, all day`;
   const state = isSession(item) && isDone(item) ? ", done" : "";
-  return `${item.title}, ${formatTime(item.start)}${state}`;
+  return `${item.title}, ${formatTime(item.start)}${isTentative(item) ? ", tentative" : ""}${state}`;
 };
 
 /** Root + trigger that puts focus back on the trigger as soon as the dialog closes. */
@@ -73,6 +75,57 @@ function Panel({
   );
 }
 
+const TRIAGE_ACTIONS = [
+  { label: "Always required", action: "always_required" },
+  { label: "Skip this", action: "skip" },
+  { label: "Skip all like this", action: "skip_all_like_this" },
+] as const;
+
+function TriageActions({ item }: { item: CalItem }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function run(action: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/planner/triage/${encodeURIComponent(item.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(typeof data?.error === "string" ? data.error : "Could not update this event.");
+      }
+    } catch {
+      setError("Could not update this event.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div role="group" aria-label="Triage" aria-busy={busy} className="flex flex-wrap gap-2">
+        {TRIAGE_ACTIONS.map((a) => (
+          <Button key={a.action} variant="outline" size="sm" className="pointer-coarse:h-11" disabled={busy} onClick={() => run(a.action)}>
+            {a.label}
+          </Button>
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Detail({ item }: { item: CalItem }) {
   const names = item.calendars?.length ? item.calendars.map((c) => c.name).join(", ") : item.source;
   return (
@@ -90,7 +143,15 @@ function Detail({ item }: { item: CalItem }) {
             <dd className="break-words">{item.location}</dd>
           </div>
         ) : null}
+        {item.triageClass ? (
+          <div className="flex flex-col">
+            <dt className="sr-only">Triage</dt>
+            <dd>Class: {item.triageClass}</dd>
+            {item.triageReason ? <dd className="text-muted break-words">{item.triageReason}</dd> : null}
+          </div>
+        ) : null}
       </dl>
+      {!isSession(item) && item.triageClass ? <TriageActions item={item} /> : null}
       {item.url && isSafeHttpUrl(item.url) ? (
         <a
           href={item.url}
@@ -129,6 +190,9 @@ export function EventChipButton({
           type="button"
           aria-label={chipLabel(item)}
           data-compact={compact ? "true" : undefined}
+          data-triage-class={item.triageClass}
+          data-tentative={isTentative(item) ? "true" : undefined}
+          data-muted={isMuted(item) ? "true" : undefined}
           className={cn(
             "min-h-6 cursor-pointer rounded-sm border px-1.5 py-0.5 text-left text-2xs outline-none hover:brightness-125 active:opacity-80 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80",
             className,

@@ -39,6 +39,12 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO assistant_messages(id,user_id,role,content,created_at) VALUES('r17','u','user','hi',?)", NOW);
     run("INSERT INTO assistant_usage(id,user_id,model,created_at) VALUES('r18','u','m',?)", NOW);
     run("INSERT INTO academic_periods(id,user_id,linked_account_id,kind,title,\"start\",\"end\",created_at,updated_at) VALUES('r19','u','r6','term','t',?,?,?,?)", NOW, NOW, NOW, NOW);
+    run("INSERT INTO event_triage(user_id,event_id,class,content_hash,updated_at) VALUES('u','r7','essential','h',?)", NOW);
+    run("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,created_at) VALUES('r20','u','event','event','r7','p',?)", NOW);
+    run("INSERT INTO triage_rules(id,user_id,calendar_id,class,origin,created_at) VALUES('r21','u','r10','noise','user',?)", NOW);
+    run("INSERT INTO user_profile(user_id,data,updated_at) VALUES('u','{}',?)", NOW);
+    run("INSERT INTO priorities(id,user_id,name,area,weight,rank) VALUES('r22','u','n','a',3,1)");
+    run("INSERT INTO task_log(id,user_id,todo_id,kind,created_at) VALUES('r23','u','r9','done',?)", NOW);
     const names = () =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_migrations'").all() as { name: string }[]).map((r) => r.name);
     const counts = () =>

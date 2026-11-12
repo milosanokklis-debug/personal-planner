@@ -1,19 +1,6 @@
-import type { Boundaries } from "./boundaries";
 
 export type Slot = { start: string; end: string };
 export type Period = { kind: "term" | "break" | "holiday" | "finals"; start: string; end: string };
-type SlotEvent = { start: string; end: string; all_day?: number | boolean };
-type FixedSession = Slot;
-
-type FreeSlotsInput = {
-  from: string;
-  to: string;
-  tz: string;
-  events: SlotEvent[];
-  fixedSessions: FixedSession[];
-  boundaries: Boundaries;
-  periods: Period[];
-};
 
 export type Interval = [number, number];
 const DAY = 86400000;
@@ -72,30 +59,4 @@ export function subtract(base: Interval[], cut: Interval[]): Interval[] {
     out = next;
   }
   return out;
-}
-
-export function freeSlots(input: FreeSlotsInput): Slot[] {
-  const { tz, boundaries: b } = input;
-  const from = Date.parse(input.from);
-  const to = Date.parse(input.to);
-  if (!(to > from)) return [];
-  const buf = b.bufferMin * 60000;
-  const busy: Interval[] = [];
-  for (const e of input.events) {
-    if (e.all_day) continue;
-    busy.push([Date.parse(e.start) - buf, Date.parse(e.end) + buf]);
-  }
-  for (const f of input.fixedSessions) busy.push([Date.parse(f.start) - buf, Date.parse(f.end) + buf]);
-  const last = addDays(localDate(to, tz), 1);
-  for (let d = addDays(localDate(from, tz), -1); d <= last; d = addDays(d, 1)) {
-    const wraps = b.sleepStart > b.sleepEnd;
-    busy.push([zonedToUtc(d, b.sleepStart, tz), zonedToUtc(wraps ? addDays(d, 1) : d, b.sleepEnd, tz)]);
-    for (const w of b.noWork) {
-      if (w.days.includes(weekday(d))) busy.push([zonedToUtc(d, w.start, tz), zonedToUtc(d, w.end, tz)]);
-    }
-  }
-  return subtract([[from, to]], busy)
-    .filter(([s, e]) => e > s)
-    .sort((x, y) => x[0] - y[0])
-    .map(([s, e]) => ({ start: new Date(s).toISOString(), end: new Date(e).toISOString() }));
 }

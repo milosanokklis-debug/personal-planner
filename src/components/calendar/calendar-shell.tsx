@@ -10,6 +10,7 @@ import { MonthGrid } from "@/components/calendar/month-grid";
 import { SESSIONS_ID, filterHidden, railCalendars } from "@/components/calendar/rail-filter";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
+import type { StackQuestion } from "@/components/questions/question-stack";
 import type { DaySession } from "@/lib/todos";
 
 const HIDDEN_KEY = "golem.cal.hidden";
@@ -19,11 +20,13 @@ type CalendarShellProps = {
   view: CalView;
   date: string;
   today: string;
+  layer?: string;
   items: CalItem[];
   sessions?: DaySession[];
+  questions?: StackQuestion[];
 };
 
-export function CalendarShell({ view, date, today, items, sessions = [] }: CalendarShellProps) {
+export function CalendarShell({ view, date, today, layer, items, sessions = [], questions = [] }: CalendarShellProps) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(false);
   // null until matchMedia is read, so the rail filter never applies on a guess.
@@ -99,19 +102,19 @@ export function CalendarShell({ view, date, today, items, sessions = [] }: Calen
         </button>
         {!collapsed && (
           <div id="calendar-rail" className="flex min-h-0 flex-1 flex-col">
-            <LeftRail date={date} today={today} calendars={calendars} hidden={hidden} onToggle={toggle} />
+            <LeftRail date={date} today={today} layer={layer} calendars={calendars} hidden={hidden} onToggle={toggle} />
           </div>
         )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {view === "month" ? (
-          <MonthGrid items={visible} date={date} today={today} />
+          <MonthGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "year" ? (
-          <YearGrid items={visible} date={date} today={today} />
+          <YearGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "day" ? (
-          <DayView items={visible} date={date} today={today} sessions={visibleSessions} />
+          <DayView items={visible} date={date} today={today} sessions={visibleSessions} questions={questions} />
         ) : (
-          <WeekGrid items={visible} date={date} today={today} />
+          <WeekGrid items={visible} date={date} today={today} layer={layer} />
         )}
       </div>
     </div>
