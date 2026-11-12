@@ -37,6 +37,12 @@ export function TodoView({
 }) {
   const router = useRouter();
   const [groups, setGroups] = React.useState(initialGroups);
+  // Re-sync from the server when router.refresh() delivers new props.
+  const [seen, setSeen] = React.useState(initialGroups);
+  if (seen !== initialGroups) {
+    setSeen(initialGroups);
+    setGroups(initialGroups);
+  }
   const [count, setCount] = React.useState(streak.current);
   const [best, setBest] = React.useState(streak.best);
   const [celebrate, setCelebrate] = React.useState(0);
