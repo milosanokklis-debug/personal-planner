@@ -34,7 +34,11 @@ export function buildGroups(view: TodayView): TodoGroup[] {
   return mapped
     .filter((g) => g.todos.length > 0)
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.i - b.i)
-    .map(({ i: _i, ...g }) => g);
+    .map((g) => {
+      const { i, ...rest } = g;
+      void i;
+      return rest;
+    });
 }
 
 export function isPriorityTodo(t: Pick<TodoRow, "priority" | "explainer" | "link_url">): boolean {
