@@ -51,7 +51,7 @@ describe("privacy content (AC-3.2)", () => {
     expect(text).toMatch(/Gmail/);
     expect(text).toMatch(/read-only/i);
     expect(text).toMatch(/server/i);
-    expect(text).toMatch(/not (be )?(sold|shared)|never (sell|share)|(sold|shared)/i);
+    expect(text).toContain("Your data is never sold, and never shared with anyone except Anthropic for the assistant feature");
     const link = container.querySelector('a[href="https://developers.google.com/terms/api-services-user-data-policy"]');
     expect(link).not.toBeNull();
   });

@@ -1,14 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings"];
-const SESSION_ONLY = [] as string[]; // session required, no 2FA gate
 const MAX_AGE = 30 * 86_400;
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const first = pathname.split("/")[1] ?? "";
   const session = req.cookies.get("session");
-  const needsSession = PROTECTED.includes(first) || SESSION_ONLY.includes(first);
+  const needsSession = PROTECTED.includes(first);
   if (needsSession && !session) {
     return NextResponse.redirect(new URL("/login", process.env.APP_URL ?? req.nextUrl.origin));
   }
@@ -35,6 +34,5 @@ export const config = {
     "/assistant", "/assistant/:path*",
     "/memory", "/memory/:path*",
     "/settings", "/settings/:path*",
-    "/api/auth/sessions",
   ],
 };

@@ -132,6 +132,9 @@ describe("linked Google account sign-in", () => {
     expect(sessionUsers()).not.toContain("u1");
     const u1 = db.prepare("SELECT google_sub, email FROM users WHERE id='u1'").get();
     expect(u1).toEqual({ google_sub: "g-1", email: "me@example.com" });
-    expect(loc(r)).not.toContain("/login?error=oauth_failed");
+    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(count("users")).toBe(2);
+    const created = db.prepare("SELECT id FROM users WHERE google_sub='g-other'").get() as { id: string };
+    expect(sessionUsers()).toEqual([created.id]);
   });
 });

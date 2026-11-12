@@ -138,8 +138,8 @@ Sign-in is Google OAuth only. There is no app 2FA (TOTP, recovery codes and trus
 
 Who gets in (callback in `src/app/api/auth/google/callback`):
 
-1. A linked Google account whose sub belongs to an owner user. Allowed only while the owner's primary email is in `ALLOWED_EMAILS`.
-2. Else a user whose `users.google_sub` matches.
+1. A linked Google account whose sub belongs to an owner user. Allowed only while the owner's primary email is in `ALLOWED_EMAILS`. If the linked sub is another user's primary sub, sign-in fails closed.
+2. Else a user whose `users.google_sub` matches. The email must be in `ALLOWED_EMAILS`.
 3. Else a new user, if the email is in `ALLOWED_EMAILS`.
 4. Never by email alone. If a sub is claimed by two users, sign-in fails closed.
 

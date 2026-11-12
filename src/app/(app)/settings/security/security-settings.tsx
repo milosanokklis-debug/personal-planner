@@ -4,14 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
-export type SessionRow = {
-  id: string;
-  userAgent: string | null;
-  createdAt: string;
-  lastSeenAt: string | null;
-  current: boolean;
-};
+import type { SessionListRow } from "@/lib/auth/session-list";
 
 // Deterministic formatting: toLocaleString differs between server and client and causes hydration mismatches.
 const fmt = (iso: string | null) =>
@@ -78,8 +71,8 @@ function ConfirmPanel({
   );
 }
 
-export function SecuritySettings({ initialSessions }: { initialSessions: SessionRow[] }) {
-  const [sessions, setSessions] = useState<SessionRow[]>(initialSessions);
+export function SecuritySettings({ initialSessions }: { initialSessions: SessionListRow[] }) {
+  const [sessions, setSessions] = useState<SessionListRow[]>(initialSessions);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +84,7 @@ export function SecuritySettings({ initialSessions }: { initialSessions: Session
     try {
       const res = await fetch("/api/auth/sessions");
       if (!res.ok) throw new Error("failed");
-      setSessions((await res.json()) as SessionRow[]);
+      setSessions((await res.json()) as SessionListRow[]);
     } finally {
       setLoading(false);
     }

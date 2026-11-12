@@ -10,10 +10,10 @@ const TTL_MS = 30 * DAY;
 const MAX_AGE_MS = 90 * DAY;
 
 export type AuthUser = { id: string; email: string; name: string | null; picture: string | null };
-export type Session = { id: string; userId: string; expiresAt: string };
+export type Session = { id: string; userId: string };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-export const isSecure = () => appUrl().protocol === "https:";
+const isSecure = () => appUrl().protocol === "https:";
 
 // Attributes shared by every auth cookie; callers add their own maxAge.
 export const authCookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: isSecure(), path: "/" });
@@ -38,7 +38,7 @@ export async function createSession(userId: string, meta: { userAgent?: string }
   return { token, id };
 }
 
-type Row = { id: string; user_id: string; expires_at: string; created_at: string; mfa_verified_at: string | null };
+type Row = { id: string; user_id: string; expires_at: string; created_at: string };
 
 export async function getSession(): Promise<Session | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -65,7 +65,7 @@ export async function getSession(): Promise<Session | null> {
     new Date(now).toISOString(),
     row.id,
   );
-  return { id: row.id, userId: row.user_id, expiresAt };
+  return { id: row.id, userId: row.user_id };
 }
 
 export async function getCurrentUser(): Promise<AuthUser | null> {

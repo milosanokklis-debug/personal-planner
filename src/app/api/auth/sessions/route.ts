@@ -1,24 +1,12 @@
 import { getDb } from "@/lib/db";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { getSession } from "@/lib/auth/session";
-
-type Row = { id: string; user_agent: string | null; created_at: string; last_seen_at: string | null };
+import { listUserSessions } from "@/lib/auth/session-list";
 
 export async function GET() {
   const s = await getSession();
   if (!s) return json({ error: "unauthorized" }, 401);
-  const rows = getDb()
-    .prepare("SELECT id,user_agent,created_at,last_seen_at FROM auth_sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC, id")
-    .all(s.userId, new Date().toISOString()) as Row[];
-  return json(
-    rows.map((r) => ({
-      id: r.id,
-      userAgent: r.user_agent,
-      createdAt: r.created_at,
-      lastSeenAt: r.last_seen_at,
-      current: r.id === s.id,
-    })),
-  );
+  return json(listUserSessions(s.userId, s.id));
 }
 
 export async function POST(req: Request) {

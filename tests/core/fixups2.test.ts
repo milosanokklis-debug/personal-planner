@@ -40,7 +40,7 @@ describe("FIX-5", () => {
     const { config } = await import("@/proxy");
     const res = config.matcher.map((p: string) => new RegExp(`^${p.replace(/:path\*/g, ".*")}$`));
     const matched = (path: string) => res.some((r: RegExp) => r.test(path));
-    const all = [...names("PROTECTED"), ...names("SESSION_ONLY")];
+    const all = names("PROTECTED");
     expect(all.length).toBeGreaterThan(0);
     for (const n of all) {
       expect(matched(`/${n}`), `/${n}`).toBe(true);
@@ -48,6 +48,6 @@ describe("FIX-5", () => {
     }
     expect(all).not.toContain("2fa");
     expect(matched("/2fa")).toBe(false);
-    expect(matched("/api/auth/sessions")).toBe(true);
+    expect(matched("/api/auth/sessions")).toBe(false);
   });
 });
