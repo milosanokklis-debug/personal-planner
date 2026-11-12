@@ -4,7 +4,7 @@ import { fetchWithRetry, HttpError } from "../http";
 import { removeEvent, removeMissing, upsertSyncedEvent } from "../store";
 import { getAccessToken } from "./tokens";
 
-export type CalendarSyncCounts = { calendars: number; inserted: number; updated: number; unchanged: number; removed: number };
+type CalendarSyncCounts = { calendars: number; inserted: number; updated: number; unchanged: number; removed: number };
 
 const API = "https://www.googleapis.com/calendar/v3";
 const DAY = 86_400_000;
@@ -156,7 +156,7 @@ export async function syncCalendars(
         await run(true);
         continue;
       } catch (err) {
-        if (!(err instanceof HttpError && err.status === 410)) throw err;
+        if (!(err instanceof HttpError && err.status === 410)) continue; // retried next sync; other calendars proceed
         setToken(cal.id, null);
       }
     }

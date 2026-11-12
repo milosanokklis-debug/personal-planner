@@ -195,6 +195,15 @@ describe("AC-5.3 resync and exclusion", () => {
     expect(events().filter((e) => e.external_id.startsWith(`${A}:${PRIMARY}:`))).toHaveLength(3);
   });
 
+  it("AC-5.3 a 500 on one calendar's incremental sync does not stop the next calendar", async () => {
+    stub(all);
+    await sync();
+    db.prepare("UPDATE calendars SET sync_token='BAD' WHERE user_id=? AND external_id=?").run(U, PRIMARY);
+    stub((u, i) => (evCal(u) === PRIMARY && u.searchParams.get("syncToken") === "BAD" ? { status: 500, body: {} } : all(u, i)));
+    await expect(sync()).resolves.toBeDefined();
+    expect(eventsCalls(SCHOOL).length).toBeGreaterThan(0);
+  });
+
   it("AC-5.3 excluded calendar is not fetched and its events are removed", async () => {
     stub(all);
     await sync();

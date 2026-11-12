@@ -157,6 +157,30 @@ describe("AC-5.5 writePlannedSessions", () => {
     expect(by("POST", /\/events$/)).toHaveLength(0);
   });
 
+  it("AC-5.5 a 404 on PATCH recreates the event and saves the new external_event_id", async () => {
+    await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
+    stub((c) => (c.method === "PATCH" ? { status: 404, body: {} } : undefined));
+    const s = addSession("s1", 9, "planned", "gev-1");
+    const r = await write([s]);
+    expect(r).toMatchObject({ status: "ok", created: 0, updated: 1 });
+    expect(by("POST", /\/events$/)).toHaveLength(1);
+    expect(session("s1").external_event_id).toBe("gev-new-1");
+  });
+
+  it("AC-5.5 pages calendarList to find the Planner calendar", async () => {
+    await seedAccount(A, "2026-01-01T00:00:00.000Z");
+    stub((c) => {
+      if (c.method === "GET" && c.url.pathname.endsWith("/calendarList")) {
+        return c.url.searchParams.get("pageToken") === "p2"
+          ? { body: { items: [{ id: OLD_CAL, summary: "Planner" }] } }
+          : { body: { items: [{ id: "x", summary: "Other" }], nextPageToken: "p2" } };
+      }
+    });
+    await write([addSession("s1", 9)]);
+    expect(meta().plannerCalendarId).toBe(OLD_CAL);
+    expect(by("POST", /^\/calendar\/v3\/calendars$/)).toHaveLength(0);
+  });
+
   it("AC-5.5 deletes the Google event for skipped sessions and clears external_event_id", async () => {
     await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
     stub();
@@ -167,7 +191,7 @@ describe("AC-5.5 writePlannedSessions", () => {
     expect(session("s1").external_event_id).toBeNull();
   });
 
-  it("AC-5.5 lists the span with a plannerSessionId filter and deletes orphan events only", async () => {
+  it("AC-5.5 lists the span and deletes orphan events only", async () => {
     await seedAccount(A, "2026-01-01T00:00:00.000Z", JSON.stringify({ plannerCalendarId: OLD_CAL }));
     const s = addSession("s1", 9, "planned", "gev-1");
     addSession("other", 15, "planned", "gev-other", "u2");

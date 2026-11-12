@@ -61,8 +61,14 @@ export async function writePlannedSessions(
     const meta = JSON.parse(acct.meta || "{}") as Record<string, unknown>;
     let calId = typeof meta.plannerCalendarId === "string" ? meta.plannerCalendarId : "";
     if (!calId) {
-      const list = await call<{ items?: { id: string; summary?: string }[] }>("GET", "/users/me/calendarList");
-      calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
+      let lp: string | undefined;
+      do {
+        const params = new URLSearchParams();
+        if (lp) params.set("pageToken", lp);
+        const list = await call<{ items?: { id: string; summary?: string }[]; nextPageToken?: string }>("GET", "/users/me/calendarList", undefined, params);
+        calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
+        lp = calId ? undefined : list.nextPageToken;
+      } while (lp);
       if (!calId) calId = (await call<{ id: string }>("POST", "/calendars", { summary: "Planner" })).id;
       meta.plannerCalendarId = calId;
       db.prepare("UPDATE linked_accounts SET meta=?, updated_at=? WHERE id=? AND user_id=?")
@@ -119,7 +125,13 @@ export async function writePlannedSessions(
       if (ext) {
         const e = byId.get(ext);
         if (e && same(e, s)) continue;
-        await call("PATCH", `${evPath}/${encodeURIComponent(ext)}`, body(s));
+        try {
+          await call("PATCH", `${evPath}/${encodeURIComponent(ext)}`, body(s));
+        } catch (err) {
+          if (!(err instanceof HttpError && (err.status === 404 || err.status === 410))) throw err;
+          const re = await call<{ id: string }>("POST", evPath, body(s));
+          setExt(s.id, re.id);
+        }
         out.updated++;
         continue;
       }
