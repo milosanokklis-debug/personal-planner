@@ -39,7 +39,7 @@ share `isolationArgs()` and `childEnv()` in `src/lib/agent/cli/index.ts`.
 
 Flags added to every spawn (checked against `claude --help`, CLI 2.1.322):
 
-- `--setting-sources ""`: help says "Comma-separated list of setting sources to load (user, project, local)." An empty value is accepted (`claude --setting-sources "" --version` exits 0) and selects no source, so no user, project or local settings load.
+- `--setting-sources ""`: help says "Comma-separated list of setting sources to load (user, project, local)." An empty value is accepted (`claude --setting-sources "" --version` exits 0) and selects no source, so no user, project or local settings load. Managed/system-level settings (e.g. `/etc/claude-code`) are not covered by `--setting-sources ""`, and the empty value was only confirmed to be accepted (exit 0); run `scripts/agent-isolation-check.mjs` live to confirm it.
 - `--disable-slash-commands`: "Disable all skills and commands".
 - `--strict-mcp-config` with `--mcp-config '{"mcpServers":{}}'`: "Only use MCP servers from --mcp-config, ignoring all other MCP configurations", and the only config is empty.
 

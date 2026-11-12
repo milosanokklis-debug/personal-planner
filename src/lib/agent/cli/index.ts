@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants } from "node:fs";
-import { mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -241,14 +240,16 @@ function fromEnvelope(stdout: string): PlanResult {
 const MAX_OUT = 5 * 1024 * 1024;
 const MAX_ERR = 64 * 1024;
 /** Dedicated Claude config dir for backend spawns: never the host's own ~/.claude or the parent's CLAUDE_CONFIG_DIR. */
-export function claudeConfigDir(): string {
+function claudeConfigDir(): string {
   const set = process.env.PLANNER_CLAUDE_CONFIG_DIR;
   if (set) return resolve(set);
-  return resolve(dirname(process.env.DATABASE_PATH || "./data/planner.db"), "claude");
+  const db = process.env.DATABASE_PATH;
+  const dir = db && db !== ":memory:" ? dirname(db) : ".";
+  return resolve(dir === "." && (!db || db === ":memory:") ? "data" : dir, "claude");
 }
 
 /** Flags on every spawn so no user/project settings, skills, commands, plugins-by-config or MCP servers load. No --bare: it needs an API key, the app uses the subscription login. */
-export function isolationArgs(): string[] {
+function isolationArgs(): string[] {
   return [
     "--setting-sources", "",
     "--disable-slash-commands",

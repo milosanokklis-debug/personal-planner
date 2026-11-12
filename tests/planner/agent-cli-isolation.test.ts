@@ -73,10 +73,20 @@ describe.each(runners)("%s runner isolation", (_n, run) => {
     delete process.env.PLANNER_CLAUDE_CONFIG_DIR;
     process.env.DATABASE_PATH = join(tmp, "d", "p.db");
     expect((await run()).env.CLAUDE_CONFIG_DIR).toBe(join(tmp, "d", "claude"));
-    delete process.env.DATABASE_PATH;
-    const r = await run();
-    expect(r.env.CLAUDE_CONFIG_DIR).toBe(resolve(process.cwd(), "data/claude"));
-    rmSync(r.env.CLAUDE_CONFIG_DIR + "/home", { recursive: true, force: true });
+    const cwd = process.cwd();
+    const work = mkdtempSync(join(tmpdir(), "cwd-"));
+    process.chdir(work);
+    try {
+      for (const db of [undefined, ":memory:"]) {
+        if (db) process.env.DATABASE_PATH = db;
+        else delete process.env.DATABASE_PATH;
+        const r = await run();
+        expect(r.env.CLAUDE_CONFIG_DIR).toBe(resolve(work, "data/claude"));
+      }
+    } finally {
+      process.chdir(cwd);
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 
   it("AC-1.3 args carry the isolation flags and no user text", async () => {
