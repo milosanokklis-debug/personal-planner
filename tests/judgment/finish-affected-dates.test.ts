@@ -141,8 +141,10 @@ describe("FIN affected_dates on questions", () => {
     seedWeek(db(), uid);
     const first = await runPlanner({ id: uid, email: "a@x.test" }, { runId: randomUUID(), trigger: "manual", now: NOW, db: db() });
     expect(first.status).toBe("ok");
+    addEvent(db(), uid, { key: `${uid}-new`, title: "New seminar", start: "2026-02-05T20:00:00Z" }); // changes a planner input so the run is not skipped
     h.ext.mockResolvedValue({ ok: true, data: { ...EXTRACTION, questions: [{ kind: "event", ref_type: "event", ref_id: "ev-office", prompt: "Need Office hours?" }] } });
-    await runPlanner({ id: uid, email: "a@x.test" }, { runId: randomUUID(), trigger: "manual", now: NOW, db: db() });
+    const second = await runPlanner({ id: uid, email: "a@x.test" }, { runId: randomUUID(), trigger: "manual", now: NOW, db: db() });
+    expect(second.status).toBe("ok");
     const q = qFor(uid, "ev-office");
     expect(dates(q)).toEqual(["2026-02-05"]); // the planner never set them by hand
     const sessions = () => all('SELECT id,"start","end" FROM planned_sessions WHERE user_id=? ORDER BY "start", id', uid);

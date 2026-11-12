@@ -4,6 +4,7 @@ import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
 import { createQuestion } from "@/lib/triage/questions";
+import { questionDates } from "@/lib/triage/dates";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
 export type EventRow = {
@@ -79,6 +80,7 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
 function confirm(db: Db, userId: string, e: EventRow): void {
   createQuestion(db, userId, {
     kind: "event", refType: "event", refId: e.id,
+    affectedDates: questionDates(db, userId, "event", e.id),
     prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
   });
 }
@@ -98,7 +100,7 @@ export function applyExtraction(db: Db, userId: string, output: Extraction, even
   const kinds = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
   for (const q of output.questions) {
     const kind = kinds.find((k) => k === q.kind) ?? "other";
-    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
+    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, userId, q.ref_type, q.ref_id), prompt: q.prompt });
   }
 }
 

@@ -23,7 +23,7 @@ export function DayView({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {questions.length > 0 && <QuestionStack questions={questions} />}
+      {questions.length > 0 && <QuestionStack compact questions={questions} />}
       <div data-testid="day-view" className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-1">
         <TimeGrid items={items} dates={ONE(date)} today={today} />

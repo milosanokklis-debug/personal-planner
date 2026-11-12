@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // @ts-expect-error -- explicit .ts extension is required by node --experimental-strip-types
 import { openDb, migrate } from "../../src/lib/db/index.ts";
 // @ts-expect-error -- explicit .ts extension is required by node --experimental-strip-types
-import { EMAILS, EMAIL_TASKS, WEEK, addAccount, addEmail, addEvent } from "./judgment/week.ts";
+import { EMAILS, EMAIL_TASKS, NOW, WEEK, addAccount, addEmail, addEvent } from "./judgment/week.ts";
 
 const EMAIL = "test@example.test";
 const fail = (msg: string): never => {
@@ -65,14 +65,20 @@ db.prepare(
 );
 
 
-// The mixed week (fixed February 2026 dates) with the triage a good extractor would produce.
+// Fixture dates are written for NOW (2026-02-02); shift them by whole days so NOW maps to today.
+const DAY = 86_400_000;
+const delta = Math.round((Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) - Date.parse(`${NOW.slice(0, 10)}T00:00:00Z`)) / DAY);
+const shiftIso = (v: string): string => new Date(Date.parse(v) + delta * DAY).toISOString().replace(/\.000Z$/, "Z");
+const shiftYmd = (v: string): string => shiftIso(`${v}T00:00:00Z`).slice(0, 10);
+
+// The mixed week (shifted to today) with the triage a good extractor would produce.
 const acc = addAccount(db, userId);
 const CLASS: Record<string, string> = {
   class: "essential", shift: "essential", exam: "essential", meeting: "essential", club: "optional", webinar: "optional",
   declined: "noise", dup: "noise", ooo: "noise", newsletter: "noise", office: "ask", mine: "optional",
 };
 for (const s of WEEK) {
-  const id = addEvent(db, userId, s);
+  const id = addEvent(db, userId, { ...s, start: shiftIso(s.start), end: s.end ? shiftIso(s.end) : undefined });
   db.prepare("INSERT INTO event_triage(user_id,event_id,class,reason,confidence,content_hash) VALUES(?,?,?,?,?,?)").run(
     userId, id, CLASS[s.key], "seeded", 0.8, "seed",
   );
@@ -81,12 +87,14 @@ const open = (kind: string, refType: string, refId: string, prompt: string, date
   db.prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,affected_dates) VALUES(?,?,?,?,?,?,?)").run(
     randomUUID(), userId, kind, refType, refId, prompt, JSON.stringify(dates),
   );
-open("event", "event", "ev-office", "Do you need Office hours?", ["2026-02-05"]);
-open("event", "event", "ev-webinar", "Is the Careers in AI webinar worth attending?", ["2026-02-05"]);
+open("event", "event", "ev-office", "Do you need Office hours?", [shiftYmd("2026-02-05")]);
+open("event", "event", "ev-webinar", "Is the Careers in AI webinar worth attending?", [shiftYmd("2026-02-05")]);
 open("estimate", "task", "em-reply", "Is 30 minutes enough to reply to your advisor?", []);
 
 // Email to-dos for today; the first two are grouped under a planned session today.
-for (const e of EMAILS) addEmail(db, userId, acc, e);
+for (const e of EMAILS) {
+  addEmail(db, userId, acc, { ...e, extracted: e.extracted?.map((x: { date: string }) => ({ ...x, date: shiftIso(x.date) })) as typeof e.extracted });
+}
 const today = new Date();
 const ymd = today.toISOString().slice(0, 10);
 const at = (h: number) => new Date(`${ymd}T${String(h).padStart(2, "0")}:00:00.000Z`).toISOString();
@@ -98,7 +106,7 @@ EMAIL_TASKS.filter((t: { priority: number }) => t.priority >= 2).forEach((t: Rec
   db.prepare(
     "INSERT INTO todos(id,user_id,session_id,title,priority,due,source,source_ref,due_at,estimate_min,area,link_url,explainer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
   ).run(
-    randomUUID(), userId, i < 2 ? sessionId : null, t.title, t.priority, ymd, "email", t.ref, t.due_at, t.estimate_min, t.area,
+    randomUUID(), userId, i < 2 ? sessionId : null, t.title, t.priority, ymd, "email", t.ref, t.due_at ? shiftIso(t.due_at as string) : null, t.estimate_min, t.area,
     `https://mail.google.com/mail/u/0/#inbox/${t.ref}`, t.explainer,
   );
 });

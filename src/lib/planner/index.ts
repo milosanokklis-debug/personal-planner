@@ -8,6 +8,7 @@ import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/c
 import { createEmailTodos } from "@/lib/todos/email";
 import { createMaintenanceTodos } from "@/lib/todos/maintenance";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
+import { questionDates } from "@/lib/triage/dates";
 import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
@@ -147,7 +148,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (rv.ok) {
     review = "ok";
     for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
-    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
+    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, uid, q.ref_type, q.ref_id), prompt: q.prompt });
   } else {
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
@@ -216,13 +217,13 @@ function placeAndValidate(input: PlaceInput) {
 function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>) {
   for (const a of r.atRisk) {
     if (settledAnswer(db, uid, "overflow", "task", a.ref)) continue;
-    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
+    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, affectedDates: questionDates(db, uid, "task", a.ref), itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
   }
   const asks = new Set(
     (db.prepare("SELECT event_id FROM event_triage WHERE user_id = ? AND class = 'ask'").all(uid) as { event_id: string }[]).map((x) => x.event_id),
   );
   for (const ref of r.softNeedsAnswer) {
-    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" });
+    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, affectedDates: questionDates(db, uid, "event", ref), itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" });
   }
 }
 
