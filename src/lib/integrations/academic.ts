@@ -4,15 +4,14 @@ import type { Db } from "@/lib/db";
 import { fetchUserUrl, type LookupFn } from "@/lib/integrations/http";
 import { parseIcs } from "@/lib/integrations/ics";
 import {
-  hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow, validatePublicUrl,
+  DAY, hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow, validatePublicUrl,
   type SyncOpts, type SyncResult,
 } from "@/lib/integrations/ics-source";
 import { removeAcademicPeriod, upsertAcademicPeriod, type AcademicPeriodInput } from "@/lib/integrations/store";
 
 type Kind = AcademicPeriodInput["kind"];
-const DAY = 86_400_000;
 
-export function classify(title: string): Kind | null {
+function classify(title: string): Kind | null {
   const t = title.toLowerCase();
   if (/\bfinals?\b|exam(ination)? (period|week)|\bexams?\b/.test(t)) return "finals";
   if (/\b(break|recess)\b/.test(t)) return "break";
@@ -44,7 +43,7 @@ const monthIdx = (s: string) =>
 
 type Found = { kind: Kind; title: string; start: string; end: string };
 
-export function parseHtmlPeriods(html: string, now: Date): Found[] {
+function parseHtmlPeriods(html: string, now: Date): Found[] {
   const text = html
     .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
@@ -79,6 +78,7 @@ export function parseHtmlPeriods(html: string, now: Date): Found[] {
     if (y2 == null && y1 == null && end < start) end = Date.UTC(ys + 1, m2, d2);
     if (y1 == null && y2 != null && start > end) start = Date.UTC(y2 - 1, m1, d1);
     if (Number.isNaN(start) || Number.isNaN(end) || end < start) continue;
+    if (new Date(start).getUTCDate() !== d1 || new Date(end).getUTCDate() !== d2) continue; // e.g. Feb 30
     out.push({ kind, title, start: new Date(start).toISOString(), end: new Date(end + DAY).toISOString() });
   }
   return out;

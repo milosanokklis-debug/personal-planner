@@ -10,7 +10,7 @@ import { removeMissing, upsertSyncedEvent, type SyncedEvent } from "@/lib/integr
 export type SyncResult = { status: "ok" | "error"; added: number; updated: number; removed: number; error?: string };
 export type SyncOpts = { now?: Date; lookup?: LookupFn };
 
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 const defaultLookup: LookupFn = (h) => dnsLookup(h, { all: true });
 
 export const syncWindow = (now: Date) => ({
@@ -23,16 +23,41 @@ for (const [n, b] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
   ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blocked.addSubnet(n, b, "ipv4");
-for (const [n, b] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const)
+for (const [n, b] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]] as const)
   blocked.addSubnet(n, b, "ipv6");
+
+function parseV6(addr: string): number[] | null {
+  let s = addr.split("%")[0].toLowerCase();
+  const m = s.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (m) {
+    const o = m[2].split(".").map(Number);
+    s = m[1] + ((o[0] << 8) | o[1]).toString(16) + ":" + ((o[2] << 8) | o[3]).toString(16);
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0) return null;
+  const groups = [...head, ...Array(fill).fill("0"), ...tail].map((g) => parseInt(g, 16));
+  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+const v4From = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 
 function isPrivate(addr: string): boolean {
   const fam = isIP(addr);
   if (fam === 4) return blocked.check(addr, "ipv4");
   if (fam !== 6) return true;
-  const mapped = addr.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return blocked.check(mapped[1], "ipv4");
-  return blocked.check(addr.split("%")[0], "ipv6");
+  const g = parseV6(addr);
+  if (!g) return true;
+  if (blocked.check(addr.split("%")[0], "ipv6")) return true;
+  const low5 = g.slice(0, 5).every((x) => x === 0);
+  if (low5 && (g[5] === 0xffff || g[5] === 0)) return blocked.check(v4From(g[6], g[7]), "ipv4");
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0))
+    return blocked.check(v4From(g[6], g[7]), "ipv4"); // NAT64
+  if (g[0] === 0x2002) return blocked.check(v4From(g[1], g[2]), "ipv4"); // 6to4
+  return false;
 }
 
 /** Parse a user URL (webcal -> https), require https and a public host. Returns the normalised URL. */
@@ -103,12 +128,12 @@ export async function runAccountSync(
   try {
     res = { status: "ok", ...(await body()) };
   } catch (e) {
-    reauth = e instanceof HttpError && (e.status === 401 || e.status === 403);
+    reauth = e instanceof HttpError && e.status === 401;
     res = { status: "error", added: 0, updated: 0, removed: 0, error: safeMessage(e, secrets()) };
   }
   try {
     if (res.status === "ok")
-      db.prepare("UPDATE linked_accounts SET last_sync_at=?, last_error=NULL, status='active' WHERE id=? AND user_id=?")
+      db.prepare("UPDATE linked_accounts SET last_sync_at=?, last_error=NULL, status=CASE WHEN status='reauth' THEN 'active' ELSE status END WHERE id=? AND user_id=?")
         .run(new Date().toISOString(), id, userId);
     else
       db.prepare("UPDATE linked_accounts SET last_error=?, status=CASE WHEN ? THEN 'reauth' ELSE status END WHERE id=? AND user_id=?")

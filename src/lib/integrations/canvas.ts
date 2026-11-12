@@ -9,6 +9,7 @@ import {
 import type { SyncedEvent } from "@/lib/integrations/store";
 
 const MAX_PAGES = 20;
+const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function addCanvasAccount(
   db: Db,
@@ -63,17 +64,23 @@ function fromFeed(id: string, text: string, win: { from: string; to: string }): 
 
 type Json = Record<string, unknown>;
 
-async function getAll(url: URL, token: string, host: string): Promise<Json[]> {
+async function getAll(url: URL, token: string, host: string, lookup?: LookupFn): Promise<Json[]> {
   const out: Json[] = [];
   let next: URL | null = url;
   for (let i = 0; next && i < MAX_PAGES; i++) {
     next.searchParams.set("per_page", "100");
+    await validatePublicUrl(next.toString(), lookup);
     const res: Response = await fetchWithRetry(next, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
     });
+    if (res.status >= 300 && res.status < 400) throw new HttpError(res.status);
     if (!res.ok) throw new HttpError(res.status);
-    const data = (await res.json()) as unknown;
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) throw new Error("Response too large");
+    const body = await res.text();
+    if (body.length > MAX_BYTES) throw new Error("Response too large");
+    const data = JSON.parse(body) as unknown;
     if (Array.isArray(data)) out.push(...(data as Json[]));
     next = null;
     const m = res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel="?next"?/);
@@ -99,6 +106,7 @@ async function fromRest(
   baseUrl: string,
   token: string,
   win: { from: string; to: string },
+  lookup?: LookupFn,
 ): Promise<SyncedEvent[]> {
   const base = new URL(baseUrl);
   const api = (p: string, q: Record<string, string> = {}) => {
@@ -123,7 +131,7 @@ async function fromRest(
       raw: JSON.stringify({ html_url: abs(url) }),
     });
   };
-  const get = (u: URL) => getAll(u, token, base.host);
+  const get = (u: URL) => getAll(u, token, base.host, lookup);
 
   const courses = await get(api("/courses", { enrollment_state: "active" }));
   const planner = await get(
@@ -131,13 +139,18 @@ async function fromRest(
   );
   for (const p of planner) {
     const pl = (p.plannable ?? {}) as Json;
-    if (p.plannable_type && pl.id != null && pl.due_at)
-      assignment(`${String(p.plannable_type)}:${String(pl.id)}`, pl.title, pl.due_at, p.html_url);
+    if (pl.id == null || !pl.due_at) continue;
+    const t = String(p.plannable_type);
+    if (t === "assignment") assignment(`assignment:${String(pl.id)}`, pl.title, pl.due_at, p.html_url);
+    else if (t === "quiz" || t === "discussion_topic")
+      assignment(`${t}:${String(pl.id)}`, pl.title, pl.due_at, p.html_url);
+    // calendar_event items are covered by the calendar_events endpoint (key event:ID)
   }
   const codes: string[] = [];
   for (const c of courses) {
     if (c.id == null) continue;
     codes.push(`course_${String(c.id)}`);
+    // bucket=future: only upcoming work is wanted; past due items are not synced
     for (const a of await get(api(`/courses/${String(c.id)}/assignments`, { bucket: "future" })))
       assignment(`assignment:${String(a.id)}`, a.name, a.due_at, a.html_url, a.description);
   }
@@ -183,9 +196,10 @@ export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncO
         const text = await fetchUserUrl(feedUrl, { lookup: opts.lookup });
         for (const e of fromFeed(id, text, win)) items.set(e.externalId, e);
       }
-      if (baseUrl && acct.token) {
+      if (baseUrl) {
+        if (!acct.token) throw new Error("Missing token");
         await validatePublicUrl(baseUrl, opts.lookup);
-        for (const e of await fromRest(id, baseUrl, acct.token, win)) items.set(e.externalId, e);
+        for (const e of await fromRest(id, baseUrl, acct.token, win, opts.lookup)) items.set(e.externalId, e);
       }
       return applyEvents(db, userId, "canvas", id, [...items.values()]);
     },
