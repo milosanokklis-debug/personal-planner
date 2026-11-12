@@ -128,7 +128,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/google-calendar.test.ts tests/sync/planner-calendar.test.ts && npm run typecheck && npm run lint
 Deps: 4
 Owns: src/lib/integrations/google/calendar.ts, src/lib/integrations/google/planner-calendar.ts, tests/sync/google-calendar.test.ts, tests/sync/planner-calendar.test.ts, tests/sync/fixtures/google/calendar/**
-Status: doing (batch 3)
+Status: done (batch 3, branch: worktree-agent-ae652007a1a38a320, red cec95ce, commit fda848f, VERDICT PASS incl. test-diff check; minor: per-calendar error count not returned, API helper duplicated in calendar.ts/planner-calendar.ts)
 
 ### 6. Gmail sync and deadline extraction
 Goal: incremental read-only Gmail import per Google account with candidate deadlines/events extracted.
@@ -144,7 +144,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/gmail.test.ts tests/sync/extract.test.ts && npm run typecheck && npm run lint
 Deps: 4
 Owns: src/lib/integrations/google/gmail.ts, src/lib/integrations/extract.ts, tests/sync/gmail.test.ts, tests/sync/extract.test.ts, tests/sync/fixtures/google/gmail/**
-Status: doing (batch 3)
+Status: done (batch 3, branch: worktree-agent-af75d6742a6d89d91, red bfa72c0/68de48f, commit fb8b260, VERDICT PASS on re-run; syncGmail throws GmailSyncError{failed} on partial failure — step 8 maps it to last_error; a permanent 403 per message would stall historyId — step 8/finish)
 
 ### 7. Canvas, ICS calendars and the academic calendar
 Goal: sources that are not Google OAuth: Canvas (feed primary, REST optional), any secret ICS calendar, and the college academic calendar.
@@ -236,4 +236,10 @@ Status: todo
 - Batch 1 merged into sup-sync (cd6791e, 7178940, 953de6b; verify.sh 277 tests + build pass). Worktrees removed; merged branches worktree-agent-{a053ed34dd9ca6623,ae1f3203a6eaa5295,aae955e3c2491ed53} left: kit hook blocks branch deletion for agents (owner can `git branch -d` them).
 - Step 4 OPEN (red commit b8318b8 only added ALLOWED_EMAILS test setup after 3ff6bf7): accepted (A) — setup only, no assertion changed. Follow-up fix sent: require granted scopes (granular consent) and store rotated refresh tokens, new test file tests/sync/google-oauth-scopes.test.ts. Duplicated linkClient/safeEq vs src/lib/auth (core-owned) left as is.
 - Step 4 verifier FAIL #1 (bdcd816): vacuous AC-4.3 relink test (fixture lacked required scopes) and two UPDATEs in tokens.ts without user_id. Decision: test is wrong → new red for AC-4.3 with a full-scope fixture; add user_id filters. Fresh orchestrator sent.
+- Step 6 OPEN tz: keep America/New_York default now (B); step 8 passes user_settings.timezone if syncGmail accepts a tz option, else follow-up. extract.ts duplicates ics.ts tz helpers — dedupe at Finish if cheap.
+- Step 5 TESTS-LOCKED: no — red cec95ce, tests edited in f7b722c/fda848f mixed with code (lint types, 3 added tests, dropped `privateExtendedProperty` param assertion because Google needs key=value; orphans filtered client-side). Decision: accept the change as a test correction rather than redo red, and make the independent verifier diff tests cec95ce..fda848f for weakened assertions. Deviation from the strict TDD rule, logged here.
+- Step 6 verifier FAIL #1 (c8899f2): untested deleted-message 404 and non-404 paths; historyId advanced even when a message failed (lost mail); profile-first order untested. Fix sent: advance historyId only when all non-404 GETs succeed, report failed count; new tests/sync/gmail-errors.test.ts.
+- Step 7 OPENs: SSRF check copied into ics-source.ts → A (export one check from http.ts, all sources use it; http.ts added to the fix's files, no batch-mate owns it). Zero-length assignments render with 0 height in core's layout.ts → B (end = due + 15 min, as planned), new red for that canvas assertion.
+- Step 7 verifier FAIL #1 (e7db10d): timed academic events stored with time (breaks all-day contract); fetchJsonPages silent truncation at maxPages → removeMissing deletes unseen items; decrypt/JSON failure throws outside the guarded runner; redundant assertPublicUrl. Fix sent with new tests/sync/sources-errors.test.ts.
+- Step 7 verifier FAIL #2 (267bbb0) on the same defect (3): canvas.ts:180 `secrets()` re-decrypts urlEnc/baseUrlEnc inside the catch, so a corrupt/rotated-key feed URL throws out of runAccountSync; ics-source.ts:67 same unguarded secrets() in catch; no test for feed-only Canvas with wrong key. Stop condition (second FAIL on same defect) → BLOCKED sent to controller. Proposed fix: decrypt once inside the guarded body, keep plaintext values in local scope for redaction, wrap redaction so it cannot throw; add tests for feed-only Canvas wrong key and corrupt urlEnc/baseUrlEnc.
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
