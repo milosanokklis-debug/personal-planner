@@ -49,7 +49,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: none
 Owns: src/lib/db/migrations/docs-0001-documents.sql, src/lib/documents/store.ts, src/lib/documents/types.ts, tests/documents/store.test.ts
 
-### 2. Docs grant OAuth and Picker token — status: todo
+### 2. Docs grant OAuth and Picker token — status: done (branch: gdocs-step2, batch: 2, commit 04cce85, RED 0053189 locked, VERDICT PASS)
 Goal: D1–D2. Start route, callback, encrypted token storage with refresh, picker-token route.
 Files: src/lib/integrations/google/docs-oauth.ts, src/lib/integrations/google/docs-tokens.ts, src/app/api/documents/google/route.ts, src/app/api/documents/google/callback/route.ts, src/app/api/documents/picker-token/route.ts, tests/documents/oauth.test.ts, tests/documents/fixtures/token-*.json.
 Accept:
@@ -80,7 +80,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 1, 2
 Owns: src/lib/integrations/google/docs.ts, src/lib/documents/poll.ts, src/app/api/documents/route.ts, src/app/api/documents/[id]/route.ts, tests/documents/poll.test.ts, tests/documents/fixtures/drive-*, tests/documents/fixtures/doc-*
 
-### 4. Extraction, validation, milestones and diff — status: todo
+### 4. Extraction, validation, milestones and diff — status: done (branch: gdocs-step4, batch: 2, commit 92b923a, RED 1dd6cd4/71740da, edge-case tests f47c724, locked)
 Goal: D5–D7 (logic). extractDocument(db, userId, docId, text, {agent, now}) runs Haiku extract then Sonnet reconcile through the injected DocAgent, validates, expands scholarships to milestones, diffs by key against the previous extraction, stores a ready extraction. Instruction text lives in src/lib/documents/instructions.ts for now (moved in step 7).
 Files: src/lib/documents/extract.ts, src/lib/documents/validate.ts, src/lib/documents/milestones.ts, src/lib/documents/diff.ts, src/lib/documents/instructions.ts, tests/documents/extract.test.ts, tests/documents/fixtures/agent-*.json.
 Accept:
@@ -166,3 +166,5 @@ Owns: docs/setup-google.md, .env.example
 - Batch 1 started: step 1 (lone step, runs in the supervisor worktree).
 - Step 1 done: also touched tests/core/auth-migration.test.ts (seed rows for new tables; accepted). Store exports: upsertGrant, getGrant, setGrantStatus, updateGrantTokens, addDocument, listDocuments, getDocument, updateDocument, deleteDocument, createExtraction, latestExtraction, listReview, getItem, setItemDecision (types in src/lib/documents/types.ts). Verifier PASS; minor notes: no cross-user tests for grant setters; doc_items.document_id not schema-tied to extraction.
 - Batch 2 started: steps 2 and 4 in parallel worktrees.
+- Step 2 done: getDocsAccessToken(db,userId,linkedAccountId,{force?}) in docs-tokens.ts for step 3; picker-token sends no-store; callback does its own token exchange (no arctic) — accepted. Verifier minor: picker-token ownership check lacks provider='google' (harmless).
+- Step 4 done: DocAgent type + extractDocument in extract.ts; extra tests/documents/extract-hardening.test.ts (accepted). Known limits: "today" = UTC date of now; deadline today/tomorrow keeps model milestones, not flagged. Follow-up for Finish: use user timezone (userTimezone from memory, read-only).
