@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# agent-kit: block commits that contain secrets. Bypass once (not recommended): git commit --no-verify
+set -euo pipefail
+command -v gitleaks >/dev/null 2>&1 || {
+  echo "pre-commit: gitleaks is not installed, so secrets can't be checked. Install it: brew install gitleaks, or run agent-kit.sh setup" >&2
+  exit 1
+}
+gitleaks git --help >/dev/null 2>&1 || {
+  echo "pre-commit: your gitleaks ($(command -v gitleaks)) is too old (needs 8.19+). Run agent-kit.sh setup, or: brew upgrade gitleaks" >&2
+  exit 1
+}
+gitleaks git --staged --no-banner --redact . || {
+  echo "pre-commit: gitleaks found a secret in the staged changes. Remove it (and rotate it if it was real), then commit again." >&2
+  exit 1
+}
