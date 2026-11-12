@@ -64,6 +64,17 @@ export interface DocumentInput {
   modifiedTime?: string | null;
 }
 
+/** Accept only https URLs on docs.google.com or drive.google.com; anything else becomes null. */
+export function safeWebUrl(u: unknown): string | null {
+  if (typeof u !== "string") return null;
+  try {
+    const x = new URL(u);
+    return x.protocol === "https:" && (x.hostname === "docs.google.com" || x.hostname === "drive.google.com") ? u : null;
+  } catch {
+    return null;
+  }
+}
+
 export function addDocument(db: Db, userId: string, d: DocumentInput): DocumentRow {
   if (!d.grantId) throw new Error("grantId required");
   if (!db.prepare("SELECT 1 FROM doc_grants WHERE id=? AND user_id=?").get(d.grantId, userId)) {
@@ -71,8 +82,9 @@ export function addDocument(db: Db, userId: string, d: DocumentInput): DocumentR
   }
   db.prepare(
     `INSERT INTO documents(id,user_id,grant_id,file_id,title,web_url,modified_time,created_at)
-     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,file_id) DO NOTHING`,
-  ).run(randomUUID(), userId, d.grantId, d.fileId, d.title, d.webUrl ?? null, d.modifiedTime ?? null, now());
+     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,file_id) DO UPDATE SET status='active', last_error=NULL, modified_time=NULL, grant_id=excluded.grant_id
+       WHERE documents.status='lost'`,
+  ).run(randomUUID(), userId, d.grantId, d.fileId, d.title, safeWebUrl(d.webUrl), d.modifiedTime ?? null, now());
   const row = db.prepare("SELECT * FROM documents WHERE user_id=? AND file_id=?").get(userId, d.fileId) as DocumentRow | undefined;
   if (!row) throw new Error("document insert failed");
   return row;
@@ -90,6 +102,7 @@ const PATCHABLE = ["title", "web_url", "modified_time", "content_hash", "status"
 export type DocumentPatch = Partial<Pick<DocumentRow, (typeof PATCHABLE)[number]>>;
 
 export function updateDocument(db: Db, userId: string, id: string, patch: DocumentPatch): void {
+  if (patch.web_url !== undefined) patch = { ...patch, web_url: safeWebUrl(patch.web_url) };
   const keys = PATCHABLE.filter((k) => patch[k] !== undefined);
   if (keys.length === 0) return;
   db.prepare(`UPDATE documents SET ${keys.map((k) => `${k}=?`).join(",")} WHERE id=? AND user_id=?`)

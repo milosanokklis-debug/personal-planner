@@ -4,6 +4,7 @@ import { validateGoalInput } from "@/lib/goals/schema";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { proposeMemories, userTimezone } from "@/lib/memory";
 import { zonedToUtc } from "@/lib/planner/slots";
+import { safeWebUrl } from "./store";
 import type { DocItem, DocumentRow } from "./types";
 
 export type Target = { targetKind: string | null; targetId: string | null };
@@ -41,7 +42,7 @@ function saveTodo(db: Db, userId: string, doc: DocumentRow, ref: string, p: P, g
   const dueAt = endOfDay(p.due, userTimezone(db, userId));
   const id = upsertSourceTodo(db, userId, { source: "agent", sourceRef: ref, title, dueAt: dueAt ?? undefined, estimateMin: est });
   db.prepare("UPDATE todos SET due_at=?, due=?, goal_id=?, link_url=?, explainer=?, estimate_min=? WHERE id=? AND user_id=?")
-    .run(dueAt, dueAt && typeof p.due === "string" ? p.due : null, goalId, doc.web_url, from(doc), est, id, userId);
+    .run(dueAt, dueAt && typeof p.due === "string" ? p.due : null, goalId, safeWebUrl(doc.web_url), from(doc), est, id, userId);
   return id;
 }
 
@@ -84,7 +85,18 @@ export function applyItem(db: Db, userId: string, item: DocItem, doc: DocumentRo
 
 export function retractItem(db: Db, userId: string, target: Target): void {
   if (!target.targetId) return;
-  if (target.targetKind === "goal") updateGoal(db, userId, target.targetId, { active: 0 });
+  if (target.targetKind === "goal") {
+    updateGoal(db, userId, target.targetId, { active: 0 });
+    const it = db.prepare(
+      `SELECT i.document_id, i.key FROM doc_items i JOIN documents d ON d.id=i.document_id
+       WHERE i.target_kind='goal' AND i.target_id=? AND d.user_id=? ORDER BY i.rowid DESC LIMIT 1`,
+    ).get(target.targetId, userId) as { document_id: string; key: string } | undefined;
+    if (it) {
+      const prefix = `${it.document_id}:${it.key}:`.replace(/[%_\\]/g, "\\$&");
+      db.prepare("DELETE FROM todos WHERE user_id=? AND source='agent' AND source_ref LIKE ? ESCAPE '\\' AND done_at IS NULL AND goal_id=?")
+        .run(userId, `${prefix}%`, target.targetId);
+    }
+  }
   else if (target.targetKind === "todo")
     db.prepare("DELETE FROM todos WHERE id=? AND user_id=? AND done_at IS NULL").run(target.targetId, userId);
 }
