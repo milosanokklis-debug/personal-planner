@@ -43,6 +43,27 @@ describe("AC-2.1 consecutive days and milestones", () => {
   });
 });
 
+describe("AC-2.1 more", () => {
+  it("AC-2.1 10 days gives milestone 7", async () => {
+    const { computeStreak } = await logic();
+    const r = computeStreak(new Set(days("2026-06-01", 10)), TODAY);
+    expect(r.current).toBe(10);
+    expect(r.milestone).toBe(7);
+  });
+  it("AC-2.1 31 days gives milestone 30", async () => {
+    const { computeStreak } = await logic();
+    const r = computeStreak(new Set(days("2026-05-11", 31)), TODAY);
+    expect(r.current).toBe(31);
+    expect(r.milestone).toBe(30);
+  });
+  it("AC-2.1 best reports an earlier longer run", async () => {
+    const { computeStreak } = await logic();
+    const r = computeStreak(new Set([...days("2026-05-01", 5), "2026-06-09", "2026-06-10"]), TODAY);
+    expect(r.current).toBe(2);
+    expect(r.best).toBe(5);
+  });
+});
+
 describe("AC-2.2 not broken until the day ends", () => {
   it("AC-2.2 today empty but yesterday done keeps current", async () => {
     const { computeStreak } = await logic();
@@ -50,10 +71,17 @@ describe("AC-2.2 not broken until the day ends", () => {
     expect(r.current).toBe(2);
     expect(r.lastDay).toBe("2026-06-09");
   });
-  it("AC-2.2 last done two days ago with freeze already used gives 0", async () => {
+  it("AC-2.2 yesterday was a bridged miss: freeze keeps current 5", async () => {
     const { computeStreak } = await logic();
-    // week of 06-01: 06-02 frozen, then 06-06 missed too, today Sun 06-07 empty
-    const r = computeStreak(new Set(["2026-06-01", "2026-06-03", "2026-06-05"]), "2026-06-07");
+    // Mon 06-01..Fri 06-05 done, Sat 06-06 missed (freeze free), today Sun 06-07 empty
+    const r = computeStreak(new Set(days("2026-06-01", 5)), "2026-06-07");
+    expect(r.current).toBe(5);
+    expect(r.frozenDays).toEqual(["2026-06-06"]);
+  });
+  it("AC-2.2 second miss in the same week with today empty gives 0", async () => {
+    const { computeStreak } = await logic();
+    // Tue 06-02 missed (freeze used), Sat 06-06 missed too, today Sun 06-07 empty
+    const r = computeStreak(new Set(["2026-06-01", "2026-06-03", "2026-06-04", "2026-06-05"]), "2026-06-07");
     expect(r.current).toBe(0);
   });
 });
@@ -65,6 +93,21 @@ describe("AC-2.3 weekly freeze (Monday-start)", () => {
     expect(r.current).toBe(2);
     expect(r.frozenDays).toEqual(["2026-06-09"]);
     expect(r.freezeUsedWeek).toBe("2026-06-08");
+  });
+  it("AC-2.3 misses on Sun and the next Tue are in different weeks: both bridged", async () => {
+    const { computeStreak } = await logic();
+    const set = new Set([...days("2026-06-01", 6), "2026-06-08", "2026-06-10"]);
+    const r = computeStreak(set, TODAY);
+    expect(r.current).toBe(8);
+    expect(r.frozenDays).toEqual(["2026-06-07", "2026-06-09"]);
+    expect(r.freezeUsedWeek).toBe("2026-06-08");
+  });
+  it("AC-2.3 misses in two consecutive weeks are both bridged", async () => {
+    const { computeStreak } = await logic();
+    const set = new Set([...days("2026-06-01", 4), "2026-06-06", "2026-06-07", "2026-06-09", "2026-06-10"]);
+    const r = computeStreak(set, TODAY);
+    expect(r.current).toBe(8);
+    expect(r.frozenDays).toEqual(["2026-06-05", "2026-06-08"]);
   });
   it("AC-2.3 second miss in same week resets", async () => {
     const { computeStreak } = await logic();
@@ -93,6 +136,10 @@ describe("AC-2.4 ET day boundaries", () => {
     expect(etDay("2026-11-02T04:30:00Z")).toBe("2026-11-01");
     expect(etDay("2026-11-02T05:30:00Z")).toBe("2026-11-02");
   });
+  it("AC-2.4 EDT vs EST offset: 04:30Z on 03-09 is 00:30 EDT", async () => {
+    const { etDay } = await logic();
+    expect(etDay("2026-03-09T04:30:00Z")).toBe("2026-03-09");
+  });
   it("AC-2.4 00:30 ET counts for that day", async () => {
     const { etDay } = await logic();
     expect(etDay("2026-06-10T04:30:00Z")).toBe("2026-06-10");
@@ -114,6 +161,11 @@ describe("AC-2.5 recomputeStreaks", () => {
     db
       .prepare("INSERT INTO todos(id,user_id,goal_id,title,done_at) VALUES(?,?,?,'t',?)")
       .run(`t-${++n}`, U, goal, day ? `${day}T16:00:00.000Z` : null);
+  const doneAt = (db: ReturnType<typeof openDb>, user: string, goal: string | null, at: string) =>
+    db
+      .prepare("INSERT INTO todos(id,user_id,goal_id,title,done_at) VALUES(?,?,?,'t',?)")
+      .run(`t-${++n}`, user, goal, at);
+  type UserRow = { goal_id: string | null; current: number; best: number; last_day: string | null; freeze_used_week: string | null };
   const rows = (db: ReturnType<typeof openDb>) =>
     db
       .prepare(
@@ -151,12 +203,47 @@ describe("AC-2.5 recomputeStreaks", () => {
     for (const d of ["2026-06-08", "2026-06-09", "2026-06-10"]) done(db, "ga", d);
     recomputeStreaks(db, U, TODAY);
     db.prepare("UPDATE todos SET done_at=NULL WHERE done_at LIKE '2026-06-10%'").run();
-    db.prepare("UPDATE todos SET done_at=NULL WHERE done_at LIKE '2026-06-09%'").run();
     recomputeStreaks(db, U, TODAY);
-    const user = (rows(db) as { goal_id: string | null; current: number; best: number }[]).find(
-      (x) => x.goal_id === null,
-    );
-    expect(user?.current).toBe(1);
+    const user = (rows(db) as UserRow[]).find((x) => x.goal_id === null);
+    expect(user?.current).toBe(2);
     expect(user?.best).toBe(3);
+    expect(user?.last_day).toBe("2026-06-09");
+    expect(user?.freeze_used_week).toBeNull();
+  });
+  it("AC-2.5 a done_at of 02:00Z counts for the previous ET day", async () => {
+    const { recomputeStreaks } = await index();
+    const db = setup();
+    doneAt(db, U, "ga", "2026-06-10T02:00:00.000Z");
+    recomputeStreaks(db, U, TODAY);
+    const user = (rows(db) as UserRow[]).find((x) => x.goal_id === null);
+    expect(user?.last_day).toBe("2026-06-09");
+    expect(user?.current).toBe(1);
+  });
+  it("AC-2.5 ignores other users and loose todos count only for the user row", async () => {
+    const { recomputeStreaks } = await index();
+    const db = setup();
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES('u-2','g2','x@y.z')").run();
+    db.prepare("INSERT INTO goals(id,user_id,kind,title) VALUES('gx','u-2','personal','gx')").run();
+    doneAt(db, "u-2", "gx", "2026-06-09T16:00:00.000Z");
+    doneAt(db, "u-2", "gx", "2026-06-10T16:00:00.000Z");
+    doneAt(db, U, null, "2026-06-10T16:00:00.000Z");
+    recomputeStreaks(db, U, TODAY);
+    const r = rows(db) as UserRow[];
+    expect(r.map((x) => [x.goal_id, x.current])).toEqual([
+      [null, 1],
+      ["ga", 0],
+      ["gb", 0],
+    ]);
+    const other = db.prepare("SELECT COUNT(*) AS c FROM streaks WHERE user_id='u-2'").get() as { c: number };
+    expect(other.c).toBe(0);
+  });
+  it("AC-2.5 migration enforces one streak row per (user, goal), NULL goal included", () => {
+    const db = setup();
+    const ins = (id: string, goal: string | null) =>
+      db.prepare("INSERT INTO streaks(id,user_id,goal_id) VALUES(?,?,?)").run(id, U, goal);
+    ins("s1", null);
+    expect(() => ins("s2", null)).toThrow();
+    ins("s3", "ga");
+    expect(() => ins("s4", "ga")).toThrow();
   });
 });
