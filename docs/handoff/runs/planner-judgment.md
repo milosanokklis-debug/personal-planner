@@ -216,6 +216,7 @@ Status: todo
 - 2: step 4 · 3: step 5 · 4: step 6 · 5: steps 7a, 7b (parallel) · 6: step 8
 
 ## Decisions log
+- 2026-11-12 batch 1 merged at 494b56e (no conflicts, verify.sh green, 1093 tests). Cleanup of pj-s1..s3 branches and the 5 agent worktrees was blocked by the guard hook ("branch the kit did not create"); left in place for the owner/controller to remove.
 - 2026-11-12 step 3 verifier note (not blocking): frozen soft items lose their location (place.ts:61 `frozenLoc` built from input.fixed only) → step 5 fixes it test-first (FrozenSession carries location; Owns of step 5 includes this one place.ts change).
 - 2026-11-12 step 3 retry (RED 9620b60 locked, GREEN 4a83a61, review fix ec00eb1; 1002 tests): recovery tails after task blocks do not count toward the daily free floor (accepted); the task floor guard also applies at level 0 (accepted); the engine owes a full weekly base per project, so step 5's inputs.ts prorates `weeklyMinMin` by window length / 7 for windows under a week (no engine change).
 - 2026-11-12 step 3 OPEN settled (from the spec): R1 a project's base weekly minimum is protected; when it cannot be met, cut free above floor then routines to minimum first, and only then warn `project-below-minimum`; time above the minimum stays cut stage 2. R2 stage 1 cuts free time only down to the daily floor; the trailing free block after a task is never cut. R3 strengthen the AC-3.6 order test. New red phase on pj-s3 (first attempt 7c1eb61: RED 31dee6f locked, reviewer + simplicity ran). Default tz America/New_York accepted.
