@@ -47,7 +47,9 @@ describe("extractCandidates", () => {
   });
 
   it("AC-6.4 year rolls forward when the date is >60 days in the past", () => {
-    const r = extractCandidates("Deadline: Jan 5", REF);
-    expect(iso(r[0])).toBe("2027-01-06T04:59:00.000Z");
+    const r = extractCandidates("Deadline: Jan 1", REF);
+    expect(iso(r[0])).toBe("2027-01-02T04:59:00.000Z");
+    const near = extractCandidates("Deadline: Jan 5", REF);
+    expect(iso(near[0])).toBe("2026-01-06T04:59:00.000Z");
   });
 });

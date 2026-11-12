@@ -135,6 +135,10 @@ describe("syncGmail", () => {
     route = (u) => (u.pathname.endsWith("/history") ? { status: 404, body: fx("history-404.json") } : fullRoute(u));
     const res = await syncGmail(db, U, ACC, { now: NOW });
     expect(res.inserted).toBe(3);
+    const hist = calls.filter((c) => /\/history\?/.test(c.url));
+    expect(hist).toHaveLength(1);
+    expect(new URL(hist[0].url).searchParams.get("startHistoryId")).toBe("1");
+    expect(calls.indexOf(hist[0])).toBeLessThan(calls.indexOf(listCalls()[0]));
     expect(new URL(listCalls()[0].url).searchParams.get("q")).toBe("newer_than:30d");
     expect(meta()).toMatchObject({ historyId: "6000", keep: "me" });
   });
@@ -148,6 +152,16 @@ describe("syncGmail", () => {
     const res = await syncGmail(db, U, ACC, { now: new Date("2026-03-09T12:00:00.000Z") });
     expect(res.inserted).toBe(0);
     expect(msgGets()).toHaveLength(0);
+    expect(items()).toEqual(before);
+  });
+
+  it("AC-6.2 rerun re-adding an already-stored message leaves rows and updated_at unchanged", async () => {
+    route = fullRoute;
+    await syncGmail(db, U, ACC, { now: NOW });
+    const before = items();
+    route = (u) => (u.pathname.endsWith("/history") ? { body: fx("history-readd.json") } : u.pathname.endsWith("/profile") ? { body: fx("profile.json") } : msgFx(u));
+    const res = await syncGmail(db, U, ACC, { now: new Date("2026-03-09T12:00:00.000Z") });
+    expect(res.inserted).toBe(0);
     expect(items()).toEqual(before);
   });
 
