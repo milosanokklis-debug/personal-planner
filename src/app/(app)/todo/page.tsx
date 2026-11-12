@@ -5,7 +5,7 @@ import { TodoView } from "@/components/todo/todo-view";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { recomputeStreaks } from "@/lib/streaks";
-import { carryOver, getTodayView } from "@/lib/todos";
+import { getTodayView } from "@/lib/todos";
 
 type StreakRow = { goal_id: string | null; current: number; best: number; freeze_used_week: string | null };
 
@@ -13,7 +13,6 @@ export default async function Page() {
   const user = await requireUser();
   const db = getDb();
   const view = getTodayView(db, user.id, new Date());
-  carryOver(db, user.id, view.today); // idempotent; getTodayView already ran it
   recomputeStreaks(db, user.id, view.today);
   const rows = db
     .prepare('SELECT goal_id,"current",best,freeze_used_week FROM streaks WHERE user_id=?')

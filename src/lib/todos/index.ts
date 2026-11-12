@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { openDb } from "@/lib/db";
 import { recomputeStreaks } from "@/lib/streaks";
-import { etDay } from "./day";
+import { etDay } from "@/lib/streaks/logic";
 
 type Db = ReturnType<typeof openDb>;
 

@@ -152,7 +152,7 @@ export function buildGoalPayload(
   // Final guard: mirror the server so valid-looking state never 400s (e.g. impossible dates).
   const v = validateGoalInput(payload);
   if (!v.ok) {
-    const key = /deadline/.test(v.error) ? "deadline" : /^(kind|priority)/.test(v.error) ? "title" : "title";
+    const key = /deadline/.test(v.error) ? "deadline" : "title";
     return { ok: false, errors: { [key]: v.error } };
   }
   return { ok: true, payload };

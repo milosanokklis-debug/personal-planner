@@ -13,7 +13,7 @@ import { DAY_SHORT } from "./fields";
 import { GoalFormDialog, KIND_LABEL, PRIORITY_LABEL } from "./goal-form-dialog";
 import type { GoalItem } from "./types";
 
-const TABS = ["Goals", "Necessities", "Jobs", "Work"] as const;
+const TABS = Object.keys(TAB_KINDS);
 const TAB_NOUN: Record<string, string> = { Goals: "goal", Necessities: "necessity", Jobs: "job", Work: "work item" };
 
 function freqText(f: string | null): string | null {
