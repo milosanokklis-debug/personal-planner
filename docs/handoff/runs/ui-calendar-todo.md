@@ -106,8 +106,10 @@ Deps: 2
 Owns: src/components/calendar/** (except layout.ts, data.ts, format.ts), src/app/(app)/calendar/**, tests/core/calendar-ui.test.tsx
 Status: todo
 
-### 5. First-class Day view — status: doing
-batch: 3 (supervisor checkout)
+### 5. First-class Day view — status: done
+batch: 3 (supervisor checkout). commit: RED b74e2fc → cfafb79 (locked; reviewer + simplicity + design-auditor ran; verify.sh pass, 938 tests). Browser: panel beside at 1440, stacked at 390 (scrollWidth 390), bare /calendar → Day at 390, Week at 1440; toggle persists; empty day shows "Run planner now".
+API: `getSessionsWithTodos(db, userId, dayISO)` → DaySession[]. Phone redirect: default-view-redirect.tsx; page `max-md:invisible` only on bare /calendar until redirect (accepted).
+Leftovers → step 6: reader filters all sessions in JS (use an ET-day range in SQL); day-sessions-panel `doneOverride` never cleared after refresh; panel load-error state. Skipped nice-to-have: click a panel session to scroll the timeline.
 Goal: Day view per D9.
 Files: src/components/calendar/day-view.tsx (new), day-sessions-panel.tsx (new), calendar-view.tsx (tabs Day/Week/Month/Year, prev/next/today by day, phone default redirect), week-grid.tsx (header click → Day), src/app/(app)/calendar/page.tsx (load the day's sessions with their todos), src/lib/todos/index.ts (a `getSessionsWithTodos(userId, dayISO)` reader, reusing existing query code); tests/core/calendar-day.test.tsx (new).
 Accept:
@@ -124,7 +126,8 @@ Deps: 3, 4
 Owns: src/components/calendar/**, src/app/(app)/calendar/**, src/lib/todos/index.ts, tests/core/calendar-day.test.tsx
 Status: todo
 
-### 6. Browser check and "after" screenshots — status: todo
+### 6. Browser check and "after" screenshots — status: doing
+batch: 4 (supervisor checkout). Owns also src/lib/todos/index.ts for the step 5 leftovers.
 Goal: prove it in a real browser on the busy-week fixture at both widths.
 Files: docs/screenshots/ui-calendar-todo/after-{week,day,detail,todo}-{desktop,phone}.png; fixes only inside step 4/5 Owns if the check finds a defect.
 Accept:
