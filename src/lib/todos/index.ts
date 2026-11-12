@@ -89,6 +89,25 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   return { today, groups };
 }
 
+export type DaySession = { id: string; title: string; start: string; end: string; status: string; todos: TodoRow[] };
+
+/** Read-only: the user's non-skipped sessions starting on dayISO (ET), each with its to-dos. No carryOver. */
+export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): DaySession[] {
+  const sessions = (
+    db
+      .prepare(
+        `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' ORDER BY "start"`,
+      )
+      .all(userId) as Omit<DaySession, "todos">[]
+  ).filter((s) => etDay(s.start) === dayISO);
+  if (!sessions.length) return [];
+  const marks = sessions.map(() => "?").join(",");
+  const todos = db
+    .prepare(`SELECT * FROM todos WHERE user_id=? AND session_id IN (${marks}) ORDER BY created_at, rowid`)
+    .all(userId, ...sessions.map((s) => s.id)) as TodoRow[];
+  return sessions.map((s) => ({ ...s, todos: todos.filter((t) => t.session_id === s.id) }));
+}
+
 const STR = (v: unknown, max: number) => typeof v === "string" && v.length >= 1 && v.length <= max;
 
 /** True for a real calendar date in YYYY-MM-DD form (rejects e.g. 2026-02-30). */

@@ -4,11 +4,14 @@ import Link from "next/link";
 import { calHref, hoursOf, isDone, isSession, longDay } from "@/components/calendar/format";
 import { navigate, rangeLabel, weekLayout } from "@/components/calendar/layout";
 import type { CalItem, CalView } from "@/components/calendar/layout";
+import { DayView } from "@/components/calendar/day-view";
+import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
 import { MonthGrid } from "@/components/calendar/month-grid";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { DaySession } from "@/lib/todos";
 import { cn } from "@/lib/utils";
 
 export type CalendarViewProps = {
@@ -16,12 +19,15 @@ export type CalendarViewProps = {
   date: string;
   today: string;
   items: CalItem[];
+  sessions?: DaySession[];
+  explicitView?: boolean;
 };
 
-const TABS: { view: Exclude<CalView, "day">; label: string }[] = [
-  { view: "week", label: "Weekly" },
-  { view: "month", label: "Monthly" },
-  { view: "year", label: "Yearly" },
+const TABS: { view: CalView; label: string }[] = [
+  { view: "day", label: "Day" },
+  { view: "week", label: "Week" },
+  { view: "month", label: "Month" },
+  { view: "year", label: "Year" },
 ];
 
 function weekStats(items: CalItem[], date: string) {
@@ -39,7 +45,7 @@ function weekStats(items: CalItem[], date: string) {
   };
 }
 
-export function CalendarView({ view, date, today, items }: CalendarViewProps) {
+export function CalendarView({ view, date, today, items, sessions = [], explicitView = true }: CalendarViewProps) {
   const stats = weekStats(items, date);
   const stat = [
     { label: "Events this week", value: String(stats.events) },
@@ -49,7 +55,8 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
   const nav = "size-9 border border-border-strong";
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className={cn("flex min-w-0 flex-col gap-6", !explicitView && "max-md:invisible")}>
+      {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {stat.map((s) => (
           <Card key={s.label} variant="stat" className="gap-1">
@@ -127,8 +134,10 @@ export function CalendarView({ view, date, today, items }: CalendarViewProps) {
             <MonthGrid items={items} date={date} today={today} />
           ) : view === "year" ? (
             <YearGrid items={items} date={date} today={today} />
+          ) : view === "day" ? (
+            <DayView items={items} date={date} today={today} sessions={sessions} />
           ) : (
-            <WeekGrid items={items} date={date} today={today} single={view === "day"} />
+            <WeekGrid items={items} date={date} today={today} />
           )}
         </CardContent>
       </Card>
