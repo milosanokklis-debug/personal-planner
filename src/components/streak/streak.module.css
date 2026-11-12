@@ -1,0 +1,39 @@
+.pop {
+  transform-origin: 50% 90%;
+  animation: flamePop 650ms cubic-bezier(0.34, 1.56, 0.64, 1) 1 both;
+}
+.bump {
+  display: inline-block;
+  animation: countBump 450ms ease-out 1 both;
+}
+@keyframes flamePop {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  40% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes countBump {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-3px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .bump {
+    animation: none;
+  }
+}
