@@ -2,6 +2,7 @@ import { CalendarView } from "@/components/calendar/calendar-view";
 import { loadCalendarItems } from "@/components/calendar/data";
 import { parseDate, parseView, todayET, viewRange } from "@/components/calendar/layout";
 import { requireUser } from "@/lib/auth/session";
+import { PageHeader } from "@/components/shell/page-header";
 import { getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -20,5 +21,12 @@ export default async function CalendarPage({
   const { from, to } = viewRange(view, date);
   const items = loadCalendarItems(getDb(), user.id, from, to);
 
-  return <CalendarView view={view} date={date} today={today} items={items} />;
+  return (
+    <>
+      <PageHeader title="Calendar" />
+      <div className="p-4 md:p-8">
+        <CalendarView view={view} date={date} today={today} items={items} />
+      </div>
+    </>
+  );
 }
