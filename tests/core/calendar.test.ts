@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }) }));
+
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { loadCalendarItems } from "@/components/calendar/data";
 import { monthGrid, navigate, weekLayout, type CalItem } from "@/components/calendar/layout";
