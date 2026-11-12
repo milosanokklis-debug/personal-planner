@@ -28,11 +28,13 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
 
 Do not leave it in Testing. In Testing mode, refresh tokens expire after 7 days and sync stops.
 
-Gmail is read-only. The app writes only to a calendar it creates, named "Planner".
+`gmail.readonly` is a restricted scope. An unverified app in production is capped at about 100 users.
+
+Gmail is read-only. The app only writes to a calendar it creates, named "Planner". That is the app's behavior, not a scope limit: `calendar.events` can write to all calendars.
 
 ### The "Google hasn't verified this app" warning
 
-You will see this because the app is not verified. It is your own app, so this is expected.
+You will see this because the app is not verified. It is your own app, so this is expected. It shows again for each linked account.
 
 1. On the warning page, click **Advanced**.
 2. Click **Go to (app name) (unsafe)**.
@@ -62,7 +64,8 @@ The first URI is for login. The second is for linking accounts.
 APP_URL=https://planner.example.com
 GOOGLE_CLIENT_ID=YOUR_CLIENT_ID
 GOOGLE_CLIENT_SECRET=YOUR_CLIENT_SECRET
-TOKEN_ENCRYPTION_KEY=YOUR_KEY   # openssl rand -base64 32
+# openssl rand -base64 32
+TOKEN_ENCRYPTION_KEY=YOUR_KEY
 ALLOWED_EMAILS=you@example.com
 ```
 
@@ -74,9 +77,11 @@ ALLOWED_EMAILS=you@example.com
 2. Click to link a Google account and approve the scopes.
 3. Repeat for each account. You can link several, including Workspace accounts.
 
+Page and button labels may differ in your version of the app. Look for the Google link action on the Accounts page.
+
 ## 7. If a Workspace admin blocks the app
 
-Use the calendar's secret iCal address instead. This gives calendar events only, not Gmail.
+Use the calendar's secret iCal address instead. This gives calendar events only, not Gmail. For that account it also gives no writes to the Planner calendar.
 
 1. Open Google Calendar on the web.
 2. Settings, then click the calendar in the left list.
@@ -85,6 +90,8 @@ Use the calendar's secret iCal address instead. This gives calendar events only,
 5. Paste it on the Accounts page.
 
 Treat this URL like a password. Anyone with it can read the calendar.
+
+Some admins also disable external sharing of secret addresses. If that blocks this too, enter events by hand as a last resort.
 
 ## 8. Revoke access
 
