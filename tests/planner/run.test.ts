@@ -399,4 +399,186 @@ describe("planner run", () => {
     expect(w.warnings.join(" ")).toContain("calendar down");
     expect(sessions(db).filter((x) => x.source === "agent")).toHaveLength(1);
   });
+
+  // ---- weekly rebuild defects (AC-4.3 / AC-4.5 / AC-4.7) ----
+  const SUN = new Date("2026-11-15T23:00:00.000Z"); // Sunday 18:00 ET
+  const MON = new Date("2026-11-16T15:00:00.000Z"); // Monday 10:00 ET, Sunday run missed
+  const NEXT = "2026-11-16T05:00:00.000Z"; // next week's Monday 00:00 ET
+  const copiesOf = (db: Db, from = NEXT) => sessions(db).filter((x) => (x.start as string) >= from);
+  const period = (db: Db, kind: string, start: string, end: string) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS academic_periods(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, "start" TEXT NOT NULL, "end" TEXT NOT NULL)`);
+    db.prepare(`INSERT INTO academic_periods(id,user_id,kind,title,"start","end") VALUES(?,?,?,?,?,?)`).run(randomUUID(), A, kind, kind, start, end);
+  };
+  const lastWeek = (db: Db) =>
+    (db.prepare("SELECT last_weekly_week FROM planner_state WHERE user_id=?").get(A) as { last_weekly_week: string | null } | undefined)?.last_weekly_week;
+
+  it("AC-4.5 missed Sunday: Monday run builds the current week (future sessions only), once", async () => {
+    const db = setup();
+    const gym = goal(db, { kind: "gym", title: "Gym", duration: 60, frequency: "3x/week" });
+    sess(db, { goal: gym, title: "Gym mon", start: "2026-11-09T14:00:00.000Z", end: "2026-11-09T15:00:00.000Z" }); // shifts to Mon 14:00Z, before now
+    sess(db, { goal: gym, title: "Gym wed", start: "2026-11-11T22:00:00.000Z", end: "2026-11-11T23:00:00.000Z" });
+    agent(plan({}));
+    const first = await run(db, MON);
+    expect(first.summary.mode).toBe("weekly");
+    const next = () => copiesOf(db).map((x) => `${x.title}@${x.start}`);
+    expect(next()).toEqual(["Gym wed@2026-11-18T22:00:00.000Z"]);
+    expect(lastWeek(db)).toBeTruthy();
+    await run(db, new Date(MON.getTime() + 600_000));
+    expect(next()).toEqual(["Gym wed@2026-11-18T22:00:00.000Z"]);
+  });
+
+  it("AC-4.5 missed Sunday with nothing to copy still records the week as built", async () => {
+    const db = setup();
+    goal(db);
+    agent(plan({}));
+    const r = await run(db, MON);
+    expect(r.summary.mode).toBe("weekly");
+    expect(lastWeek(db)).toBeTruthy();
+    expect(copiesOf(db)).toHaveLength(0);
+  });
+
+  it("AC-4.5 weekly copy skips homework landing in a break (warning); work anchor carries over unchanged", async () => {
+    const db = setup();
+    period(db, "break", "2026-11-17", "2026-11-18");
+    const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    const job = goal(db, { kind: "job", title: "Shift", duration: 240, frequency: "weekly" });
+    sess(db, { goal: hw, title: "HW mon", start: "2026-11-09T14:00:00.000Z", end: "2026-11-09T15:00:00.000Z" });
+    sess(db, { goal: hw, title: "HW tue", start: "2026-11-10T14:00:00.000Z", end: "2026-11-10T15:00:00.000Z" });
+    sess(db, { goal: job, title: "Shift", start: "2026-11-10T17:00:00.000Z", end: "2026-11-10T21:00:00.000Z" });
+    agent(plan({}));
+    const r = await run(db, SUN);
+    expect(r.summary.mode).toBe("weekly");
+    expect(copiesOf(db).map((x) => `${x.title}@${x.start}`).sort()).toEqual([
+      "HW mon@2026-11-16T14:00:00.000Z",
+      "Shift@2026-11-17T17:00:00.000Z",
+    ]);
+    expect(copiesOf(db).find((x) => x.title === "Shift")).toMatchObject({ end: "2026-11-17T21:00:00.000Z" });
+    expect(r.summary.warnings.join(" ")).toMatch(/break|holiday/i);
+  });
+
+  it("AC-4.5 weekly copy: conflict moves to a free slot, no free time warns", async () => {
+    const db = setup();
+    const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    sess(db, { goal: hw, title: "HW", start: "2026-11-09T14:00:00.000Z", end: "2026-11-09T15:00:00.000Z" });
+    event(db, { start: "2026-11-16T14:00:00.000Z", end: "2026-11-16T15:00:00.000Z" });
+    agent(plan({}));
+    const r = await run(db, SUN);
+    const c = copiesOf(db);
+    expect(c).toHaveLength(1);
+    expect(c[0].start).not.toBe("2026-11-16T14:00:00.000Z");
+    const overlaps = Date.parse(c[0].start as string) < Date.parse("2026-11-16T15:00:00.000Z") && Date.parse(c[0].end as string) > Date.parse("2026-11-16T14:00:00.000Z");
+    expect(overlaps).toBe(false);
+    expect(r.summary.warnings.join(" ")).not.toMatch(/no free time/);
+
+    const db2 = setup();
+    const hw2 = goal(db2, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    sess(db2, { goal: hw2, title: "HW", start: "2026-11-09T14:00:00.000Z", end: "2026-11-09T15:00:00.000Z" });
+    event(db2, { start: "2026-11-16T05:00:00.000Z", end: "2026-11-23T05:00:00.000Z" });
+    agent(plan({}));
+    const r2 = await run(db2, SUN);
+    expect(copiesOf(db2)).toHaveLength(0);
+    expect(r2.summary.warnings.join(" ")).toMatch(/no free time/);
+  });
+
+  it("AC-4.3 anchor work block start/end unchanged in the DB after the agent tries to move it", async () => {
+    const db = setup();
+    const job = goal(db, { kind: "job", title: "Shift", duration: 240, frequency: "weekly" });
+    sess(db, { goal: job, title: "Shift", start: "2026-11-10T17:00:00.000Z", end: "2026-11-10T21:00:00.000Z" });
+    agent(plan({
+      move: [1, 2].map((n) => ({ session_id: n, start: "2026-11-18T16:00:00.000Z", end: "2026-11-18T17:00:00.000Z" })),
+    }));
+    const r = await run(db, SUN);
+    expect(r.summary.dropped.length).toBeGreaterThanOrEqual(1);
+    const c = copiesOf(db);
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ start: "2026-11-17T17:00:00.000Z", end: "2026-11-17T21:00:00.000Z" });
+  });
+
+  const withMemory = async (fn: () => never) => {
+    vi.resetModules();
+    vi.doMock("@/lib/memory", async (orig) => ({ ...(await orig<Record<string, unknown>>()), proposeMemories: fn }));
+    return (await import("@/lib/scheduler/run")).runForUser;
+  };
+  const afterMemory = () => vi.doUnmock("@/lib/memory");
+  const mkGymWeek = () => {
+    const db = setup();
+    const gym = goal(db, { kind: "gym", title: "Gym", duration: 60, frequency: "3x/week" });
+    sess(db, { goal: gym, title: "Gym", start: "2026-11-09T14:00:00.000Z", end: "2026-11-09T15:00:00.000Z" });
+    return db;
+  };
+
+  it("AC-4.5 a throw after the weekly build does not cause a second copy on the next run", async () => {
+    const db = mkGymWeek();
+    // The agent moves the copy (ref 2), so a start-time duplicate check alone cannot see it; then memories throw.
+    agent(plan({
+      move: [{ session_id: 2, start: "2026-11-16T16:00:00.000Z", end: "2026-11-16T17:00:00.000Z" }],
+      memories: [{ kind: "preference", content: "Likes mornings." }],
+    }));
+    try {
+      const runFor = await withMemory(() => { throw new Error("boom"); });
+      await runFor(USER, "manual", { db, now: () => SUN, runSync: noSync });
+    } finally {
+      afterMemory();
+    }
+    expect(copiesOf(db)).toHaveLength(1);
+    agent(plan({}));
+    vi.resetModules();
+    await run(db, new Date(SUN.getTime() + 600_000));
+    expect(copiesOf(db)).toHaveLength(1);
+  });
+
+  it("AC-4.5 weekly inserts and last_weekly_week are committed together even when a later step throws", async () => {
+    const db = mkGymWeek();
+    agent(plan({ memories: [{ kind: "preference", content: "Likes mornings." }] }));
+    try {
+      const runFor = await withMemory(() => { throw new Error("boom"); });
+      await runFor(USER, "manual", { db, now: () => SUN, runSync: noSync });
+    } finally {
+      afterMemory();
+    }
+    expect(copiesOf(db)).toHaveLength(1);
+    expect(lastWeek(db)).toBeTruthy();
+  });
+
+  it("AC-4.3 agent add and move inside a break are rejected", async () => {
+    const db = setup();
+    period(db, "break", "2026-11-13", "2026-11-14");
+    const hw = goal(db, { kind: "homework", title: "HW" });
+    const id = sess(db, { goal: hw, start: "2026-11-16T14:00:00.000Z", end: "2026-11-16T15:00:00.000Z" });
+    const before = db.prepare("SELECT * FROM planned_sessions WHERE id=?").get(id);
+    agent(plan({
+      add: [{ goal_id: 1, title: "In break", start: "2026-11-13T15:00:00.000Z", end: "2026-11-13T16:00:00.000Z", todos: [] }],
+      move: [{ session_id: 1, start: "2026-11-14T15:00:00.000Z", end: "2026-11-14T16:00:00.000Z" }],
+    }));
+    const r = await run(db);
+    expect(r.summary.dropped).toHaveLength(2);
+    expect(sessions(db).some((x) => x.title === "In break")).toBe(false);
+    expect(db.prepare("SELECT * FROM planned_sessions WHERE id=?").get(id)).toEqual(before);
+  });
+
+  it("AC-4.7 writePlannedSessions returning errors[] becomes summary warnings, status ok", async () => {
+    const db = basic();
+    const runFor = await withIntegrations({ writePlannedSessions: vi.fn(async () => ({ errors: ["quota exceeded"] })) });
+    await runFor(USER, "manual", { db, now: () => NOW, runSync: noSync });
+    const w = warnings(db);
+    expect(w.status).toBe("ok");
+    expect(w.warnings.join(" ")).toContain("quota exceeded");
+  });
+
+  it("AC-4.7 runPlanner catch-all: an unexpected throw gives status error without throwing", async () => {
+    const db = setup();
+    goal(db);
+    agent(plan({ memories: [{ kind: "preference", content: "x" }] }));
+    let id = "";
+    try {
+      const runFor = await withMemory(() => { throw new Error("kaboom"); });
+      id = await runFor(USER, "manual", { db, now: () => NOW, runSync: noSync });
+    } finally {
+      afterMemory();
+    }
+    const r = db.prepare("SELECT summary FROM agent_runs WHERE id=?").get(id) as { summary: string };
+    const p = JSON.parse(r.summary).planner as { status: string; summary: { error: string } };
+    expect(p.status).toBe("error");
+    expect(p.summary.error).toContain("kaboom");
+  });
 });
