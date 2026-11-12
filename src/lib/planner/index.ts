@@ -36,7 +36,9 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     /* no previous snapshot */
   }
   const w = weekInfo(now, tz);
-  const weeklyDue = w.due && state?.last_weekly_week !== w.nextMonday;
+  const lastWeek = state?.last_weekly_week ?? null;
+  // A never-built user is only due at the weekly moment (Monday or after Sunday 18:00), not on any mid-week first run.
+  const weeklyDue = lastWeek === null ? !w.catchUp || w.isMonday : lastWeek < w.targetMonday;
   if (!weeklyDue && prevHash !== null && prevHash === changeHash(db, uid)) {
     return { status: "skipped", summary: { reason: "no changes" } };
   }
@@ -48,11 +50,10 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
     const periods = loadPeriods(db, uid);
     const events = db
       .prepare(`SELECT "start", "end", all_day FROM events WHERE user_id = ? AND "end" >= ? AND "start" < ?`)
-      .all(uid, new Date(w.nextStart).toISOString(), new Date(w.nextEnd).toISOString()) as { start: string; end: string; all_day: number }[];
-    warnings.push(...buildNextWeek(db, uid, w, tz, boundaries, periods, events).warnings);
+      .all(uid, new Date(w.targetStart).toISOString(), new Date(w.targetEnd).toISOString()) as { start: string; end: string; all_day: number }[];
+    warnings.push(...buildNextWeek(db, uid, now, w, tz, boundaries, periods, events).warnings);
   }
-  const built = weeklyDue || state?.last_weekly_week === w.nextMonday;
-  const c = loadContext(db, uid, now, boundaries, built ? w.nextEnd : w.nextStart);
+  const c = loadContext(db, uid, now, boundaries, w.targetEnd);
 
   let agent: "ok" | "fallback" = "fallback";
   let added = 0;
@@ -85,7 +86,7 @@ async function plan(user: SchedulerUser, ctx: RunContext): Promise<PlannerResult
   const written = await writeSessions(user, ctx, c.from, c.to);
   if (written) warnings.push(written);
 
-  saveState(db, uid, now, changeHash(db, uid), weeklyDue ? w.nextMonday : null);
+  saveState(db, uid, now, changeHash(db, uid), weeklyDue ? w.targetMonday : null);
   return {
     status: "ok",
     summary: {
