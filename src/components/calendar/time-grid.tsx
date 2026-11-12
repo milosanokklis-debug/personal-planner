@@ -14,6 +14,8 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => (h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`);
 const COL_MIN = 96;
 const COMPACT_PX = 40;
+/** Narrowest lane that still shows a few characters of the title. */
+const LANE_MIN_PX = 52;
 /** Right gutter kept clear of chips in a day column that has "+N more" pills. */
 const MORE_GUTTER_PX = 30;
 const MORE_PILL_PX = 28;
@@ -75,7 +77,12 @@ export function TimeGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, today, hourPx]);
 
-  const cols = `3.5rem repeat(${dates.length}, minmax(${COL_MIN}px, 1fr))`;
+  // A column with side-by-side chips grows so each lane keeps a legible slice of its title.
+  const colMin = (d: (typeof days)[number]) => {
+    const lanes = d.timed.reduce((m, p) => Math.max(m, p.lanes), 1);
+    return Math.max(COL_MIN, lanes * LANE_MIN_PX + (d.more.length ? MORE_GUTTER_PX : 0));
+  };
+  const cols = `3.5rem ${days.map((d) => `minmax(${colMin(d)}px, 1fr)`).join(" ")}`;
   const hasDue = days.some((d) => d.due.length > 0);
   const hasAllDay = days.some((d) => d.allDay.length > 0);
 
