@@ -12,6 +12,7 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
 1. Go to APIs & Services, then Library.
 2. Enable **Gmail API**.
 3. Enable **Google Calendar API**.
+4. Enable **Google Drive API**, **Google Docs API** and **Google Picker API** for Google Docs import (section 10).
 
 ## 3. Set up Google Auth Platform
 
@@ -32,6 +33,7 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/calendar.readonly`
    - `https://www.googleapis.com/auth/calendar.events`
+   - `https://www.googleapis.com/auth/drive.file` (non-sensitive. The app asks for it only when you add a Google Doc, see section 10.)
 5. Move the app to production: open **Audience**, click **Publish app**, then confirm. The status reads **In production**.
 
 Do not leave it in Testing. In Testing mode, refresh tokens expire after 7 days and sync stops.
@@ -124,3 +126,44 @@ Some admins also disable external sharing of secret addresses. If that blocks th
 3. In the app, click **Unlink** on the account's card on the Accounts page, then confirm **Unlink**.
 
 For the iCal fallback, reset the secret address in Google Calendar and click **Unlink** on the feed's card in the app.
+
+## 10. Google Docs import
+
+The Documents page lets you pick Google Docs with the Google Picker. The app extracts items from them. Extracted items wait on a review screen until you accept them.
+
+Each linked Google account gets its own grant. The app asks for `drive.file` the first time you add a document for that account. It gives access only to the files you pick.
+
+### Set up
+
+1. Open your Cloud project at https://console.cloud.google.com.
+2. Go to APIs & Services, then Library.
+3. Enable **Google Drive API**, **Google Docs API** and **Google Picker API**.
+4. Go to APIs & Services, then Credentials. Open the OAuth web client from section 4.
+5. Under Authorized redirect URIs, add the URI for your `APP_URL`:
+   - Local: `http://localhost:3000/api/documents/google/callback`
+   - Server: `https://planner.example.com/api/documents/google/callback`
+6. Save.
+7. Go to Credentials, then click **Create credentials** and choose **API key**.
+8. Open the new key. Under API restrictions, choose **Restrict key** and select **Google Picker API**.
+9. Under Application restrictions, choose **Websites**. Add `<APP_URL>/*` (for example `https://planner.example.com/*`).
+10. Save. Copy the key.
+11. Open the project dashboard or project settings. Copy the **Project number**. It is a number, not the project ID.
+
+Add the values to your env:
+
+```
+GOOGLE_PICKER_API_KEY=YOUR_PICKER_API_KEY
+GOOGLE_CLOUD_PROJECT_NUMBER=YOUR_PROJECT_NUMBER
+```
+
+Restart the app after changes.
+
+### How syncing works
+
+1. Each scheduled sync reads a picked document again only if its modified time changed.
+2. Items from a document wait on the review screen until you accept them.
+
+### Remove access
+
+1. To stop the app reading a document, remove it on the Documents page.
+2. To revoke the app's access to all files, open Google Account, then Security, then **Third-party access**. Pick the app and remove it.
