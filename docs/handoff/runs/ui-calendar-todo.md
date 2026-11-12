@@ -126,8 +126,10 @@ Deps: 3, 4
 Owns: src/components/calendar/**, src/app/(app)/calendar/**, src/lib/todos/index.ts, tests/core/calendar-day.test.tsx
 Status: todo
 
-### 6. Browser check and "after" screenshots — status: doing
+### 6. Browser check and "after" screenshots — status: done
 batch: 4 (supervisor checkout). Owns also src/lib/todos/index.ts for the step 5 leftovers.
+commit: RED 38c801d → 8978b3b (locked; reviewer + simplicity + design-auditor ran; verify.sh pass, 946 tests). AC-6.1: week 54 boxes, day 20 boxes at 1440 and 390 → 0 intersections, 0 unreadable; 20/20 clicks on 2026-11-12 open detail, 0 blocked (before a per-lane min width fix 7/15 chips had 0–13px text). AC-6.2: /todo 5 sessions, empty one shows "Add a to-do". AC-6.3: contrast fixes (chip time 3.81→6.6:1, year days 2.82→5.69:1), targets ≥24px. App is dark-only (globals.css:6), so no light check. AC-6.4: 8 after-*.png.
+Supervisor look: on phone Day view the 3 stacked stat cards push the timeline below the fold → Finish compacts them.
 Goal: prove it in a real browser on the busy-week fixture at both widths.
 Files: docs/screenshots/ui-calendar-todo/after-{week,day,detail,todo}-{desktop,phone}.png; fixes only inside step 4/5 Owns if the check finds a defect.
 Accept:
