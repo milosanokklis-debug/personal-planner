@@ -85,8 +85,11 @@ Deps: none
 Owns: src/lib/planner/apply.ts, src/lib/todos/**, src/components/todo/**, src/app/(app)/todo/**, tests/goals/todos-today.test.ts, tests/planner/todo-fallback.test.ts, tests/goals/todo-ui.test.tsx
 Status: todo
 
-### 4. Week grid rendering and event detail — status: doing
+### 4. Week grid rendering and event detail — status: done
 batch: 2 (runs in the supervisor checkout). Owns also layout.ts for the "+N more" placement fix (step 2 is done).
+commit: RED d06c6a8 → 99b6524 (test helper fix 087bf3a only: ET→UTC helper produced invalid ISO for h ≥ 19; assertions unchanged, locked since 087bf3a — accepted). verify.sh pass (916 tests); reviewer + simplicity + design-auditor (static) ran; Playwright: no chip overlap, dialog opens, Esc returns focus at 1440 and 390.
+API: `TimeGrid({items, dates: string[], today, now?: Date})` in time-grid.tsx; `EventChipButton`, `MoreButton` in event-detail.tsx; tone.ts palette.
+Leftovers: "+N more" right-gutter fix not re-checked in browser (step 6); phone week shows ~3 of 7 columns with inner scroll (OK: phone default is Day); unused percent fields kept (step 2 locked tests assert them).
 Goal: render the new layout legibly and make every item clickable (D2–D5, D7).
 Files: src/components/calendar/week-grid.tsx, item-chip.tsx, calendar-view.tsx, month-grid.tsx (chips become buttons that open detail; the day number stays a link), new src/components/calendar/event-detail.tsx, new src/components/calendar/time-grid.tsx (shared by Week and Day), src/app/(app)/calendar/page.tsx; tests/core/calendar-ui.test.tsx (new).
 Accept:
@@ -103,7 +106,8 @@ Deps: 2
 Owns: src/components/calendar/** (except layout.ts, data.ts, format.ts), src/app/(app)/calendar/**, tests/core/calendar-ui.test.tsx
 Status: todo
 
-### 5. First-class Day view — status: todo
+### 5. First-class Day view — status: doing
+batch: 3 (supervisor checkout)
 Goal: Day view per D9.
 Files: src/components/calendar/day-view.tsx (new), day-sessions-panel.tsx (new), calendar-view.tsx (tabs Day/Week/Month/Year, prev/next/today by day, phone default redirect), week-grid.tsx (header click → Day), src/app/(app)/calendar/page.tsx (load the day's sessions with their todos), src/lib/todos/index.ts (a `getSessionsWithTodos(userId, dayISO)` reader, reusing existing query code); tests/core/calendar-day.test.tsx (new).
 Accept:
