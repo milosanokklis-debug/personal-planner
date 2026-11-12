@@ -8,7 +8,7 @@ import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/c
 import { createEmailTodos } from "@/lib/todos/email";
 import { createMaintenanceTodos } from "@/lib/todos/maintenance";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
-import { createQuestion } from "@/lib/triage/questions";
+import { createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
@@ -37,6 +37,14 @@ function answeredDates(db: Db, uid: string, since: string | null): string[] | un
     }
   }
   return out.size ? [...out] : undefined;
+}
+
+/** A blocked run must not keep the weekly copy: delete the copied sessions and restore last_weekly_week. */
+function undoWeekly(db: Db, uid: string, ids: Set<string>, lastWeek: string | null) {
+  db.transaction(() => {
+    for (const id of ids) db.prepare("DELETE FROM planned_sessions WHERE id = ? AND user_id = ?").run(id, uid);
+    db.prepare("UPDATE planner_state SET last_weekly_week = ? WHERE user_id = ?").run(lastWeek, uid);
+  })();
 }
 
 function saveState(db: Db, userId: string, now: Date, hash: string, base: string, week: string | null) {
@@ -114,9 +122,10 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (ex.warning) warnings.push(ex.warning);
   createMaintenanceTodos(db, uid, now.toISOString());
 
-  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied });
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied, days });
   const { result, errors, notes, widened } = placeAndValidate(frame.input);
   if (errors.length) {
+    if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
     // Nothing was written and no state is saved, so the next run looks again (and answered-question replans are kept).
     return {
       status: "error",
@@ -204,13 +213,14 @@ function placeAndValidate(input: PlaceInput) {
 /** Deadlines at risk and soft commitments that need an answer become questions (D10); ask events already have one. */
 function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>) {
   for (const a of r.atRisk) {
-    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
+    if (settledAnswer(db, uid, "overflow", "task", a.ref)) continue;
+    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
   }
   const asks = new Set(
     (db.prepare("SELECT event_id FROM event_triage WHERE user_id = ? AND class = 'ask'").all(uid) as { event_id: string }[]).map((x) => x.event_id),
   );
   for (const ref of r.softNeedsAnswer) {
-    if (!asks.has(ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, prompt: "Your week is full. Can this optional commitment be skipped?" });
+    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" });
   }
 }
 

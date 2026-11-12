@@ -6,6 +6,7 @@ import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
 import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
 import { localDate, zonedToUtc } from "./slots";
+import { settledAnswer } from "@/lib/triage/questions";
 import { isAnchorKind } from "./weekly";
 
 export type SessionRow = {
@@ -78,7 +79,7 @@ function keepsOptional(e: EventRow, words: string[]): boolean {
   return mine(e.raw) || words.some((w) => w.length >= 4 && t.includes(w));
 }
 
-export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string> };
+export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
 export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {
@@ -172,6 +173,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const fixed: TimedItem[] = [];
   const soft: TimedItem[] = [];
   for (const e of events) {
+    if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
     else if (e.cls === "ask") soft.push(item);
@@ -192,7 +194,8 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const replaceable = existing.filter(
     (s) =>
       (s.source === "deterministic" || s.source === "agent") && !s.locked && s.status === "planned" &&
-      Date.parse(s.start) > freezeUntil && !isAnchorKind(s.goal_kind) && !o.frozenIds?.has(s.id),
+      Date.parse(s.start) > freezeUntil && !isAnchorKind(s.goal_kind) && !o.frozenIds?.has(s.id) &&
+      (!o.days || o.days.includes(localDate(Date.parse(s.start), tz))),
   );
   const open = new Set(replaceable.map((s) => s.id));
   const routineByTitle = new Map(routines.map((r) => [r.title, r.ref]));

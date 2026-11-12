@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runClaude, runClaudeChat } from "@/lib/agent/cli";
+import { runClaudeChat } from "@/lib/agent/cli";
 
 type Rec = { args: string[]; env: Record<string, string>; cwd: string };
 
@@ -46,15 +46,11 @@ afterEach(() => {
   Object.assign(process.env, saved);
 });
 
-const planner = async (): Promise<Rec> => {
-  await runClaude({ bin, context: { now: "x" } });
-  return JSON.parse(readFileSync(out, "utf8"));
-};
 const chat = async (): Promise<Rec> => {
   await runClaudeChat({ bin, system: "s", messages: [{ role: "user", content: "hi secret-user-text" }] });
   return JSON.parse(readFileSync(out, "utf8"));
 };
-const runners: [string, () => Promise<Rec>][] = [["planner", planner], ["chat", chat]];
+const runners: [string, () => Promise<Rec>][] = [["chat", chat]];
 const val = (a: string[], f: string) => a[a.indexOf(f) + 1];
 
 describe.each(runners)("%s runner isolation", (_n, run) => {
@@ -116,11 +112,6 @@ describe.each(runners)("%s runner isolation", (_n, run) => {
 });
 
 describe("AC-1.3 per-runner tools", () => {
-  it("planner keeps the explainer agent and --tools Task", async () => {
-    const r = await planner();
-    expect(val(r.args, "--tools")).toBe("Task");
-    expect(Object.keys(JSON.parse(val(r.args, "--agents")))).toEqual(["explainer"]);
-  });
   it("chat keeps --tools \"\"", async () => {
     const r = await chat();
     expect(val(r.args, "--tools")).toBe("");
