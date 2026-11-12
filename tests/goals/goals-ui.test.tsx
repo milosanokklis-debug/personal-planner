@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GoalsView } from "@/components/goals/goals-view";
+import type { GoalItem } from "@/components/goals/types";
 import { buildGoalPayload, emptyFormState, formStateFromGoal, type FormState } from "@/components/goals/payload";
 import { validateGoalInput } from "@/lib/goals/schema";
 
@@ -6,10 +10,10 @@ const base = (): FormState => ({ ...emptyFormState("personal"), title: "Read" })
 const ok = (s: FormState) => {
   const r = buildGoalPayload(s);
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
-  return r.payload as Record<string, any>;
+  return r.payload as Record<string, unknown>;
 };
 
-describe("buildGoalPayload", () => {
+describe("AC-4.1 buildGoalPayload", () => {
   it("builds a valid minimal payload the server accepts", () => {
     const p = ok(base());
     expect(p).toMatchObject({ kind: "personal", title: "Read", duration_min: null, frequency: null, deadline: null, constraints: [], active: 1 });
@@ -62,7 +66,7 @@ describe("buildGoalPayload", () => {
   });
 });
 
-describe("formStateFromGoal", () => {
+describe("AC-4.1 formStateFromGoal", () => {
   it("round-trips a goal", () => {
     const goal = {
       kind: "gym", title: "Lift", notes: "heavy", duration_min: 45, frequency: "4x/week",
@@ -78,5 +82,107 @@ describe("formStateFromGoal", () => {
     expect(s.perWeek).toBe("4");
     expect(s.active).toBe(false);
     expect(ok(s)).toMatchObject({ ...goal });
+  });
+});
+
+class RO {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver ??= RO as unknown as typeof ResizeObserver;
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  refresh.mockReset();
+});
+
+const goal = (over: Partial<GoalItem>): GoalItem => ({
+  id: "g1", user_id: "u", kind: "personal", title: "Read", notes: null, duration_min: 30, frequency: "3x/week",
+  preferred_times: null, constraints: null, deadline: null, priority: 0, active: 1, created_at: "", updated_at: "", ...over,
+});
+const tabs = () => screen.getAllByRole("tab");
+const open = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
+
+describe("AC-4.2 GoalsView render", () => {
+  const list = [
+    goal({ id: "a", title: "Read" }),
+    goal({ id: "b", kind: "gym", title: "Lift", constraints: [{ type: "not_before", time: "07:00" }] }),
+    goal({ id: "c", kind: "necessity", title: "Sleep" }),
+    goal({ id: "d", kind: "job", title: "Tutor" }),
+  ];
+
+  it("shows four tabs and only the active tab's kinds", () => {
+    render(<GoalsView goals={list} />);
+    expect(tabs().map((t) => t.textContent)).toEqual(["Goals", "Necessities", "Jobs", "Work"]);
+    expect(screen.getByText("Read")).toBeTruthy();
+    expect(screen.getByText("Lift")).toBeTruthy();
+    expect(screen.getByText("Not before 07:00")).toBeTruthy();
+    expect(screen.queryByText("Sleep")).toBeNull();
+    open("Necessities");
+    expect(screen.getByText("Sleep")).toBeTruthy();
+    expect(screen.queryByText("Read")).toBeNull();
+  });
+
+  it("shows an empty state with an Add button on an empty tab", () => {
+    render(<GoalsView goals={list} />);
+    open("Work");
+    expect(screen.getByText("No work yet")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Add work item/ })).toBeTruthy();
+  });
+});
+
+describe("AC-4.3 goal form dialog", () => {
+  it("shows inline errors and does not POST when invalid", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GoalsView goals={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Add goal/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add goal" }));
+    expect((await within(dialog).findByText(/Title must be 1-120/)).textContent).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Title"));
+    expect(within(dialog).getByLabelText("Title").getAttribute("aria-describedby")).toBe("goal-title-error");
+  });
+
+  it("uses native radios for priority", async () => {
+    render(<GoalsView goals={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Add goal/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(4);
+  });
+
+  it("POSTs the documented shape, including a boundary from the builder, then refreshes", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GoalsView goals={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Add goal/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Gym" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add boundary" }));
+    fireEvent.change(within(dialog).getByLabelText("Boundary 1 time"), { target: { value: "07:00" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add goal" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/goals");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toMatchObject({ kind: "personal", title: "Gym", constraints: [{ type: "not_before", time: "07:00" }] });
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("confirms before DELETE", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<GoalsView goals={[goal({ id: "a", title: "Read" })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Read" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/goals/a", { method: "DELETE" }));
   });
 });
