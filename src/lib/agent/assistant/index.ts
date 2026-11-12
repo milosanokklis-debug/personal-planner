@@ -24,11 +24,15 @@ const SYSTEM_PROMPT = `You are a personal planning assistant. Help the user plan
 
 export const assistantEnabled = () => apiKeySet() || cliAvailable();
 
-export function cliAsks(db: Db, userId: string): number {
+/** ISO instant of 00:00 UTC on the first day of the current month. */
+function monthStart(): string {
   const d = new Date();
-  const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+}
+
+export function cliAsks(db: Db, userId: string): number {
   return (
-    db.prepare("SELECT COUNT(*) AS n FROM assistant_usage WHERE user_id=? AND model=? AND created_at>=?").get(userId, CLI_MODEL, from) as { n: number }
+    db.prepare("SELECT COUNT(*) AS n FROM assistant_usage WHERE user_id=? AND model=? AND created_at>=?").get(userId, CLI_MODEL, monthStart()) as { n: number }
   ).n;
 }
 
@@ -61,11 +65,9 @@ export function setModel(db: Db, userId: string, model: ModelChoice): void {
 }
 
 export function monthSpend(db: Db, userId: string): number {
-  const d = new Date();
-  const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
   const r = db
     .prepare("SELECT COALESCE(SUM(cost_usd),0) AS s FROM assistant_usage WHERE user_id=? AND created_at>=?")
-    .get(userId, from) as { s: number };
+    .get(userId, monthStart()) as { s: number };
   return r.s;
 }
 
@@ -182,7 +184,7 @@ async function callModel(db: Db, userId: string, model: ModelChoice, system: obj
       res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
-          "x-api-key": process.env.ANTHROPIC_API_KEY ?? "",
+          "x-api-key": process.env.ANTHROPIC_API_KEY?.trim() ?? "",
           "anthropic-version": "2023-06-01",
           "content-type": "application/json",
         },

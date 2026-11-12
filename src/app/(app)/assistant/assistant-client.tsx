@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 
 type Model = "haiku" | "sonnet";
 type Backend = "api" | "cli";
-const asBackend = (v: unknown): Backend | null => (v === "cli" || v === "api" ? v : null);
 type Proposal = { title: string; start: string; end: string };
 type Turn = { role: string; content: string; proposals?: Proposal[] };
 type Session = { id: string; title: string; start: string; end: string; status: string; locked: number; source: string };
@@ -105,6 +104,7 @@ export function AssistantClient() {
   }, []);
 
   const loadAssistant = useCallback(async () => {
+    setLastBackend(null);
     try {
       const r = await call("/api/assistant", "GET");
       if (!r.ok) throw new Error("load");
@@ -112,7 +112,7 @@ export function AssistantClient() {
       setModel(r.data.model === "sonnet" ? "sonnet" : "haiku");
       setSpend(Number(r.data.monthSpendUsd) || 0);
       setCliAsks(Number(r.data.cliAsks) || 0);
-      setServerBackend(asBackend(r.data.backend) ?? "api");
+      setServerBackend((r.data.backend as Backend | undefined) ?? "api");
       setTurns((r.data.history as Turn[] | undefined) ?? []);
       setLoadError(false);
     } catch {
@@ -141,6 +141,7 @@ export function AssistantClient() {
       const r = await call("/api/assistant", "POST", { message });
       if (!r.ok) {
         setChatErr(chatError(r.status));
+        setLastBackend(null);
         if (r.status === 503) setEnabled(false);
         if (r.status === 429 || r.status === 502) restore(message);
       } else {
@@ -148,8 +149,7 @@ export function AssistantClient() {
           ...t,
           { role: "assistant", content: String(r.data.reply ?? ""), proposals: r.data.sessions as Proposal[] | undefined },
         ]);
-        const b = asBackend(r.data.backend);
-        if (b) setLastBackend(b);
+        setLastBackend((r.data.backend as Backend | undefined) ?? "api");
         const g = await call("/api/assistant", "GET");
         if (g.ok) {
           setSpend(Number(g.data.monthSpendUsd) || 0);
@@ -158,6 +158,7 @@ export function AssistantClient() {
       }
     } catch {
       setChatErr(chatError(0));
+      setLastBackend(null);
       restore(message);
     }
     setSending(false);

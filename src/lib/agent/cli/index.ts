@@ -246,7 +246,7 @@ export function childEnv(bin: string): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k) && !drop.test(k))) as NodeJS.ProcessEnv;
 }
 
-type Spawned = { ok: true; stdout: string } | { ok: false; error: string; enoent?: boolean };
+type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
 
 async function spawnClaude(bin: string, args: string[], input: string, timeoutMs: number): Promise<Spawned> {
   let cwd: string;
@@ -302,9 +302,7 @@ async function spawnClaude(bin: string, args: string[], input: string, timeoutMs
         if (err.length > MAX_ERR) abort("claude stderr too large");
       });
       child.stdin!.on("error", () => {});
-      child.on("error", (e) =>
-        finish({ ok: false, error: `could not run claude: ${e.message}`, enoent: (e as NodeJS.ErrnoException).code === "ENOENT" }),
-      );
+      child.on("error", (e) => finish({ ok: false, error: `could not run claude: ${e.message}` }));
       child.on("close", (code) => {
         if (timedOut) return finish({ ok: false, error: `claude timed out after ${timeoutMs}ms` });
         if (code !== 0) return finish({ ok: false, error: `claude exited with code ${code}: ${err.trim().slice(0, 300)}` });
@@ -350,7 +348,7 @@ const CHAT_JSON_SCHEMA: Record<string, unknown> = {
   required: ["reply"],
 };
 
-type ChatCliResult ={ ok: true; value: unknown } | { ok: false; error: string; missing?: boolean };
+type ChatCliResult = { ok: true; value: unknown } | { ok: false; error: string };
 
 /** One chat turn through the claude CLI. No tools, no subagents; the prompt goes on stdin only. */
 export async function runClaudeChat(opts: {
@@ -369,7 +367,7 @@ export async function runClaudeChat(opts: {
   ];
   const input = `${opts.system}\n\nConversation (oldest first):\n${opts.messages.map((m) => `[${m.role}] ${m.content}`).join("\n")}`;
   const r = await spawnClaude(claudeBin(opts.bin), args, input, opts.timeoutMs ?? 120000);
-  if (!r.ok) return { ok: false, error: r.error, missing: r.enoent };
+  if (!r.ok) return { ok: false, error: r.error };
   let env: unknown;
   try {
     env = JSON.parse(r.stdout);

@@ -39,7 +39,7 @@ Deps: none
 Owns: src/lib/agent/**, src/lib/planner/assistant*, src/app/api/assistant/route.ts, tests/planner/assistant-cli.test.ts
 Status: done (commit c0d5c02; RED 2fc9872; reviewers ran; independent verifier PASS)
 
-### 2. UI badge, spend note, docs — status: doing
+### 2. UI badge, spend note, docs — status: done
 Goal: the page shows which backend answered, subscription asks separately from spend, and docs/agent.md documents the fallback.
 Files: src/app/api/assistant/route.ts (GET fields only if not done), src/app/(app)/assistant/assistant-client.tsx, tests/planner/assistant-cli-page.test.tsx, docs/agent.md.
 Accept:
@@ -53,7 +53,7 @@ Verifier: standard
 Verify: npm run typecheck && npx vitest run tests/planner
 Deps: 1
 Owns: src/app/(app)/assistant/**, src/app/api/assistant/route.ts, tests/planner/assistant-cli-page.test.tsx, docs/agent.md
-Status: todo
+Status: done (commit e5bcba6; reviewers ran, verify.sh green)
 
 ## Decisions log
 - 2026-11-12: no get_usage check needed beyond tool availability; logged at batch start.
