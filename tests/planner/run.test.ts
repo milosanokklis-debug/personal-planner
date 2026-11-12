@@ -676,6 +676,31 @@ describe("planner run", () => {
     expect(snap(s1) ?? null).toEqual(changed.s1);
     expect(snap(s2) ?? null).toEqual(changed.s2);
     expect(summary.dropped).toHaveLength(2);
+    expect(summary.dropped.map((d) => d.reason)).toEqual(["session is locked", "session is done"]);
+  });
+
+  it("AC-4.3 during-run: a planner-owned session edited mid-run is not dropped or moved; the op is reported changed during run", async () => {
+    for (const op of ["drop", "move"] as const) {
+      const db = setup();
+      const hw = goal(db);
+      const s1 = sess(db, { goal: hw, title: "One", start: "2026-11-13T14:00:00.000Z", end: "2026-11-13T15:00:00.000Z" });
+      agent(plan(op === "drop"
+        ? { drop: [{ session_id: 1 }] }
+        : { move: [{ session_id: 1, start: "2026-11-15T14:00:00.000Z", end: "2026-11-15T15:00:00.000Z" }] }));
+      const snap = () => db.prepare("SELECT * FROM planned_sessions WHERE id=?").get(s1);
+      const summary = await runDuring(db, () => {
+        db.prepare(`UPDATE planned_sessions SET "start"=?, "end"=?, updated_at=? WHERE id=?`).run(
+          "2026-11-14T16:00:00.000Z", "2026-11-14T17:00:00.000Z", "2099-01-01T00:00:00.000Z", s1,
+        );
+      });
+      const edited = snap() as Row;
+      expect(edited).toBeTruthy();
+      expect(edited.start).toBe("2026-11-14T16:00:00.000Z");
+      expect(edited.updated_at).toBe("2099-01-01T00:00:00.000Z");
+      expect(summary.dropped).toHaveLength(1);
+      expect(summary.dropped[0].reason).toBe("changed during run");
+      expect(summary.moved).toBe(0);
+    }
   });
 
   it("AC-4.3 during-run: an add overlapping a user session created mid-run is dropped", async () => {
