@@ -1,20 +1,23 @@
 import type { SlottedItem } from "@/components/calendar/format";
 import { colorKeyOf, isSession, sourceColorIndex } from "@/components/calendar/format";
 
-/** Eight clearly different hues: tinted fill plus a coloured border; text stays text-foreground. */
-const PALETTE = [
-  "border-sky-400 bg-sky-500/20",
-  "border-emerald-400 bg-emerald-500/20",
-  "border-amber-400 bg-amber-500/20",
-  "border-rose-400 bg-rose-500/20",
-  "border-violet-400 bg-violet-500/20",
-  "border-teal-400 bg-teal-500/20",
-  "border-orange-400 bg-orange-500/20",
-  "border-lime-400 bg-lime-500/20",
+/** Eight muted, solid dark fills with light text (contrast >= 4.5). Class strings are literal so Tailwind sees them. */
+export const CAL_PALETTE = [
+  { fill: "#0b5d86", text: "#f4f7fb", className: "border-[#2f8fbf] bg-[#0b5d86] text-[#f4f7fb]" },
+  { fill: "#0f6b4a", text: "#f4f7fb", className: "border-[#34a279] bg-[#0f6b4a] text-[#f4f7fb]" },
+  { fill: "#82540a", text: "#f4f7fb", className: "border-[#c08a2e] bg-[#82540a] text-[#f4f7fb]" },
+  { fill: "#9b2c4a", text: "#f4f7fb", className: "border-[#d0587a] bg-[#9b2c4a] text-[#f4f7fb]" },
+  { fill: "#5b46b8", text: "#f4f7fb", className: "border-[#8f7de0] bg-[#5b46b8] text-[#f4f7fb]" },
+  { fill: "#0e6b6b", text: "#f4f7fb", className: "border-[#33a0a0] bg-[#0e6b6b] text-[#f4f7fb]" },
+  { fill: "#964510", text: "#f4f7fb", className: "border-[#cf7a3a] bg-[#964510] text-[#f4f7fb]" },
+  { fill: "#4b6a12", text: "#f4f7fb", className: "border-[#86a83a] bg-[#4b6a12] text-[#f4f7fb]" },
 ] as const;
 
-/** Event vs planned-session styling shared by every view. Sessions keep accent + dashed. */
+/** Planned sessions: solid accent-strong-family fill with an accent stripe on the left. */
+export const SESSION_TONE = { fill: "#4b3fa8", text: "#f4f7fb" } as const;
+
+/** Event vs planned-session styling shared by every view. */
 export const itemTone = (item: SlottedItem): string =>
   isSession(item)
-    ? "border-dashed border-accent/60 bg-accent-band text-foreground"
-    : `${PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), PALETTE.length)) % PALETTE.length]} text-foreground`;
+    ? "border-l-4 border-accent border-l-accent bg-[#4b3fa8] text-[#f4f7fb]"
+    : CAL_PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), CAL_PALETTE.length)) % CAL_PALETTE.length].className;

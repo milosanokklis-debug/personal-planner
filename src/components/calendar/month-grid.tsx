@@ -23,7 +23,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
       {rows.map((row) => (
         <div
           key={row.days[0]?.date}
-          className={cn("grid grid-cols-7 gap-1 rounded-xl p-1", row.band && "bg-accent-band")}
+          className={cn("grid grid-cols-7 gap-1 rounded-xl p-1", row.band && "bg-band-bg")}
         >
           {row.days.map((cell, i) => {
             const isToday = cell.date === today;

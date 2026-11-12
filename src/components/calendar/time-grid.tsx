@@ -176,7 +176,7 @@ export function TimeGrid({
             return (
               <div
                 key={d.date}
-                className={cn("relative border-l border-border", d.date === today && "bg-accent-band")}
+                className={cn("relative border-l border-border", d.date === today && "bg-today-bg")}
                 style={{
                   height: 24 * hourPx,
                   backgroundImage: "linear-gradient(to bottom, var(--border) 1px, transparent 1px)",

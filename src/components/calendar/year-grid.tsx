@@ -26,7 +26,7 @@ export function YearGrid({ items, date, today }: { items: CalItem[]; date: strin
             {monthGrid(first).map((row) => (
               <div
                 key={row.days[0]?.date}
-                className={cn("grid grid-cols-7 rounded-md", row.band && "bg-accent-band")}
+                className={cn("grid grid-cols-7 rounded-md", row.band && "bg-band-bg")}
               >
                 {row.days.map((cell) => {
                   const isToday = cell.date === today;
