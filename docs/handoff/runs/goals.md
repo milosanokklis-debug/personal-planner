@@ -118,7 +118,7 @@ Verifier: standard
 Verify: npx vitest run tests/goals && npm run typecheck && npm run lint && npm run build
 Deps: 3
 Owns: src/app/(app)/todo/**, src/components/todo/**, src/components/streak/**, tests/goals/todo-ui.test.tsx
-Status: todo
+Status: done, NOT yet merged (1d622a0, branch goals-step5, based on 46963dd; reviewer + auditor ran, no blockers)
 
 ### 6. End-to-end check and polish
 Goal: prove "goals entered through the UI appear in the DB in the shape the planner reads; to-dos check off and update streaks across days/timezone". Run the app against a temp DB, sign in via a test session row, add goals through the UI, check off to-dos on two ET days, confirm DB rows and streaks, fix defects, take desktop and phone screenshots.
@@ -137,6 +137,10 @@ Status: todo
 
 ## Batches
 1: steps 1, 2 (disjoint Owns, parallel, worktrees). 2: steps 3, 4 (parallel). 3: step 5. 4: step 6.
+
+## Handoff
+Usage limit reached. Next: merge branch goals-step5 (1d622a0) into sup-goals (`--no-ff`, run scripts/verify.sh + npm run build), then step 6 (e2e test, screenshots check, polish), then Finish (reviewer, simplicity-reviewer, verifier, `gh pr ready` on draft PR #8, CI, merge). Step 4 note: controller inbox said reuse WIP worktree; step 4 was instead completed on goals-step4b from c89ba0d and merged. Open items from step 5: mobile nav button 36px (core shell, not ours), text-subtle contrast 4.48:1 in src/components/goals, client keeps group state after first toggle. Leftover branches for owner: worktree-agent-a446c6956fa7d0276, worktree-agent-a86a30e40790f3270, goals-step2-fix, goals-step3-fix, goals-step4, goals-step4b, goals-step5, worktree-agent-add0b7a865e049142, worktree-agent-a7befeb7b49312427.
+Pickup line: /kit-core:supervise goals
 
 ## Decisions
 - Batch 1 merged at 6da3365 (verify.sh + build green). Leftover branches/worktrees for the owner to delete (guard blocks it): worktree-agent-a446c6956fa7d0276, worktree-agent-a86a30e40790f3270, goals-step2-fix.
