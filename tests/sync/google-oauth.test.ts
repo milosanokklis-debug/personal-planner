@@ -64,7 +64,10 @@ function stubFetch(handler: (url: string, init?: RequestInit) => { status?: numb
   });
 }
 
+let prevAllowedEmails: string | undefined;
 beforeAll(async () => {
+  prevAllowedEmails = process.env.ALLOWED_EMAILS;
+  process.env.ALLOWED_EMAILS = "u1@example.com,u2@example.com";
   process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), "goauth-")), "t.db");
   process.env.GOOGLE_CLIENT_ID = "cid";
   process.env.GOOGLE_CLIENT_SECRET = "csecret";
@@ -74,7 +77,11 @@ beforeAll(async () => {
   db = mod.getDb();
   mod.migrate(db);
 });
-afterAll(() => db?.close());
+afterAll(() => {
+  db?.close();
+  if (prevAllowedEmails === undefined) delete process.env.ALLOWED_EMAILS;
+  else process.env.ALLOWED_EMAILS = prevAllowedEmails;
+});
 afterEach(() => vi.unstubAllGlobals());
 
 const T0 = "2026-01-01T00:00:00.000Z";
