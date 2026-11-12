@@ -1,9 +1,8 @@
-import { TokenFailureError } from "@/lib/integrations/errors";
 import type { Db } from "@/lib/db";
 import { extractCandidates } from "@/lib/integrations/extract";
-import { fetchWithRetry, HttpError } from "@/lib/integrations/http";
+import { HttpError } from "@/lib/integrations/http";
 import { upsertEmailItem } from "@/lib/integrations/store";
-import { getAccessToken } from "./tokens";
+import { googleFetch } from "./client";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const MAX_INITIAL = 500;
@@ -56,13 +55,12 @@ function isRateLimited(e: HttpError): boolean {
   }
 }
 
-async function get<T>(token: string, path: string, params: [string, string][] = []): Promise<T> {
+async function get<T>(db: Db, userId: string, accountId: string, path: string, params: [string, string][] = []): Promise<T> {
   const url = new URL(BASE + path);
   for (const [k, v] of params) url.searchParams.append(k, v);
-  const init = { method: "GET", headers: { Authorization: `Bearer ${token}` } };
   let res: Response;
   try {
-    res = await fetchWithRetry(url, init);
+    res = await googleFetch(db, userId, accountId, url);
   } catch (e) {
     if (e instanceof HttpError && e.status === 403 && isRateLimited(e)) throw new HttpError(429);
     throw e;
@@ -79,20 +77,20 @@ function parseMeta(raw: string | null | undefined): Record<string, unknown> {
   }
 }
 
-async function listRecent(token: string): Promise<string[]> {
+async function listRecent(db: Db, userId: string, accountId: string): Promise<string[]> {
   const ids: string[] = [];
   let pageToken: string | undefined;
   do {
     const params: [string, string][] = [["q", "newer_than:30d"], ["maxResults", "100"]];
     if (pageToken) params.push(["pageToken", pageToken]);
-    const r = await get<{ messages?: Ref[]; nextPageToken?: string }>(token, "messages", params);
+    const r = await get<{ messages?: Ref[]; nextPageToken?: string }>(db, userId, accountId, "messages", params);
     for (const m of r.messages ?? []) ids.push(m.id);
     pageToken = r.nextPageToken;
   } while (pageToken && ids.length < MAX_INITIAL);
   return ids.slice(0, MAX_INITIAL);
 }
 
-async function listHistory(token: string, startId: string): Promise<{ ids: string[]; historyId?: string }> {
+async function listHistory(db: Db, userId: string, accountId: string, startId: string): Promise<{ ids: string[]; historyId?: string }> {
   const ids: string[] = [];
   let historyId: string | undefined;
   let pageToken: string | undefined;
@@ -103,7 +101,7 @@ async function listHistory(token: string, startId: string): Promise<{ ids: strin
       history?: { messagesAdded?: { message: Ref }[] }[];
       nextPageToken?: string;
       historyId?: string;
-    }>(token, "history", params);
+    }>(db, userId, accountId, "history", params);
     for (const h of r.history ?? []) for (const a of h.messagesAdded ?? []) ids.push(a.message.id);
     historyId = r.historyId ?? historyId;
     pageToken = r.nextPageToken;
@@ -118,9 +116,6 @@ export async function syncGmail(
   opts: { now?: Date } = {},
 ): Promise<GmailSyncResult> {
   const now = opts.now ?? new Date();
-  const tok = await getAccessToken(db, userId, accountId);
-  if (!tok.ok) throw new TokenFailureError(`gmail sync: no access token (${tok.reason})`, tok.reason);
-  const token = tok.token;
   const acct = db
     .prepare("SELECT account_email, meta FROM linked_accounts WHERE id = ? AND user_id = ?")
     .get(accountId, userId) as { account_email: string | null; meta: string | null } | undefined;
@@ -132,7 +127,7 @@ export async function syncGmail(
   let newHistoryId: string | undefined;
   if (typeof startId === "string" && startId) {
     try {
-      const h = await listHistory(token, startId);
+      const h = await listHistory(db, userId, accountId, startId);
       ids = h.ids;
       newHistoryId = h.historyId;
     } catch (e) {
@@ -141,10 +136,10 @@ export async function syncGmail(
   }
   if (ids === null) {
     // Read the profile first so messages arriving during the listing are not skipped next time.
-    newHistoryId = (await get<{ historyId?: string }>(token, "profile")).historyId;
-    ids = await listRecent(token);
+    newHistoryId = (await get<{ historyId?: string }>(db, userId, accountId, "profile")).historyId;
+    ids = await listRecent(db, userId, accountId);
   } else if (!newHistoryId) {
-    newHistoryId = (await get<{ historyId?: string }>(token, "profile")).historyId;
+    newHistoryId = (await get<{ historyId?: string }>(db, userId, accountId, "profile")).historyId;
   }
 
   const stored = db.prepare("SELECT 1 FROM email_items WHERE user_id = ? AND linked_account_id = ? AND message_id = ?");
@@ -157,7 +152,7 @@ export async function syncGmail(
     if ((failures[id] ?? 0) >= MAX_FAILS) continue;
     let m: Msg;
     try {
-      m = await get<Msg>(token, `messages/${encodeURIComponent(id)}`, [
+      m = await get<Msg>(db, userId, accountId, `messages/${encodeURIComponent(id)}`, [
         ["format", "metadata"],
         ["metadataHeaders", "From"],
         ["metadataHeaders", "Subject"],

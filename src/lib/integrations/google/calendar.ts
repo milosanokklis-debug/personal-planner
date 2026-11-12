@@ -1,10 +1,9 @@
-import { TokenFailureError } from "@/lib/integrations/errors";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
-import { fetchWithRetry, HttpError } from "../http";
+import { HttpError } from "../http";
 import { removeEvent, removeMissing, upsertSyncedEvent } from "../store";
 import { syncWindow } from "../ics-source";
-import { getAccessToken } from "./tokens";
+import { googleFetch } from "./client";
 
 type CalendarSyncCounts = { calendars: number; inserted: number; updated: number; unchanged: number; removed: number };
 
@@ -32,22 +31,11 @@ type GEvent = {
 };
 type Page<T> = { items?: T[]; nextPageToken?: string; nextSyncToken?: string };
 
-type Auth = { token: string; refresh: () => Promise<void> };
-
-/** GET a Google API path; on a 401 force one token refresh and retry once. */
-async function getJson<T>(auth: Auth, path: string, params: Record<string, string>): Promise<T> {
+/** GET a Google Calendar API path. */
+async function getJson<T>(db: Db, userId: string, accountId: string, path: string, params: Record<string, string>): Promise<T> {
   const url = new URL(`${API}${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const go = () => fetchWithRetry(url, { headers: { authorization: `Bearer ${auth.token}` } });
-  let res: Response;
-  try {
-    res = await go();
-  } catch (e) {
-    if (!(e instanceof HttpError && e.status === 401)) throw e;
-    await auth.refresh();
-    res = await go();
-  }
-  return (await res.json()) as T;
+  return (await (await googleFetch(db, userId, accountId, url)).json()) as T;
 }
 
 /** All-day dates become midnight UTC (end exclusive, as Google sends them); timed values become ISO UTC. */
@@ -64,17 +52,6 @@ export async function syncCalendars(
   opts: { now: Date },
 ): Promise<CalendarSyncCounts> {
   const counts: CalendarSyncCounts = { calendars: 0, inserted: 0, updated: 0, unchanged: 0, removed: 0 };
-  const tok = await getAccessToken(db, userId, accountId);
-  if (!tok.ok) throw new TokenFailureError(`google token unavailable: ${tok.reason}`, tok.reason);
-  const auth: Auth = {
-    token: tok.token,
-    refresh: async () => {
-      const r = await getAccessToken(db, userId, accountId, { force: true });
-      if (!r.ok) throw new TokenFailureError(`google token unavailable: ${r.reason}`, r.reason);
-      auth.token = r.token;
-    },
-  };
-
   const acct = db.prepare("SELECT meta FROM linked_accounts WHERE id=? AND user_id=?").get(accountId, userId) as { meta: string | null } | undefined;
   const plannerId = plannerIdOf(acct?.meta);
 
@@ -82,7 +59,7 @@ export async function syncCalendars(
   const list: GCalendar[] = [];
   let pageToken: string | undefined;
   do {
-    const p = await getJson<Page<GCalendar>>(auth, "/users/me/calendarList", pageToken ? { pageToken } : {});
+    const p = await getJson<Page<GCalendar>>(db, userId, accountId, "/users/me/calendarList", pageToken ? { pageToken } : {});
     list.push(...(p.items ?? []));
     pageToken = p.nextPageToken;
   } while (pageToken);
@@ -144,7 +121,7 @@ export async function syncCalendars(
           params.timeMax = w.to;
         }
         if (page) params.pageToken = page;
-        const p = await getJson<Page<GEvent>>(auth, path, params);
+        const p = await getJson<Page<GEvent>>(db, userId, accountId, path, params);
         for (const e of p.items ?? []) {
           const externalId = `${prefix}${e.id}`;
           if (e.status === "cancelled") {

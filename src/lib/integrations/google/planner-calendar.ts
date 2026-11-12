@@ -1,5 +1,6 @@
 import { getDb, type Db } from "@/lib/db";
-import { fetchWithRetry, HttpError } from "../http";
+import { HttpError } from "../http";
+import { googleFetch } from "./client";
 import { getAccessToken } from "./tokens";
 
 export type PlannedSessionInput = {
@@ -75,9 +76,9 @@ export async function writePlannedSessions(
     const call = async <T>(method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
       const url = new URL(`${API}${path}`);
       params?.forEach((v, k) => url.searchParams.append(k, v));
-      const res = await fetchWithRetry(url, {
+      const res = await googleFetch(db, user.id, acct.id, url, {
         method,
-        headers: { authorization: `Bearer ${tok.token}`, ...(body ? { "content-type": "application/json" } : {}) },
+        headers: { ...(body ? { "content-type": "application/json" } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
