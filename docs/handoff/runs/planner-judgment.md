@@ -199,7 +199,8 @@ Deps: 6
 Owns: src/app/(app)/memory/**, src/app/(app)/priorities/**, src/components/todo/**, src/app/(app)/todo/**, src/lib/todos/index.ts, tests/judgment/profile-priorities-ui.test.tsx, tests/**/todo*
 Status: done
 
-### 8. End-to-end fixtures, docs/agent.md, screenshots — status: todo
+### 8. End-to-end fixtures, docs/agent.md, screenshots — status: doing
+Also (leftovers): instruction files shipped in the runtime image (next.config.ts outputFileTracingIncludes or Dockerfile COPY) + a check; agent-judgment tests stop writing gen-*.json into tests/fixtures/planner (temp dir + absolute FAKE_CLAUDE_FIXTURE); Gmail links only rendered for https://mail.google.com/; Memory page shows learned preferences from active preference memories (drop the guessed profile field); add-priority hint when name is empty; layer param kept on calendar drill-down.
 batch: 6
 Goal: prove "Done means" from fixtures; document the agent pipeline.
 Files: tests/judgment/e2e.test.ts (mixed week → planned view shows only essential/kept events and sessions; uncertain items become questions; answering one changes the next run; email fixtures → to-dos with links; maintenance sparse), tests/fixtures/judgment-seed.ts (throwaway DB seed, refuses without explicit DATABASE_PATH outside ./data), docs/agent.md (pipeline, categories, instruction files, models, fallback, incremental rules, how to edit instructions), docs/screenshots/planner-judgment/day-{desktop,phone}.png (Day view with question cards and to-dos at 1440x900 and 390x844) plus calendar-layers-desktop.png.
@@ -213,8 +214,8 @@ TDD: exempt (integration of already test-driven pieces, fixtures, docs and scree
 Verifier: independent
 Verify: scripts/verify.sh
 Deps: 7a, 7b
-Owns: tests/judgment/e2e.test.ts, tests/fixtures/judgment-seed.ts, docs/agent.md, docs/screenshots/planner-judgment/**, Dockerfile, next.config.ts (instruction files in the runtime image only)
-Status: todo
+Owns: tests/judgment/e2e.test.ts, tests/fixtures/judgment-seed.ts, docs/agent.md, docs/screenshots/planner-judgment/**, Dockerfile, next.config.ts (instruction files in the runtime image only), plus for the leftovers: tests/planner/agent-judgment.test.ts, tests/fixtures/planner/fake-claude.mjs, src/components/todo/**, src/app/(app)/memory/**, src/app/(app)/priorities/**, src/components/calendar/** (layer param only), tests/judgment/step8-*.test.ts*
+Status: doing
 
 ## Batches
 - 1: steps 1, 2, 3 (parallel, worktrees pj-s1, pj-s2, pj-s3)
