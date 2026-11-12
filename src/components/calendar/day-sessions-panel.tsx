@@ -13,8 +13,7 @@ import type { DaySession, TodoRow } from "@/lib/todos";
 export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
   const router = useRouter();
   const [doneOverride, setDoneOverride] = React.useState<Record<string, string | null>>({});
-  const [error, setError] = React.useState<string | null>(null);
-  const [retry, setRetry] = React.useState<TodoRow | null>(null);
+  const [error, setError] = React.useState<{ msg: string; todo: TodoRow } | null>(null);
   const inflight = React.useRef(new Set<string>());
 
   const sorted = React.useMemo(
@@ -34,7 +33,6 @@ export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
     const done = !current.done_at;
     const original = current.done_at;
     setError(null);
-    setRetry(null);
     inflight.current.add(todo.id);
     setDoneOverride((o) => ({ ...o, [todo.id]: done ? new Date().toISOString() : null }));
     try {
@@ -46,8 +44,7 @@ export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch {
       setDoneOverride((o) => ({ ...o, [todo.id]: original }));
-      setError(`Could not update "${todo.title}". Try again.`);
-      setRetry(todo);
+      setError({ msg: `Could not update "${todo.title}". Try again.`, todo });
       return;
     } finally {
       inflight.current.delete(todo.id);
@@ -63,12 +60,10 @@ export function DaySessionsPanel({ sessions }: { sessions: DaySession[] }) {
       <CardContent className="flex min-w-0 flex-col gap-4">
         {error ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger px-3 py-2 text-md text-danger">
-            <span>{error}</span>
-            {retry ? (
-              <button type="button" className="min-h-10 rounded-md border border-danger px-3 font-medium" onClick={() => void toggle(retry)}>
-                Retry
-              </button>
-            ) : null}
+            <span>{error.msg}</span>
+            <button type="button" className="min-h-10 rounded-md border border-danger px-3 font-medium" onClick={() => void toggle(error.todo)}>
+              Retry
+            </button>
           </div>
         ) : null}
         {sorted.length === 0 ? (

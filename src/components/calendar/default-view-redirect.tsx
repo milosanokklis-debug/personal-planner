@@ -19,6 +19,9 @@ export function DefaultViewRedirect({ date, explicitView }: { date: string; expl
       return;
     }
     router.replace(calHref("day", date));
+    // If the redirect has not landed, show the page rather than leave it hidden.
+    const t = window.setTimeout(reveal, 1500);
+    return () => window.clearTimeout(t);
   }, [date, explicitView, router]);
   return null;
 }

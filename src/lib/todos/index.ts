@@ -91,28 +91,21 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
 
 export type DaySession = { id: string; title: string; start: string; end: string; status: string; todos: TodoRow[] };
 
-/** Read-only: the user's non-skipped sessions starting on dayISO (ET), each with its to-dos. No carryOver. */
-/** UTC ISO instant of ET midnight starting dayISO (DST-correct). */
+/** UTC ISO instant of ET midnight starting dayISO (DST-correct; midnight is 04:00Z in EDT, 05:00Z in EST). */
 function etMidnightISO(dayISO: string): string {
-  const base = Date.parse(`${dayISO}T00:00:00Z`);
-  for (const h of [4, 5]) {
-    const t = base + h * 3_600_000;
-    if (etDay(new Date(t).toISOString()) === dayISO && etDay(new Date(t - 1).toISOString()) !== dayISO)
-      return new Date(t).toISOString();
-  }
-  return new Date(base + 5 * 3_600_000).toISOString();
+  const edt = Date.parse(`${dayISO}T04:00:00Z`);
+  return new Date(etDay(new Date(edt).toISOString()) === dayISO ? edt : edt + 3_600_000).toISOString();
 }
 
+/** Read-only: the user's non-skipped sessions starting on dayISO (ET), each with its to-dos. No carryOver. */
 export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): DaySession[] {
   const lo = etMidnightISO(dayISO);
   const hi = etMidnightISO(new Date(Date.parse(`${dayISO}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10));
-  const sessions = (
-    db
-      .prepare(
-        `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? ORDER BY "start"`,
-      )
-      .all(userId, lo, hi) as Omit<DaySession, "todos">[]
-  ).filter((s) => etDay(s.start) === dayISO);
+  const sessions = db
+    .prepare(
+      `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? ORDER BY "start"`,
+    )
+    .all(userId, lo, hi) as Omit<DaySession, "todos">[];
   if (!sessions.length) return [];
   const marks = sessions.map(() => "?").join(",");
   const todos = db

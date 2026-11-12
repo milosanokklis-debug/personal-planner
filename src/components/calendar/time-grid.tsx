@@ -19,7 +19,7 @@ const LANE_MIN_PX = 52;
 /** Right gutter kept clear of chips in a day column that has "+N more" pills. */
 const MORE_GUTTER_PX = 30;
 const MORE_PILL_PX = 28;
-const MORE_PILL_MIN_H_PX = 22;
+const MORE_PILL_MIN_H_PX = 24;
 
 const etHourFmt = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit",
@@ -164,7 +164,7 @@ export function TimeGrid({
         <div className="grid" style={{ gridTemplateColumns: cols }}>
           <div className="sticky left-0 z-10 flex flex-col bg-surface">
             {HOURS.map((h) => (
-              <div key={h} className="pr-2 text-right text-2xs text-subtle" style={{ height: hourPx }}>
+              <div key={h} className="pr-2 text-right text-2xs text-muted" style={{ height: hourPx }}>
                 <span className="relative -top-2">{hourLabel(h)}</span>
               </div>
             ))}

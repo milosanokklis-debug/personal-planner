@@ -80,13 +80,13 @@ function Detail({ item }: { item: CalItem }) {
       <dl className="flex flex-col gap-2 text-md">
         {names ? (
           <div className="flex flex-col">
-            <dt className="text-xs text-subtle">Calendar</dt>
+            <dt className="text-xs text-muted">Calendar</dt>
             <dd>{names}</dd>
           </div>
         ) : null}
         {item.location ? (
           <div className="flex flex-col">
-            <dt className="text-xs text-subtle">Location</dt>
+            <dt className="text-xs text-muted">Location</dt>
             <dd className="break-words">{item.location}</dd>
           </div>
         ) : null}
@@ -130,7 +130,7 @@ export function EventChipButton({
           aria-label={chipLabel(item)}
           data-compact={compact ? "true" : undefined}
           className={cn(
-            "cursor-pointer rounded-sm border px-1.5 py-0.5 text-left text-2xs outline-none hover:brightness-125 active:opacity-80 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80",
+            "min-h-6 cursor-pointer rounded-sm border px-1.5 py-0.5 text-left text-2xs outline-none hover:brightness-125 active:opacity-80 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80",
             className,
           )}
           style={style}
@@ -170,7 +170,7 @@ export function MoreButton({
           type="button"
           aria-label={compact ? `+${n} more` : undefined}
           className={cn(
-            "cursor-pointer rounded-sm border border-border-strong bg-surface-2 px-1.5 text-left text-2xs text-muted outline-none hover:text-foreground active:opacity-80 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80",
+            "min-h-6 cursor-pointer rounded-sm border border-border-strong bg-surface-2 px-1.5 text-left text-2xs text-muted outline-none hover:text-foreground active:opacity-80 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80",
             compact && "px-0.5 text-center",
             className,
           )}
@@ -188,7 +188,7 @@ export function MoreButton({
                 className={cn("flex w-full min-w-0 gap-1 overflow-hidden text-md", itemTone(it))}
               >
                 <span className="min-w-0 truncate font-medium">{it.title}</span>
-                {!it.allDay && <span className="shrink-0 text-muted">{formatTime(it.start)}</span>}
+                {!it.allDay && <span className="shrink-0 text-foreground">{formatTime(it.start)}</span>}
               </EventChipButton>
             </li>
           ))}

@@ -15,7 +15,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="grid grid-cols-7 gap-1 px-1 text-center text-xs text-subtle">
+      <div className="grid grid-cols-7 gap-1 px-1 text-center text-xs text-muted">
         {DOW.map((d) => (
           <div key={d}>{d}</div>
         ))}
@@ -35,7 +35,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
                 key={cell.date}
                 className={cn(
                   "relative flex min-h-20 min-w-0 flex-col gap-1 rounded-lg p-1.5 sm:min-h-24",
-                  cell.muted && "text-subtle",
+                  cell.muted && "text-muted",
                   isSelected && "ring-1 ring-inset ring-border-strong bg-surface-2",
                 )}
               >
