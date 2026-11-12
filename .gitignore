@@ -1,5 +1,4 @@
-.env
-.env.*
+.env*
 !.env.example
 *.pem
 *.key
@@ -12,3 +11,11 @@ __pycache__/
 # agent-kit: fetched by agent-kit.sh project; upstream has no licence, so not committed
 .claude/skills/writing-guidelines/
 .claude/skills/web-design-guidelines/
+
+# next.js app
+node_modules
+.next
+data/
+coverage
+*.tsbuildinfo
+next-env.d.ts
