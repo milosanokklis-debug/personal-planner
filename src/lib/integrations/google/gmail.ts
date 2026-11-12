@@ -9,6 +9,18 @@ const MAX_INITIAL = 500;
 
 export type GmailSyncResult = { inserted: number; updated: number; unchanged: number };
 
+export class GmailSyncError extends Error {
+  readonly failed: number;
+  readonly counts: GmailSyncResult;
+
+  constructor(failed: number, counts: GmailSyncResult, cause: unknown) {
+    super(`gmail sync: ${failed} message(s) failed`, { cause });
+    this.name = "GmailSyncError";
+    this.failed = failed;
+    this.counts = counts;
+  }
+}
+
 type Ref = { id: string };
 type Msg = {
   id: string;
@@ -167,7 +179,8 @@ export async function syncGmail(
     });
     counts[r]++;
   }
+  // Advance the cursor only when every message was handled; a failed message is retried on the next run.
+  if (failed > 0) throw new GmailSyncError(failed, counts, lastError);
   if (newHistoryId) saveHistoryId(db, userId, accountId, meta, newHistoryId);
-  if (failed > 0 && counts.inserted + counts.updated === 0) throw lastError;
   return counts;
 }
