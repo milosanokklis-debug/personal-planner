@@ -42,6 +42,36 @@ describe("source error handling", () => {
     ]);
   });
 
+  it("E-1b timed event ending exactly at New York midnight stores the exclusive end at that midnight", async () => {
+    stubFetch(() => new Response(vevent("Final Exams", "20261215T010000Z", "20261215T050000Z")));
+    const { id } = await addAcademicSource(db, U, { url: ICS_URL, lookup: pub });
+    await syncAcademic(db, U, id, { now: NOW, lookup: pub });
+    const rows = db.prepare("SELECT * FROM academic_periods WHERE user_id=?").all(U) as Row[];
+    expect(rows.map((r) => [r.title, r.start, r.end])).toEqual([
+      ["Final Exams", "2026-12-14T00:00:00.000Z", "2026-12-15T00:00:00.000Z"],
+    ]);
+  });
+
+  it("E-1c late-evening EDT event whose UTC date differs from the New York date keeps the New York date", async () => {
+    stubFetch(() => new Response(vevent("Final Exams", "20260915T000000Z", "20260915T020000Z")));
+    const { id } = await addAcademicSource(db, U, { url: ICS_URL, lookup: pub });
+    await syncAcademic(db, U, id, { now: NOW, lookup: pub });
+    const rows = db.prepare("SELECT * FROM academic_periods WHERE user_id=?").all(U) as Row[];
+    expect(rows.map((r) => [r.title, r.start, r.end])).toEqual([
+      ["Final Exams", "2026-09-14T00:00:00.000Z", "2026-09-15T00:00:00.000Z"],
+    ]);
+  });
+
+  it("E-1d multi-day timed VEVENT is stored as a date-only exclusive period spanning its days", async () => {
+    stubFetch(() => new Response(vevent("Final Exams", "20261214T140000Z", "20261216T170000Z")));
+    const { id } = await addAcademicSource(db, U, { url: ICS_URL, lookup: pub });
+    await syncAcademic(db, U, id, { now: NOW, lookup: pub });
+    const rows = db.prepare("SELECT * FROM academic_periods WHERE user_id=?").all(U) as Row[];
+    expect(rows.map((r) => [r.title, r.start, r.end])).toEqual([
+      ["Final Exams", "2026-12-14T00:00:00.000Z", "2026-12-17T00:00:00.000Z"],
+    ]);
+  });
+
   it("E-2 truncated canvas pagination keeps stored items and reports the problem", async () => {
     let truncated = false;
     stubFetch((u) => {
