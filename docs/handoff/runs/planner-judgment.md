@@ -42,8 +42,9 @@ Pre-flight: Basic Memory ok; orchestrator probe: coder spawned, reviewer spawned
 - Keep the existing design tokens and components (src/components/ui/**). Desktop first, then phone width.
 
 ## Steps
-### 1. Spec copy, data model and stores — status: todo
-branch: pj-s1  batch: 1
+### 1. Spec copy, data model and stores — status: done
+branch: pj-s1  batch: 1  commit: d94b3f0 (RED 48e4f33 locked; reviewer + simplicity ran; 982 tests pass; also touched tests/core/auth-migration.test.ts seeds)
+API (db, userId first): triage/store `contentHash`, `normalizeTitle`, `upsertTriage`, `getTriage`, `markAnswered`, `addRule`, `listRules`; questions `createQuestion`, `listQuestions(status?)`, `answerQuestion(id, answer, text?)`, `countOpenQuestions`; profile `DEFAULT_PROFILE`, `getProfile`, `setProfile(patch)`; priorities `addPriority`, `listPriorities`, `updatePriority`, `deletePriority`; todos/store `upsertSourceTodo({source, sourceRef, title, dueAt?, estimateMin?, area?})`, `logTask(todoId, kind, estimateMin, actualMin)`. planned_sessions.todo_id is TEXT (todos.id is TEXT). A changed content hash resets answered=0.
 Goal: copy the spec into the repo; migration judgment-0001 per D3; typed store modules.
 Files: docs/scheduling-spec.md (cp of /home/agent/code/personal-planner/docs/handoff/scheduling-spec.md); src/lib/db/migrations/judgment-0001-judgment.sql; src/lib/db/types.ts; src/lib/triage/store.ts (event_triage, triage_rules, title normalisation, content hash); src/lib/triage/questions.ts (create/dedupe/list/answer/count open); src/lib/memory/profile.ts (get/set with defaults D7–D9, validation); src/lib/memory/priorities.ts (CRUD, rank order); src/lib/todos/store.ts (source-aware upsert with dedupe index, task_log); tests/judgment/store.test.ts.
 Accept:
@@ -58,10 +59,11 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/judgment/store.test.ts tests/core/db.test.ts
 Deps: none
 Owns: docs/scheduling-spec.md, src/lib/db/migrations/judgment-*, src/lib/db/types.ts, src/lib/triage/**, src/lib/memory/profile.ts, src/lib/memory/priorities.ts, src/lib/todos/store.ts, tests/judgment/store.test.ts
-Status: todo
+Status: done
 
-### 2. Instruction files, loader, extractor and reviewer runners — status: todo
-branch: pj-s2  batch: 1
+### 2. Instruction files, loader, extractor and reviewer runners — status: done
+branch: pj-s2  batch: 1  commit: 9969f9d (RED 9f242d3 locked; reviewer + simplicity ran; 979 tests pass)
+API: `loadInstruction(name)`, `runExtractor(ctx)`, `runReviewer(ctx)` → {ok,data}|{ok:false,error}, never throw; `EXTRACTOR_SCHEMA`, `REVIEWER_SCHEMA`, `parseExtraction`; dir overridable by PLANNER_INSTRUCTIONS_DIR; runners pass `--tools ""`; D5 downgrade done in parseExtraction.
 Goal: app-owned instruction files and two new hermetic Sonnet runners with JSON schemas (D14–D16).
 Files: src/lib/agent/instructions/extractor.md, src/lib/agent/instructions/reviewer.md, src/lib/agent/instructions/index.ts (loader), src/lib/agent/extractor.ts, src/lib/agent/reviewer.ts (reuse spawn helpers from src/lib/agent/cli/index.ts; export them if needed without changing their behaviour), tests/fixtures/planner/extract-*.json, review-*.json, tests/planner/agent-judgment.test.ts.
 Extractor output contract: `{events:[{event_id,class,reason,confidence}], tasks:[{source:"email"|"canvas", ref, title, due_at|null, estimate_min, priority 0-3, area|null, explainer|null, link|null, chunks?}], questions:[{kind, ref_type, ref_id, prompt}], profile_suggestions:[{text}]}`. Reviewer contract: `{warnings:[{text, date|null}], questions:[{kind, ref_type, ref_id, prompt}]}`. Caps on array lengths and string lengths; invalid output → error (caller falls back).
@@ -76,7 +78,7 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/planner/agent-judgment.test.ts tests/planner/agent-cli-isolation.test.ts tests/planner/agent-cli.test.ts
 Deps: none
 Owns: src/lib/agent/**, tests/planner/agent-judgment.test.ts, tests/fixtures/planner/extract-*, tests/fixtures/planner/review-*
-Status: todo
+Status: done
 
 ### 3. Placement engine and validator (pure code) — status: todo
 branch: pj-s3  batch: 1
@@ -205,7 +207,7 @@ TDD: exempt (integration of already test-driven pieces, fixtures, docs and scree
 Verifier: independent
 Verify: scripts/verify.sh
 Deps: 7a, 7b
-Owns: tests/judgment/e2e.test.ts, tests/fixtures/judgment-seed.ts, docs/agent.md, docs/screenshots/planner-judgment/**
+Owns: tests/judgment/e2e.test.ts, tests/fixtures/judgment-seed.ts, docs/agent.md, docs/screenshots/planner-judgment/**, Dockerfile, next.config.ts (instruction files in the runtime image only)
 Status: todo
 
 ## Batches
@@ -213,4 +215,8 @@ Status: todo
 - 2: step 4 · 3: step 5 · 4: step 6 · 5: steps 7a, 7b (parallel) · 6: step 8
 
 ## Decisions log
+- 2026-11-12 step 3 retry (RED 9620b60 locked, GREEN 4a83a61, review fix ec00eb1; 1002 tests): recovery tails after task blocks do not count toward the daily free floor (accepted); the task floor guard also applies at level 0 (accepted); the engine owes a full weekly base per project, so step 5's inputs.ts prorates `weeklyMinMin` by window length / 7 for windows under a week (no engine change).
+- 2026-11-12 step 3 OPEN settled (from the spec): R1 a project's base weekly minimum is protected; when it cannot be met, cut free above floor then routines to minimum first, and only then warn `project-below-minimum`; time above the minimum stays cut stage 2. R2 stage 1 cuts free time only down to the daily floor; the trailing free block after a task is never cut. R3 strengthen the AC-3.6 order test. New red phase on pj-s3 (first attempt 7c1eb61: RED 31dee6f locked, reviewer + simplicity ran). Default tz America/New_York accepted.
+- 2026-11-12 step 1 OPEN settled: todo_id TEXT accepted (matches todos.id). Answered reset on any content-hash change accepted: the hash fields (title, start, end, location, status, calendar, response) are all material. Step 4 adds the three missing store tests (bad profile patch is atomic, per-user event_triage uniqueness, updatePriority weight range) in its own red phase.
+- 2026-11-12 step 2: the Docker image ships only .next/standalone, static and public, so instruction files are missing at runtime → step 8 adds them (next.config.ts outputFileTracingIncludes or a Dockerfile COPY; Owns extended) with a check.
 - 2026-11-12 planning: D1–D23 above. inbox 16:49Z Priorities page → D13, step 6/7b. inbox 17:07Z main gaps → D4, AC-5.5, AC-5.6. inbox 17:32Z base/hermetic spawn → base origin/main 4d3b64d, Limits. inbox 17:32Z spec overrides → D1–D12. inbox 17:35Z instruction files → D14, step 2. inbox 18:02Z loader → step 2 (none existed on main).
