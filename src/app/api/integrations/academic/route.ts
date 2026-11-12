@@ -1,8 +1,9 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { getDb } from "@/lib/db";
-import { addAcademicSource, addManualPeriod } from "@/lib/integrations/academic";
-import { removeAcademicPeriod } from "@/lib/integrations/store";
+import { randomUUID } from "node:crypto";
+import { addAcademicSource } from "@/lib/integrations/academic";
+import { removeAcademicPeriod, upsertAcademicPeriod } from "@/lib/integrations/store";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ["term", "break", "holiday", "finals"] as const;
@@ -45,16 +46,20 @@ export async function POST(req: Request, _ctx?: unknown) {
         end: new Date(e + DAY).toISOString().slice(0, 10), // end is stored exclusive
       };
     });
-    const ids: string[] = [];
-    // addManualPeriod is async (sync body), so db.transaction() can't wrap awaits; use explicit BEGIN.
-    db.exec("BEGIN");
-    try {
-      for (const it of items) ids.push((await addManualPeriod(db, u.id, it)).id);
-      db.exec("COMMIT");
-    } catch (err) {
-      db.exec("ROLLBACK");
-      throw err;
-    }
+    const ids = db.transaction(() =>
+      items.map((it) => {
+        const id = randomUUID();
+        upsertAcademicPeriod(db, u.id, {
+          source: "manual",
+          externalId: id,
+          kind: it.kind,
+          title: it.title.trim(),
+          start: `${it.start}T00:00:00.000Z`,
+          end: `${it.end}T00:00:00.000Z`,
+        });
+        return id;
+      }),
+    )();
     return json({ id: ids[0], ids }, 201);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : "invalid request" }, 400);

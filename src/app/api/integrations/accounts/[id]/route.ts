@@ -24,11 +24,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
     let prefs: Record<string, unknown> = {};
     try {
       const p = JSON.parse(r.prefs);
-      if (p && typeof p === "object") prefs = p;
+      if (p && typeof p === "object" && !Array.isArray(p)) prefs = p;
     } catch {
       // corrupt prefs: start over
     }
-    prefs["sync.plannerAccountId"] = id;
+    const sync = prefs.sync && typeof prefs.sync === "object" && !Array.isArray(prefs.sync) ? (prefs.sync as Record<string, unknown>) : {};
+    prefs.sync = { ...sync, plannerAccountId: id };
     db.prepare("UPDATE user_settings SET prefs=? WHERE user_id=?").run(JSON.stringify(prefs), u.id);
   })();
   return json({ ok: true });

@@ -21,6 +21,22 @@ type GEvent = {
   extendedProperties?: { private?: { plannerSessionId?: string } };
 };
 
+export function plannerHostAccountId(db: Db, userId: string): string | null {
+  const s = db.prepare("SELECT prefs FROM user_settings WHERE user_id=?").get(userId) as { prefs: string } | undefined;
+  let stored: unknown;
+  try {
+    const p = JSON.parse(s?.prefs || "{}");
+    const sync = p && typeof p === "object" ? (p as Record<string, unknown>).sync : undefined;
+    stored = sync && typeof sync === "object" ? (sync as Record<string, unknown>).plannerAccountId : undefined;
+  } catch {
+    stored = undefined;
+  }
+  const rows = db
+    .prepare("SELECT id,status FROM linked_accounts WHERE user_id=? AND provider='google' ORDER BY created_at, id")
+    .all(userId) as { id: string; status: string }[];
+  return rows.filter((r) => r.status !== "reauth").find((r) => r.id === stored)?.id ?? rows.find((r) => r.status === "active")?.id ?? null;
+}
+
 export async function writePlannedSessions(
   db: Db,
   user: { id: string },
@@ -28,12 +44,12 @@ export async function writePlannedSessions(
 ): Promise<WriteResult> {
   const out: WriteResult = { status: "ok", created: 0, updated: 0, deleted: 0 };
   try {
-    const prefs = db.prepare("SELECT prefs FROM user_settings WHERE user_id=?").get(user.id) as { prefs: string } | undefined;
-    const wanted = (JSON.parse(prefs?.prefs || "{}") as { sync?: { plannerAccountId?: string } }).sync?.plannerAccountId;
-    const accounts = db
-      .prepare("SELECT id,meta FROM linked_accounts WHERE user_id=? AND provider='google' ORDER BY created_at, id")
-      .all(user.id) as { id: string; meta: string | null }[];
-    const acct = accounts.find((a) => a.id === wanted) ?? accounts[0];
+    const hostId = plannerHostAccountId(db, user.id);
+    const acct = hostId
+      ? (db.prepare("SELECT id,meta FROM linked_accounts WHERE id=? AND user_id=?").get(hostId, user.id) as
+          | { id: string; meta: string | null }
+          | undefined)
+      : undefined;
     if (!acct) return { ...out, status: "skipped" };
 
     const tok = await getAccessToken(db, user.id, acct.id);

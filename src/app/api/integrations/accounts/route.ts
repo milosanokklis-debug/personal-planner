@@ -1,6 +1,7 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { json } from "@/lib/auth/origin";
 import { getDb } from "@/lib/db";
+import { plannerHostAccountId } from "@/lib/integrations/google/planner-calendar";
 
 type Row = {
   id: string; provider: string; account_email: string | null; meta: string | null;
@@ -38,10 +39,7 @@ export async function GET(_req: Request, _ctx?: unknown) {
   const cals = db
     .prepare("SELECT id,linked_account_id,name,color,included FROM calendars WHERE user_id=? ORDER BY name, id")
     .all(u.id) as { id: string; linked_account_id: string; name: string; color: string | null; included: number }[];
-  const s = db.prepare("SELECT prefs FROM user_settings WHERE user_id=?").get(u.id) as { prefs: string } | undefined;
-  const stored = parseObj(s?.prefs ?? null)["sync.plannerAccountId"];
-  const googles = rows.filter((r) => r.provider === "google");
-  const host = googles.find((r) => r.id === stored)?.id ?? googles.find((r) => r.status === "active")?.id ?? null;
+  const host = plannerHostAccountId(db, u.id);
 
   const accounts = rows.map((r) => {
     const m = parseObj(r.meta);
