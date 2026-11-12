@@ -22,7 +22,7 @@ type MiniDay ={ date: string; inMonth: boolean; isToday: boolean; isSelected: bo
 const DAY_MS = 86_400_000;
 
 /** 6x7 Monday-first grid for the month containing monthDate. */
-export function miniMonthGrid(monthDate: string, selected: string, today: string): MiniDay[][] {
+export function miniMonthGrid(monthDate: string, selected: string, today: string, layer?: string): MiniDay[][] {
   const first = Date.parse(`${monthDate.slice(0, 7)}-01T00:00:00Z`);
   const offset = (new Date(first).getUTCDay() + 6) % 7;
   const month = monthDate.slice(0, 7);
@@ -36,7 +36,7 @@ export function miniMonthGrid(monthDate: string, selected: string, today: string
         inMonth: date.startsWith(month),
         isToday: date === today,
         isSelected: date === selected,
-        href: calHref("day", date),
+        href: calHref("day", date, layer),
       });
     }
     rows.push(row);

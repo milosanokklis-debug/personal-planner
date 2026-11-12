@@ -17,7 +17,7 @@ export function TodoItem({ todo, onToggle }: { todo: TodoRow; onToggle: (t: Todo
   const priority = isPriorityTodo(todo);
   const href = safeHttpUrl(todo.link_url);
   const due = dueLabel(todo);
-  const gmail = todo.source === "email" ? href : null;
+  const gmail = todo.source === "email" && href?.startsWith("https://mail.google.com/") ? href : null;
   const title = (
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-left">
       <span className={cn("text-body break-words", done && "text-muted line-through")}>{todo.title}</span>

@@ -242,9 +242,14 @@ function AddPriority({ onAdded }: { onAdded: (p: PriorityItem) => void }) {
         <textarea id="new-priority-notes" value={notes} onChange={(e) => setNotes(e.target.value)} className={areaCls} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" className="h-10" disabled={busy || !name.trim()}>
+        <Button type="submit" className="h-10" disabled={busy || !name.trim()} aria-describedby={!name.trim() ? "add-priority-hint" : undefined}>
           {busy ? "Adding…" : "Add priority"}
         </Button>
+        {!name.trim() && (
+          <p id="add-priority-hint" className="text-sm text-muted">
+            Enter a name to add a priority.
+          </p>
+        )}
       </div>
       <Err msg={error} />
     </form>

@@ -8,12 +8,13 @@ import { SESSION_TONE } from "@/components/calendar/tone";
 type LeftRailProps = {
   date: string;
   today: string;
+  layer?: string;
   calendars: RailCalendar[];
   hidden: ReadonlySet<string>;
   onToggle: (id: string) => void;
 };
 
-export function LeftRail({ date, today, calendars, hidden, onToggle }: LeftRailProps) {
+export function LeftRail({ date, today, layer, calendars, hidden, onToggle }: LeftRailProps) {
   const rows: RailCalendar[] = [
     ...calendars,
     { id: SESSIONS_ID, name: "Planned sessions", fill: SESSION_TONE.fill },
@@ -21,7 +22,7 @@ export function LeftRail({ date, today, calendars, hidden, onToggle }: LeftRailP
 
   return (
     <div className="flex min-h-0 w-60 shrink-0 flex-col gap-4 overflow-y-auto pr-1">
-      <MiniMonth date={date} today={today} />
+      <MiniMonth date={date} today={today} layer={layer} />
       <section aria-labelledby="rail-calendars" className="flex flex-col gap-1">
         <h2 id="rail-calendars" className="px-1 text-sm font-semibold text-muted">
           Calendars

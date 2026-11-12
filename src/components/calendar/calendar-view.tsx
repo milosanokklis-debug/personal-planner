@@ -105,7 +105,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
           , or plan a session to see it here.
         </p>
       )}
-      <CalendarShell view={view} date={date} today={today} items={items} sessions={sessions} questions={questions} />
+      <CalendarShell layer={layer} view={view} date={date} today={today} items={items} sessions={sessions} questions={questions} />
     </div>
   );
 }

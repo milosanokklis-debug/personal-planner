@@ -35,12 +35,6 @@ function toText(v: unknown): string {
   return v === undefined || v === null ? "" : JSON.stringify(v);
 }
 
-function learnedList(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map((x) => (typeof x === "string" ? x : JSON.stringify(x)));
-  if (isObj(v)) return Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "string" ? x : JSON.stringify(x)}`);
-  return [];
-}
-
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
@@ -50,7 +44,7 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-export function ProfileEditor({ initialProfile }: { initialProfile: Record<string, unknown> }) {
+export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile: Record<string, unknown>; learned?: string[] }) {
   const d = DEFAULT_PROFILE as unknown as { sleep: Obj; routines: Record<string, Obj>; bestHours: Obj } & Obj;
   const p = initialProfile;
   const sleep = isObj(p.sleep) ? p.sleep : {};
@@ -82,7 +76,6 @@ export function ProfileEditor({ initialProfile }: { initialProfile: Record<strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const learned = learnedList(p.learned ?? p.learnedPreferences);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setV((x) => ({ ...x, [k]: e.target.value }));

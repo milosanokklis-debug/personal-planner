@@ -9,27 +9,103 @@ If the Sunday build was missed, any later run in that week catches up: it builds
 from last week's recurring sessions, copying only sessions that start in the future, once.
 "Run now" in the app starts a manual run.
 
-## The Claude run
+## Pipeline
 
-The planner spawns `claude -p --model sonnet` with the context as JSON on stdin.
-It runs in a temp directory with `--tools Task` and `--strict-mcp-config`. It has no other tools.
-A Haiku `explainer` subagent writes the short explainers for priority to-dos.
-The default timeout is 240 seconds. Output is checked against a JSON schema and validated.
-If Claude is missing, times out, exits with an error or returns an invalid plan, the planner
-uses the deterministic plan instead and the run summary says `fallback`.
+Each run goes: extract, place, validate, review, apply. Code is in `src/lib/planner/index.ts`.
+The model never places blocks. Placement is plain, deterministic code.
+
+1. Extract. Rules in `src/lib/triage/index.ts` run first. The extractor agent (`src/lib/agent/extractor.ts`) then classifies new or changed events, turns emails and Canvas assignments into to-dos with estimates, and may ask questions.
+2. Place. `src/lib/planner/place/place.ts` puts blocks in free time. `src/lib/planner/inputs.ts` builds its input.
+3. Validate. `src/lib/planner/place/validate.ts` checks: no overlaps, every task before its deadline, routines present, a free block after each task block. A real error stops the run: nothing is written and the summary has the error.
+4. Review. The reviewer agent (`src/lib/agent/reviewer.ts`) adds warnings and questions. It never edits blocks.
+5. Apply. `src/lib/planner/apply.ts` writes the sessions, then they are pushed to the calendar.
+
+If a fixed commitment leaves no room for a routine, its window end moves back 2 h, up to twice. Sleep is never widened.
+Overflow cut order (`src/lib/planner/place/overflow.ts`): free time above the floor, project time above the weekly minimum, routines down to their minimums, then soft commitments, only after an `overflow` question is answered.
+
+## The six categories
+
+Defined in `src/lib/planner/place/types.ts` (`SessionCategory`). Full rules are in `docs/scheduling-spec.md`.
+
+- fixed: fixed time, never dropped.
+- soft: fixed time, may be dropped with a warning.
+- routine: has a window and a minimum length. It shrinks, never dropped.
+- task: done before its deadline, never dropped.
+- project: has a weekly minimum and can be deferred.
+- free: a protected daily minimum (default 60 min).
+
+Triage maps `essential` to fixed, `optional` to soft, `noise` to hidden and `ask` to a tentative soft event plus a question.
+An `essential` below 0.6 confidence becomes `ask`.
+
+## Instruction files
+
+The agents get their instructions from two files:
+
+- `src/lib/agent/instructions/extractor.md`
+- `src/lib/agent/instructions/reviewer.md`
+
+`src/lib/agent/instructions/index.ts` reads the file from disk on every run. There is no cache, so an edit applies on the next run with no rebuild.
+To change behaviour, edit the file and run the planner again. Set `PLANNER_INSTRUCTIONS_DIR` to read them from another folder.
+If the file is missing, unreadable or empty, that agent call fails with a clear message. The planner then uses the fallback below.
+
+## Models
+
+- Extractor: Sonnet.
+- Reviewer: Sonnet.
+
+Both agents run through `runJudgment` in `src/lib/agent/extractor.ts`: no tools, isolated (see below), 240 second timeout, output checked against a JSON schema.
+
+## Fallback
+
+- Extractor fails (missing instruction file, timeout, bad output): `fallbackClassify` in `src/lib/triage/index.ts` classifies by rules. Anything unsure becomes `ask`. Email to-dos come from regex candidates, and Canvas assignments become tasks. The summary says `agent: fallback` and `fallback: true`, and a warning explains why.
+- Reviewer fails: the run goes on. The summary says `review: failed` and a warning says the plan was not reviewed.
+- Placement is the same engine in both cases.
+
+## Incremental runs and frozen sessions
+
+- Anything starting in the next 3 hours is frozen (`FREEZE_MS` in `src/lib/planner/inputs.ts`).
+- Sessions that are locked, moved by the user, user-made, done or skipped are never moved.
+- Only the rest is re-placed.
+- A run is skipped when nothing changed.
+- When only questions were answered, only the dates in each question's `affected_dates` are replanned (`src/lib/triage/replan.ts`).
+- An event goes to the extractor only when it is new or its content hash changed. Answered events are not re-sent unless the time, title or status changed.
+
+## Questions loop
+
+Questions are stored by `src/lib/triage/questions.ts`. They show as question cards in the app.
+One open question exists per kind and item. Kinds: event, email, estimate, overflow, commitment, other.
+Answers (`ANSWER_CLASS` in `src/lib/triage/actions.ts`):
+
+- required: class essential.
+- optional: class optional.
+- skip: class noise.
+- skip_all: noise, plus a rule for all events like this one (calendar and title) or for the email sender.
+- Free text with any answer becomes an active `preference` memory (`src/lib/memory/index.ts`).
+
+After an answer, the affected dates are replanned. An answer stays valid until the item changes.
+Memories and the profile (`src/lib/memory/profile.ts`) are given to both agents.
+Priorities (`src/lib/memory/priorities.ts`) rank items inside a category. They never move an item to another category.
+
+API routes:
+
+- `GET /api/questions` (`src/app/api/questions/route.ts`): list questions.
+- `POST /api/questions/[id]` (`src/app/api/questions/[id]/route.ts`): body `{ answer, text? }`.
+- `PATCH /api/planner/triage/[eventId]` (`src/app/api/planner/triage/[eventId]/route.ts`): `action` is `always_required`, `skip` or `skip_all_like_this`.
+- `GET`, `PUT /api/planner/profile` (`src/app/api/planner/profile/route.ts`): read and edit the profile.
+- `GET`, `POST`, `PATCH /api/priorities`, and `PATCH`, `DELETE /api/priorities/[id]` (`src/app/api/priorities/route.ts`, `src/app/api/priorities/[id]/route.ts`): the Priorities page.
+
+## Tests and fixtures
+
+- `tests/fixtures/judgment/week.ts`: a sample week.
+- `tests/fixtures/judgment-seed.ts`: seeds a throwaway database.
+- `tests/judgment/e2e.test.ts`: end-to-end test of the pipeline.
+- `tests/fixtures/planner/fake-claude.mjs`: fake `claude` binary. Set `PLANNER_CLAUDE_BIN` to use it.
 
 ## Safety rules
 
-- Sessions that are locked, made by the user, done, skipped or already in the past are never moved or dropped.
-- Every added or moved session must fit a free slot. Free slots respect the boundaries and existing events.
-- Work-anchor sessions are not moved.
-- Study-type sessions are not placed in a break or holiday.
-- Links on to-dos come from the event or email code the agent names. The app looks the link up. Agent-written URLs are not used.
-
-## Memories
-
-The agent can propose up to 5 memories per run (decision, boundary, preference). They are saved as proposals.
-You accept or reject them. Moving or dropping a session records a decision memory.
+- Sessions that are locked, made by the user, done, skipped or in the past are never moved or dropped.
+- Every placed block fits a free slot that respects the boundaries and existing events.
+- Links on to-dos come from the event or email the agent names. The app looks the link up. Agent-written URLs are not used.
 
 ## Isolation of the backend spawns
 
@@ -78,7 +154,7 @@ docker compose exec planner env CLAUDE_CONFIG_DIR=/data/claude HOME=/data/claude
 
 `node scripts/agent-isolation-check.mjs` spawns the real planner-style runner with a prompt
 asking Claude to list the tools, agents and CLAUDE.md instructions it sees, and prints the reply. It makes a real model
-call under your login. Expect no tools other than Task, only the `explainer` agent and no CLAUDE.md content.
+call under your login. Expect no tools, no agents and no CLAUDE.md content.
 
 ## Check that it works
 
@@ -93,12 +169,6 @@ PLANNER_CLAUDE_BIN=$PWD/tests/fixtures/planner/fake-claude.mjs npm run dev
 ```
 
 Then press Run now. The fake runner returns a canned plan and uses no login or network.
-
-## One real smoke test (owner)
-
-The runner passes `--tools Task` to allow subagents. Newer CLI versions may call that tool "Agent".
-Run one real plan with a real login. If the run shows `fallback` and the error mentions the tool name,
-change `Task` to `Agent` in `src/lib/agent/cli/index.ts`.
 
 ## Assistant
 

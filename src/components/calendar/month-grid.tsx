@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export function MonthGrid({ items, date, today }: { items: CalItem[]; date: string; today: string }) {
+export function MonthGrid({ items, date, today, layer }: { items: CalItem[]; date: string; today: string; layer?: string }) {
   const rows = monthGrid(date);
   const byDay = groupByDay(items);
 
@@ -40,7 +40,7 @@ export function MonthGrid({ items, date, today }: { items: CalItem[]; date: stri
                 )}
               >
                 <Link
-                  href={calHref("day", cell.date)}
+                  href={calHref("day", cell.date, layer)}
                   aria-label={dayLabel(cell.date, dayItems)}
                   aria-current={isToday ? "date" : undefined}
                   className="flex min-h-11 min-w-11 w-fit flex-col items-center justify-center gap-1 rounded-md outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/80 sm:min-h-0 sm:min-w-0 sm:items-start sm:justify-start"

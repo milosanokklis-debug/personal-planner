@@ -36,7 +36,10 @@ export default async function Page() {
         <Link href="/priorities" className="w-fit text-accent underline-offset-4 hover:underline">
           Set your priorities
         </Link>
-        <ProfileEditor initialProfile={profile} />
+        <ProfileEditor
+          initialProfile={profile}
+          learned={memories.filter((m) => m.kind === "preference" && m.status === "active").map((m) => m.content)}
+        />
         <MemoryManager
           initialMemories={memories.filter((m) => m.status !== "rejected")}
           initialBoundaries={{ sleepStart, sleepEnd, noWork, bufferMin }}

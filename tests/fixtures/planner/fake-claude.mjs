@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Fake `claude -p --output-format json`. Never calls a model.
-// Env: FAKE_CLAUDE_FIXTURE (file in this dir, default valid-plan.json), FAKE_CLAUDE_MODE
+// Env: FAKE_CLAUDE_FIXTURE (file in this dir, or absolute path, default valid-plan.json), FAKE_CLAUDE_MODE
 // (exit-nonzero | hang | is-error), FAKE_CLAUDE_ENVELOPE (result | structured), FAKE_CLAUDE_ARGS_FILE,
 // FAKE_CLAUDE_STDIN_FILE, FAKE_CLAUDE_PID_FILE.
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const env = process.env;
@@ -33,7 +33,8 @@ if (env.FAKE_CLAUDE_MODE === "is-error") {
 }
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const raw = readFileSync(join(dir, env.FAKE_CLAUDE_FIXTURE || "valid-plan.json"), "utf8");
+const fixture = env.FAKE_CLAUDE_FIXTURE || "valid-plan.json";
+const raw = readFileSync(isAbsolute(fixture) ? fixture : join(dir, fixture), "utf8");
 // Envelope per Claude Code headless docs: `result` is the text answer; with --json-schema the
 // validated object is in `structured_output` (field absent if no valid output).
 const base = {

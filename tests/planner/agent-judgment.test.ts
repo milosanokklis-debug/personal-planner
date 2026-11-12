@@ -188,8 +188,8 @@ describe("AC-2.3 output validation", () => {
       const o = fixtureJson(`${fx}-valid.json`) as Record<string, unknown[]>;
       const item = o[key][0] as Record<string, unknown>;
       o[key] = Array.from({ length: n }, (_, i) => ({ ...item, ...(key === "events" ? { event_id: `e${i}` } : {}) }));
-      const f = `gen-${fx}-${key}-${n}.json`;
-      writeFileSync(join(FIX, f), JSON.stringify(o));
+      const f = join(genDir, `gen-${fx}-${key}-${n}.json`);
+      writeFileSync(f, JSON.stringify(o));
       return f;
     };
     const cases: [string, string, string, number][] = [
@@ -199,15 +199,17 @@ describe("AC-2.3 output validation", () => {
       ["review", "warnings", "reviewer", 30],
       ["review", "questions", "reviewer", 20],
     ];
-    const created: string[] = [];
+    let genDir = "";
+    beforeEach(() => {
+      genDir = mkdtempSync(join(tmpdir(), "gen-fixtures-"));
+    });
     afterEach(() => {
-      for (const f of created.splice(0)) rmSync(join(FIX, f), { force: true });
+      rmSync(genDir, { recursive: true, force: true });
     });
     it.each(cases)("AC-2.3 %s %s: cap passes, cap+1 fails", async (fx, key, name, cap) => {
       const run = runners.find((r) => r[0] === name)![2];
       for (const [n, ok] of [[cap, true], [cap + 1, false]] as const) {
         const f = withLen(fx, key, n);
-        created.push(f);
         setEnv({ FAKE_CLAUDE_FIXTURE: f, FAKE_CLAUDE_ENVELOPE: envelope });
         expect((await run(context)).ok, `${key} x${n}`).toBe(ok);
       }
