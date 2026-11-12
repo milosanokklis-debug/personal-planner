@@ -96,7 +96,7 @@ Verify: npm run typecheck && npm run lint
 Deps: 3
 Owns: src/app/icon.svg, src/components/shell/brand.tsx, src/components/todo/**
 
-### 6. "After" screenshots — status: todo
+### 6. "After" screenshots — status: done (commit 3f57e87; extra fix 197372a distinct session colour; review fixes 37b61de)
 Goal: capture the finished state; confirm each acceptance by eye and by script.
 Files: docs/screenshots/ui-polish/after-{week,day}-{desktop,phone}.png (+ month desktop).
 Accept:
