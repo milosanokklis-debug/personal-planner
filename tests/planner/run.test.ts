@@ -480,6 +480,19 @@ describe("planner run", () => {
     expect(r2.summary.warnings.join(" ")).toMatch(/no free time/);
   });
 
+  it("AC-4.5 missed Sunday: a conflict-moved copy never lands before now", async () => {
+    const db = setup();
+    const hw = goal(db, { kind: "homework", title: "HW", duration: 60, frequency: "weekly" });
+    sess(db, { goal: hw, title: "HW", start: "2026-11-09T16:00:00.000Z", end: "2026-11-09T17:00:00.000Z" }); // copies to Mon 16-17Z, after now
+    event(db, { start: "2026-11-16T16:00:00.000Z", end: "2026-11-16T17:00:00.000Z" });
+    agent(plan({}));
+    const r = await run(db, MON);
+    expect(r.summary.mode).toBe("weekly");
+    for (const c of copiesOf(db)) {
+      expect(Date.parse(c.start as string)).toBeGreaterThanOrEqual(MON.getTime());
+    }
+  });
+
   it("AC-4.3 anchor work block start/end unchanged in the DB after the agent tries to move it", async () => {
     const db = setup();
     const job = goal(db, { kind: "job", title: "Shift", duration: 240, frequency: "weekly" });
