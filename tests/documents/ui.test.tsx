@@ -137,7 +137,7 @@ describe("AC-6.3 review panel", () => {
     expect(d.payload.title).toBe("Run two marathons");
   });
   it("AC-6.3 Accept all new posts acceptAllNew", async () => {
-    await mountPanel([item({ id: "g1" }), item({ id: "g2", change: "changed" })]);
+    await mountPanel([item({ id: "g1" }), item({ id: "g2", change: "changed", payload: { title: "Other goal" } })]);
     fireEvent.click(screen.getByRole("button", { name: "Accept all new" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0].url).toBe("/api/documents/d1/review");
