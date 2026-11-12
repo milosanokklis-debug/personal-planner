@@ -1,6 +1,7 @@
 # Run: sync — Google (Gmail + Calendar), Canvas, ICS and academic calendar integrations
 
 Brief: docs/handoff/sync.md (canonical: issue #3). Branch: sup-sync. Mode: pr. Base: main at cefad51 (core merged, PR #6).
+Draft PR: https://github.com/milosanokklis-debug/personal-planner/pull/9
 Pre-flight: Basic Memory ok; agent spawn probe ok (coder, reviewer); origin + gh auth ok.
 
 ## Decided (applies to every step)
@@ -10,19 +11,18 @@ Pre-flight: Basic Memory ok; agent spawn probe ok (coder, reviewer); origin + gh
 - Secrets at rest: access/refresh tokens, Canvas tokens and every ICS URL (secret) go through `encrypt` from src/lib/crypto; decrypt only at the call site; never logged, never returned to the browser (APIs return a masked host only).
 - Outbound fetch safety (SSRF): user-entered URLs (ICS, Canvas base URL, academic page) must be `https:` (`webcal://` is rewritten to `https://`); hostnames that resolve to loopback, private, link-local or unique-local addresses are refused; 10 s timeout; 5 MB body cap; at most 3 redirects, each re-checked.
 - Rate limits: one helper retries 429 and 5xx with exponential backoff + jitter, honouring `Retry-After`, max 3 retries; 401 → token refresh once; `invalid_grant` on refresh → account `status='reauth'` with `last_error`, shown as "Reconnect".
-- Storage model (migration `sync-0001-*.sql`, new file only):
-  - `events` gains `kind TEXT NOT NULL DEFAULT 'event'` (`event` | `assignment` | `academic` | `email`-derived not used) and `link_url TEXT` (deep link). Sources: `google:<calendarId>` style is NOT used; `source` is `google`, `ics`, `canvas`, `academic`; `external_id` is namespaced so it stays unique per user (e.g. `<linkedAccountId>:<calendarExternalId>:<eventId>`).
+- Storage model (migration `sync-0001-sync.sql`, new file only):
+  - `events` gains `kind TEXT NOT NULL DEFAULT 'event'` (`event` | `assignment` | `academic`). Deep links stay in `events.raw` JSON (inbox 06:36): Google items keep `raw.htmlLink`, Canvas items keep `raw.html_url` (feed items: the item URL from the feed, stored as `raw.html_url`). `source` is `google`, `ics`, `canvas`, `academic`; `external_id` is namespaced so it stays unique per user (e.g. `<linkedAccountId>:<calendarExternalId>:<eventId>`).
   - Assignments (Canvas) are events with `kind='assignment'`, `start` = due, `end` = due (zero length) unless the step finds core's calendar layout breaks, then `end` = due + 15 min (log it).
-  - `email_items` gains `link_url TEXT`; `extracted` holds JSON `[{kind:"deadline"|"event", title, date, confidence}]`.
-  - New `academic_periods(id, user_id, linked_account_id NULL, kind CHECK term|break|holiday|finals|other, title, start_date, end_date, source, external_id, unique(user_id, source, external_id))`; each period is also mirrored as an all-day event (`source='academic'`, `kind='academic'`) so core's calendar shows it without UI changes.
-  - New `sync_changes(id, user_id, entity CHECK event|email|assignment|academic, entity_id, external_key, op CHECK added|changed|removed, at)`, index (user_id, at). Written only when content actually changes, so a rerun with the same data writes nothing (idempotent).
-  - Removed or excluded items are DELETEd from `events` (core's `loadCalendarItems` has no filter) and logged as `removed`.
+  - `email_items` gains `link_url TEXT` (that table has no `raw` column); `extracted` holds JSON `[{kind:"deadline"|"event", title, date, confidence}]`.
+  - New `academic_periods(id, user_id, kind CHECK term|break|holiday|finals, title, "start", "end", ...)` (columns named by inbox 06:36; dates use the all-day contract, `end` exclusive). Sync adds only what idempotent upserts need: `linked_account_id` NULL (FK cascade), `source`, `external_id`, `created_at`, `updated_at`, UNIQUE(user_id, source, external_id). Each period is also mirrored as an all-day event (`source='academic'`, `kind='academic'`) so core's calendar shows it without UI changes.
+  - No change log and no `changesSince` (inbox 06:36: the planner diffs its own snapshot). Upserts only write (and bump `updated_at`) when content changed, so a rerun with the same data leaves rows and `updated_at` unchanged (idempotent).
+  - Removed or excluded items are DELETEd from `events` (core's `loadCalendarItems` has no filter).
   - Per-account state lives in `linked_accounts.meta` JSON: Gmail `historyId`, Canvas base URL / mode, encrypted ICS URL, `plannerCalendarId`. Which Google account hosts the "Planner" calendar: `user_settings.prefs.sync.plannerAccountId`, default the first linked Google account.
-- Google Calendar: `calendarList` → `calendars` rows (`included` default 1; the Planner calendar is stored with `included=0` and never imported). Full sync window: now−30 d … now+365 d, `singleEvents=true`; then `nextSyncToken` incremental; 410 GONE → clear token and full resync; `status='cancelled'` → remove. Unticking a calendar deletes its events. `link_url` = `htmlLink`.
+- Google Calendar: `calendarList` → `calendars` rows (`included` default 1; the Planner calendar is stored with `included=0` and never imported). Full sync window: now−30 d … now+365 d, `singleEvents=true`; then `nextSyncToken` incremental; 410 GONE → clear token and full resync; `status='cancelled'` → remove. Unticking a calendar deletes its events. `raw` keeps `htmlLink`.
 - Gmail: first sync `messages.list q=newer_than:30d`, max 500; then `history.list startHistoryId` (messageAdded); 404 on history → reset to a full 30-day fetch. Per message `format=metadata` (From, Subject, Date) + snippet. `link_url` = `https://mail.google.com/mail/?authuser=<email>#all/<messageId>`. Deadline/event extraction is heuristic (keywords due/deadline/by/exam/quiz/interview/meeting/RSVP + date parsing relative to the received date); the planner agent refines.
-- Canvas (inbox 05:06): the pasted Calendar Feed (ICS) URL is the primary source; base URL + personal access token (REST: courses, assignments with due dates, planner items, calendar events; `Link` header pagination) is optional. Assignment `link_url` = `html_url` (REST) or the event URL in the feed.
+- Canvas (inbox 05:06): the pasted Calendar Feed (ICS) URL is the primary source; base URL + personal access token (REST: courses, assignments with due dates, planner items, calendar events; `Link` header pagination) is optional. Assignment `raw.html_url` = `html_url` (REST) or the item URL in the feed.
 - Academic calendar (inbox 06:06): user adds an ICS URL or a page URL; page URL → fetch HTML, strip tags, heuristic date-range lines classified by keywords (term/semester begins|ends, break, recess, holiday, no classes, finals/exam week); manual period entry is the fallback. Stored in `academic_periods`.
-- `changesSince(db, userId, sinceISO)` (inbox 06:06): exported from src/lib/integrations/index.ts; returns `{ since, until, events, emails, assignments, academicPeriods }`, each `{ added: Item[], changed: Item[], removed: {externalKey}[] }`, items carry `link_url`. Planner uses it to patch only what changed and attach links to todos (inbox 06:01).
 - `writePlannedSessions(user, sessions, opts?)` exported from src/lib/integrations/index.ts. `sessions`: `planned_sessions` rows (`id,title,start,end,status,external_event_id`). Creates/updates events in the "Planner" calendar (created if missing, found by stored id or by summary "Planner"), sets `extendedProperties.private.plannerSessionId`, writes `planned_sessions.external_event_id`; status `skipped` → delete the Google event and clear the id; Planner-calendar events in the passed sessions' time span whose session id no longer exists are deleted. Returns `{ status: "ok"|"skipped"|"error", created, updated, deleted, error? }`; never throws for expected failures; `skipped` when the user has no Google account.
 - API routes under src/app/api/integrations/** use the architecture pattern: `originOk(req)` (403) on every state change, then `requireApiUser()`; never trust a client user id; never return secrets.
 - UI: website only, Northlane tokens and core components (src/components/ui/**, shell/page-header); no hard-coded hex. Desktop first; check 1440x900 and 390x844 with Playwright; commit screenshots under docs/screenshots/sync/ (inbox 05:49, 05:52).
@@ -31,7 +31,7 @@ Pre-flight: Basic Memory ok; agent spawn probe ok (coder, reviewer); origin + gh
 
 ## Limits (from the brief)
 - Owns: src/lib/integrations/**, src/app/api/integrations/**, src/app/(app)/accounts/**, migrations prefixed sync-* (src/lib/db/migrations/sync-*.sql), docs/setup-google.md, docs/setup-canvas.md. Plus (supervisor decision, same as core's test folder) tests/sync/**, and (inbox 05:52) docs/screenshots/sync/**. Plus this run file.
-- Never edit core-owned files (src/lib/db/index.ts, core-0001-init.sql, src/components/**, src/lib/auth/**, src/lib/scheduler/**, docs/architecture.md, package.json, .env.example, Dockerfile).
+- Never edit core-owned files (src/lib/db/index.ts, core-0001-init.sql, src/components/**, src/lib/auth/**, src/lib/scheduler/**, docs/architecture.md, package.json, package-lock.json, .env.example, Dockerfile).
 - No new dependencies.
 - Gmail read-only: never send, modify or delete mail.
 - No live calls to Google or Canvas in tests or CI; recorded fixtures only.
@@ -47,15 +47,15 @@ Pre-flight: Basic Memory ok; agent spawn probe ok (coder, reviewer); origin + gh
 
 ## Steps
 
-### 1. Sync schema and change-tracking store
-Goal: the sync-0001 migration and a store module that upserts events, emails and academic periods idempotently, deletes removed items, records real changes in `sync_changes`, and answers `changesSince`.
+### 1. Sync schema and idempotent store
+Goal: the sync-0001 migration and a store module that upserts events, emails and academic periods idempotently and deletes removed items.
 Files: src/lib/db/migrations/sync-0001-sync.sql, src/lib/integrations/store.ts, tests/sync/store.test.ts
 Accept:
-- AC-1.1 Given a migrated `:memory:` DB, then `events.kind` (default 'event'), `events.link_url`, `email_items.link_url`, tables `academic_periods` and `sync_changes` exist, and core's tests still pass.
-- AC-1.2 Given an event upserted via the store, when the same event is upserted again with identical content, then one row remains and no new `sync_changes` row is written; with a changed title, one `changed` row is written.
-- AC-1.3 Given a stored event, when the store removes it by (source, external_id), then the `events` row is gone and a `removed` change with its external key is logged; removing a missing item is a no-op.
-- AC-1.4 Given emails and academic periods upserted the same way, then the same idempotency and change rules hold (`email`, `academic` entities); an academic period also appears as an all-day `events` row with `source='academic'`, end exclusive.
-- AC-1.5 Given changes for two users, when `changesSince(db, userA, t)` runs, then it returns only user A's changes after `t`, grouped into events/emails/assignments/academicPeriods with added/changed/removed, items carrying `link_url`; an item added then changed after `t` appears once, under `added`.
+- AC-1.1 Given a migrated `:memory:` DB, then `events.kind` (default 'event'), `email_items.link_url` and table `academic_periods` (kind CHECK term|break|holiday|finals, title, "start", "end", plus source/external_id unique per user) exist, and core's tests still pass.
+- AC-1.2 Given an event upserted via the store (`raw` JSON kept, e.g. `htmlLink`), when the same event is upserted again with identical content, then one row remains and `updated_at` is unchanged; with a changed title, the row is updated and `updated_at` moves. The store reports per call whether it inserted, updated or left the row unchanged.
+- AC-1.3 Given a stored event, when the store removes it by (user, source, external_id), then the row is gone; `removeMissing(db, userId, source, externalIdPrefix, keepIds)` deletes only that user's rows under the prefix not in keepIds; removing a missing item is a no-op.
+- AC-1.4 Given emails and academic periods upserted the same way, then the same idempotency rules hold; an academic period also appears as an all-day `events` row with `source='academic'`, `kind='academic'`, end exclusive, and removing the period removes that row.
+- AC-1.5 Given rows for two users with the same external ids, then no store function reads or changes the other user's rows.
 Tests: tests/sync/store.test.ts
 TDD: required
 Verifier: independent
@@ -66,7 +66,7 @@ Status: todo
 
 ### 2. Safe HTTP helper and ICS parser
 Goal: one fetch helper with SSRF guard, timeout, size cap, retry/backoff; and an ICS parser that turns a feed into normalized events in a time window.
-Files: src/lib/integrations/http.ts, src/lib/integrations/ics.ts, tests/sync/http.test.ts, tests/sync/ics.test.ts, tests/sync/fixtures/*.ics
+Files: src/lib/integrations/http.ts, src/lib/integrations/ics.ts, tests/sync/http.test.ts, tests/sync/ics.test.ts, tests/sync/fixtures/ics/*.ics
 Accept:
 - AC-2.1 Given a 429 with `Retry-After: 1` then a 200, then the helper returns the 200 after one retry, waiting per Retry-After (fake timers); 5xx retries at most 3 times then returns/throws a typed error; 4xx (not 429) is not retried.
 - AC-2.2 Given a user URL `webcal://host/x.ics`, then it is fetched as `https://host/x.ics`; `http://`, `file:` and hosts resolving to 127.0.0.1, 10/8, 172.16/12, 192.168/16, 169.254/16, ::1, fc00::/7 are refused before any request (DNS lookup injectable); a redirect to a private host is refused.
@@ -85,7 +85,7 @@ Status: todo
 Goal: owner-facing setup guides.
 Files: docs/setup-google.md, docs/setup-canvas.md
 Accept:
-- AC-3.1 docs/setup-google.md covers: create/choose the Cloud project; enable Gmail API and Google Calendar API; OAuth consent screen (External, scopes listed in Decided, add test users not needed once in production); set publishing status "In production" so refresh tokens do not expire after 7 days, and the "unverified app" warning users click through; web OAuth client with BOTH redirect URIs (`/api/auth/google/callback` and `/api/integrations/google/callback`) for each APP_URL; env vars GOOGLE_CLIENT_ID/SECRET; linking several accounts incl. Workspace; what to do when a Workspace admin blocks the app (secret ICS address fallback: where to find it in Google Calendar settings); revoking access.
+- AC-3.1 docs/setup-google.md covers: create/choose the Cloud project; enable Gmail API and Google Calendar API; OAuth consent screen (External, the scopes in Decided); set publishing status "In production" so refresh tokens do not expire after 7 days, and the "unverified app" warning users click through; web OAuth client with BOTH redirect URIs (`/api/auth/google/callback` and `/api/integrations/google/callback`) for each APP_URL; env vars GOOGLE_CLIENT_ID/SECRET; linking several accounts incl. Workspace; what to do when a Workspace admin blocks the app (secret iCal address fallback: where to find it in Google Calendar settings); revoking access.
 - AC-3.2 docs/setup-canvas.md covers: finding the Calendar Feed URL in Canvas (Calendar → Calendar Feed) and pasting it (primary); optional personal access token (Account → Settings → New Access Token, base URL like https://school.instructure.com), what each pulls, token expiry and revoking; the academic calendar (ICS or page URL, manual fallback).
 - AC-3.3 No real secrets, emails or school names from the owner; placeholders only.
 Tests: none
@@ -98,13 +98,13 @@ Status: todo
 
 ### 4. Google account linking and token management
 Goal: link any number of Google accounts per user with offline access, store tokens encrypted, refresh them, and unlink.
-Files: src/lib/integrations/google/oauth.ts, src/lib/integrations/google/tokens.ts, src/app/api/integrations/google/route.ts, src/app/api/integrations/google/callback/route.ts, tests/sync/google-oauth.test.ts, tests/sync/fixtures/google/**
+Files: src/lib/integrations/google/oauth.ts, src/lib/integrations/google/tokens.ts, src/lib/integrations/accounts.ts, src/app/api/integrations/google/route.ts, src/app/api/integrations/google/callback/route.ts, tests/sync/google-oauth.test.ts, tests/sync/fixtures/google/oauth/**
 Accept:
 - AC-4.1 Given a signed-in (2FA-verified) user, when GET /api/integrations/google runs, then it redirects to Google with the four scopes, `access_type=offline`, `prompt=consent`, PKCE and a state cookie; unauthenticated → 401/redirect to login.
 - AC-4.2 Given the callback with valid state and code (token endpoint and userinfo stubbed), then a `linked_accounts` row (provider google, external_id = sub, account_email) is upserted for the CURRENT user only, tokens stored via `encrypt` (no plaintext in the DB), status active, and the user is redirected to /accounts; bad or missing state → no row, redirect with an error flag.
-- AC-4.3 Given two different Google identities linked by the same user, then two rows exist; relinking the same identity updates tokens in place; a missing refresh token on relink keeps the stored one.
+- AC-4.3 Given two different Google identities linked by the same user, then two rows exist; relinking the same identity updates tokens in place and sets status active; a missing refresh token on relink keeps the stored one.
 - AC-4.4 Given an expired access token, when `getAccessToken(db, account)` runs, then it refreshes, stores the new encrypted token and expiry; a refresh answered `invalid_grant` marks the account `status='reauth'` with `last_error` and returns a typed failure (no throw).
-- AC-4.5 Given unlink of an account (`unlinkAccount(db, userId, accountId)`), then the token revoke endpoint is called best-effort and the row (and by cascade its calendars, emails) plus its imported events are deleted and logged as removed; another user's account id is refused.
+- AC-4.5 Given unlink of an account (`unlinkAccount(db, userId, accountId)` in accounts.ts), then the token revoke endpoint is called best-effort for Google, and the row (by cascade its calendars and emails) plus its imported events and academic periods are deleted; another user's account id is refused.
 Tests: tests/sync/google-oauth.test.ts
 TDD: required
 Verifier: independent
@@ -118,9 +118,9 @@ Goal: import the chosen calendars of each Google account incrementally, and writ
 Files: src/lib/integrations/google/calendar.ts, src/lib/integrations/google/planner-calendar.ts, tests/sync/google-calendar.test.ts, tests/sync/planner-calendar.test.ts, tests/sync/fixtures/google/calendar/**
 Accept:
 - AC-5.1 Given a calendarList fixture, then `calendars` rows are upserted per account (new ones included=1, the Planner calendar included=0, user picks kept on rerun), and calendars gone from the list are deleted with their events.
-- AC-5.2 Given a first sync (no token), then events in the window are fetched with paging (`pageToken`) and `singleEvents=true`, upserted through the store (namespaced external ids, `link_url`=htmlLink, all-day per contract) and `nextSyncToken` saved; a second run sends `syncToken` and applies only the delta (cancelled → removed).
+- AC-5.2 Given a first sync (no token), then events in the window are fetched with paging (`pageToken`) and `singleEvents=true`, upserted through the store (namespaced external ids, `raw.htmlLink` kept, all-day per contract) and `nextSyncToken` saved; a second run sends `syncToken` and applies only the delta (cancelled → removed).
 - AC-5.3 Given a 410 on incremental sync, then the token is cleared and a full resync runs in the same call; given an excluded calendar, then nothing is fetched for it and its events are removed.
-- AC-5.4 Given the same fixtures run twice, then events count is unchanged and no new `sync_changes` rows are written.
+- AC-5.4 Given the same fixtures run twice, then events count and every `updated_at` are unchanged.
 - AC-5.5 Given planned sessions, when `writePlannedSessions(user, sessions, {db})` runs, then the Planner calendar is found or created once (id saved), new sessions are inserted (with `extendedProperties.private.plannerSessionId`) and their `external_event_id` saved, changed sessions patched, `skipped` sessions deleted (id cleared), orphan Planner events in the span deleted; the result counts match; with no Google account it returns `skipped`; API failures return `status:'error'` without throwing.
 Tests: tests/sync/google-calendar.test.ts, tests/sync/planner-calendar.test.ts
 TDD: required
@@ -134,8 +134,8 @@ Status: todo
 Goal: incremental read-only Gmail import per Google account with candidate deadlines/events extracted.
 Files: src/lib/integrations/google/gmail.ts, src/lib/integrations/extract.ts, tests/sync/gmail.test.ts, tests/sync/extract.test.ts, tests/sync/fixtures/google/gmail/**
 Accept:
-- AC-6.1 Given no stored historyId, then messages from `newer_than:30d` (max 500, paged) are fetched with `format=metadata` (From, Subject, Date) and stored via the store with sender, subject, received_at (ISO UTC), snippet, `link_url`, and the profile/history id saved in meta.
-- AC-6.2 Given a stored historyId, then `history.list` (historyTypes=messageAdded, paged) is used and only new messages are fetched; a 404 resets to the 30-day full fetch; a rerun with no new history writes no changes.
+- AC-6.1 Given no stored historyId, then messages from `newer_than:30d` (max 500, paged) are fetched with `format=metadata` (From, Subject, Date) and stored via the store with sender, subject, received_at (ISO UTC), snippet, `link_url`, `extracted`, and the history id saved in meta.
+- AC-6.2 Given a stored historyId, then `history.list` (historyTypes=messageAdded, paged) is used and only new messages are fetched; a 404 resets to the 30-day full fetch; a rerun with no new history leaves rows and `updated_at` unchanged.
 - AC-6.3 Only GET requests to gmail.googleapis.com read endpoints are made (asserted on the fetch stub).
 - AC-6.4 Given texts like "Essay due Friday 11:59pm", "Deadline: March 5", "Interview on 3/12 at 2pm", "Quiz next Tuesday", "Newsletter" (relative to a received date), then `extractCandidates` returns deadline/event candidates with ISO dates for the first four and none for the last.
 Tests: tests/sync/gmail.test.ts, tests/sync/extract.test.ts
@@ -150,10 +150,10 @@ Status: todo
 Goal: sources that are not Google OAuth: Canvas (feed primary, REST optional), any secret ICS calendar, and the college academic calendar.
 Files: src/lib/integrations/canvas.ts, src/lib/integrations/ics-source.ts, src/lib/integrations/academic.ts, tests/sync/canvas.test.ts, tests/sync/ics-source.test.ts, tests/sync/academic.test.ts, tests/sync/fixtures/canvas/**, tests/sync/fixtures/academic/**
 Accept:
-- AC-7.1 Given a Canvas account with a feed URL (encrypted in meta), then feed events are stored: assignment-like entries (Canvas `assignment` UIDs or URLs) as `kind='assignment'` with `link_url`, others as events; rerun is idempotent; items gone from the feed are removed.
+- AC-7.1 Given a Canvas account with a feed URL (encrypted in meta), then feed events are stored: assignment-like entries (Canvas `assignment` UIDs or URLs) as `kind='assignment'` with `raw.html_url`, others as events; rerun is idempotent; items gone from the feed are removed.
 - AC-7.2 Given a Canvas account with base URL + token (encrypted), then REST courses, assignments (with due_at, html_url), planner items and calendar events are fetched following `Link: rel="next"` pagination, stored without duplicating the same assignment seen in the feed (same external key), and a 401 marks the account `reauth`.
 - AC-7.3 Given an ICS account (secret Google/Workspace address or any feed), then its events in the window are synced through the parser and store under `source='ics'`, with removals; a fetch refusal or HTTP error sets `last_error` and does not throw.
-- AC-7.4 Given an academic ICS fixture and an academic HTML page fixture, then periods (term start/end, break, holiday, finals) are stored in `academic_periods` with kinds and mirrored as all-day events; manual periods (`addManualPeriod`) are stored with `source='manual'` and survive a resync.
+- AC-7.4 Given an academic ICS fixture and an academic HTML page fixture, then periods (term, break, holiday, finals) are stored in `academic_periods` with kinds and mirrored as all-day events; manual periods (`addManualPeriod`) are stored with `source='manual'` and survive a resync.
 - AC-7.5 Given helpers to add sources (`addCanvasAccount`, `addIcsAccount`, `addAcademicSource`), then URLs are validated with the step-2 rules before saving and secrets are stored only encrypted.
 Tests: tests/sync/canvas.test.ts, tests/sync/ics-source.test.ts, tests/sync/academic.test.ts
 TDD: required
@@ -164,13 +164,13 @@ Owns: src/lib/integrations/canvas.ts, src/lib/integrations/ics-source.ts, src/li
 Status: todo
 
 ### 8. runSync orchestration and public exports
-Goal: replace the runSync stub: run every active source of the user, record per-account status, and export runSync, writePlannedSessions and changesSince from src/lib/integrations/index.ts.
+Goal: replace the runSync stub: run every active source of the user, record per-account status, and export runSync and writePlannedSessions from src/lib/integrations/index.ts.
 Files: src/lib/integrations/index.ts, src/lib/integrations/run.ts, tests/sync/run-sync.test.ts
 Accept:
 - AC-8.1 Given a user with two Google accounts, one Canvas feed account, one ICS account and an academic source (all fetches stubbed with fixtures), when `runSync(user, ctx)` runs, then events, assignments, email items and academic periods are populated for that user only, each account's `last_sync_at` is set, and the result is `ok` with per-account counts in `summary`.
-- AC-8.2 Given the same fixtures, when `runSync` runs again, then row counts are unchanged and no new `sync_changes` rows appear (idempotent).
+- AC-8.2 Given the same fixtures, when `runSync` runs again, then row counts and `updated_at` values are unchanged (idempotent).
 - AC-8.3 Given one account failing (revoked token / HTTP error), then the others still sync, that account gets `status`/`last_error`, and the result is `error` with `summary.error` and per-account detail; `runSync` never throws; accounts with `status='reauth'` are skipped until reconnected; a user with no accounts returns `skipped`.
-- AC-8.4 `runSync`, `writePlannedSessions`, `changesSince` and their types are exported from src/lib/integrations/index.ts; core's scheduler tests still pass.
+- AC-8.4 `runSync`, `writePlannedSessions` and their types are exported from src/lib/integrations/index.ts; core's scheduler tests still pass.
 Tests: tests/sync/run-sync.test.ts
 TDD: required
 Verifier: independent
@@ -186,7 +186,7 @@ Accept:
 - AC-9.1 GET /api/integrations/accounts returns the current user's accounts (provider, email/label, masked host, status, last_sync_at, last_error, calendars with included flags, planner host flag) and no token, URL secret or encrypted blob (asserted by scanning the JSON).
 - AC-9.2 Every POST/PATCH/DELETE returns 403 without a valid Origin and 401 without a 2FA-verified user; ids belonging to another user give 404.
 - AC-9.3 POST canvas/ics/academic validate input (https URL via step-2 rules, base URL + token both or neither) and return 400 with a reason on bad input; PATCH calendar `included` toggles and removes events of an unticked calendar; PATCH account sets the Planner host; DELETE unlinks via `unlinkAccount`.
-- AC-9.4 POST academic with manual periods `{kind,title,start_date,end_date}` validates dates (start ≤ end) and stores them.
+- AC-9.4 POST academic with manual periods `{kind,title,start,end}` validates dates (start ≤ end) and stores them.
 Tests: tests/sync/api.test.ts
 TDD: required
 Verifier: independent
@@ -224,8 +224,11 @@ Status: todo
 - tests/sync/** and fixtures added to Owns (same pattern as core's tests/core/**); docs/screenshots/sync/** per inbox 05:52.
 - scripts/verify.sh has no `--only`; step checks use targeted vitest + typecheck + lint (+ build for routes/pages).
 - No new deps: REST via fetch, arctic for OAuth, own ICS parser with a bounded RRULE subset.
-- Removed/excluded items are hard-deleted from `events` because core's `loadCalendarItems` cannot filter tombstones; removals are kept in `sync_changes`.
+- Removed/excluded items are hard-deleted from `events` because core's `loadCalendarItems` cannot filter tombstones.
+- No questions for the controller: the brief, inbox and code settle the open points (Gmail window 30 d / 500, Planner host = first Google account unless picked, SSRF rules).
 - inbox 05:05, 05:49, 05:52: UI rules applied in step 10.
 - inbox 05:06: Canvas feed URL primary, token optional (step 7).
-- inbox 06:01: link_url stored per item (events, email_items) and returned by changesSince (steps 1, 5–7).
-- inbox 06:06 (both): changesSince (step 1, export step 8) and academic calendar (step 7).
+- inbox 06:01 + 06:36: deep links kept in `events.raw` (htmlLink / html_url); `email_items.link_url` added because that table has no raw column.
+- inbox 06:06 changesSince: superseded by inbox 06:36 (dropped).
+- inbox 06:06 academic calendar: step 7; table shape per inbox 06:36 plus source/external_id/linked_account_id for idempotent upserts.
+- verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
