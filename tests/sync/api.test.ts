@@ -244,11 +244,15 @@ describe("mutations and validation (AC-9.3)", () => {
   });
 
   it("AC-9.3 plannerHost stores sync.plannerAccountId in user_settings.prefs, google only", async () => {
+    getDb().prepare("INSERT INTO user_settings(user_id,prefs) VALUES(?,?)").run("u1", JSON.stringify({ theme: "dark", sync: { other: 1 } }));
     const { PATCH } = await import("@/app/api/integrations/accounts/[id]/route");
     const res = await PATCH(req("/accounts/g2", "PATCH", { plannerHost: true }), ctx("g2"));
     expect(res.status).toBe(200);
     const row = getDb().prepare("SELECT prefs FROM user_settings WHERE user_id='u1'").get() as { prefs: string };
-    expect(JSON.parse(row.prefs)["sync.plannerAccountId"]).toBe("g2");
+    const prefs = JSON.parse(row.prefs);
+    expect(prefs.sync.plannerAccountId).toBe("g2");
+    expect(prefs.theme).toBe("dark");
+    expect(prefs.sync.other).toBe(1);
     const { GET } = await import("@/app/api/integrations/accounts/route");
     const body = await (await GET(req("/accounts"))).json();
     expect(body.accounts.find((a: { id: string }) => a.id === "g2").plannerHost).toBe(true);
