@@ -26,7 +26,6 @@ function addLoose(groups: TodoGroup[], todo: TodoRow): TodoGroup[] {
 }
 
 function addToSession(groups: TodoGroup[], key: string, todo: TodoRow): TodoGroup[] {
-  if (groups.some((g) => g.todos.some((t) => t.id === todo.id))) return groups;
   return groups.map((g) => (g.key === key ? { ...g, todos: [...g.todos, todo] } : g));
 }
 

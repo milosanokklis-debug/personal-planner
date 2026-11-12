@@ -141,11 +141,11 @@ export function applyDeterministic(
   db: Db,
   userId: string,
   sessions: { goal_id: string; title: string; start: string; end: string }[],
-  now?: Date,
+  now: Date,
 ): number {
-  // To-dos are for today's page only: today is `now`'s ET day, else the day of the earliest session.
-  const first = sessions.map((s) => s.start).sort()[0];
-  const today = etDay(now ? now.toISOString() : first ?? "");
+  if (sessions.length === 0) return 0;
+  // To-dos are for today's page only: today is `now`'s ET day.
+  const today = etDay(now.toISOString());
   const ins = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'deterministic')`,
   );
