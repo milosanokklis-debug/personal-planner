@@ -40,7 +40,7 @@ export default async function LoginPage({
             P
           </div>
           <h1 data-slot="card-title" className="text-2xl font-semibold">
-            Planner
+            Golem Planner
           </h1>
           <CardDescription>Sign in to see your calendar and plans.</CardDescription>
         </CardHeader>

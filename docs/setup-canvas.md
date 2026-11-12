@@ -18,7 +18,7 @@ Add this if you want more than the feed.
 
 1. In Canvas, open **Account**, then **Settings**.
 2. Under Approved Integrations, click **+ New Access Token**.
-3. Enter a purpose (for example "Planner"). Set an expiry date if you like.
+3. Enter a purpose (for example "Golem Planner"). Set an expiry date if you like.
 4. Copy the token now. Canvas shows it once.
 5. On the Accounts page, click **Add Canvas feed** and enter the base URL in **Canvas base URL (optional)** and the token in **API token (optional)**. The base URL starts with `https://`, has no trailing slash, and has no `/api/v1`, for example `https://school.instructure.com`.
 
