@@ -220,3 +220,10 @@ docker compose up
 The app is at `http://localhost:3000`; data persists on the volume mounted at `/data`.
 For a bind mount (`./data:/data`) instead of the named volume, run `chown 1000:1000 data` on the host first:
 the container user is `node` (uid 1000).
+
+## 11. Planner
+
+How it runs, safety rules and set-up are in `docs/agent.md`.
+
+- Tables (`planner-0001-init.sql`): `planner_state`, `assistant_messages`, `assistant_usage`. Memories use the core `memories` table.
+- `user_settings.prefs.planner` keys: `boundaries` (planner boundaries), `assistantModel` (`haiku` or `sonnet`), `assistantFailures` (timestamps for the rate limit).
