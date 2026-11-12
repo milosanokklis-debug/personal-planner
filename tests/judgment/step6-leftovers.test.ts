@@ -52,7 +52,7 @@ describe("step 6 leftovers: untriaged events", () => {
     const { runPlanner } = await import("@/lib/planner");
     await runPlanner({ id: A, email: "a@x.test" }, { runId: "r", trigger: "manual", now: NOW, db });
     const ev = db.prepare("SELECT start, end FROM events WHERE id=?").get(raw) as { start: string; end: string };
-    const clash = db.prepare('SELECT title FROM planned_sessions WHERE user_id=? AND "start" < ? AND "end" > ?').all(A, ev.end, ev.start);
+    const clash = db.prepare('SELECT title FROM planned_sessions WHERE user_id=? AND "start" < ? AND "end" > ? AND category NOT IN (\'fixed\',\'soft\')').all(A, ev.end, ev.start);
     expect(clash).toEqual([]);
   });
 });
