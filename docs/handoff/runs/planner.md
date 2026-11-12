@@ -43,7 +43,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner/memory.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/db/migrations/planner-0001-init.sql, src/lib/memory/**, tests/planner/memory.test.ts
-Status: todo
+Status: doing (batch 1)
 
 ### 2. Deterministic slot finder and plan
 Goal: pure functions: boundaries from prefs (with defaults), free slots from events + fixed sessions + boundaries + buffers + academic periods, and a deterministic plan that places goals (duration, frequency, preferred times, deadline, priority) into free slots.
@@ -59,7 +59,7 @@ Verifier: standard
 Verify: npx vitest run tests/planner/slots.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/planner/slots.ts, src/lib/planner/deterministic.ts, src/lib/planner/boundaries.ts, tests/planner/slots.test.ts
-Status: todo
+Status: doing (batch 1)
 
 ### 3. Claude CLI runner, output schema and fake CLI
 Goal: `src/lib/agent/cli/**`: build args (sonnet, json output, `--agents` haiku explainer, no tools), spawn `PLANNER_CLAUDE_BIN` with context on stdin, timeout, parse the CLI envelope, validate the strict plan schema; fake CLI script and fixtures.
@@ -74,7 +74,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner/agent-cli.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/agent/cli/**, tests/fixtures/planner/**, tests/planner/agent-cli.test.ts
-Status: todo
+Status: doing (batch 1)
 
 ### 4. runPlanner: context, change set, weekly rebuild, safe apply
 Goal: replace the `runPlanner` stub: build the context, diff the snapshot, run weekly rebuild when due, call the agent (fallback deterministic), apply ops under the safety rules, write sessions + todos (links by code, explainers, priority), store memory proposals, update planner_state, call writePlannedSessions if exported.
