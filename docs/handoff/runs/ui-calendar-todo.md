@@ -85,7 +85,8 @@ Deps: none
 Owns: src/lib/planner/apply.ts, src/lib/todos/**, src/components/todo/**, src/app/(app)/todo/**, tests/goals/todos-today.test.ts, tests/planner/todo-fallback.test.ts, tests/goals/todo-ui.test.tsx
 Status: todo
 
-### 4. Week grid rendering and event detail — status: todo
+### 4. Week grid rendering and event detail — status: doing
+batch: 2 (runs in the supervisor checkout). Owns also layout.ts for the "+N more" placement fix (step 2 is done).
 Goal: render the new layout legibly and make every item clickable (D2–D5, D7).
 Files: src/components/calendar/week-grid.tsx, item-chip.tsx, calendar-view.tsx, month-grid.tsx (chips become buttons that open detail; the day number stays a link), new src/components/calendar/event-detail.tsx, new src/components/calendar/time-grid.tsx (shared by Week and Day), src/app/(app)/calendar/page.tsx; tests/core/calendar-ui.test.tsx (new).
 Accept:
@@ -146,4 +147,6 @@ Status: todo
 - Step 3 needs-decision 1: status 'moved' = live session rescheduled by the agent (apply.ts:69 UPDATE sets new start/end). Decision: show moved sessions at their new time; hide only 'skipped'. AC-3.2 test changes → new red phase.
 - Step 3 needs-decision 2: fallback wrote todos only for today's sessions. Decision: write one todo per session it creates, any day, so week plans have to-dos when the day arrives; session-linked todos must only appear on their session's day (never as "unscheduled" today).
 - Step 3: local planner-run-button.tsx ("Run planner now") accepted instead of editing shell/run-now-button.tsx (outside Owns). planner/index.ts one-line `now` pass accepted (src/lib/planner/** minimal fix).
-- Batch 1 started (steps 1, 2, 3 in worktrees). Usage at start: 5h 16%, weekly 56%.
+- Batch 1 started (steps 1, 2, 3 in worktrees).
+- Batch 1 merged at 3f8ad93 (no conflicts, verify.sh pass, 901 tests). Step branches ui-cal-s1/s2/s3 are merged but the hook blocks deleting them: the owner deletes them.
+- Step 4 also gets layout.ts: place the "+N more" entry at the first hidden item's top, not the cluster start. Usage at start: 5h 16%, weekly 56%.
