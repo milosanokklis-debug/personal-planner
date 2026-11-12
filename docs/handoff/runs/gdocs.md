@@ -33,7 +33,7 @@ Parallel part: planner-judgment (PR #25, branch sup-planner-judgment, still open
 - Must NOT: edit src/lib/planner/**, src/lib/memory/**, src/lib/agent/** (except instructions, step 7), calendar files, linked-account OAuth files; give the linked-account token to the browser; add dependencies; commit secrets, .env or real docs; force-push; push to main; skip gates.
 
 ## Steps
-### 1. Docs data model and store — status: todo
+### 1. Docs data model and store — status: doing
 Goal: docs-0001 migration and store functions for grants, documents, extractions, items.
 Files: src/lib/db/migrations/docs-0001-documents.sql, src/lib/documents/store.ts, src/lib/documents/types.ts, tests/documents/store.test.ts.
 Tables: doc_grants(id, user_id, linked_account_id UNIQUE per user, scopes, access_token_enc, refresh_token_enc, expires_at, status active|reauth, created_at); documents(id, user_id, grant_id, file_id, title, web_url, modified_time, content_hash, status active|lost|error, last_error, last_checked_at, UNIQUE(user_id,file_id)); doc_extractions(id, document_id, modified_time, content_hash, status pending|ready|failed, error, created_at); doc_items(id, extraction_id, document_id, key, kind, payload JSON, change, status pending|accepted|rejected|superseded, target_kind, target_id, decided_at). FKs cascade on user/document delete.
@@ -162,3 +162,5 @@ Owns: docs/setup-google.md, .env.example
 - No `--only` in scripts/verify.sh: targeted checks are `npm run -s typecheck && npm run -s lint && npx vitest run <files>`; full verify.sh at batch merges and Finish.
 - Keep provenance in doc_items (own table) instead of ALTERing goals/todos, so planner-judgment's model change does not collide.
 - Extraction runner injected (DocAgent) so steps 3-5 need no edit to src/lib/agent/**; production binding waits for PR #25's exports (step 7) instead of copying spawn/isolation code.
+- Controller answers 2026-11-12: A1 separate drive.file-only grant with own callback (document the redirect URI in setup-google.md and the PR); A2 one-line additive edits to proxy.ts and nav-items.ts allowed; A3 sync hook + instructions registration after PR 25, guarded so a docs failure never fails runSync; A4 memory proposals now, profile at merge. D1/D8/D9 no longer pending.
+- Batch 1 started: step 1 (lone step, runs in the supervisor worktree).
