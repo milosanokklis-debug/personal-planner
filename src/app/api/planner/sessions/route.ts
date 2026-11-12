@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk, readBody } from "@/lib/auth/origin";
+import { createMemory } from "@/lib/memory";
 import { randomUUID } from "node:crypto";
 
 import { DAY_MS as DAY, parseRange } from "../_time";
@@ -37,8 +38,20 @@ export async function POST(req: Request) {
     goalId = b.goal_id;
   }
   const id = randomUUID();
-  db.prepare(
-    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',1,'user')`,
-  ).run(id, user.id, goalId, title, new Date(a).toISOString(), new Date(z).toISOString());
+  const when = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(a));
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',1,'user')`,
+    ).run(id, user.id, goalId, title, new Date(a).toISOString(), new Date(z).toISOString());
+    const m = createMemory(db, user.id, { kind: "decision", content: `Added ${title} on ${when} ET` });
+    if (!m.ok) throw new Error(m.error);
+  })();
   return json({ id }, 201);
 }
