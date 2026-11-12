@@ -89,7 +89,8 @@ const NY_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }
 /** Timed event to America/New_York local date range, end exclusive. */
 function localDays(start: string, end: string) {
   const day = (iso: string) => Date.parse(`${NY_DAY.format(new Date(iso))}T00:00:00.000Z`);
-  return { start: new Date(day(start)).toISOString(), end: new Date(day(end) + DAY).toISOString() };
+  const last = Date.parse(end) > Date.parse(start) ? new Date(Date.parse(end) - 1).toISOString() : end;
+  return { start: new Date(day(start)).toISOString(), end: new Date(day(last) + DAY).toISOString() };
 }
 
 export async function syncAcademic(db: Db, userId: string, id: string, opts: SyncOpts = {}): Promise<SyncResult> {

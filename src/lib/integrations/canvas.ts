@@ -154,19 +154,17 @@ async function fromRest(
 }
 
 export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncOpts = {}): Promise<SyncResult> {
-  let feedUrl: string | null = null;
-  let baseUrl: string | null = null;
-  let token: string | null = null;
+  let acct: ReturnType<typeof loadAccount> = null;
   return runAccountSync(
     db,
     userId,
     id,
     async () => {
-      const acct = loadAccount(db, userId, id, "canvas");
+      acct = loadAccount(db, userId, id, "canvas");
       if (!acct) throw new Error("Account not found");
-      token = acct.token;
-      feedUrl = metaUrl(acct.meta);
-      baseUrl = metaUrl(acct.meta, "baseUrlEnc");
+      const feedUrl = metaUrl(acct.meta);
+      const baseUrl = metaUrl(acct.meta, "baseUrlEnc");
+      const { token } = acct;
       const win = syncWindow(opts.now ?? new Date());
       const items = new Map<string, SyncedEvent>();
       if (feedUrl) {
@@ -179,6 +177,6 @@ export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncO
       }
       return applyEvents(db, userId, "canvas", id, [...items.values()]);
     },
-    () => [feedUrl ?? "", baseUrl ?? "", token ?? ""],
+    () => (acct ? [metaUrl(acct.meta) ?? "", metaUrl(acct.meta, "baseUrlEnc") ?? "", acct.token ?? ""] : []),
   );
 }
