@@ -1,4 +1,5 @@
 {
+  "model": "opus[1m]",
   "enabledPlugins": {
     "agent-skills@addy-agent-skills": true,
     "kit-core@agent-kit": true,
@@ -8,7 +9,9 @@
     "kit-design@agent-kit": true,
     "kit-code@agent-kit": true,
     "kit-stack@agent-kit": true,
-    "basic-memory@basicmachines-co": true
+    "basic-memory@basicmachines-co": true,
+    "typescript-lsp@agent-kit": true,
+    "vercel-react-skills@agent-kit": true
   },
   "extraKnownMarketplaces": {
     "addy-agent-skills": {
@@ -58,12 +61,11 @@
       }
     }
   },
+  "outputStyle": "basic-memory",
+  "autoCompactWindow": 400000,
   "basicMemory": {
     "primaryProject": "personal-planner",
     "captureFolder": "sessions",
     "rememberFolder": "bm-remember"
-  },
-  "outputStyle": "basic-memory",
-  "model": "opus[1m]",
-  "autoCompactWindow": 400000
+  }
 }
