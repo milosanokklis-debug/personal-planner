@@ -58,7 +58,7 @@ Verifier: standard
 Verify: npx vitest run tests/core/ui.test.tsx && scripts/verify.sh
 Deps: 1
 Owns: components.json, src/app/globals.css, src/lib/utils.ts, src/components/ui/**, tests/core/ui.test.tsx
-Status: todo
+Status: done (batch 2, branch: worktree-agent-ab5adb89a05e66deb merged, commit cf5ff82; also renamed vitest.config.mts; @types/better-sqlite3 stays ^9.6 — no 13.x types exist; not yet checked in a browser)
 
 ### 3. Database, migrations and full schema
 Goal: open the SQLite DB, run migrations idempotently, and create every table all parts need, with typed row types and a few core helpers.
@@ -76,7 +76,7 @@ Verifier: independent
 Verify: npx vitest run tests/core/db.test.ts && scripts/verify.sh
 Deps: 1
 Owns: src/lib/db/**, tests/core/db.test.ts
-Status: doing (batch 2, branch: worktree-agent-a7405c97bef5e0f3b, commit 4a15b57, red a8afd30; CHECK fix + verifier pending)
+Status: done (batch 2, branch: worktree-agent-a7405c97bef5e0f3b merged; fix 0d27b41 red 95063d8; VERDICT PASS. Minor: cascade test skips calendars/email_items/streaks; MIGRATIONS_DIR uses cwd → step 10 keeps WORKDIR so cwd resolves)
 Schema notes: users(google_sub unique, email, name, picture); user_settings(user_id unique, timezone default 'America/New_York', prefs JSON — all per-user settings live here, server-side, so every device sees the same data); auth_sessions(token_hash unique, expires_at, mfa_verified_at nullable, user_agent, last_seen_at); totp_credentials(user_id unique, secret_enc, confirmed_at nullable, last_used_step, failed_attempts, locked_until); recovery_codes(code_hash, used_at nullable); trusted_devices(token_hash unique, label, user_agent, created_at, last_used_at, expires_at, revoked_at nullable); linked_accounts(provider google|canvas|ics, account_email, scopes, access_token_enc, refresh_token_enc, expires_at, meta JSON, status, last_sync_at, last_error; unique user+provider+external id); calendars(linked_account_id, external_id, name, color, included, sync_token); events(source, external_id, calendar_id nullable, title, start, end, all_day, location, description, raw JSON, unique user+source+external_id); email_items(linked_account_id, message_id unique per account, thread_id, sender, subject, received_at, snippet, extracted JSON); goals(kind, title, notes, duration_min, frequency JSON, preferred_times JSON, constraints JSON, deadline, priority, active); planned_sessions(goal_id nullable, title, start, end, status planned|done|skipped|moved, locked, source agent|user|deterministic, external_event_id); todos(session_id nullable, goal_id nullable, title, done_at, due, carried_from); streaks(goal_id nullable = overall, current, best, last_day, freeze_used_week); memories(kind decision|boundary|preference, content, pinned, source user|agent, status active|proposed|rejected); agent_runs(kind sync|planner|scheduled, trigger cron|manual, status, started_at, finished_at, error, summary JSON). Every table has id, user_id (except users), created_at, updated_at.
 
 ### 4. Token encryption helper
