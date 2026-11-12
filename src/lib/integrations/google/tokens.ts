@@ -5,12 +5,13 @@ export type TokenResult = { ok: true; token: string } | { ok: false; reason: str
 
 type Row = { access_token_enc: string | null; refresh_token_enc: string | null; expires_at: string | null };
 
-function fail(db: Db, accountId: string, status: string, reason: string): TokenResult {
-  db.prepare("UPDATE linked_accounts SET status=?, last_error=?, updated_at=? WHERE id=?").run(
+function fail(db: Db, userId: string, accountId: string, status: string, reason: string): TokenResult {
+  db.prepare("UPDATE linked_accounts SET status=?, last_error=?, updated_at=? WHERE id=? AND user_id=?").run(
     status,
     reason,
     new Date().toISOString(),
     accountId,
+    userId,
   );
   return { ok: false, reason };
 }
@@ -24,7 +25,7 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
   try {
     const exp = row.expires_at ? Date.parse(row.expires_at) : 0;
     if (row.access_token_enc && exp > Date.now() + 60_000) return { ok: true, token: decrypt(row.access_token_enc) };
-    if (!row.refresh_token_enc) return fail(db, accountId, "reauth", "no_refresh_token");
+    if (!row.refresh_token_enc) return fail(db, userId, accountId, "reauth", "no_refresh_token");
     const res = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -36,16 +37,17 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
       }),
     });
     const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; refresh_token?: string; error?: string };
-    if (body.error === "invalid_grant") return fail(db, accountId, "reauth", "invalid_grant");
+    if (body.error === "invalid_grant") return fail(db, userId, accountId, "reauth", "invalid_grant");
     if (!res.ok || !body.access_token) return { ok: false, reason: body.error ?? `http_${res.status}` };
     db.prepare(
-      "UPDATE linked_accounts SET access_token_enc=?, refresh_token_enc=COALESCE(?, refresh_token_enc), expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=?",
+      "UPDATE linked_accounts SET access_token_enc=?, refresh_token_enc=COALESCE(?, refresh_token_enc), expires_at=?, status='active', last_error=NULL, updated_at=? WHERE id=? AND user_id=?",
     ).run(
       encrypt(body.access_token),
       body.refresh_token ? encrypt(body.refresh_token) : null,
       new Date(Date.now() + (body.expires_in ?? 3600) * 1000).toISOString(),
       new Date().toISOString(),
       accountId,
+      userId,
     );
     return { ok: true, token: body.access_token };
   } catch {
