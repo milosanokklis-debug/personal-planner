@@ -96,7 +96,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 1
 Owns: src/lib/documents/extract.ts, src/lib/documents/validate.ts, src/lib/documents/milestones.ts, src/lib/documents/diff.ts, src/lib/documents/instructions.ts, tests/documents/extract.test.ts, tests/documents/fixtures/agent-*
 
-### 5. Adapter and review API — status: todo
+### 5. Adapter and review API — status: doing (batch: 4)
 Goal: D7–D8. adapter.ts applyItem/retractItem; GET /api/documents/[id]/review; POST /api/documents/[id]/review {decisions:[{itemId, action: accept|reject|edit, payload?}]} and {acceptAllNew:true}.
 Files: src/lib/documents/adapter.ts, src/lib/documents/review.ts, src/app/api/documents/[id]/review/route.ts, tests/documents/review.test.ts.
 Accept:
@@ -171,4 +171,5 @@ Owns: docs/setup-google.md, .env.example
 - Batch 2 merged at 00c62bd, verify.sh green (1055 tests). Worktrees removed. Branches gdocs-step2/gdocs-step4 left: hook blocks the kit deleting them (fully merged; owner may delete).
 - Batch 3 started: steps 3 and 8.
 - Step 3 done: pollDocuments(db, userId, {agent, now}) (step 7 run.ts call uses this); POST leaves modified_time null so the first poll extracts; failed extraction retried next poll; rate-limit 403 not marked lost. Unfixed nits: no test for docsFetch 401 retry.
+- Batch 3 merged at 8c11d8e, verify.sh green (1068 tests). Worktrees removed. Batch 4: step 5 (lone, supervisor worktree).
 - Step 8 done: setup-google.md section 10 + APIs/scope in sections 2/3; .env.example names. Minor: review-screen note repeated in section 10.
