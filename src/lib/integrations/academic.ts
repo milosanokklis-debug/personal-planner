@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { encrypt } from "@/lib/crypto";
 import type { Db } from "@/lib/db";
-import { fetchUserUrl, type LookupFn } from "@/lib/integrations/http";
+import { assertPublicUrl, fetchUserUrl, type LookupFn } from "@/lib/integrations/http";
 import { parseIcs } from "@/lib/integrations/ics";
 import {
-  DAY, hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow, validatePublicUrl,
+  DAY, hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow,
   type SyncOpts, type SyncResult,
 } from "@/lib/integrations/ics-source";
 import { removeAcademicPeriod, upsertAcademicPeriod, type AcademicPeriodInput } from "@/lib/integrations/store";
@@ -26,7 +26,7 @@ export async function addAcademicSource(
   userId: string,
   input: { url: string; lookup?: LookupFn },
 ): Promise<{ id: string }> {
-  const url = await validatePublicUrl(input.url, input.lookup);
+  const url = (await assertPublicUrl(input.url, input.lookup)).toString();
   return { id: insertAccount(db, userId, "ics", { kind: "academic", urlEnc: encrypt(url), host: hostOf(url) }) };
 }
 

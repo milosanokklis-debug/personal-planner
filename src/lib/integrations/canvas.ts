@@ -1,15 +1,12 @@
 import { encrypt } from "@/lib/crypto";
 import type { Db } from "@/lib/db";
-import { fetchUserUrl, fetchWithRetry, HttpError, type LookupFn } from "@/lib/integrations/http";
+import { assertPublicUrl, fetchJsonPages, fetchUserUrl, type LookupFn } from "@/lib/integrations/http";
 import { parseIcs } from "@/lib/integrations/ics";
 import {
-  applyEvents, hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow, validatePublicUrl,
+  applyEvents, hostOf, insertAccount, loadAccount, metaUrl, runAccountSync, syncWindow,
   type SyncOpts, type SyncResult,
 } from "@/lib/integrations/ics-source";
 import type { SyncedEvent } from "@/lib/integrations/store";
-
-const MAX_PAGES = 20;
-const MAX_BYTES = 5 * 1024 * 1024;
 
 export async function addCanvasAccount(
   db: Db,
@@ -23,12 +20,12 @@ export async function addCanvasAccount(
   if (!!base !== !!token) throw new Error("Base URL and token go together");
   const meta: Record<string, unknown> = {};
   if (feed) {
-    const u = await validatePublicUrl(feed, input.lookup);
+    const u = (await assertPublicUrl(feed, input.lookup)).toString();
     meta.urlEnc = encrypt(u);
     meta.host = hostOf(u);
   }
   if (base) {
-    const b = new URL(await validatePublicUrl(base, input.lookup));
+    const b = await assertPublicUrl(base, input.lookup);
     meta.baseUrlEnc = encrypt(b.origin);
     meta.host = b.host;
   }
@@ -50,7 +47,7 @@ function fromFeed(id: string, text: string, win: { from: string; to: string }): 
       description: e.description,
       raw: JSON.stringify({ html_url: e.url ?? undefined }),
     };
-    if (aid) return { ...common, externalId: `${id}:assignment:${aid}`, kind: "assignment", start: e.start, end: e.start };
+    if (aid) return { ...common, externalId: `${id}:assignment:${aid}`, kind: "assignment", start: e.start, end: plus15(e.start) };
     return {
       ...common,
       externalId: uidE ? `${id}:event:${uidE[1]}` : `${id}:${e.externalId}`,
@@ -62,39 +59,9 @@ function fromFeed(id: string, text: string, win: { from: string; to: string }): 
   });
 }
 
-type Json = Record<string, unknown>;
+const plus15 = (s: string) => new Date(Date.parse(s) + 15 * 60_000).toISOString();
 
-async function getAll(url: URL, token: string, host: string, lookup?: LookupFn): Promise<Json[]> {
-  const out: Json[] = [];
-  let next: URL | null = url;
-  for (let i = 0; next && i < MAX_PAGES; i++) {
-    next.searchParams.set("per_page", "100");
-    await validatePublicUrl(next.toString(), lookup);
-    const res: Response = await fetchWithRetry(next, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (res.status >= 300 && res.status < 400) throw new HttpError(res.status);
-    if (!res.ok) throw new HttpError(res.status);
-    if (Number(res.headers.get("content-length") ?? 0) > MAX_BYTES) throw new Error("Response too large");
-    const body = await res.text();
-    if (body.length > MAX_BYTES) throw new Error("Response too large");
-    const data = JSON.parse(body) as unknown;
-    if (Array.isArray(data)) out.push(...(data as Json[]));
-    next = null;
-    const m = res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel="?next"?/);
-    if (m) {
-      try {
-        const n = new URL(m[1], url);
-        if (n.host === host && n.protocol === "https:") next = n;
-      } catch {
-        // ignore bad link
-      }
-    }
-  }
-  return out;
-}
+type Json = Record<string, unknown>;
 
 const iso = (v: unknown) => {
   const t = typeof v === "string" ? Date.parse(v) : NaN;
@@ -126,12 +93,15 @@ async function fromRest(
       kind: "assignment",
       title: String(title ?? "Assignment"),
       start: d,
-      end: d,
+      end: plus15(d),
       description: typeof desc === "string" ? desc : null,
       raw: JSON.stringify({ html_url: abs(url) }),
     });
   };
-  const get = (u: URL) => getAll(u, token, base.host, lookup);
+  const get = async (u: URL): Promise<Json[]> => {
+    u.searchParams.set("per_page", "100");
+    return (await fetchJsonPages(u.toString(), { token, lookup })) as Json[];
+  };
 
   const courses = await get(api("/courses", { enrollment_state: "active" }));
   const planner = await get(
@@ -198,7 +168,7 @@ export async function syncCanvas(db: Db, userId: string, id: string, opts: SyncO
       }
       if (baseUrl) {
         if (!acct.token) throw new Error("Missing token");
-        await validatePublicUrl(baseUrl, opts.lookup);
+        await assertPublicUrl(baseUrl, opts.lookup);
         for (const e of await fromRest(id, baseUrl, acct.token, win, opts.lookup)) items.set(e.externalId, e);
       }
       return applyEvents(db, userId, "canvas", id, [...items.values()]);
