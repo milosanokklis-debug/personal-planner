@@ -47,7 +47,7 @@ timestamps are ISO-8601 UTC strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')` defa
 | `email_items` | `message_id`, `thread_id`, `sender`, `subject`, `received_at`, `snippet`, `extracted` (JSON of candidate deadlines); unique `(linked_account_id, message_id)` | sync |
 | `goals` | `kind` (`personal necessity job work homework gym other`), `title`, `notes`, `duration_min`, `frequency`, `preferred_times`, `constraints`, `deadline`, `priority`, `active` | goals (UI/CRUD); read by planner |
 | `planned_sessions` | `goal_id`, `title`, `"start"`, `"end"`, `status` (`planned done skipped moved`), `locked`, `source` (`agent user deterministic`), `external_event_id` (the Planner-calendar event id, set by sync) | planner writes rows; goals/todo UI updates `status`/`locked`; sync sets `external_event_id` |
-| `todos` | `session_id`, `goal_id`, `title`, `done_at`, `due`, `carried_from` | planner creates; goals/todo UI updates |
+| `todos` | `session_id`, `goal_id`, `title`, `done_at`, `due`, `carried_from`, `explainer`, `link_url`, `priority`; see "todos columns" below | planner creates; goals/todo UI updates |
 | `streaks` | per goal: `"current"`, `best`, `last_day`, `freeze_used_week` | goals |
 | `memories` | `kind` (`decision boundary preference`), `content`, `pinned`, `source` (`user agent`), `status` (`active proposed rejected`) | user via memory UI; planner inserts `source='agent'`, `status='proposed'` |
 | `agent_runs` | `kind` (`sync planner scheduled`), `"trigger"` (`cron manual`), `status` (`running ok error skipped`), `started_at`, `finished_at`, `error`, `summary` JSON | core scheduler only (`src/lib/scheduler/run.ts`) |
@@ -55,6 +55,28 @@ timestamps are ISO-8601 UTC strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')` defa
 Indexes: `events(user_id,"start")`, `planned_sessions(user_id,"start")`, `agent_runs(user_id,started_at)`.
 `"start"`, `"end"`, `"trigger"` and `"current"` are SQL keywords: quote them.
 Row types: only `EventRow`/`EventInput` exist (`src/lib/db/types.ts`); other tables are untyped, parts define their own.
+
+### `todos` columns
+
+From `core-0001-init.sql`. The CHECK constraints are enforced by SQLite on every insert and update.
+
+| Column | Definition | Rule |
+|---|---|---|
+| `id` | `TEXT PRIMARY KEY` | Use `randomUUID()`. |
+| `user_id` | `TEXT NOT NULL`, FK `users` `ON DELETE CASCADE` | Every query filters by it. |
+| `session_id` | `TEXT`, FK `planned_sessions(id)` `ON DELETE SET NULL` | Nullable. |
+| `goal_id` | `TEXT`, FK `goals(id)` `ON DELETE SET NULL` | Nullable. |
+| `title` | `TEXT NOT NULL` | No length CHECK in the schema. |
+| `done_at` | `TEXT` | Nullable. |
+| `due` | `TEXT` | Nullable. No format CHECK. |
+| `carried_from` | `TEXT` | Nullable. No FK. |
+| `explainer` | `TEXT` | NULL, or at most 500 characters (`length(explainer) <= 500`) and at most 2000 bytes (`length(CAST(explainer AS BLOB)) <= 2000`). This is the only capped text column. |
+| `link_url` | `TEXT` | NULL, or a value that starts with `https://` or `http://` (`LIKE` prefix match, so the check is ASCII case-insensitive). The CHECK is a prefix test only; it does not parse the URL. |
+| `priority` | `INTEGER` | NULL, or an integer (`typeof(priority) = 'integer'`) from 0 to 3. Non-integers such as `1.5` are rejected. |
+| `created_at`, `updated_at` | `TEXT NOT NULL` | Default `strftime('%Y-%m-%dT%H:%M:%fZ','now')`. |
+
+Limits are enforced by the database only. No todo API route exists yet (`src/app/api/` has only `auth` and `runs`), so
+`title` has no length limit anywhere in the code.
 
 ### Time rules
 
@@ -131,6 +153,11 @@ All in `src/lib/auth/`:
 - `google.ts`: `appUrl()`, `appRedirect(path)`, `googleClient()` (login client, redirect `/api/auth/google/callback`), `isAllowedEmail`.
   Sync's account-linking OAuth needs its own callback route and extra scopes; do not reuse the login callback.
 - `totp.ts`, `recovery.ts`, `trusted-devices.ts`: TOTP enrolment/verify, recovery codes, 30-day trusted-device cookie (HMAC-signed). Core-owned; call only the exported helpers.
+
+Second-factor responses (`src/app/api/auth/2fa/_factor.ts`): `POST /api/auth/2fa/recovery-codes` regenerates recovery codes and needs a
+6-digit TOTP code in `code`. The checks run in this order: origin/session (`guardPost`); no confirmed TOTP credential gives 401 `invalid_code`;
+a locked credential gives 429 `locked`; a `code` that is missing or not 6 digits gives 400 `invalid_request` and does NOT count as a failed guess;
+a wrong code gives 401 `invalid_code` and counts as a failure.
 
 ## 6. Tokens at rest
 

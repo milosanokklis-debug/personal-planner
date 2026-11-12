@@ -2,16 +2,18 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
+import { appUrl, isAllowedEmail } from "@/lib/auth/google";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
 const TTL_MS = 30 * DAY;
+const MAX_AGE_MS = 90 * DAY;
 
 export type AuthUser = { id: string; email: string; name: string | null; picture: string | null };
 export type Session = { id: string; userId: string; expiresAt: string; mfaVerifiedAt: string | null };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
-export const isSecure = () => (process.env.APP_URL ?? "").startsWith("https:");
+export const isSecure = () => appUrl().protocol === "https:";
 
 // Attributes shared by every auth cookie; callers add their own maxAge.
 export const authCookieBase = () => ({ httpOnly: true, sameSite: "lax" as const, secure: isSecure(), path: "/" });
@@ -36,22 +38,23 @@ export async function createSession(userId: string, meta: { userAgent?: string }
   return { token, id };
 }
 
-type Row = { id: string; user_id: string; expires_at: string; mfa_verified_at: string | null };
+type Row = { id: string; user_id: string; expires_at: string; created_at: string; mfa_verified_at: string | null };
 
 export async function getSession(): Promise<Session | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const db = getDb();
   const row = db
-    .prepare("SELECT id,user_id,expires_at,mfa_verified_at FROM auth_sessions WHERE token_hash=?")
+    .prepare("SELECT id,user_id,expires_at,created_at,mfa_verified_at FROM auth_sessions WHERE token_hash=?")
     .get(hashToken(token)) as Row | undefined;
   if (!row) return null;
   const now = Date.now();
-  if (Date.parse(row.expires_at) <= now) {
+  const createdAt = Date.parse(row.created_at);
+  if (Date.parse(row.expires_at) <= now || (Number.isFinite(createdAt) && createdAt + MAX_AGE_MS <= now)) {
     db.prepare("DELETE FROM auth_sessions WHERE id=?").run(row.id);
     return null;
   }
-  const expiresAt = new Date(now + TTL_MS).toISOString();
+  const expiresAt = new Date(Math.min(now + TTL_MS, Number.isFinite(createdAt) ? createdAt + MAX_AGE_MS : Infinity)).toISOString();
   db.prepare("UPDATE auth_sessions SET expires_at=?, last_seen_at=? WHERE id=?").run(
     expiresAt,
     new Date(now).toISOString(),
@@ -66,7 +69,8 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   const u = getDb().prepare("SELECT id,email,name,picture FROM users WHERE id=?").get(s.userId) as
     | AuthUser
     | undefined;
-  return u ?? null;
+  if (!u || !isAllowedEmail(u.email)) return null;
+  return u;
 }
 
 export async function requireUser(): Promise<AuthUser> {
