@@ -190,6 +190,7 @@ describe("doc extraction", () => {
 
   it("AC-4.3 extractDocument diffs against the prior ready extraction", async () => {
     seedPrev();
+    db.prepare("UPDATE doc_items SET status='accepted'").run(); // reviewed items diff as same; unreviewed ones keep their flag
     const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(haikuNext, sonnetNext)));
     expect(r.ok).toBe(true);
     const by = Object.fromEntries(listReview(db, U, docId).map((i) => [i.key, i.change]));
@@ -289,5 +290,19 @@ describe("doc extraction", () => {
     const dues = ms.map((m) => m.due);
     expect(dues).toEqual([...dues].sort());
     expect(ms[ms.length - 1]).toEqual({ title: "Submit Rotary Award", due: "2026-03-03" });
+  });
+});
+
+describe("unreviewed items across edits", () => {
+  it("an unreviewed new item stays new when the doc is re-extracted unchanged", async () => {
+    const { db, docId } = setup();
+    createExtraction(db, U, docId, {
+      status: "ready", modified_time: T0, content_hash: "h0",
+      items: [{ ...prev[0], change: "new" as const }],
+    });
+    const same = { items: [{ key: "g1", kind: "goal", payload: prev[0].payload }] };
+    const r = await extractDocument(db, U, docId, DOC_TEXT, opts(fake(same, same)));
+    expect(r.ok).toBe(true);
+    expect(listReview(db, U, docId).find((i) => i.key === "g1")?.change).toBe("new");
   });
 });

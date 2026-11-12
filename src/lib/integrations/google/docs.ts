@@ -5,6 +5,7 @@ import { getDocsAccessToken } from "./docs-tokens";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 /** Longest exported text we read; one char over the extractor's limit so it can flag "too large". */
+const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_EXPORT_CHARS = 200_001;
 
 export interface DriveFileMeta {
@@ -18,10 +19,10 @@ export interface DriveFileMeta {
 async function docsFetch(db: Db, userId: string, accountId: string, url: URL): Promise<Response> {
   const token = async (force?: boolean) => {
     const r = await getDocsAccessToken(db, userId, accountId, force ? { force: true } : {});
-    if (!r.ok) throw new TokenFailureError(`docs token unavailable: ${r.reason}`, r.reason);
+    if (!r.ok) throw new TokenFailureError(`docs token unavailable: ${r.reason}`, r.reason === "reauth" ? "no_refresh_token" : r.reason);
     return r.token;
   };
-  const go = (t: string) => fetchWithRetry(url, { headers: { authorization: `Bearer ${t}` } });
+  const go = (t: string) => fetchWithRetry(url, { headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const first = await token();
   try {
     return await go(first);

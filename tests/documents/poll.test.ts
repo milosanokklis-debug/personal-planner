@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
-import { addDocument, createExtraction, getDocument, getGrant, listDocuments, setGrantStatus, upsertGrant } from "@/lib/documents/store";
+import { addDocument, createExtraction, getDocument, getGrant, latestExtraction, listDocuments, setGrantStatus, upsertGrant } from "@/lib/documents/store";
 import type { DocAgent } from "@/lib/documents/extract";
 import metaDoc from "./fixtures/drive-meta-doc.json";
 import metaPdf from "./fixtures/drive-meta-pdf.json";
@@ -207,6 +207,20 @@ describe("pollDocuments", () => {
     expect(r.lost).toBe(1);
   });
 
+  it("exportSizeLimitExceeded keeps the doc active and records a failed extraction", async () => {
+    const { db, d } = withDoc(null);
+    stubFetch({
+      [metaUrl(FID)]: { body: metaDoc },
+      [exportUrl(FID)]: { status: 403, body: { error: { errors: [{ reason: "exportSizeLimitExceeded" }] } } },
+    });
+    const { pollDocuments } = await import("@/lib/documents/poll");
+    const r = await pollDocuments(db, "u1", { agent, now: NOW });
+    expect(getDocument(db, "u1", d.id)!.status).not.toBe("lost");
+    expect(r.lost).toBe(0);
+    expect(r.errors).toBe(1);
+    expect(latestExtraction(db, "u1", d.id)?.status).toBe("failed");
+  });
+
   it("AC-3.4 grant in reauth is skipped and counted as an error", async () => {
     const { db, d } = withDoc(metaDoc.modifiedTime);
     setGrantStatus(db, "u1", getGrant(db, "u1", "acc-1")!.id, "reauth");
@@ -253,5 +267,26 @@ describe("DELETE /api/documents/[id]", () => {
     expect(getDocument(db, "u1", mine.id)).toBeUndefined();
     expect(db.prepare("SELECT 1 FROM goals WHERE id='goal-1'").get()).toBeDefined();
     expect(db.prepare("SELECT COUNT(*) c FROM doc_items WHERE document_id=?").get(mine.id)).toEqual({ c: 0 });
+  });
+});
+
+describe("pollDocuments export too large", () => {
+  it("adopts the Drive modifiedTime so a second poll adds no failed row", async () => {
+    const { db, g1 } = seed();
+    const d = addDocument(db, "u1", { grantId: g1.id, fileId: FID, title: "Spring Plan", modifiedTime: null });
+    stubFetch({
+      [metaUrl(FID)]: { body: metaDoc },
+      [exportUrl(FID)]: { status: 403, body: { error: { errors: [{ reason: "exportSizeLimitExceeded" }] } } },
+    });
+    const { pollDocuments } = await import("@/lib/documents/poll");
+    const r1 = await pollDocuments(db, "u1", { agent, now: NOW });
+    expect(r1.errors).toBe(1);
+    expect(getDocument(db, "u1", d.id)!.modified_time).toBe(metaDoc.modifiedTime);
+    calls = [];
+    const r2 = await pollDocuments(db, "u1", { agent, now: NOW });
+    expect(r2.skipped).toBe(1);
+    expect(r2.errors).toBe(0);
+    expect(calls.some((u) => u.includes(exportUrl(FID)))).toBe(false);
+    expect(db.prepare("SELECT COUNT(*) c FROM doc_extractions WHERE document_id=?").get(d.id)).toEqual({ c: 1 });
   });
 });

@@ -1,18 +1,12 @@
 import { originOk, json, readBody } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { addDocument, getGrant, listDocuments } from "@/lib/documents/store";
+import { addDocument, getGrant } from "@/lib/documents/store";
 import { TokenFailureError } from "@/lib/integrations/errors";
+import { ID_RE } from "@/components/documents/parse-doc-id";
 import { getFileMeta } from "@/lib/integrations/google/docs";
 
-const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 const DOC_MIME = "application/vnd.google-apps.document";
-
-export async function GET() {
-  const user = await requireApiUser();
-  if (user instanceof Response) return user;
-  return json({ documents: listDocuments(getDb(), user.id) });
-}
 
 export async function POST(req: Request) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
@@ -43,7 +37,10 @@ export async function POST(req: Request) {
       }
       added.push(addDocument(db, user.id, { grantId: grant.id, fileId, title: meta.name, webUrl: meta.webViewLink ?? null }));
     } catch (e) {
-      if (e instanceof TokenFailureError) return json({ error: "no grant", needsConnect: true }, 404);
+      if (e instanceof TokenFailureError) {
+        if (added.length === 0) return json({ error: "no grant", needsConnect: true }, 404);
+        return json({ added, rejected, needsConnect: true });
+      }
       rejected.push({ fileId, reason: "could not read file" });
     }
   }

@@ -1,4 +1,4 @@
-const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+export const ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
 
 /** Extract the file id from a https://docs.google.com/document/d/<id>/... link, else null. */
 export function parseDocId(input: string): string | null {
