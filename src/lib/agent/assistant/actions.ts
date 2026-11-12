@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { DEFAULT_TZ } from "@/lib/memory";
 import { setProfile } from "@/lib/memory/profile";
-import { ANSWER_CLASS, getEvent, setEventClass, skipAllLikeEvent, skipAllLikeSender } from "@/lib/triage/actions";
-import { answerQuestion } from "@/lib/triage/questions";
+import { ANSWER_CLASS } from "@/lib/triage/actions";
+import { applyQuestionAnswer } from "@/lib/triage/answer";
 
 const TZ = DEFAULT_TZ;
 export const MAX_ACTIONS = 10;
@@ -171,15 +171,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
         | { ref_type: string; ref_id: string; affected_dates: string | null }
         | undefined;
       if (!q) return no("not found");
-      const done = answerQuestion(db, userId, id, answer, text);
-      if (!done) return no("already answered");
-      if (q.ref_type === "event") {
-        const e = getEvent(db, userId, q.ref_id);
-        if (e) {
-          if (answer === "skip_all") skipAllLikeEvent(db, userId, e);
-          else setEventClass(db, userId, e, ANSWER_CLASS[answer]);
-        }
-      } else if (q.ref_type === "email" && answer === "skip_all") skipAllLikeSender(db, userId, q.ref_id);
+      if (!applyQuestionAnswer(db, userId, q, id, answer, text)) return no("already answered");
       let days: string[] = [];
       try {
         const d: unknown = JSON.parse(q.affected_dates ?? "[]");

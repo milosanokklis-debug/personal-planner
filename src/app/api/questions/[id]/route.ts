@@ -1,10 +1,9 @@
 import { json, originOk } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { createMemory } from "@/lib/memory";
 import { readCappedBody } from "@/lib/planner/body";
-import { ANSWER_CLASS, getEvent, setEventClass, skipAllLikeEvent, skipAllLikeSender } from "@/lib/triage/actions";
-import { answerQuestion } from "@/lib/triage/questions";
+import { ANSWER_CLASS } from "@/lib/triage/actions";
+import { applyQuestionAnswer } from "@/lib/triage/answer";
 import { scheduleReplan } from "@/lib/triage/replan";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,20 +24,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (typeof answer !== "string" || !Object.hasOwn(ANSWER_CLASS, answer)) return json({ error: "invalid answer" }, 400);
   const text = body.text;
   if (text !== undefined && (typeof text !== "string" || text.length > 500)) return json({ error: "invalid text" }, 400);
-  const cls = ANSWER_CLASS[answer as keyof typeof ANSWER_CLASS];
-  const question = db.transaction(() => {
-    const done = answerQuestion(db, user.id, id, answer, text?.trim() || undefined);
-    if (!done) return undefined;
-    if (q.ref_type === "event") {
-      const e = getEvent(db, user.id, q.ref_id);
-      if (e) {
-        if (answer === "skip_all") skipAllLikeEvent(db, user.id, e);
-        else setEventClass(db, user.id, e, cls);
-      }
-    } else if (q.ref_type === "email" && answer === "skip_all") skipAllLikeSender(db, user.id, q.ref_id);
-    if (text?.trim()) createMemory(db, user.id, { kind: "preference", content: text.trim() });
-    return done;
-  })();
+  const question = applyQuestionAnswer(db, user.id, q, id, answer as keyof typeof ANSWER_CLASS, text);
   if (!question) return json({ error: "already answered" }, 409);
   let days: string[] = [];
   try {

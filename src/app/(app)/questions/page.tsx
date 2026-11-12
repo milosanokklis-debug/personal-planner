@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
 import { AssistantChat } from "@/components/assistant/assistant-chat";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/shell/page-header";
-import { loadHistory } from "@/lib/agent/assistant";
+import { assistantEnabled, backend, cliAsks, getModel, loadHistory, monthSpend } from "@/lib/agent/assistant";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { listQuestions } from "@/lib/triage/questions";
@@ -21,19 +22,47 @@ function parseOptions(raw: unknown): string[] {
   }
 }
 
+/** 7-day window starting now; kept out of the component so render stays pure. */
+function planWindow() {
+  const now = Date.now();
+  return { from: new Date(now).toISOString(), to: new Date(now + 7 * 86_400_000).toISOString() };
+}
+
 export default async function Page() {
   const user = await requireUser();
   const db = getDb();
+  if (!assistantEnabled()) {
+    return (
+      <>
+        <PageHeader title="Assistant" />
+        <div className="p-4 md:p-8">
+          <Card>
+            <CardHeader>
+              <CardTitle>Assistant chat is off</CardTitle>
+              <CardDescription>Assistant chat is off — the server has no ANTHROPIC_API_KEY. Scheduled planning still works.</CardDescription>
+            </CardHeader>
+          </Card>
+        </div>
+      </>
+    );
+  }
   const history = loadHistory(db, user.id);
   const questions = listQuestions(db, user.id, "open").map((q) => ({
     id: q.id,
     prompt: q.prompt,
     options: parseOptions((q as unknown as { options?: unknown }).options),
   }));
+  const info = { backend: backend(), cliAsks: cliAsks(db, user.id), monthSpendUsd: monthSpend(db, user.id), model: getModel(db, user.id) };
+  const { from, to } = planWindow();
+  const plan = db
+    .prepare(
+      `SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id=? AND "end">=? AND "start"<=? AND status NOT IN ('accepted','locked') AND locked=0 ORDER BY "start"`,
+    )
+    .all(user.id, from, to) as { id: string; title: string; start: string; end: string; status: string }[];
   return (
     <>
       <PageHeader title="Assistant" />
-      <AssistantChat history={history} questions={questions} />
+      <AssistantChat history={history} questions={questions} info={info} plan={plan} />
     </>
   );
 }
