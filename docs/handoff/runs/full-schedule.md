@@ -4,13 +4,13 @@ Brief: docs/handoff/full-schedule.md (issue #29). Mode: local. Branch: sup-full-
 
 ## Diagnosis (code reading, 2026-11-12; not reproduced: the live DB is inside Docker and not reachable)
 Ranked causes of an empty or near-empty schedule:
-1. A routine that cannot fit (usually sleep split by a late event) is a validation `error` (place/validate.ts:35-57). The run then writes nothing (planner/index.ts:136-143, 223). Sleep is never widened (index.ts:204).
-2. Tasks are dropped silently: todos without `estimate_min` (inputs.ts:144; manual and carry-over inserts set none, todos/index.ts:65, 209); manual todos write `due`, not `due_at` (todos/index.ts:209), so inputs.ts:153 drops them; tasks with null `due_at` are dropped; only due dates in (now, now+14d] count.
-3. Extraction: selectForExtraction orders by start ascending with a 150 cap (triage/index.ts:43-56), so past events eat the cap and future events stay untriaged; unchanged hash skips the run (planner/index.ts:115-117), so the backlog never drains. Goals and todos are not passed to the extractor although extractor.md says they are.
-4. Planning window: the target week ends the Monday after; on Sunday before 18:00 only today is planned (weekly.ts:30-36).
-5. No plan after an account sync; only cron (06/12/18) and /api/runs plan.
-6. No default workout routine; no work-shift blocks from a job goal's preferred times.
-7. Routine/free blocks are stored and rendered on the calendar (calendar/data.ts) but not in the day side panel (todos/index.ts:123).
+- C1: A routine that cannot fit (usually sleep split by a late event) is a validation `error` (place/validate.ts:35-57). The run then writes nothing (planner/index.ts:136-143, 223). Sleep is never widened (index.ts:204).
+- C2: Tasks are dropped silently: todos without `estimate_min` (inputs.ts:144; manual and carry-over inserts set none, todos/index.ts:65, 209); manual todos write `due`, not `due_at` (todos/index.ts:209), so inputs.ts:153 drops them; tasks with null `due_at` are dropped; only due dates in (now, now+14d] count.
+- C3: Extraction: selectForExtraction orders by start ascending with a 150 cap (triage/index.ts:43-56), so past events eat the cap and future events stay untriaged; unchanged hash skips the run (planner/index.ts:115-117), so the backlog never drains. Goals and todos are not passed to the extractor although extractor.md says they are.
+- C4: Planning window: the target week ends the Monday after; on Sunday before 18:00 only today is planned (weekly.ts:30-36).
+- C5: No plan after an account sync; only cron (06/12/18) and /api/runs plan.
+- C6: No default workout routine; no work-shift blocks from a job goal's preferred times.
+- C7: Routine/free blocks are stored and rendered on the calendar (calendar/data.ts) but not in the day side panel (todos/index.ts:123).
 Questions: no past filter for events/emails in the extractor; no expiry on stored open questions.
 Existing assistant: src/lib/agent/assistant/index.ts + /assistant page proposes sessions (API when ANTHROPIC_API_KEY, CLI fallback via runClaudeChat). Extractor/reviewer use spawnClaude (cli/index.ts:59-125).
 
