@@ -55,7 +55,15 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
   const nav = "size-10 border border-border-strong";
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-6", !explicitView && "max-md:invisible")}>
+    <div
+      className={cn("flex min-w-0 flex-col gap-6", !explicitView && "max-md:invisible")}
+      data-pending={explicitView ? undefined : ""}
+    >
+      {!explicitView && (
+        <noscript>
+          <style>{"[data-pending]{visibility:visible !important}"}</style>
+        </noscript>
+      )}
       {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {stat.map((s) => (
