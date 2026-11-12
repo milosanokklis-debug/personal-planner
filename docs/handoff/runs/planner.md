@@ -151,7 +151,7 @@ Verifier: standard
 Verify: npx vitest run tests/planner/memory-page.test.tsx && npm run typecheck && npm run lint && npm run build
 Deps: 5
 Owns: src/app/(app)/memory/**, tests/planner/memory-page.test.tsx, docs/screenshots/planner/memory-*
-Status: todo
+Status: doing (batch 3)
 
 ### 8. Assistant page UI
 Goal: replace the Assistant placeholder: chat with history, proposed sessions with "Add to plan", model choice (Haiku/Sonnet) and estimated spend this month; Plan review list (accept/reject/move upcoming agent sessions); a clear disabled state without a key (the review list still works).
@@ -166,7 +166,7 @@ Verifier: standard
 Verify: npx vitest run tests/planner/assistant-page.test.tsx && npm run typecheck && npm run lint && npm run build
 Deps: 5, 6
 Owns: src/app/(app)/assistant/**, tests/planner/assistant-page.test.tsx, docs/screenshots/planner/assistant-*
-Status: todo
+Status: doing (batch 3)
 
 ### 9. Docker Claude CLI and docs
 Goal: Dockerfile runtime installs the Claude Code CLI (pinned version) for user node with its config dir on the /data volume; `.env.example` gains PLANNER_CLAUDE_BIN (optional); docs/agent.md explains `claude login` on the server (`docker compose exec app claude login`), the fake runner for local demo, the safety rules and the assistant; architecture.md gets a short planner section.
@@ -180,7 +180,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner/docker.test.ts && npm run typecheck && npm run lint
 Deps: 4
 Owns: Dockerfile, .env.example, docs/agent.md, docs/architecture.md, tests/planner/docker.test.ts
-Status: todo
+Status: doing (batch 3)
 
 ## Batches
 - Batch 1: steps 1, 2, 3 (disjoint Owns, parallel worktrees).
@@ -194,3 +194,5 @@ Status: todo
 - Assistant rate limit 30/hour/user to bound API spend (sensible default).
 - No get_usage tool: logged, continue.
 - Batch 1 merged (aa1f05a, no conflicts; verify.sh 241 tests + build pass). Guard blocks deleting worktree-agent-* branches (same as core); left for the owner: worktree-agent-a7c66175620cc128f, -aa3c7d2586e1aa5e7, -a3ef1c0794bee696e, -a54998d7adc634a84, -a06cb9fae46523548.
+- Batch 2 merged (adc92d5, no conflicts; verify.sh 360 tests + build pass). Branches left for the owner: worktree-agent-a4418ad684d5bd65e, -aa46ba66b90a4d63b, -a377fce3cb2270289 and the batch-2 verifier branches.
+- Step 4 needed 4 verifier rounds (FAIL 1 catch-up/breaks/atomicity, FAIL 2 past slot, FAIL 3 break rule on moved slot → controller A7 allowed one more pass → PASS).
