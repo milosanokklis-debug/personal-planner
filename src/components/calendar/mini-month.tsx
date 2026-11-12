@@ -64,7 +64,7 @@ export function MiniMonth({ date, today }: { date: string; today: string }) {
                 prefetch={false}
                 className={cn(
                   "flex size-8 items-center justify-center justify-self-center rounded-full text-xs outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring/60",
-                  !day.inMonth && "text-muted/60",
+                  !day.inMonth && "text-subtle",
                   day.isToday && "ring-2 ring-accent",
                   day.isSelected && "bg-accent font-semibold text-primary-foreground hover:bg-accent",
                 )}
