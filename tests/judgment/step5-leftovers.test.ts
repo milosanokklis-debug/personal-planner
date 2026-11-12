@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { setProfile } from "@/lib/memory/profile";
 import { createMaintenanceTodos } from "@/lib/todos/maintenance";
@@ -6,6 +6,10 @@ import { upsertSourceTodo } from "@/lib/todos/store";
 import { fallbackClassify } from "@/lib/triage";
 import { listQuestions } from "@/lib/triage/questions";
 import { addAccount, addEmail, addUser, loadEvents, seedWeek } from "../fixtures/judgment/week";
+
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
 
 const A = "u-a";
 type Db = ReturnType<typeof openDb>;
