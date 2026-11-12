@@ -1,5 +1,16 @@
-import { ComingSoon } from "@/components/shell/page-header";
+import { PageHeader } from "@/components/shell/page-header";
+
+import { AssistantClient } from "./assistant-client";
 
 export default function Page() {
-  return <ComingSoon title="Assistant" />;
+  return (
+    <>
+      <PageHeader title="Assistant" />
+      <div className="p-4 md:p-8">
+        <div className="mx-auto max-w-[90rem]">
+          <AssistantClient />
+        </div>
+      </div>
+    </>
+  );
 }

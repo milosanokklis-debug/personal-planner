@@ -1,0 +1,11 @@
+{
+  "sessions": { "add": [], "move": [], "drop": [] },
+  "memories": [
+    { "kind": "decision", "content": "m0" },
+    { "kind": "decision", "content": "m1" },
+    { "kind": "boundary", "content": "m2" },
+    { "kind": "boundary", "content": "m3" },
+    { "kind": "preference", "content": "m4" },
+    { "kind": "preference", "content": "m5" }
+  ]
+}
