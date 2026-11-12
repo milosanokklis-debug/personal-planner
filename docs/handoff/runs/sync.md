@@ -177,7 +177,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync tests/core/scheduler.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 5, 6, 7
 Owns: src/lib/integrations/index.ts, src/lib/integrations/run.ts, tests/sync/run-sync.test.ts, src/lib/integrations/google/gmail.ts (permanent-failure cap, supervisor decision), tests/sync/gmail-stuck.test.ts
-Status: doing (batch 4)
+Status: done (batch 4, branch: worktree-agent-af70b11c42d8e1b83, red e35fc2e/58efb76, commit 55930d9, VERDICT PASS on re-run; also changed google/tokens.ts; minor: 403 refetched once to read reason)
 
 ### 9. Accounts and sources API
 Goal: JSON API the Accounts page uses: list accounts and calendars without secrets, add Canvas/ICS/academic sources, toggle calendars, choose the Planner host account, add manual academic periods, unlink.
@@ -193,7 +193,7 @@ Verifier: independent
 Verify: npx vitest run tests/sync/api.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 4, 7
 Owns: src/app/api/integrations/accounts/**, src/app/api/integrations/calendars/**, src/app/api/integrations/canvas/**, src/app/api/integrations/ics/**, src/app/api/integrations/academic/**, tests/sync/api.test.ts
-Status: doing (batch 4)
+Status: done (batch 4, branch: worktree-agent-a42046ebfd5a4b1d4, red 4d37768/15045a4, commit fc5c4f5, VERDICT PASS on re-run; also changed planner-calendar.ts: plannerHostAccountId helper)
 
 ### 10. Accounts page UI
 Goal: replace the Accounts placeholder with a Northlane-styled page to link/unlink accounts, see status and last sync, reconnect revoked ones, add Canvas/ICS/academic sources and pick calendars.
@@ -245,4 +245,8 @@ Status: todo
 - inbox 07:32: controller approved one more step 7 retry: decrypt once in the guarded body, decrypt failure → account status 'reauth' (reconnect), test bad token. Unblocked; fresh orchestrator sent (new tests/sync/sources-decrypt.test.ts).
 - Batch 3 merged (3973e30, 47f3892, d1eea3d; verify.sh 396 tests + build pass); 11 worktrees removed; branches left (hook).
 - Step 8 also owns gmail.ts to cap a permanently failing message (e.g. 403): record failed ids with a count in meta, skip an id after 3 failed runs so historyId can advance. runSync's per-account guard also covers the unguarded decrypts in google/tokens.ts and accounts.ts.
+- Step 8 (39161b6, red e35fc2e): counts key shape accepted as is; syncGmail has no tz option, default kept. Build fails inside worktrees with symlinked node_modules (Turbopack); verifiers run `npm ci` first.
+- Step 9 (adcf12e): reported TESTS-LOCKED no, but all test edits (7c00446, ceb8768, 4d37768) are test-only commits before green; `git diff --quiet 4d37768 HEAD -- tests` passes → treated as locked. OPENs: other user's period DELETE → 404 (A keep); stale plannerAccountId after unlink harmless (GET falls back).
+- Step 8 verifier FAIL #1 (39161b6): transient-not-counted untested; Gmail rate-limit 403s treated as permanent; capped id restarts count when another message fails; tokens.ts decrypt failure → 'error' not 'reauth'. Fix sent (adds google/tokens.ts to step 8's files; new gmail-cap + run-sync-decrypt tests).
+- Step 9 verifier FAIL #1 (adcf12e): Planner host stored under flat key "sync.plannerAccountId" vs nested prefs.sync.plannerAccountId read by planner-calendar.ts; default host differs; test asserted the flat key (test wrong → new red); mirror-event DELETE untested; raw BEGIN/COMMIT across awaits. Fix sent: shared plannerHostAccountId helper in planner-calendar.ts (added to step 9's files; disjoint from step 8 fix).
 - verify.sh's `npm install` dirtied package-lock.json once; reverted (core-owned).
