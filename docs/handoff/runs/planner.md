@@ -43,7 +43,8 @@ Verifier: independent
 Verify: npx vitest run tests/planner/memory.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/db/migrations/planner-0001-init.sql, src/lib/memory/**, tests/planner/memory.test.ts
-Status: doing (batch 1)
+branch: worktree-agent-a7c66175620cc128f, batch: 1, commit 8451f4e (red dd093c4, locked). Follow-ups for Finish: decision sentence hard-codes America/New_York (use user_settings.timezone); proposeMemories skips invalid items silently; repeat accept adds a 2nd memory; ET.format can throw on a malformed stored start; invalid-state branch untested.
+Status: done (VERDICT PASS on 8451f4e; merge pending with batch 1)
 
 ### 2. Deterministic slot finder and plan
 Goal: pure functions: boundaries from prefs (with defaults), free slots from events + fixed sessions + boundaries + buffers + academic periods, and a deterministic plan that places goals (duration, frequency, preferred times, deadline, priority) into free slots.
@@ -59,7 +60,8 @@ Verifier: standard
 Verify: npx vitest run tests/planner/slots.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/planner/slots.ts, src/lib/planner/deterministic.ts, src/lib/planner/boundaries.ts, tests/planner/slots.test.ts
-Status: doing (batch 1)
+branch: worktree-agent-aa3c7d2586e1aa5e7, batch: 1, commit 52704b5 (red 32af160). Test changed after red: AC-2.1 `>10` → `toBe(10)` (stricter; supervisor accepts). Follow-ups for Finish: finals boost only for weekly goals; no buffer between planned sessions; edge-case tests (bad duration, date-only deadline/periods).
+Status: done (standard verifier)
 
 ### 3. Claude CLI runner, output schema and fake CLI
 Goal: `src/lib/agent/cli/**`: build args (sonnet, json output, `--agents` haiku explainer, no tools), spawn `PLANNER_CLAUDE_BIN` with context on stdin, timeout, parse the CLI envelope, validate the strict plan schema; fake CLI script and fixtures.
@@ -74,7 +76,8 @@ Verifier: independent
 Verify: npx vitest run tests/planner/agent-cli.test.ts && npm run typecheck && npm run lint
 Deps: none
 Owns: src/lib/agent/cli/**, tests/fixtures/planner/**, tests/planner/agent-cli.test.ts
-Status: doing (batch 1)
+branch: worktree-agent-a3ef1c0794bee696e, batch: 1, commit 11a8586 (red 3e2a032, locked). Schema uses integer refs for session_id/goal_id (step 4 maps refs to UUIDs). Follow-ups: dup session_id across move+drop; URLs in free text not rejected; one real `claude` smoke run is for the owner (docs); FAKE_CLAUDE_* env passthrough in runtime code; no process-group kill on timeout; stderr excerpt in error (callers must not log secrets); `--tools Task` vs "Agent" name to confirm by hand.
+Status: done (VERDICT PASS on 11a8586; merge pending with batch 1)
 
 ### 4. runPlanner: context, change set, weekly rebuild, safe apply
 Goal: replace the `runPlanner` stub: build the context, diff the snapshot, run weekly rebuild when due, call the agent (fallback deterministic), apply ops under the safety rules, write sessions + todos (links by code, explainers, priority), store memory proposals, update planner_state, call writePlannedSessions if exported.
