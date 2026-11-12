@@ -76,7 +76,7 @@ Verifier: independent
 Verify: npx vitest run tests/core/db.test.ts && scripts/verify.sh
 Deps: 1
 Owns: src/lib/db/**, tests/core/db.test.ts
-Status: todo
+Status: doing (batch 2, branch: worktree-agent-a7405c97bef5e0f3b, commit 4a15b57, red a8afd30; CHECK fix + verifier pending)
 Schema notes: users(google_sub unique, email, name, picture); user_settings(user_id unique, timezone default 'America/New_York', prefs JSON — all per-user settings live here, server-side, so every device sees the same data); auth_sessions(token_hash unique, expires_at, mfa_verified_at nullable, user_agent, last_seen_at); totp_credentials(user_id unique, secret_enc, confirmed_at nullable, last_used_step, failed_attempts, locked_until); recovery_codes(code_hash, used_at nullable); trusted_devices(token_hash unique, label, user_agent, created_at, last_used_at, expires_at, revoked_at nullable); linked_accounts(provider google|canvas|ics, account_email, scopes, access_token_enc, refresh_token_enc, expires_at, meta JSON, status, last_sync_at, last_error; unique user+provider+external id); calendars(linked_account_id, external_id, name, color, included, sync_token); events(source, external_id, calendar_id nullable, title, start, end, all_day, location, description, raw JSON, unique user+source+external_id); email_items(linked_account_id, message_id unique per account, thread_id, sender, subject, received_at, snippet, extracted JSON); goals(kind, title, notes, duration_min, frequency JSON, preferred_times JSON, constraints JSON, deadline, priority, active); planned_sessions(goal_id nullable, title, start, end, status planned|done|skipped|moved, locked, source agent|user|deterministic, external_event_id); todos(session_id nullable, goal_id nullable, title, done_at, due, carried_from); streaks(goal_id nullable = overall, current, best, last_day, freeze_used_week); memories(kind decision|boundary|preference, content, pinned, source user|agent, status active|proposed|rejected); agent_runs(kind sync|planner|scheduled, trigger cron|manual, status, started_at, finished_at, error, summary JSON). Every table has id, user_id (except users), created_at, updated_at.
 
 ### 4. Token encryption helper
@@ -93,7 +93,7 @@ Verifier: independent
 Verify: npx vitest run tests/core/crypto.test.ts && scripts/verify.sh
 Deps: 1
 Owns: src/lib/crypto/**, tests/core/crypto.test.ts
-Status: todo
+Status: done (batch 2, branch: worktree-agent-abae02f9476002cf9, commit 107fe24, red d0a56ad, VERDICT PASS)
 
 ### 5. Google sign-in and sessions
 Goal: users sign in with Google; a DB-backed session cookie; `getCurrentUser()`/`requireUser()`; sign-out; unauthenticated app routes redirect to /login. The login page uses the Northlane tokens and primitives (centered card on the canvas, white pill "Continue with Google").
@@ -216,4 +216,6 @@ Status: todo
 - inbox 05:15: DECISION mandatory TOTP 2FA + recovery codes, no SMS; DECISION trusted device cookie 30 days, list/revoke in Settings; DECISION per-user server-side data → new step 6 (2FA), old steps 6–9 renumbered 7–10; schema gains user_settings, totp_credentials, recovery_codes, trusted_devices and auth_sessions.mfa_verified_at; step 1 was already running and does not touch auth.
 - 2026-11-12 The trusted-device cookie's HMAC key is derived by HKDF from TOKEN_ENCRYPTION_KEY, so no extra env var. Cookie token is also stored hashed so revocation works.
 - 2026-11-12 Step 6 is the only step after step 1 that may edit package.json (adds `qrcode`); its batch-mates (8, 9) never touch it.
+- 2026-11-12 Step 3 needs-decision: AC-3.5's test inserts invalid kinds ('fact', 'k'), so memories.kind and agent_runs.kind lost their CHECKs. Decision: the schema is unreleased, so core-0001-init.sql itself gets the CHECKs (no follow-up migration). After the batch 2 merge, a fresh orchestrator runs a new red phase (fix AC-3.5 data to valid kinds and add CHECK tests for memories.kind and agent_runs.kind), then green. Step 3's independent verifier runs after that.
+- 2026-11-12 Step 3 leftovers assigned: migrations dir must resolve in the standalone build (step 10 copies src/lib/db/migrations into the image and sets the path); migrate on startup belongs in src/instrumentation.ts (step 7).
 - inbox 05:10: DECISION website only → PWA manifest dropped (old AC-6.3 removed). DECISION Northlane UI (Kombai ref) → tokens measured from the live page into Decided; shell is a sidebar dashboard; calendar gets Weekly/Monthly/Yearly tabs, week band, blurred stat cards.
