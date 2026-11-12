@@ -36,8 +36,6 @@ export const isSession = (i: CalItem) => i.kind === "session";
 
 export const isDone = (i: CalItem) => i.status === "done";
 
-export const hoursOf = (i: CalItem) => Math.max(0, (Date.parse(i.end) - Date.parse(i.start)) / 3_600_000);
-
 /** Items grouped by ET day key (all-day items by their UTC start day). */
 export function groupByDay(items: CalItem[]): Map<string, CalItem[]> {
   const map = new Map<string, CalItem[]>();

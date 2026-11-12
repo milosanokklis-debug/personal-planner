@@ -11,7 +11,7 @@ export function YearGrid({ items, date, today }: { items: CalItem[]; date: strin
   const months = Array.from({ length: 12 }, (_, m) => `${year}-${String(m + 1).padStart(2, "0")}-01`);
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {months.map((first) => (
         <section key={first} aria-label={`${monthName(first)} ${year}`} className="flex flex-col gap-2">
           <h3 className="text-md font-semibold">
@@ -26,7 +26,7 @@ export function YearGrid({ items, date, today }: { items: CalItem[]; date: strin
             {monthGrid(first).map((row) => (
               <div
                 key={row.days[0]?.date}
-                className={cn("grid grid-cols-7 rounded-md", row.band && "bg-accent-band")}
+                className={cn("grid grid-cols-7 rounded-md", row.band && "bg-band-bg")}
               >
                 {row.days.map((cell) => {
                   const isToday = cell.date === today;

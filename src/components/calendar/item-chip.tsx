@@ -45,7 +45,7 @@ export function ItemChip({
         {item.title}
         <DoneMark item={item} />
       </span>
-      {time && <span className={cn("text-foreground", "min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
+      {time && <span className={cn("min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
     </EventChipButton>
   );
 }

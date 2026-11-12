@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { GolemMark } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 
@@ -33,12 +34,7 @@ export default async function LoginPage({
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-4">
       <Card className="w-full max-w-sm gap-6 p-6 sm:p-8">
         <CardHeader className="items-center gap-3 text-center">
-          <div
-            aria-hidden="true"
-            className="flex size-12 items-center justify-center rounded-lg bg-accent-band text-xl font-bold text-accent"
-          >
-            P
-          </div>
+          <GolemMark className="size-12" />
           <h1 data-slot="card-title" className="text-2xl font-semibold">
             Golem Planner
           </h1>

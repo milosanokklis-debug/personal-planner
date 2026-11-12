@@ -20,7 +20,7 @@ export function MobileNav({ user }: { user: U }) {
     setOpen(false);
   }
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-sidebar px-4 py-3 md:hidden">
+    <div className="flex items-center gap-3 shrink-0 border-b border-border bg-sidebar px-4 py-3 md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Open navigation menu">

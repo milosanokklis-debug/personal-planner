@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const u = { email: user.email, name: user.name, picture: user.picture };
   return (
-    <div className="min-h-dvh bg-canvas text-foreground">
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-foreground">
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col gap-6 border-r border-border bg-sidebar p-4 md:flex">
         <Brand />
         <div className="flex-1"><SidebarNav /></div>
@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Skip to content
       </a>
       <MobileNav user={u} />
-      <main id="main-content" tabIndex={-1} className="min-w-0 md:pl-64">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto md:pl-64">{children}</main>
     </div>
   );
 }

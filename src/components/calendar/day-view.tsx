@@ -18,11 +18,11 @@ export function DayView({
   sessions: DaySession[];
 }) {
   return (
-    <div data-testid="day-view" className="flex flex-col gap-4 lg:flex-row">
-      <div className="min-w-0 lg:flex-1">
+    <div data-testid="day-view" className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-1">
         <TimeGrid items={items} dates={ONE(date)} today={today} />
       </div>
-      <div className="min-w-0 lg:w-[22rem] lg:shrink-0">
+      <div className="flex min-h-0 min-w-0 max-lg:max-h-[40%] lg:w-[22rem] lg:shrink-0">
         <DaySessionsPanel sessions={sessions} />
       </div>
     </div>
