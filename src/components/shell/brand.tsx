@@ -7,7 +7,7 @@ export function Brand() {
       <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-canvas">
         <CalendarCheck className="size-4" aria-hidden="true" />
       </span>
-      <Link href="/" className="text-lg font-bold">Planner</Link>
+      <Link href="/" className="text-lg font-bold">Golem Planner</Link>
     </div>
   );
 }

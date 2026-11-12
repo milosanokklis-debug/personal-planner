@@ -73,7 +73,7 @@ function verifyTotp(secret: string | Buffer, code: string, nowMs = Date.now()): 
 }
 
 export const otpauthUri = (email: string, secret: string) =>
-  `otpauth://totp/Planner:${encodeURIComponent(email)}?secret=${secret}&issuer=Planner`;
+  `otpauth://totp/Golem%20Planner:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent("Golem Planner")}`;
 
 export type Cred = {
   id: string;

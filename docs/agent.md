@@ -1,4 +1,4 @@
-# Planner agent and assistant
+# Golem Planner agent and assistant
 
 ## What runs when
 

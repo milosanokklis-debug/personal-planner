@@ -17,6 +17,7 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
 
 1. Open Google Auth Platform.
 2. **Branding**: set an app name and your support email (you@example.com).
+   Set the app name to "Golem Planner". The calendar the app creates in your account keeps the name "Planner".
 3. **Audience**: choose **External**.
 4. **Data access**: add these scopes:
    - `openid`
