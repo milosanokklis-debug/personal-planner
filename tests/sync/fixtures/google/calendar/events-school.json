@@ -1,0 +1,2 @@
+{"kind":"calendar#events","nextSyncToken":"SYNC-S1","items":[
+{"kind":"calendar#event","id":"lec1","status":"confirmed","htmlLink":"https://www.google.com/calendar/event?eid=bGVjMQ","summary":"CS101 lecture","start":{"dateTime":"2026-03-12T14:00:00Z"},"end":{"dateTime":"2026-03-12T15:15:00Z"}}]}
