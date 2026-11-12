@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav-items";
 
-export function SidebarNav() {
+export function SidebarNav({ openQuestions }: { openQuestions?: number } = {}) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
@@ -23,6 +23,12 @@ export function SidebarNav() {
           >
             <Icon className="size-4 shrink-0" aria-hidden="true" />
             {label}
+            {href === "/questions" && openQuestions && openQuestions > 0 ? (
+              <>
+                <span data-testid="questions-badge" className="ml-auto rounded-full bg-accent-band px-2 text-xs font-medium text-foreground">{openQuestions}</span>
+                <span className="sr-only"> open</span>
+              </>
+            ) : null}
           </Link>
         );
       })}

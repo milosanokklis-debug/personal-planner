@@ -192,13 +192,14 @@ describe("AC-7a.3 plan layer", () => {
   });
   it("AC-7a.3 chips carry data-triage-class, tentative and muted markers", async () => {
     const { CalendarView } = await load("src/components/calendar/calendar-view.tsx");
-    const base = { kind: "event", start: "2026-02-04T15:00:00Z", end: "2026-02-04T16:00:00Z", allDay: false, calendars: [] };
+    const base = { kind: "event", allDay: false, calendars: [] };
+    const at = (h: number) => ({ start: `2026-02-04T${String(h).padStart(2, "0")}:00:00Z`, end: `2026-02-04T${String(h + 1).padStart(2, "0")}:00:00Z` });
     const items = [
-      { ...base, id: "e1", title: "Ess", triageClass: "essential" },
-      { ...base, id: "e2", title: "Ask", triageClass: "ask" },
-      { ...base, id: "e3", title: "Noi", triageClass: "noise" },
-      { ...base, id: "e4", title: "OptNo", triageClass: "optional", kept: false },
-      { ...base, id: "e5", title: "OptYes", triageClass: "optional", kept: true },
+      { ...base, ...at(15), id: "e1", title: "Ess", triageClass: "essential" },
+      { ...base, ...at(16), id: "e2", title: "Ask", triageClass: "ask" },
+      { ...base, ...at(17), id: "e3", title: "Noi", triageClass: "noise" },
+      { ...base, ...at(18), id: "e4", title: "OptNo", triageClass: "optional", kept: false },
+      { ...base, ...at(19), id: "e5", title: "OptYes", triageClass: "optional", kept: true },
     ];
     render(<CalendarView view="day" date="2026-02-04" today="2026-02-04" items={items} sessions={[]} layer="all" />);
     const chip = (t: string) => screen.getAllByRole("button").find((b) => b.getAttribute("aria-label")?.startsWith(`${t},`))!;

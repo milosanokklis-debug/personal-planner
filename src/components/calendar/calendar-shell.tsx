@@ -10,6 +10,7 @@ import { MonthGrid } from "@/components/calendar/month-grid";
 import { SESSIONS_ID, filterHidden, railCalendars } from "@/components/calendar/rail-filter";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
+import type { StackQuestion } from "@/components/questions/question-stack";
 import type { DaySession } from "@/lib/todos";
 
 const HIDDEN_KEY = "golem.cal.hidden";
@@ -21,9 +22,10 @@ type CalendarShellProps = {
   today: string;
   items: CalItem[];
   sessions?: DaySession[];
+  questions?: StackQuestion[];
 };
 
-export function CalendarShell({ view, date, today, items, sessions = [] }: CalendarShellProps) {
+export function CalendarShell({ view, date, today, items, sessions = [], questions = [] }: CalendarShellProps) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(false);
   // null until matchMedia is read, so the rail filter never applies on a guess.
@@ -109,7 +111,7 @@ export function CalendarShell({ view, date, today, items, sessions = [] }: Calen
         ) : view === "year" ? (
           <YearGrid items={visible} date={date} today={today} />
         ) : view === "day" ? (
-          <DayView items={visible} date={date} today={today} sessions={visibleSessions} />
+          <DayView items={visible} date={date} today={today} sessions={visibleSessions} questions={questions} />
         ) : (
           <WeekGrid items={visible} date={date} today={today} />
         )}

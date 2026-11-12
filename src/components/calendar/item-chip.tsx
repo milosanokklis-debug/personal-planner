@@ -4,7 +4,7 @@ import { EventChipButton } from "@/components/calendar/event-detail";
 import { isDone, isSession } from "@/components/calendar/format";
 import { formatTime } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
-import { itemTone } from "@/components/calendar/tone";
+import { isMuted, isTentative, itemTone } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
 /** Non-colour cue for a completed planned session. */
@@ -38,6 +38,8 @@ export function ItemChip({
         "flex min-w-0 overflow-hidden whitespace-nowrap",
         compact ? "items-center gap-1" : "flex-col",
         itemTone(item),
+        isTentative(item) && "border-dashed",
+        isMuted(item) && "opacity-50",
         className,
       )}
     >
@@ -45,6 +47,7 @@ export function ItemChip({
         {item.title}
         <DoneMark item={item} />
       </span>
+      {isTentative(item) && <span className="sr-only">tentative</span>}
       {time && <span className={cn("min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
     </EventChipButton>
   );
