@@ -129,7 +129,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 2, 5
 Owns: src/app/(app)/documents/**, src/components/documents/**, src/components/shell/nav-items.ts, src/proxy.ts, tests/documents/ui.test.tsx, tests/documents/seed.ts, docs/screenshots/gdocs/**
 
-### 7. Merge planner-judgment, bind runner, sync hook, map adapter — status: doing (batch: 6; PR #25 merged as e1371a2)
+### 7. Merge planner-judgment, bind runner, sync hook, map adapter — status: done (batch: 6; PR #25 merged as e1371a2; commit 7eae584)
 Goal: after PR #25 merges: merge origin/main; production DocAgent in src/lib/documents/agent.ts using cli's spawnClaude/isolationArgs/claudeBin/envelopeValue (no edit to cli); move the instruction text to src/lib/agent/instructions/doc-extractor.md and register it; one guarded `await pollDocuments(...)` at the end of runSync in src/lib/integrations/run.ts; map adapter.ts to planner-judgment's categories (scholarship/deadline goals → Projects, milestones/todos → Tasks, profile facts → setProfile or its facts list).
 Files: src/lib/documents/agent.ts, src/lib/documents/adapter.ts, src/lib/agent/instructions/doc-extractor.md, src/lib/agent/instructions/index.ts (registration only), src/lib/integrations/run.ts (one call), tests/documents/agent.test.ts, tests/documents/review.test.ts (mapping expectations).
 Accept:
@@ -176,4 +176,6 @@ Owns: docs/setup-google.md, .env.example
 - Step 6 done: proxy/nav one-line edits as allowed (A2). Supervisor check of review-desktop.png: a Changed item shows only the new values, no before → after, but the brief says re-reads "show a diff to approve" → follow-up 6b (getReview returns previous payload for changed items; UI shows before → after). Known minors left: paste field opens Picker on change (locked tests use fireEvent.change); sheet close button ~16px on phone (src/components/ui, out of scope); native confirm() for Remove.
 - 6b done (commit 146a52d, RED 17ccdbf locked): getReview adds `previous` to changed items; panel shows "was …" struck-through lines; removed → "Remove from planner". Screenshots retaken and checked.
 - Step 7 waits for PR #25 (planner-judgment) to merge: report blocked after:planner-judgment, `agent-kit.sh await gdocs`.
+- Step 7 done (merge b50f38e: conflicts nav-items imports + auth-migration seed ids; RED 32f2cb5, GREEN 7eae584; verify.sh 1432 tests). sync-hook.test.ts changed after red only to encrypt fixture tokens (setup fix, assertions unchanged) — accepted. Todos use source 'agent' (todos lib has no 'docs'); source_ref `<docId>:<key>[:n]`; due_at 23:59 user tz; estimate default 60; milestone "today" now user-local. profile_fact stays memory proposal (profile has no free-form facts). Instruction .md files ship via next.config outputFileTracingIncludes.
+- Finish fixes queued: drop the duplicate prompt constants in src/lib/documents/instructions.ts (single source = .md); time budget for the docs poll inside runSync so a slow agent can't hold sync for long.
 - Step 8 done: setup-google.md section 10 + APIs/scope in sections 2/3; .env.example names. Minor: review-screen note repeated in section 10.
