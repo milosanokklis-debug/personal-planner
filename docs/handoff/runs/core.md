@@ -166,7 +166,7 @@ Verifier: standard
 Verify: npx vitest run tests/core/runs-api.test.ts && scripts/verify.sh
 Deps: 2, 5, 7
 Owns: src/app/(app)/layout.tsx, src/components/shell/**, src/app/(app)/todo/page.tsx, src/app/(app)/goals/page.tsx, src/app/(app)/accounts/page.tsx, src/app/(app)/assistant/page.tsx, src/app/(app)/memory/page.tsx, src/app/(app)/settings/page.tsx, src/app/api/runs/**, tests/core/runs-api.test.ts
-Status: todo
+Status: done (batch 4, branch: worktree-agent-a87f6105ab11a3ff9, commit 3326641; AC-8.4 browser check in Finish)
 
 ### 9. Calendar views (Weekly / Monthly / Yearly, plus day)
 Goal: /calendar with Northlane Weekly/Monthly/Yearly segmented tabs. Weekly: time grid of events and planned sessions. Monthly: month grid with the current week as a highlighted accent band and today ringed, items as dots/chips. Yearly: 12 mini months. Clicking a day opens the day view. A row of blurred stat cards on top (e.g. events this week, planned hours, sessions done). Mobile-friendly.
@@ -183,7 +183,7 @@ Verifier: standard
 Verify: npx vitest run tests/core/calendar.test.ts && scripts/verify.sh
 Deps: 2, 5
 Owns: src/app/(app)/calendar/**, src/components/calendar/**, tests/core/calendar.test.ts
-Status: todo
+Status: done (batch 4, branch: worktree-agent-a16c8f6a1c225aa80, commit 3f935b4)
 
 ### 10. Docker, compose, env example, architecture doc
 Goal: `docker compose up` serves the app with the DB on a volume; `.env.example` lists every variable; `docs/architecture.md` documents the contracts and the design system so sync, planner and goals can build in parallel.
@@ -219,4 +219,8 @@ Status: todo
 - 2026-11-12 Step 3 needs-decision: AC-3.5's test inserts invalid kinds ('fact', 'k'), so memories.kind and agent_runs.kind lost their CHECKs. Decision: the schema is unreleased, so core-0001-init.sql itself gets the CHECKs (no follow-up migration). After the batch 2 merge, a fresh orchestrator runs a new red phase (fix AC-3.5 data to valid kinds and add CHECK tests for memories.kind and agent_runs.kind), then green. Step 3's independent verifier runs after that.
 - 2026-11-12 Step 3 leftovers assigned: migrations dir must resolve in the standalone build (step 10 copies src/lib/db/migrations into the image and sets the path); migrate on startup belongs in src/instrumentation.ts (step 7).
 - 2026-11-12 Next 16 uses src/proxy.ts (not middleware.ts). Step 5 leftovers assigned to step 6 (owns proxy + lib/auth): 2FA gate in requireUser and proxy; refresh the session cookie maxAge in the proxy so expiry slides; test for the ?error=oauth_failed path. Step 5's red tests were tightened in a second test-only commit (003cb52) before green; accepted.
+- 2026-11-12 Step 8 done (branch worktree-agent-a87f6105ab11a3ff9, commit 3326641, red 536807c, lock checked). Accepted: red failed on missing modules rather than assertions (files did not exist); extra test file tests/core/shell.test.tsx. Open: AC-8.4 (375px, menu button) not browser-checked → Finish runs a browser check with a seeded, 2FA-verified session. Low: --blur-stat token namespace in globals.css; POST /api/runs waits for the whole run.
+- 2026-11-12 Step 9 done (branch worktree-agent-a16c8f6a1c225aa80, commit 3f935b4, red f913f3d, lock checked). Rule fixed for sync: all-day events are stored with start = `YYYY-MM-DDT00:00:00Z` of the local date and end exclusive; step 10 documents it in docs/architecture.md. Dates are clamped to 1970–2100. Tabs became nav links (they change the URL).
+- 2026-11-12 Step 6 reported done (branch worktree-agent-acf9a6c1c3229c5c5, commit 9063803, red 7d0cf7d); it changed tests/core/auth.test.ts AC-5.5 to set mfa_verified_at (accepted: the gate changes that contract). Follow-up for Finish: regenerating recovery codes requires a fresh TOTP code.
+- inbox 05:40: DECISION desktop website is the main focus; check each page at desktop and phone width (390x844) with Playwright/chrome-devtools; attach desktop and phone screenshots to the PR. → Finish adds a browser pass (seeded 2FA-verified dev session, `npm run dev`) over login, 2fa, calendar (week/month/year/day), todo, goals, accounts, assistant, memory, settings, settings/security at 1440x900 and 390x844; screenshots committed under docs/screenshots/core/ and linked in the PR body. Covers AC-8.4.
 - inbox 05:10: DECISION website only → PWA manifest dropped (old AC-6.3 removed). DECISION Northlane UI (Kombai ref) → tokens measured from the live page into Decided; shell is a sidebar dashboard; calendar gets Weekly/Monthly/Yearly tabs, week band, blurred stat cards.
