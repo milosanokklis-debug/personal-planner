@@ -59,7 +59,10 @@ function fromFeed(id: string, text: string, win: { from: string; to: string }): 
   });
 }
 
-const plus15 = (s: string) => new Date(Date.parse(s) + 15 * 60_000).toISOString();
+const plus15 = (s: string) => {
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? s : new Date(t + 15 * 60_000).toISOString();
+};
 
 type Json = Record<string, unknown>;
 

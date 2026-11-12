@@ -211,14 +211,16 @@ export async function fetchJsonPages(url: string, opts: JsonPagesOptions): Promi
   const lookup = opts.lookup ?? defaultLookup;
   const maxPages = opts.maxPages ?? 20;
   const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 10_000);
-  try {
-    const first = await assertPublicUrl(url, lookup);
-    const out: unknown[] = [];
-    let next: URL | null = first;
-    for (let i = 0; next && i < maxPages; i++) {
-      const u: URL = await assertPublicUrl(next.toString(), lookup);
+  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const host = new URL(url).host;
+  const out: unknown[] = [];
+  let next: URL | null = new URL(url);
+  for (let i = 0; next && i < maxPages; i++) {
+    const u: URL = await assertPublicUrl(next.toString(), lookup);
+    // Each page gets its own timeout; the timer covers the request and the body read.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
       const res: Response = await fetchWithRetry(
         u.toString(),
         {
@@ -238,12 +240,12 @@ export async function fetchJsonPages(url: string, opts: JsonPagesOptions): Promi
       const m = res.headers.get("Link")?.match(/<([^>]+)>\s*;\s*rel="?next"?/);
       if (m) {
         const n = new URL(m[1], u);
-        if (n.host !== first.host) throw new Error("Refusing cross-host pagination link");
+        if (n.host !== host) throw new Error("Refusing cross-host pagination link");
         next = n;
       }
+    } finally {
+      clearTimeout(timer);
     }
-    return out;
-  } finally {
-    clearTimeout(timer);
   }
+  return out;
 }
