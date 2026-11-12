@@ -1,0 +1,159 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message?: string) {
+    super(message ?? `HTTP ${status}`);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
+export interface RetryOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function retryAfterMs(h: string | null): number | null {
+  if (!h) return null;
+  const v = h.trim();
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : Math.max(0, t - Date.now());
+}
+
+export async function fetchWithRetry(
+  url: string | URL,
+  init: RequestInit = {},
+  opts: RetryOptions = {},
+): Promise<Response> {
+  const maxRetries = opts.maxRetries ?? 3;
+  const base = opts.baseDelayMs ?? 500;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, init);
+    if (res.status < 400) return res;
+    await res.body?.cancel().catch(() => {});
+    const retryable = res.status === 429 || res.status >= 500;
+    if (!retryable || attempt >= maxRetries) throw new HttpError(res.status);
+    const wait =
+      retryAfterMs(res.headers.get("Retry-After")) ??
+      base * 2 ** attempt + Math.random() * base;
+    await sleep(wait);
+  }
+}
+
+export type LookupFn = (host: string) => Promise<{ address: string; family: number }[]>;
+
+export interface UserUrlOptions {
+  lookup?: LookupFn;
+  timeoutMs?: number;
+  maxBytes?: number;
+  maxRedirects?: number;
+}
+
+const defaultLookup: LookupFn = (h) => dnsLookup(h, { all: true });
+
+function isPrivateV4(a: number[]): boolean {
+  const [p, q] = a;
+  return (
+    p === 0 ||
+    p === 10 ||
+    p === 127 ||
+    (p === 169 && q === 254) ||
+    (p === 172 && q >= 16 && q <= 31) ||
+    (p === 192 && q === 168)
+  );
+}
+
+function parseV6(addr: string): number[] | null {
+  let s = addr.split("%")[0].toLowerCase();
+  const m = s.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (m) {
+    const o = m[2].split(".").map(Number);
+    s = m[1] + ((o[0] << 8) | o[1]).toString(16) + ":" + ((o[2] << 8) | o[3]).toString(16);
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0) return null;
+  const groups = [...head, ...Array(fill).fill("0"), ...tail].map((g) => parseInt(g, 16));
+  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+export function isPrivateAddress(addr: string): boolean {
+  const fam = isIP(addr);
+  if (fam === 4) return isPrivateV4(addr.split(".").map(Number));
+  if (fam !== 6) return true;
+  const g = parseV6(addr);
+  if (!g) return true;
+  if (g.every((x) => x === 0)) return true; // ::
+  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff)
+    return isPrivateV4([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255]);
+  if ((g[0] & 0xfe00) === 0xfc00) return true; // ULA
+  if ((g[0] & 0xffc0) === 0xfe80) return true; // link-local
+  return false;
+}
+
+async function checkUrl(raw: string, lookup: LookupFn): Promise<URL> {
+  const u = new URL(raw.replace(/^webcal:/i, "https:"));
+  if (u.protocol !== "https:") throw new Error("Only https URLs are allowed");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (isIP(host)) {
+    if (isPrivateAddress(host)) throw new Error("Refusing private address");
+    return u;
+  }
+  const addrs = await lookup(host);
+  if (addrs.length === 0 || addrs.some((a) => isPrivateAddress(a.address)))
+    throw new Error("Refusing host that resolves to a private address");
+  return u;
+}
+
+async function readCapped(res: Response, max: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      throw new Error("Response body too large");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+export async function fetchUserUrl(url: string, opts: UserUrlOptions = {}): Promise<string> {
+  const lookup = opts.lookup ?? defaultLookup;
+  const maxRedirects = opts.maxRedirects ?? 3;
+  const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 10_000);
+  try {
+    let current = url;
+    for (let hop = 0; ; hop++) {
+      const u = await checkUrl(current, lookup);
+      const res = await fetchWithRetry(u.toString(), { redirect: "manual", signal: ctrl.signal }, {});
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get("Location");
+        await res.body?.cancel().catch(() => {});
+        if (!loc) throw new HttpError(res.status, "Redirect without Location");
+        if (hop >= maxRedirects) throw new Error("Too many redirects");
+        current = new URL(loc, u).toString();
+        continue;
+      }
+      return await readCapped(res, maxBytes);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
