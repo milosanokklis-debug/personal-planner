@@ -1,0 +1,186 @@
+import type { Db } from "@/lib/db";
+import { extractCandidates } from "@/lib/integrations/extract";
+import { fetchWithRetry, HttpError } from "@/lib/integrations/http";
+import { upsertEmailItem } from "@/lib/integrations/store";
+import { getAccessToken } from "./tokens";
+
+const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
+const MAX_INITIAL = 500;
+
+export type GmailSyncResult = { inserted: number; updated: number; unchanged: number };
+
+export class GmailSyncError extends Error {
+  readonly failed: number;
+  readonly counts: GmailSyncResult;
+
+  constructor(failed: number, counts: GmailSyncResult, cause: unknown) {
+    super(`gmail sync: ${failed} message(s) failed`, { cause });
+    this.name = "GmailSyncError";
+    this.failed = failed;
+    this.counts = counts;
+  }
+}
+
+type Ref = { id: string };
+type Msg = {
+  id: string;
+  threadId?: string;
+  snippet?: string;
+  internalDate?: string;
+  payload?: { headers?: { name: string; value: string }[] };
+};
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+    }
+    return ENTITIES[e.toLowerCase()] ?? all;
+  });
+}
+
+async function get<T>(token: string, path: string, params: [string, string][] = []): Promise<T> {
+  const url = new URL(BASE + path);
+  for (const [k, v] of params) url.searchParams.append(k, v);
+  const res = await fetchWithRetry(url, { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+  return (await res.json()) as T;
+}
+
+function parseMeta(raw: string | null | undefined): Record<string, unknown> {
+  try {
+    const v = raw ? JSON.parse(raw) : {};
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveHistoryId(
+  db: Db,
+  userId: string,
+  accountId: string,
+  meta: Record<string, unknown>,
+  historyId: string,
+): void {
+  db.prepare("UPDATE linked_accounts SET meta = ? WHERE id = ? AND user_id = ?").run(
+    JSON.stringify({ ...meta, historyId }),
+    accountId,
+    userId,
+  );
+}
+
+async function listRecent(token: string): Promise<string[]> {
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params: [string, string][] = [["q", "newer_than:30d"], ["maxResults", "100"]];
+    if (pageToken) params.push(["pageToken", pageToken]);
+    const r = await get<{ messages?: Ref[]; nextPageToken?: string }>(token, "messages", params);
+    for (const m of r.messages ?? []) ids.push(m.id);
+    pageToken = r.nextPageToken;
+  } while (pageToken && ids.length < MAX_INITIAL);
+  return ids.slice(0, MAX_INITIAL);
+}
+
+async function listHistory(token: string, startId: string): Promise<{ ids: string[]; historyId?: string }> {
+  const ids: string[] = [];
+  let historyId: string | undefined;
+  let pageToken: string | undefined;
+  do {
+    const params: [string, string][] = [["startHistoryId", startId], ["historyTypes", "messageAdded"]];
+    if (pageToken) params.push(["pageToken", pageToken]);
+    const r = await get<{
+      history?: { messagesAdded?: { message: Ref }[] }[];
+      nextPageToken?: string;
+      historyId?: string;
+    }>(token, "history", params);
+    for (const h of r.history ?? []) for (const a of h.messagesAdded ?? []) ids.push(a.message.id);
+    historyId = r.historyId ?? historyId;
+    pageToken = r.nextPageToken;
+  } while (pageToken);
+  return { ids, historyId };
+}
+
+export async function syncGmail(
+  db: Db,
+  userId: string,
+  accountId: string,
+  opts: { now?: Date } = {},
+): Promise<GmailSyncResult> {
+  const now = opts.now ?? new Date();
+  const tok = await getAccessToken(db, userId, accountId);
+  if (!tok.ok) throw new Error(`gmail sync: no access token (${tok.reason})`);
+  const token = tok.token;
+  const acct = db
+    .prepare("SELECT account_email, meta FROM linked_accounts WHERE id = ? AND user_id = ?")
+    .get(accountId, userId) as { account_email: string | null; meta: string | null } | undefined;
+  const email = acct?.account_email ?? "";
+  const meta = parseMeta(acct?.meta);
+
+  const startId = meta.historyId;
+  let ids: string[] | null = null;
+  let newHistoryId: string | undefined;
+  if (typeof startId === "string" && startId) {
+    try {
+      const h = await listHistory(token, startId);
+      ids = h.ids;
+      newHistoryId = h.historyId;
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+    }
+  }
+  if (ids === null) {
+    // Read the profile first so messages arriving during the listing are not skipped next time.
+    newHistoryId = (await get<{ historyId?: string }>(token, "profile")).historyId;
+    ids = await listRecent(token);
+  } else if (!newHistoryId) {
+    newHistoryId = (await get<{ historyId?: string }>(token, "profile")).historyId;
+  }
+
+  const stored = db.prepare("SELECT 1 FROM email_items WHERE user_id = ? AND linked_account_id = ? AND message_id = ?");
+  const counts: GmailSyncResult = { inserted: 0, updated: 0, unchanged: 0 };
+  let failed = 0;
+  let lastError: unknown;
+  for (const id of ids) {
+    if (stored.get(userId, accountId, id)) continue;
+    let m: Msg;
+    try {
+      m = await get<Msg>(token, `messages/${encodeURIComponent(id)}`, [
+        ["format", "metadata"],
+        ["metadataHeaders", "From"],
+        ["metadataHeaders", "Subject"],
+        ["metadataHeaders", "Date"],
+      ]);
+    } catch (e) {
+      if (!(e instanceof HttpError)) throw e;
+      if (e.status !== 404) {
+        failed++;
+        lastError = e;
+      }
+      continue;
+    }
+    const hdr = (n: string) => m.payload?.headers?.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value ?? null;
+    const ms = Number(m.internalDate);
+    const received = Number.isFinite(ms) ? new Date(ms) : null;
+    const subject = hdr("Subject");
+    const snippet = decodeEntities(m.snippet ?? "");
+    const r = upsertEmailItem(db, userId, {
+      linkedAccountId: accountId,
+      messageId: m.id,
+      threadId: m.threadId ?? null,
+      sender: hdr("From"),
+      subject,
+      receivedAt: received ? received.toISOString() : null,
+      snippet,
+      extracted: JSON.stringify(extractCandidates(`${subject ?? ""} ${snippet}`, received ?? now)),
+      linkUrl: `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${m.id}`,
+    });
+    counts[r]++;
+  }
+  // Advance the cursor only when every message was handled; a failed message is retried on the next run.
+  if (failed > 0) throw new GmailSyncError(failed, counts, lastError);
+  if (newHistoryId) saveHistoryId(db, userId, accountId, meta, newHistoryId);
+  return counts;
+}
