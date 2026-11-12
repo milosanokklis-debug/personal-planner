@@ -64,7 +64,7 @@ Verify: npm run -s typecheck && npm run -s lint && npx vitest run tests/document
 Deps: 1
 Owns: src/lib/integrations/google/docs-oauth.ts, src/lib/integrations/google/docs-tokens.ts, src/app/api/documents/google/**, src/app/api/documents/picker-token/**, tests/documents/oauth.test.ts, tests/documents/fixtures/token-*
 
-### 3. Drive client, add-document route, change detection poll — status: doing (branch: gdocs-step3, batch: 3)
+### 3. Drive client, add-document route, change detection poll — status: done (branch: gdocs-step3, batch: 3, commit 6b3d276, RED 57fd0d2 locked)
 Goal: D3–D4. docsFetch with the grant token (401 → refresh once), files.get + export, POST/GET/DELETE /api/documents, pollDocuments(db, userId, now, {agent}) which calls the extraction (step 4) through an injected function.
 Files: src/lib/integrations/google/docs.ts, src/lib/documents/poll.ts, src/app/api/documents/route.ts, src/app/api/documents/[id]/route.ts, tests/documents/poll.test.ts, tests/documents/fixtures/drive-*.json, tests/documents/fixtures/doc-*.txt.
 Accept:
@@ -143,7 +143,7 @@ Verify: scripts/verify.sh
 Deps: 3, 4, 5, 6
 Owns: src/lib/documents/**, src/lib/agent/instructions/doc-extractor.md, src/lib/agent/instructions/index.ts, src/lib/integrations/run.ts, tests/documents/**
 
-### 8. Setup docs and env names — status: doing (branch: gdocs-step8, batch: 3)
+### 8. Setup docs and env names — status: done (branch: gdocs-step8, batch: 3, commit 12c77cd)
 Goal: docs/setup-google.md Docs section: enable Google Docs API, Google Drive API and Google Picker API; add drive.file in Data access; add redirect URI <APP_URL>/api/documents/google/callback to the OAuth client; create an API key restricted to the Picker API and HTTP referrer <APP_URL>/*; project number from the dashboard. .env.example: GOOGLE_PICKER_API_KEY=, GOOGLE_CLOUD_PROJECT_NUMBER= (no values).
 Files: docs/setup-google.md, .env.example.
 Accept:
@@ -170,3 +170,5 @@ Owns: docs/setup-google.md, .env.example
 - Step 4 done: DocAgent type + extractDocument in extract.ts; extra tests/documents/extract-hardening.test.ts (accepted). Known limits: "today" = UTC date of now; deadline today/tomorrow keeps model milestones, not flagged. Follow-up for Finish: use user timezone (userTimezone from memory, read-only).
 - Batch 2 merged at 00c62bd, verify.sh green (1055 tests). Worktrees removed. Branches gdocs-step2/gdocs-step4 left: hook blocks the kit deleting them (fully merged; owner may delete).
 - Batch 3 started: steps 3 and 8.
+- Step 3 done: pollDocuments(db, userId, {agent, now}) (step 7 run.ts call uses this); POST leaves modified_time null so the first poll extracts; failed extraction retried next poll; rate-limit 403 not marked lost. Unfixed nits: no test for docsFetch 401 retry.
+- Step 8 done: setup-google.md section 10 + APIs/scope in sections 2/3; .env.example names. Minor: review-screen note repeated in section 10.
