@@ -551,3 +551,120 @@ describe("AC-3.9 DST", () => {
     });
   }
 });
+
+describe("step 3 verifier defects", () => {
+  const frozenClass = (date: string, from: string, to: string) => ({
+    category: "fixed" as const, title: "Frozen class", ref: "fc", start: L(date, from), end: L(date, to),
+  });
+
+  it("defect 1: a frozen fixed session gets the bufferMin gap before the next task", () => {
+    const input = mk(2, {
+      frozen: [frozenClass("2026-03-03", "08:00", "09:00")],
+      tasks: [task({ ref: "t", estimateMin: 60, deadline: L("2026-03-05", "17:00") })],
+    }, "2026-03-03");
+    const r = place(input);
+    const t = refBlocks(r, "t")[0];
+    expect(t).toBeDefined();
+    expect(ms(t.start)).toBeGreaterThanOrEqual(ms(L("2026-03-03", "09:10")));
+  });
+
+  it("defect 1: a frozen session also keeps the bufferMin gap on its leading side", () => {
+    const input = mk(2, {
+      frozen: [frozenClass("2026-03-03", "10:00", "11:00")],
+      tasks: [task({ ref: "t", estimateMin: 60, deadline: L("2026-03-05", "17:00") })],
+    }, "2026-03-03");
+    const t = refBlocks(place(input), "t")[0];
+    expect(ms(t.end) <= ms(L("2026-03-03", "09:50")) || ms(t.start) >= ms(L("2026-03-03", "11:10"))).toBe(true);
+  });
+
+  it("defect 2: a fixed item whose ref is frozen still warns travel-buffer against a neighbour elsewhere", () => {
+    const a = { ref: "fc", title: "Frozen class", start: L("2026-03-03", "09:00"), end: L("2026-03-03", "10:00"), location: "Library" };
+    const b = { ref: "b", title: "B", start: L("2026-03-03", "10:05"), end: L("2026-03-03", "11:00"), location: "Gym" };
+    const r = place(mk(2, { frozen: [frozenClass("2026-03-03", "09:00", "10:00")], fixed: [a, b] }));
+    expect(r.warnings.some((w) => w.code === "travel-buffer")).toBe(true);
+  });
+
+  it("defect 2: a frozen fixed item keeps 15 min of travel free before a different-location neighbour", () => {
+    const a = { ref: "fc", title: "Frozen class", start: L("2026-03-03", "09:00"), end: L("2026-03-03", "10:00"), location: "Library" };
+    const b = { ref: "b", title: "B", start: L("2026-03-03", "10:20"), end: L("2026-03-03", "11:00"), location: "Gym" };
+    const input = mk(2, {
+      frozen: [frozenClass("2026-03-03", "09:00", "10:00")], fixed: [a, b],
+      tasks: [task({ ref: "t", estimateMin: 15, priority: 1, deadline: L("2026-03-05", "17:00") })],
+    });
+    const r = place(input);
+    const gap = r.blocks.filter((x) => !["fc", "b"].includes(x.ref ?? "") && x.category !== "free" && ms(x.start) < ms(b.start) && ms(x.end) > ms(a.end));
+    expect(gap).toEqual([]);
+  });
+
+  it("defect 3: deadline minus one day is a local calendar day across spring-forward (2026-03-08)", () => {
+    // Deadline Mar 8 10:30 EDT. Correct limit Mar 7 10:30 EST fits a 09:00-10:00 best-hours slot; a fixed 24h gives 09:30 EST and pushes it to 08:00.
+    const input = mk(3, { tasks: [task({ ref: "t", estimateMin: 60, deadline: L("2026-03-08", "10:30") })] }, "2026-03-07");
+    const t = refBlocks(place(input), "t")[0];
+    expect(t).toBeDefined();
+    expect(day(t.start)).toBe("2026-03-07");
+    expect(hm(t.start)).toBe("09:00");
+  });
+
+  it("defect 3: deadline minus one day is a local calendar day across fall-back (2026-11-01)", () => {
+    // Deadline Nov 1 09:30 EST. Correct limit Oct 31 09:30 EDT (best-hours slot ends 10:00, too late, so 08:00); a fixed 24h gives 10:30 EDT and wrongly allows 09:00.
+    const input = mk(3, { tasks: [task({ ref: "t", estimateMin: 60, deadline: L("2026-11-01", "09:30") })] }, "2026-10-31");
+    const t = refBlocks(place(input), "t")[0];
+    expect(t).toBeDefined();
+    expect(day(t.start)).toBe("2026-10-31");
+    expect(hm(t.start)).toBe("08:00");
+  });
+});
+
+describe("step 3 guards", () => {
+  it("guard maintenance: a maintenance task is kept outside best hours", () => {
+    const r = place(mk(5, { tasks: [task({ ref: "m", maintenance: true, estimateMin: 60 })] }));
+    const m = refBlocks(r, "m");
+    expect(m.length).toBeGreaterThan(0);
+    for (const b of m) {
+      const h = hm(b.start);
+      expect(h < "09:00" || h >= "12:00", `starts ${h}`).toBe(true);
+    }
+  });
+
+  it("guard perWeek: a 3x/week routine lands on exactly 3 distinct days, spread out", () => {
+    const r = place(mk(7, { routines: [R({ ref: "gym", kind: "workout", windowStart: "17:00", windowEnd: "19:00", minMin: 45, perWeek: 3 })] }));
+    const days = [...new Set(refBlocks(r, "gym").map((b) => day(b.start)))].sort();
+    expect(days.length).toBe(3);
+    expect(days).not.toEqual(["2026-03-02", "2026-03-03", "2026-03-04"]);
+  });
+
+  it("guard priorityRank: same deadline and priority, the lower rank is placed first", () => {
+    const r = place(mk(5, {
+      tasks: [task({ ref: "a", estimateMin: 60 }), task({ ref: "b", estimateMin: 60 })],
+      priorityRank: { a: 2, b: 1 },
+    }));
+    expect(ms(refBlocks(r, "b")[0].start)).toBeLessThan(ms(refBlocks(r, "a")[0].start));
+  });
+
+  it("guard frozen credit: frozen minutes count toward a task estimate", () => {
+    const input = mk(5, {
+      frozen: [{ category: "task", title: "t", ref: "t", start: L("2026-03-02", "09:00"), end: L("2026-03-02", "10:00") }],
+      tasks: [task({ ref: "t", estimateMin: 120 })],
+    });
+    expect(total(place(input), "t")).toBe(120);
+  });
+
+  it("guard frozen credit: frozen minutes count toward a routine's daily minimum", () => {
+    const input = mk(2, {
+      frozen: [{ category: "routine", title: "gym", ref: "gym", start: L("2026-03-03", "12:00"), end: L("2026-03-03", "12:45") }],
+      routines: [R({ ref: "gym", kind: "workout", windowStart: "11:00", windowEnd: "14:00", minMin: 45 })],
+    });
+    const r = place(input);
+    expect(refBlocks(r, "gym").filter((b) => day(b.start) === "2026-03-03").reduce((s, b) => s + mins(b), 0)).toBe(45);
+  });
+
+  it("guard frozen credit: frozen minutes count toward a project's weekly minimum", () => {
+    const input = mk(7, {
+      frozen: [{ category: "project", title: "P", ref: "P", start: L("2026-03-02", "13:00"), end: L("2026-03-02", "15:00") }],
+      projects: [{ ref: "P", title: "P", weeklyMinMin: 120 }],
+    });
+    const r = place(input);
+    expect(total(r, "P")).toBe(120);
+    expect(r.warnings.some((w) => w.code === "project-below-minimum")).toBe(false);
+  });
+});
