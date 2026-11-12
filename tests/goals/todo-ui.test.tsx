@@ -18,7 +18,7 @@ import type { TodayView, TodoRow } from "@/lib/todos";
 
 const todo = (o: Partial<TodoRow> = {}): TodoRow => ({
   id: "t", user_id: "u", session_id: null, goal_id: null, title: "T", done_at: null,
-  due: null, carried_from: null, explainer: null, link_url: null, priority: null, ...o,
+  due: null, carried_from: null, explainer: null, link_url: null, priority: null, source: "manual", due_at: null, ...o,
 });
 
 describe("streak helpers", () => {
