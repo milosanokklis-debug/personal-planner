@@ -1,0 +1,39 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+X-WR-CALNAME:Fake Personal
+BEGIN:VEVENT
+DTSTART;TZID=America/Chicago:20260305T100000
+DTEND;TZID=America/Chicago:20260305T110000
+UID:g-before-dst@google.com
+SUMMARY:Standup before DST
+LOCATION:Room 4\, Building A
+DESCRIPTION:Line one\nLine two with a semicolon\; and a backslash \\ and a very lo
+ ng folded tail that continues here
+URL:https://example.com/standup
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=America/Chicago:20260312T100000
+DTEND;TZID=America/Chicago:20260312T110000
+UID:g-after-dst@google.com
+SUMMARY:Standup after DST
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260601T090000
+DTEND:20260601T100000
+UID:g-floating@google.com
+SUMMARY:Floating event
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;VALUE=DATE:20260704
+DTEND;VALUE=DATE:20260705
+UID:g-allday@google.com
+SUMMARY:Independence Day
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20260710T150000Z
+DTEND:20260710T160000Z
+UID:g-utc@google.com
+SUMMARY:UTC call
+END:VEVENT
+END:VCALENDAR

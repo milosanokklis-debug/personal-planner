@@ -1,0 +1,26 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Fake LMS//EN
+BEGIN:VEVENT
+UID:event-assignment-123
+SUMMARY:Essay 1 [DEMO 101]
+DTSTART:20261015T235900Z
+DTEND:20261015T235900Z
+URL:https://lms.example.edu/courses/9/assignments/123
+DESCRIPTION:Write an essay
+END:VEVENT
+BEGIN:VEVENT
+UID:event-calendar-event-77
+SUMMARY:Review session
+DTSTART:20261020T180000Z
+DTEND:20261020T190000Z
+URL:https://lms.example.edu/calendar?event_id=77
+END:VEVENT
+BEGIN:VEVENT
+UID:event-calendar-event-88
+SUMMARY:Linked by url
+DTSTART:20261022T140000Z
+DTEND:20261022T150000Z
+URL:https://lms.example.edu/courses/9/assignments/456
+END:VEVENT
+END:VCALENDAR

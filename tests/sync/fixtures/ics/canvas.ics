@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Instructure//Canvas//EN
+X-WR-CALNAME:Fake Course Calendar
+BEGIN:VEVENT
+UID:event-assignment-98765
+DTSTART:20260910T235900Z
+DTEND:20260910T235900Z
+SUMMARY:Essay 1 [ENGL 101]
+DESCRIPTION:Write 500 words\, double spaced.\nSubmit via Canvas\; no late work
+ .
+URL:https://canvas.example.edu/courses/12/assignments/98765
+END:VEVENT
+BEGIN:VEVENT
+UID:event-calendar-event-555
+DTSTART;VALUE=DATE:20261015
+SUMMARY:Midterm week
+LOCATION:Hall 2
+URL:https://canvas.example.edu/calendar?event_id=555
+END:VEVENT
+END:VCALENDAR
