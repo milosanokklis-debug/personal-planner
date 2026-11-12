@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import type { CalItem } from "@/components/calendar/layout";
+import type { SlottedItem } from "@/components/calendar/format";
 import { eventLink } from "@/lib/planner/links";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string };
@@ -8,7 +8,10 @@ type EventRow = Row & {
   location: string | null; raw: string | null;
 };
 
-export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string): CalItem[] {
+export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string): SlottedItem[] {
+  const slots = new Map(
+    (db.prepare("SELECT id FROM calendars WHERE user_id = ? ORDER BY id").all(userId) as { id: string }[]).map((c, i) => [c.id, i % 8]),
+  );
   const events = db
     .prepare(
       `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name
@@ -19,27 +22,28 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const sessions = db
     .prepare(`SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
     .all(userId, toISO, fromISO) as Row[];
-  const merged = new Map<string, CalItem>();
-  const evItems: CalItem[] = [];
+  const merged = new Map<string, SlottedItem[]>();
+  const evItems: SlottedItem[] = [];
   for (const r of events) {
     const cal = r.calendar_id ? { id: r.calendar_id, name: r.calendar_name ?? r.calendar_id } : null;
-    const key = r.source.startsWith("google") ? JSON.stringify([r.title, r.start, r.end, !!r.all_day]) : null;
-    const seen = key ? merged.get(key) : undefined;
+    const key = cal && r.source.startsWith("google") ? JSON.stringify([r.title, r.start, r.end, !!r.all_day]) : null;
+    const seen = key && cal ? merged.get(key)?.find((i) => !i.calendars!.some((c) => c.id === cal.id)) : undefined;
     if (seen) {
-      if (cal && !seen.calendars!.some((c) => c.id === cal.id)) seen.calendars!.push(cal);
+      seen.calendars!.push(cal!);
       continue;
     }
-    const it: CalItem = {
+    const it: SlottedItem = {
       id: r.id, kind: "event", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: !!r.all_day,
       eventKind: r.kind ?? "event", source: r.source, calendarId: r.calendar_id, calendars: cal ? [cal] : [],
       url: eventLink(r.raw), location: r.location,
+      colorSlot: r.calendar_id ? slots.get(r.calendar_id) : undefined,
     };
-    if (key) merged.set(key, it);
+    if (key) merged.set(key, [...(merged.get(key) ?? []), it]);
     evItems.push(it);
   }
-  const out: CalItem[] = [
+  const out: SlottedItem[] = [
     ...evItems,
-    ...sessions.map((r): CalItem => ({
+    ...sessions.map((r): SlottedItem => ({
       id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status,
     })),
   ];

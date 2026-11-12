@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { SlottedItem } from "@/components/calendar/format";
 import { loadCalendarItems } from "@/components/calendar/data";
 import { itemTone } from "@/components/calendar/tone";
-import { migrate, openDb, upsertEvent } from "@/lib/db";
+import { migrate, openDb, upsertEvent, type Db } from "@/lib/db";
 
 const setup = (calIds: string[]) => {
   const db = openDb(":memory:");
@@ -15,10 +16,10 @@ const setup = (calIds: string[]) => {
   return db;
 };
 const hour = (day: number, h: number) => new Date(Date.UTC(2026, 11, day, h)).toISOString();
-const load = (db: any, from: string, to: string) => loadCalendarItems(db, "u-1", from, to) as any[];
+const load = (db: Db, from: string, to: string) => loadCalendarItems(db, "u-1", from, to);
 
-const toneMap = (items: any[]) => {
-  const m = new Map<string, string>();
+const toneMap = (items: SlottedItem[]) => {
+  const m = new Map<string | undefined, string>();
   for (const it of items) m.set(it.calendarId ?? it.calendars?.[0]?.id, itemTone(it));
   return m;
 };
@@ -69,6 +70,6 @@ describe("AC-D dedupe", () => {
     upsertEvent(db, { ...base, id: "i2", source: "google:b", external_id: "xi2", calendar_id: "cal-b" });
     const out = load(db, hour(10, 0), hour(11, 0));
     expect(out).toHaveLength(1);
-    expect(out[0].calendars.map((c: any) => c.id).sort()).toEqual(["cal-a", "cal-b"]);
+    expect(out[0].calendars!.map((c) => c.id).sort()).toEqual(["cal-a", "cal-b"]);
   });
 });

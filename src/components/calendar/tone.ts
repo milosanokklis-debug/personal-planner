@@ -1,5 +1,5 @@
+import type { SlottedItem } from "@/components/calendar/format";
 import { colorKeyOf, isSession, sourceColorIndex } from "@/components/calendar/format";
-import type { CalItem } from "@/components/calendar/layout";
 
 /** Eight clearly different hues: tinted fill plus a coloured border; text stays text-foreground. */
 const PALETTE = [
@@ -14,7 +14,7 @@ const PALETTE = [
 ] as const;
 
 /** Event vs planned-session styling shared by every view. Sessions keep accent + dashed. */
-export const itemTone = (item: CalItem): string =>
+export const itemTone = (item: SlottedItem): string =>
   isSession(item)
     ? "border-dashed border-accent/60 bg-accent-band text-foreground"
-    : `${PALETTE[sourceColorIndex(colorKeyOf(item), PALETTE.length)]} text-foreground`;
+    : `${PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), PALETTE.length)) % PALETTE.length]} text-foreground`;

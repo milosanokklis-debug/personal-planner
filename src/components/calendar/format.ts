@@ -1,5 +1,7 @@
 import type { CalItem } from "@/components/calendar/layout";
 
+export type SlottedItem = CalItem & { colorSlot?: number };
+
 const etDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/New_York",
   year: "numeric",
