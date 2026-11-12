@@ -6,7 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TodoRow } from "@/lib/todos";
 
-export function QuickAdd({ onAdded }: { onAdded: (t: TodoRow) => void }) {
+export function QuickAdd({
+  onAdded,
+  sessionId,
+  autoFocus,
+  inputRef,
+}: {
+  onAdded: (t: TodoRow) => void;
+  sessionId?: string;
+  autoFocus?: boolean;
+  inputRef?: React.Ref<HTMLInputElement>;
+}) {
   const [title, setTitle] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -25,7 +35,7 @@ export function QuickAdd({ onAdded }: { onAdded: (t: TodoRow) => void }) {
       const res = await fetch("/api/todos", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title: t }),
+        body: JSON.stringify(sessionId ? { title: t, session_id: sessionId } : { title: t }),
       });
       const data = (await res.json().catch(() => null)) as (TodoRow & { error?: string }) | null;
       if (!res.ok || !data) {
@@ -50,6 +60,8 @@ export function QuickAdd({ onAdded }: { onAdded: (t: TodoRow) => void }) {
             setTitle(e.target.value);
             if (error) setError(null);
           }}
+          ref={inputRef}
+          autoFocus={autoFocus}
           name="title"
           placeholder="Add a to-do"
           autoComplete="off"

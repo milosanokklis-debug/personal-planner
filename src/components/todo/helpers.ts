@@ -32,7 +32,7 @@ export function buildGroups(view: TodayView): TodoGroup[] {
     todos: g.todos,
   }));
   return mapped
-    .filter((g) => g.todos.length > 0)
+    .filter((g) => g.kind === "session" || g.todos.length > 0)
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.i - b.i)
     .map((g) => {
       const { i, ...rest } = g;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Plan } from "@/lib/agent/cli";
 import type { Db } from "@/lib/db";
+import { etDay } from "@/lib/streaks/logic";
 import { loadLive, type PlannerContext } from "./context";
 import { freeSlots, parseInstant } from "./slots";
 import { isAnchorKind } from "./weekly";
@@ -140,12 +141,24 @@ export function applyDeterministic(
   db: Db,
   userId: string,
   sessions: { goal_id: string; title: string; start: string; end: string }[],
+  now?: Date,
 ): number {
+  // To-dos are for today's page only: today is `now`'s ET day, else the day of the earliest session.
+  const first = sessions.map((s) => s.start).sort()[0];
+  const today = etDay(now ? now.toISOString() : first ?? "");
   const ins = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',0,'deterministic')`,
   );
+  const insT = db.prepare(
+    `INSERT INTO todos(id,user_id,session_id,goal_id,title,explainer,priority) VALUES(?,?,?,?,?,?,1)`,
+  );
   db.transaction(() => {
-    for (const s of sessions) ins.run(randomUUID(), userId, s.goal_id, s.title, s.start, s.end);
+    for (const s of sessions) {
+      const id = randomUUID();
+      ins.run(id, userId, s.goal_id, s.title, s.start, s.end);
+      if (etDay(s.start) !== today) continue;
+      insT.run(randomUUID(), userId, id, s.goal_id, s.title.slice(0, 200), explainerFor(s.title, "it is on today's plan"));
+    }
   })();
   return sessions.length;
 }

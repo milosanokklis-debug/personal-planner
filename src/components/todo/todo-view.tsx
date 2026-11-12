@@ -7,6 +7,8 @@ import { StreakWidget, type GoalStreak } from "@/components/streak/streak-widget
 import type { TodoRow } from "@/lib/todos";
 import { GroupHeader } from "./group-header";
 import { applyOptimisticDone, doneCount, remainingCount, type TodoGroup } from "./helpers";
+import { Button } from "@/components/ui/button";
+import { PlannerRunButton } from "./planner-run-button";
 import { QuickAdd } from "./quick-add";
 import { TodoItem } from "./todo-item";
 
@@ -21,6 +23,23 @@ function addLoose(groups: TodoGroup[], todo: TodoRow): TodoGroup[] {
   if (groups.some((g) => g.kind === "unscheduled"))
     return groups.map((g) => (g.kind === "unscheduled" ? { ...g, todos: [...g.todos, todo] } : g));
   return [...groups, { key: "unscheduled", kind: "unscheduled", title: "Unscheduled", timeRange: null, todos: [todo] }];
+}
+
+function addToSession(groups: TodoGroup[], key: string, todo: TodoRow): TodoGroup[] {
+  if (groups.some((g) => g.todos.some((t) => t.id === todo.id))) return groups;
+  return groups.map((g) => (g.key === key ? { ...g, todos: [...g.todos, todo] } : g));
+}
+
+function SessionAdd({ sessionId, onAdded }: { sessionId: string; onAdded: (t: TodoRow) => void }) {
+  const [open, setOpen] = React.useState(false);
+  if (open) return <QuickAdd sessionId={sessionId} autoFocus onAdded={onAdded} />;
+  return (
+    <div>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Add a to-do
+      </Button>
+    </div>
+  );
 }
 
 export function TodoView({
@@ -47,6 +66,7 @@ export function TodoView({
   const [best, setBest] = React.useState(streak.best);
   const [celebrate, setCelebrate] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
+  const addRef = React.useRef<HTMLInputElement>(null);
   const inflight = React.useRef(new Set<string>());
   const countRef = React.useRef(streak.current);
   React.useEffect(() => {
@@ -93,6 +113,7 @@ export function TodoView({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <StreakWidget count={count} best={best} freezeUsed={streak.freezeUsed} goalStreaks={goalStreaks} celebrate={celebrate} />
       <QuickAdd
+        inputRef={addRef}
         onAdded={(t) => {
           setGroups((g) => addLoose(g, t));
           router.refresh();
@@ -109,7 +130,13 @@ export function TodoView({
       {groups.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-12 text-center">
           <p className="text-lg font-semibold">Nothing to do today</p>
-          <p className="text-muted">Add a to-do above or wait for the planner to schedule sessions.</p>
+          <p className="text-muted">Add a to-do or run the planner to schedule sessions.</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <PlannerRunButton />
+            <Button variant="outline" onClick={() => addRef.current?.focus()}>
+              Add a to-do
+            </Button>
+          </div>
         </div>
       ) : (
         groups.map((g) => (
@@ -120,6 +147,15 @@ export function TodoView({
                 <TodoItem key={t.id} todo={t} onToggle={toggle} />
               ))}
             </ul>
+            {g.kind === "session" && g.todos.length === 0 ? (
+              <SessionAdd
+                sessionId={g.key}
+                onAdded={(t) => {
+                  setGroups((cur) => addToSession(cur, g.key, t));
+                  router.refresh();
+                }}
+              />
+            ) : null}
           </section>
         ))
       )}

@@ -58,7 +58,7 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   const today = etDay(now.toISOString());
   carryOver(db, userId, today);
   const sessions = (
-    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? ORDER BY "start"`).all(userId) as {
+    db.prepare(`SELECT id,title,"start","end" FROM planned_sessions WHERE user_id=? AND status NOT IN ('skipped','moved') ORDER BY "start"`).all(userId) as {
       id: string;
       title: string;
       start: string;
