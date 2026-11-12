@@ -199,4 +199,5 @@ Status: done (VERDICT PASS on da808dc; merge pending with batch 3)
 - Batch 1 merged (aa1f05a, no conflicts; verify.sh 241 tests + build pass). Guard blocks deleting worktree-agent-* branches (same as core); left for the owner: worktree-agent-a7c66175620cc128f, -aa3c7d2586e1aa5e7, -a3ef1c0794bee696e, -a54998d7adc634a84, -a06cb9fae46523548.
 - Batch 2 merged (adc92d5, no conflicts; verify.sh 360 tests + build pass). Branches left for the owner: worktree-agent-a4418ad684d5bd65e, -aa46ba66b90a4d63b, -a377fce3cb2270289 and the batch-2 verifier branches.
 - Push review (batch 2) minors for Finish: assistant finish() must swallow all errors in failure recording; boundaries dedupe days; sessions POST memory text uses user tz, reject past starts; weekly same-title dup check; failed agent pass after weekly build only shows as error.
+- Batch 3 merged (5355ed4, no conflicts; verify.sh 380 tests + build pass). Finish started.
 - Step 4 needed 4 verifier rounds (FAIL 1 catch-up/breaks/atomicity, FAIL 2 past slot, FAIL 3 break rule on moved slot → controller A7 allowed one more pass → PASS).
