@@ -96,6 +96,7 @@ export function buildNextWeek(
   const blocked = periods
     .filter((p) => p.kind === "break" || p.kind === "holiday")
     .map((p) => ({ s: parseInstant(p.start, tz), e: parseInstant(p.end, tz, true) }));
+  const inBlocked = (start: number, end: number) => blocked.some((p) => start < p.e && end > p.s);
   // Never offer slots before now (catch-up): moved copies must land in the future.
   const slotFrom = new Date(Math.max(w.targetStart, now.getTime())).toISOString();
   const slots = () => freeSlots({ from: slotFrom, to: toIso, tz, events, fixedSessions: fixed, boundaries, periods });
@@ -106,7 +107,7 @@ export function buildNextWeek(
     let { start, end } = shift(s);
     if (w.catchUp && start <= now.getTime()) continue;
     if (dup(s, start)) continue;
-    if (RESTRICTED.has(s.kind) && blocked.some((p) => start < p.e && end > p.s)) {
+    if (RESTRICTED.has(s.kind) && inBlocked(start, end)) {
       warnings.push(`weekly: skipped "${s.title.slice(0, 60)}" (falls in a break or holiday)`);
       continue;
     }
@@ -114,12 +115,22 @@ export function buildNextWeek(
       const fits = slots().some((f) => Date.parse(f.start) <= start && Date.parse(f.end) >= end);
       if (!fits) {
         const dur = end - start;
-        const f = slots().find((x) => Date.parse(x.end) - Date.parse(x.start) >= dur);
-        if (!f) {
+        const restricted = RESTRICTED.has(s.kind);
+        let pick: number | undefined;
+        for (const f of slots()) {
+          const fe = Date.parse(f.end);
+          const starts = [Math.max(Date.parse(f.start), now.getTime())];
+          if (restricted) for (const p of blocked) starts.push(p.e);
+          pick = starts.sort((x, y) => x - y).find(
+            (c) => c >= Date.parse(f.start) && c >= now.getTime() && c + dur <= fe && !(restricted && inBlocked(c, c + dur)),
+          );
+          if (pick !== undefined) break;
+        }
+        if (pick === undefined) {
           warnings.push(`weekly: no free time for "${s.title.slice(0, 60)}"`);
           continue;
         }
-        start = Date.parse(f.start);
+        start = pick;
         end = start + dur;
       }
     }
