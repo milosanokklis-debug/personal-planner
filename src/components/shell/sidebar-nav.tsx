@@ -25,7 +25,7 @@ export function SidebarNav({ openQuestions }: { openQuestions?: number } = {}) {
             {label}
             {href === "/questions" && openQuestions && openQuestions > 0 ? (
               <>
-                <span data-testid="questions-badge" className="ml-auto rounded-full bg-accent-band px-2 text-xs font-medium text-foreground">{openQuestions}</span>
+                <span data-testid="questions-badge" className="ml-auto rounded-pill bg-accent-band px-2 text-xs font-medium text-foreground">{openQuestions}</span>
                 <span className="sr-only"> open</span>
               </>
             ) : null}

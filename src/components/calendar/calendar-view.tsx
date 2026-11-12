@@ -5,7 +5,7 @@ import { calHref, longDay } from "@/components/calendar/format";
 import { navigate, rangeLabel } from "@/components/calendar/layout";
 import type { CalItem, CalView } from "@/components/calendar/layout";
 import { CalendarShell } from "@/components/calendar/calendar-shell";
-import { LayerToggle } from "@/components/calendar/layer-toggle";
+import { LayerToggle, PILL_GROUP, PILL_LINK } from "@/components/calendar/layer-toggle";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
 import type { StackQuestion } from "@/components/questions/question-stack";
 import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
@@ -71,7 +71,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         <LayerToggle layer={layer} view={view} date={date} />
         <nav
           aria-label="Calendar view"
-          className="inline-flex w-fit shrink-0 items-center gap-1 rounded-pill border border-border bg-surface p-1"
+          className={PILL_GROUP}
         >
           {TABS.map((t) => {
             const active = t.view === view;
@@ -81,7 +81,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
                 href={calHref(t.view, date, layer)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-8 items-center justify-center rounded-pill border border-transparent px-3 py-1 text-md font-medium whitespace-nowrap text-muted transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+                  PILL_LINK,
                   active && "border-border-strong bg-surface-2 text-foreground",
                 )}
               >

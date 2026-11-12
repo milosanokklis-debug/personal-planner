@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db";
 import type { SlottedItem } from "@/components/calendar/format";
+import type { CalLayer } from "@/components/calendar/layer-toggle";
 import { eventLink } from "@/lib/planner/links";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string };
@@ -9,7 +10,7 @@ type EventRow = Row & {
   triage_class: string | null; triage_reason: string | null; kept: number | null;
 };
 
-export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string, layer: "plan" | "all" = "plan"): SlottedItem[] {
+export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string, layer: CalLayer = "plan"): SlottedItem[] {
   const slots = new Map(
     (db.prepare("SELECT id FROM calendars WHERE user_id = ? ORDER BY id").all(userId) as { id: string }[]).map((c, i) => [c.id, i % 8]),
   );
@@ -36,6 +37,9 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
     const seen = key && cal ? merged.get(key)?.find((i) => !i.calendars!.some((c) => c.id === cal.id)) : undefined;
     if (seen) {
       seen.calendars!.push(cal!);
+      if (seen.triageClass === "noise" && triageClass !== "noise") {
+        seen.triageClass = triageClass; seen.triageReason = r.triage_reason; seen.kept = kept;
+      }
       continue;
     }
     const it: SlottedItem = {

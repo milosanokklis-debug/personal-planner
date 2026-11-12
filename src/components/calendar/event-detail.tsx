@@ -19,7 +19,7 @@ const timeRange = (item: CalItem) =>
 const chipLabel = (item: CalItem) => {
   if (item.allDay) return `${item.title}, all day`;
   const state = isSession(item) && isDone(item) ? ", done" : "";
-  return `${item.title}, ${formatTime(item.start)}${state}`;
+  return `${item.title}, ${formatTime(item.start)}${isTentative(item) ? ", tentative" : ""}${state}`;
 };
 
 /** Root + trigger that puts focus back on the trigger as soon as the dialog closes. */
@@ -103,15 +103,16 @@ function TriageActions({ item }: { item: CalItem }) {
       }
     } catch {
       setError("Could not update this event.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-label="Triage" aria-busy={busy} className="flex flex-wrap gap-2">
         {TRIAGE_ACTIONS.map((a) => (
-          <Button key={a.action} variant="outline" size="sm" disabled={busy} onClick={() => run(a.action)}>
+          <Button key={a.action} variant="outline" size="sm" className="pointer-coarse:h-11" disabled={busy} onClick={() => run(a.action)}>
             {a.label}
           </Button>
         ))}

@@ -39,7 +39,7 @@ export function ItemChip({
         compact ? "items-center gap-1" : "flex-col",
         itemTone(item),
         isTentative(item) && "border-dashed",
-        isMuted(item) && "opacity-50",
+        isMuted(item) && "opacity-70",
         className,
       )}
     >
@@ -47,7 +47,6 @@ export function ItemChip({
         {item.title}
         <DoneMark item={item} />
       </span>
-      {isTentative(item) && <span className="sr-only">tentative</span>}
       {time && <span className={cn("min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
     </EventChipButton>
   );

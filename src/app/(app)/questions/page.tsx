@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Page() {
   const user = await requireUser();
-  const questions = listQuestions(getDb(), user.id, "open").map(({ id, kind, prompt, ref_type, ref_id }) => ({ id, kind, prompt, ref_type, ref_id }));
+  const questions = listQuestions(getDb(), user.id, "open");
   return (
     <>
       <PageHeader title="Questions" />
