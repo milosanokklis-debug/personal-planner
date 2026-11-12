@@ -96,7 +96,9 @@ export function buildNextWeek(
   const blocked = periods
     .filter((p) => p.kind === "break" || p.kind === "holiday")
     .map((p) => ({ s: parseInstant(p.start, tz), e: parseInstant(p.end, tz, true) }));
-  const slots = () => freeSlots({ from: fromIso, to: toIso, tz, events, fixedSessions: fixed, boundaries, periods });
+  // Never offer slots before now (catch-up): moved copies must land in the future.
+  const slotFrom = new Date(Math.max(w.targetStart, now.getTime())).toISOString();
+  const slots = () => freeSlots({ from: slotFrom, to: toIso, tz, events, fixedSessions: fixed, boundaries, periods });
 
   // Anchors (work/job) first, kept as-is; then the rest, moved to the first free slot on conflict.
   const ordered = [...srcs.filter((s) => isAnchorKind(s.kind)), ...srcs.filter((s) => !isAnchorKind(s.kind))];
