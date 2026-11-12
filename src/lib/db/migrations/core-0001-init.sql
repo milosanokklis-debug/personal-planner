@@ -161,6 +161,9 @@ CREATE TABLE todos (
   done_at TEXT,
   due TEXT,
   carried_from TEXT,
+  explainer TEXT CHECK (explainer IS NULL OR (length(explainer) <= 500 AND length(CAST(explainer AS BLOB)) <= 2000)),
+  link_url TEXT CHECK (link_url IS NULL OR link_url LIKE 'https://%' OR link_url LIKE 'http://%'),
+  priority INTEGER CHECK (priority IS NULL OR (typeof(priority)='integer' AND priority BETWEEN 0 AND 3)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
