@@ -148,9 +148,12 @@ describe("recurrence", () => {
     expect(starts(base("FREQ=MONTHLY;INTERVAL=2;UNTIL=20260505T100000Z"))).toEqual([
       "2026-01-05T10:00:00.000Z", "2026-03-05T10:00:00.000Z", "2026-05-05T10:00:00.000Z",
     ]);
-    expect(starts(base("FREQ=YEARLY;INTERVAL=2;UNTIL=20280105T100000Z"))).toEqual([
-      "2026-01-05T10:00:00.000Z", "2028-01-05T10:00:00.000Z",
-    ]);
+    const yearly = parseIcs(
+      vcal(vev("UID:r1", "DTSTART:20260105T100000Z", "DTEND:20260105T110000Z",
+        "RRULE:FREQ=YEARLY;INTERVAL=2;UNTIL=20280105T100000Z", "SUMMARY:r")),
+      { from: win.from, to: "2028-12-31T00:00:00Z" },
+    );
+    expect(starts(yearly)).toEqual(["2026-01-05T10:00:00.000Z", "2028-01-05T10:00:00.000Z"]);
   });
   it("AC-2.4 recurring TZID events keep local time across DST", () => {
     const r = parseIcs(
