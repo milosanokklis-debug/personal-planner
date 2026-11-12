@@ -96,7 +96,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner && npm run typecheck && npm run lint && npm run build
 Deps: 1, 2, 3
 Owns: src/lib/planner/index.ts, src/lib/planner/context.ts, src/lib/planner/apply.ts, src/lib/planner/weekly.ts, src/lib/planner/links.ts, tests/planner/run.test.ts
-Status: todo
+Status: doing (batch 2)
 
 ### 5. Planner API: sessions and memories
 Goal: routes under `src/app/api/planner/**`: GET upcoming agent sessions for review; POST `/sessions/[id]` {action accept|reject|move, start?, end?} via recordSessionDecision; POST `/sessions` create a session from an assistant proposal (source user, locked); memories GET/POST/PATCH/DELETE incl. pin and accept/reject proposals; boundaries GET/PUT (prefs.planner.boundaries).
@@ -111,7 +111,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner/api.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1
 Owns: src/app/api/planner/**, tests/planner/api.test.ts
-Status: todo
+Status: doing (batch 2)
 
 ### 6. Assistant backend
 Goal: `src/lib/agent/assistant/**` + `src/app/api/assistant/**`: status (enabled?, model, month spend), chat POST (history in assistant_messages, Messages API via fetch, cached system prompt + memories, output schema {reply, sessions?[]}, haiku → sonnet retry on invalid output, usage + cost logged, 30/hour limit), model PUT.
@@ -127,7 +127,7 @@ Verifier: independent
 Verify: npx vitest run tests/planner/assistant.test.ts && npm run typecheck && npm run lint && npm run build
 Deps: 1
 Owns: src/lib/agent/assistant/**, src/app/api/assistant/**, tests/planner/assistant.test.ts
-Status: todo
+Status: doing (batch 2)
 
 ### 7. Memory page UI
 Goal: replace the Memory placeholder: list memories by kind with edit, delete, pin; proposed memories with accept/reject; boundaries form (sleep, no-work hours, buffer). Northlane components; empty states; desktop + phone.
