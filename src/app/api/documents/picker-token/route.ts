@@ -7,6 +7,9 @@ export async function POST(req: Request) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
   const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const developerKey = process.env.GOOGLE_PICKER_API_KEY;
+  const appId = process.env.GOOGLE_CLOUD_PROJECT_NUMBER;
+  if (!developerKey || !appId) return json({ error: "misconfigured" }, 500);
   const body = (await readBody(req)) as { accountId?: unknown } | null;
   const accountId = typeof body?.accountId === "string" ? body.accountId : "";
   const db = getDb();
@@ -15,12 +18,10 @@ export async function POST(req: Request) {
   if (!r.ok) {
     if (r.reason === "no_grant") return json({ needsConnect: true }, 404);
     if (r.reason === "reauth") return json({ needsConnect: true }, 409);
-    return json({ error: r.reason }, 502);
+    return json({ error: "refresh_failed" }, 502);
   }
-  return json({
-    accessToken: r.token,
-    expiresAt: r.expiresAt,
-    developerKey: process.env.GOOGLE_PICKER_API_KEY,
-    appId: process.env.GOOGLE_CLOUD_PROJECT_NUMBER,
-  });
+  return Response.json(
+    { accessToken: r.token, expiresAt: r.expiresAt, developerKey, appId },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
