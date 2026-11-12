@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 
-type TriageClass = "essential" | "optional" | "noise" | "ask";
+export type TriageClass = "essential" | "optional" | "noise" | "ask";
 type HashInput = {
   title?: string | null; start: string; end: string; location?: string | null;
   status?: string | null; calendarId?: string | null; organizerResponse?: string | null;

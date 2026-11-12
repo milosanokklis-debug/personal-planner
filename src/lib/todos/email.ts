@@ -17,6 +17,11 @@ const skipForTask = (e: { sender: string | null; subject?: string | null; snippe
 export const isPromoLike = (e: { sender: string | null; subject?: string | null; snippet?: string | null }): boolean =>
   BULK_SENDER.test(e.sender ?? "") || BULK_TEXT.test(`${e.subject ?? ""} ${e.snippet ?? ""}`);
 
+const sameInstant = (a: string | null, b: string | null): boolean => {
+  if (a === null || b === null) return a === b;
+  const x = Date.parse(a), y = Date.parse(b);
+  return Number.isNaN(x) || Number.isNaN(y) ? a === b : x === y;
+};
 const day = (s: string | null) => (s ? s.slice(0, 10) : null);
 
 /**
@@ -37,7 +42,7 @@ export function createEmailTodos(db: Db, userId: string, tasks?: Extraction["tas
     const title = normalizeTitle(t.title);
     const dup = existing.some((x) => {
       const xt = normalizeTitle(x.title);
-      if (xt === title && x.due_at === t.due_at) return true;
+      if (xt === title && sameInstant(x.due_at, t.due_at)) return true;
       return x.source === "canvas" && x.due_at !== null && t.due_at !== null && day(x.due_at) === day(t.due_at) && xt.length >= 4 && title.length >= 4 && (xt.includes(title) || title.includes(xt));
     });
     if (dup) continue;

@@ -8,7 +8,7 @@ import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/c
 import { createEmailTodos } from "@/lib/todos/email";
 import { createMaintenanceTodos } from "@/lib/todos/maintenance";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
-import { createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
+import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
@@ -147,7 +147,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (rv.ok) {
     review = "ok";
     for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
-    for (const q of rv.data.questions) createQuestion(db, uid, { kind: q.kind, refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
+    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, prompt: q.prompt });
   } else {
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 
-type QuestionKind = "event" | "email" | "estimate" | "overflow" | "commitment" | "other";
+export const QUESTION_KINDS = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
+type QuestionKind = (typeof QUESTION_KINDS)[number];
 type QuestionInput = { kind: QuestionKind; refType: string; refId: string; prompt: string; options?: string[]; affectedDates?: string[]; itemHash?: string | null };
 type Question = {
   id: string; user_id: string; kind: QuestionKind; ref_type: string; ref_id: string; prompt: string;

@@ -7,6 +7,7 @@ type Priority = PriorityInput & { id: string; user_id: string };
 function check(p: Partial<PriorityInput>): void {
   if (p.weight !== undefined && !(Number.isInteger(p.weight) && p.weight >= 1 && p.weight <= 5)) throw new Error("invalid weight");
   if (p.rank !== undefined && !Number.isInteger(p.rank)) throw new Error("invalid rank");
+  if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("invalid notes");
   for (const k of ["name", "area"] as const) {
     const v = p[k];
     if (v !== undefined && (typeof v !== "string" || !v.trim())) throw new Error(`invalid ${k}`);

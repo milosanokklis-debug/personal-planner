@@ -160,11 +160,11 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     todoIds.add(t.id);
   }
 
-  // Calendar events by triage class (D2): essential -> fixed, kept optional and ask (tentative) -> soft.
+  // Calendar events by triage class (D2): essential -> fixed, kept optional, ask and untriaged (tentative) -> soft.
   const events = db
     .prepare(
       `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, t.class AS cls, t.kept FROM events e
-       JOIN event_triage t ON t.user_id = e.user_id AND t.event_id = e.id
+       LEFT JOIN event_triage t ON t.user_id = e.user_id AND t.event_id = e.id
        WHERE e.user_id = ? AND e.all_day = 0 AND e.kind != 'assignment' AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
     )
     .all(userId, startIso, endIso) as EventRow[];
@@ -176,7 +176,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
-    else if (e.cls === "ask") soft.push(item);
+    else if (e.cls === "ask" || e.cls == null) soft.push(item); // untriaged = tentative, never planned over
     else if (e.cls === "optional" && keepsOptional(e, words)) {
       keepStmt.run(userId, e.id);
       soft.push(item);
