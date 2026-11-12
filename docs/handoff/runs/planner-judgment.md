@@ -125,8 +125,9 @@ Deps: 1, 2
 Owns: src/lib/triage/**, src/lib/todos/email.ts, src/lib/todos/maintenance.ts, tests/judgment/triage.test.ts, tests/judgment/email-todos.test.ts, tests/judgment/maintenance.test.ts, tests/fixtures/judgment/**
 Status: done
 
-### 5. Planner run rewired: extract → place → validate → review → apply — status: todo
-batch: 3
+### 5. Planner run rewired: extract → place → validate → review → apply — status: done
+batch: 3  commit: ee20b1b (RED 9711364/5ed2da3, 92e7227, 171ed3b, 26fca7b each locked; reviewer + simplicity ran; verifier FAIL 58dd684, FAIL 7c4c51d (different defects), VERDICT PASS ee20b1b; 1116 tests)
+API: `runPlanner(user, ctx, {days?: string[]})` in src/lib/planner/index.ts (replan entry; blocked run → status "error", no sessions written); src/lib/planner/inputs.ts maps DB → PlaceInput; applyPlacement re-reads live sessions and drops conflicting blocks (+ trailing free) with a warning.
 Goal: one planner run per D1 using steps 1–4; weekly copy and context gaps fixed.
 Files: src/lib/planner/index.ts, context.ts, apply.ts, slots.ts, weekly.ts, deterministic.ts (remove or reduce to input mapping), src/lib/planner/inputs.ts (DB → PlaceInput: fixed from essential events + fixed goals, soft from kept optional + ask tentative, routines from profile/boundaries/gym goals, tasks from open task todos + Canvas, projects from goals, priorities, periods, task_log ratios), tests/planner/run.test.ts (update), tests/planner/judgment-run.test.ts (new); existing planner tests updated only where the old LLM-placement path is superseded.
 Accept:
@@ -143,7 +144,7 @@ Verifier: independent
 Verify: npm run typecheck && npm run lint && npx vitest run tests/planner tests/judgment
 Deps: 3, 4
 Owns: src/lib/planner/** (in place/** only the frozen-soft location fix), src/lib/triage/index.ts, src/lib/todos/maintenance.ts (step 4 leftovers), tests/judgment/step5-*.test.ts, tests/planner/place.test.ts (new test only), tests/planner/run.test.ts, tests/planner/judgment-run.test.ts, tests/planner/slots.test.ts, tests/planner/followups.test.ts, tests/planner/todo-fallback.test.ts
-Status: todo
+Status: done
 
 ### 6. APIs: questions, triage overrides, profile, priorities, estimate actuals — status: todo
 batch: 4
@@ -218,6 +219,10 @@ Status: todo
 - 2: step 4 · 3: step 5 · 4: step 6 · 5: steps 7a, 7b (parallel) · 6: step 8
 
 ## Decisions log
+- 2026-11-12 step 5 first pass a0a09c6 (RED 9711364 → 5ed2da3 locked, GREEN eddb1dc; reviewer + simplicity ran; 1121 tests): deterministic.ts deleted, old LLM add/move/drop tests removed from run.test.ts and slots.test.ts (superseded by D1). Replan entry `runPlanner(user, ctx, {days?})`. A blocked run returns status "error" and writes no sessions; the hash is not saved. Estimate-ratio key = todo `area`. Fix pass dispatched: split-chunk double count on days replan, answered overflow questions reopening, weekly copy not atomic on blocked run, old plan code in agent/cli deleted.
+- 2026-11-12 step 5 fix pass 58dd684 (RED 92e7227 locked; reviewer + simplicity ran; 1109 tests): accepted new migration judgment-0002-question-item-hash (questions.item_hash fingerprint; updated_at bumps on every sync, so it can't serve); accepted that a throw after the weekly copy keeps it (AC-5.5 test, copy dedupes on retry); a blocked run rolls the copy back. Old plan code (parsePlan, validatePlan, runClaude, PLAN_JSON_SCHEMA, INSTRUCTIONS, AGENTS, fromEnvelope) and its tests and fixtures deleted.
+- 2026-11-12 step 5 verifier FAIL at 58dd684: applyPlacement does not re-read live user sessions created mid-run (old OWNED_GUARD lost), and the 2 tests guarding that were removed → fix dispatched. Also seen: tests/planner/memory-page.test.tsx:73 focus check flaky under full-suite load → step 7b makes it deterministic.
+- 2026-11-12 step 5 mid-run fix 7c4c51d (RED 171ed3b locked; 1113 tests). Verifier FAIL #2 at 7c4c51d on a new defect (not the same as #1): a dropped task's trailing free block is still inserted, there is no test for a planner session moved mid-run, and the warning text is wrong → one more fix. A third FAIL means a stop.
 - inbox 18:16:45Z: ui-polish is restyling the calendar and layout → step 7a first merges origin/main, keeps calendar visuals as they are on main, and adds only the layer toggle, class display and question cards (smallest diff in src/components/calendar/**).
 - 2026-11-12 push review (minor): agent-judgment tests write gen-*.json into tests/fixtures/planner → fix in Finish (temp dir + absolute FAKE_CLAUDE_FIXTURE, or fake-claude support for it).
 - 2026-11-12 batch 1 merged at 494b56e (no conflicts, verify.sh green, 1093 tests). Cleanup of pj-s1..s3 branches and the 5 agent worktrees was blocked by the guard hook ("branch the kit did not create"); left in place for the owner/controller to remove.
