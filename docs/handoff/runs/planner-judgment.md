@@ -104,8 +104,10 @@ Deps: none
 Owns: src/lib/planner/place/**, tests/planner/place.test.ts, tests/planner/validate.test.ts
 Status: done
 
-### 4. Triage, email to-dos and maintenance to-dos — status: todo
-batch: 2
+### 4. Triage, email to-dos and maintenance to-dos — status: done
+batch: 2  commit: 78055e6 (RED 281e4c4 → tightened a49318e, locked; reviewer + simplicity ran; 1134 tests)
+API: `selectForExtraction(db,uid,{maxEvents?})`, `applyRules(db,uid,events)→{matched,remaining}`, `applyExtraction(db,uid,output,events)`, `fallbackClassify(db,uid,events)`, `buildExtractorContext(db,uid,now)`; `createEmailTodos(db,uid,tasks?)→ids` (no tasks → regex `extracted` fallback; Canvas source_ref = events.id), `isPromoLike`, `createMaintenanceTodos(db,uid,now)→ids`. content_hash stored "<full>:<material>".
+Left for step 5: fallbackClassify `ask` rows get no confirm question; unsubscribe to-do lists no senders (title locked → put senders in explainer); maintenance week cap may miss a backup to-do across a month boundary; no callers yet.
 Goal: turn extractor output (or the rule-based fallback) into event_triage rows, questions, task todos and maintenance todos.
 Files: src/lib/triage/index.ts (selectForExtraction per D4, applyRules, applyExtraction with D5, fallbackClassify per D6), src/lib/todos/email.ts (email/canvas tasks: dedupe by source_ref, against existing todos by normalised title + same due date, and against Canvas assignments; skip promotions/newsletters/automated noise; Gmail link_url; explainer for priority ≥2), src/lib/todos/maintenance.ts (D18), tests/judgment/triage.test.ts, tests/judgment/email-todos.test.ts, tests/judgment/maintenance.test.ts, tests/fixtures/judgment/** (mixed-week events, email set).
 Accept:
@@ -121,7 +123,7 @@ Verifier: standard
 Verify: npm run typecheck && npm run lint && npx vitest run tests/judgment
 Deps: 1, 2
 Owns: src/lib/triage/**, src/lib/todos/email.ts, src/lib/todos/maintenance.ts, tests/judgment/triage.test.ts, tests/judgment/email-todos.test.ts, tests/judgment/maintenance.test.ts, tests/fixtures/judgment/**
-Status: todo
+Status: done
 
 ### 5. Planner run rewired: extract → place → validate → review → apply — status: todo
 batch: 3
@@ -140,7 +142,7 @@ TDD: required
 Verifier: independent
 Verify: npm run typecheck && npm run lint && npx vitest run tests/planner tests/judgment
 Deps: 3, 4
-Owns: src/lib/planner/** except src/lib/planner/place/**, tests/planner/run.test.ts, tests/planner/judgment-run.test.ts, tests/planner/slots.test.ts, tests/planner/followups.test.ts, tests/planner/todo-fallback.test.ts
+Owns: src/lib/planner/** (in place/** only the frozen-soft location fix), src/lib/triage/index.ts, src/lib/todos/maintenance.ts (step 4 leftovers), tests/judgment/step5-*.test.ts, tests/planner/place.test.ts (new test only), tests/planner/run.test.ts, tests/planner/judgment-run.test.ts, tests/planner/slots.test.ts, tests/planner/followups.test.ts, tests/planner/todo-fallback.test.ts
 Status: todo
 
 ### 6. APIs: questions, triage overrides, profile, priorities, estimate actuals — status: todo
@@ -216,6 +218,8 @@ Status: todo
 - 2: step 4 · 3: step 5 · 4: step 6 · 5: steps 7a, 7b (parallel) · 6: step 8
 
 ## Decisions log
+- inbox 18:16:45Z: ui-polish is restyling the calendar and layout → step 7a first merges origin/main, keeps calendar visuals as they are on main, and adds only the layer toggle, class display and question cards (smallest diff in src/components/calendar/**).
+- 2026-11-12 push review (minor): agent-judgment tests write gen-*.json into tests/fixtures/planner → fix in Finish (temp dir + absolute FAKE_CLAUDE_FIXTURE, or fake-claude support for it).
 - 2026-11-12 batch 1 merged at 494b56e (no conflicts, verify.sh green, 1093 tests). Cleanup of pj-s1..s3 branches and the 5 agent worktrees was blocked by the guard hook ("branch the kit did not create"); left in place for the owner/controller to remove.
 - 2026-11-12 step 3 verifier note (not blocking): frozen soft items lose their location (place.ts:61 `frozenLoc` built from input.fixed only) → step 5 fixes it test-first (FrozenSession carries location; Owns of step 5 includes this one place.ts change).
 - 2026-11-12 step 3 retry (RED 9620b60 locked, GREEN 4a83a61, review fix ec00eb1; 1002 tests): recovery tails after task blocks do not count toward the daily free floor (accepted); the task floor guard also applies at level 0 (accepted); the engine owes a full weekly base per project, so step 5's inputs.ts prorates `weeklyMinMin` by window length / 7 for windows under a week (no engine change).
