@@ -38,7 +38,7 @@ Verifier: standard
 Verify: npx vitest run tests/planner && npx tsc --noEmit
 Deps: none
 Owns: src/lib/planner/**, src/lib/memory/profile.ts, src/lib/todos/index.ts, src/app/api/integrations/**, tests/planner/full-schedule-fill.test.ts
-Status: todo
+Status: done (batch 1; RED cc3e437, GREEN 41d24f5, branch feat/full-schedule-fill, merged acb96b1)
 
 ### 2. Extractor reads everything; no questions about the past
 Goal: the extractor gets upcoming events, emails, assignments, goals and todos; no question about something already over is created or shown; stale ones expire.
@@ -58,7 +58,7 @@ Verifier: standard
 Verify: npx vitest run tests/judgment && npx tsc --noEmit
 Deps: none
 Owns: src/lib/triage/**, src/lib/agent/extractor.ts, src/lib/agent/instructions/**, src/lib/db/migrations/full-schedule-*.sql, tests/judgment/full-schedule-questions.test.ts
-Status: todo
+Status: done (batch 1; RED a2fd951, branches sup-full-schedule-step2 60dbce3 then sup-full-schedule-step2b 6087e13, merged acb96b1)
 
 ### 3. Questions tab becomes a live assistant chat
 Goal: /questions is a chat with the planner assistant (Sonnet) that turns messages into validated structured actions, replans the affected dates and updates the schedule without a reload; pending questions appear as assistant messages answerable by button or text; history kept.
@@ -80,7 +80,7 @@ Verifier: independent (LLM output → DB writes is a trust boundary)
 Verify: npx vitest run tests/planner tests/judgment && npx tsc --noEmit
 Deps: 1, 2
 Owns: src/lib/agent/assistant/**, src/app/(app)/questions/**, src/app/(app)/assistant/**, src/app/api/assistant/**, src/app/api/questions/**, src/components/questions/**, src/components/shell/sidebar-nav.tsx, src/components/calendar/calendar-shell.tsx, src/lib/db/migrations/assistant-chat-*.sql, tests/planner/assistant-chat.test.ts
-Status: todo
+Status: doing (batch 2)
 
 ### 4. Use the width on non-calendar pages
 Goal: memory, priorities, settings (+security), todo, documents, goals, accounts use the available desktop width (no narrow centred column); phone keeps a 16px gutter and no horizontal scroll.
@@ -95,7 +95,7 @@ Verifier: standard
 Verify: npx vitest run tests/core tests/goals tests/documents tests/judgment && npx tsc --noEmit && npm run lint
 Deps: none
 Owns: src/app/(app)/memory/**, src/app/(app)/priorities/**, src/app/(app)/settings/**, src/app/(app)/todo/**, src/app/(app)/documents/**, src/app/(app)/goals/**, src/app/(app)/accounts/**, src/components/todo/todo-view.tsx, src/components/documents/documents-view.tsx, src/components/goals/**, src/components/shell/page-header.tsx
-Status: todo
+Status: done (batch 1; 10dbc0d, branch full-schedule-step4, merged acb96b1)
 
 ### 5. End-to-end check and screenshots
 Goal: seed realistic data, run a plan, and capture screenshots: full day and full week on the calendar, the assistant chat after an adjustment, and two other pages, all at desktop width (1440), into docs/screenshots/full-schedule/.
@@ -129,3 +129,7 @@ Status: todo
 - 2026-11-12: /assistant merges into /questions (one assistant surface); nav label "Assistant". The chat uses Sonnet by default per brief.
 - 2026-11-12: scripts/verify.sh has no --only/--list; step DONE-WHEN uses targeted vitest + tsc, full verify.sh at batch merge and Finish.
 - 2026-11-12: no questions sent to the controller; the brief, code and defaults settle everything.
+- Step 2 needs-decision: generation-path stale checks take the run's `now` (default now); list/count expiry uses the clock; old Feb-2026 tests get clock pins only, no assertion changes. First retry failed only because its branch was checked out in another worktree (supervisor brief error); re-run on sup-full-schedule-step2b, not counted as a failure.
+- Batch 1 merged at acb96b1 with no conflicts; scripts/verify.sh green (1459 tests).
+- Guard refuses deleting the batch branches (feat/full-schedule-fill, sup-full-schedule-step2, sup-full-schedule-step2b, full-schedule-step4, worktree-agent-*) and their agent-* worktrees: left for the controller's land/cleanup.
+- Finish fixes queued: (a) createQuestion itself skips stale questions so planner reviewer/overflow questions (planner/index.ts ~159, ~239) are never created about the past; (b) a task/todo question is not expired while its todo is still open (overdue work is still worth asking about) — questions.ts:34; (c) a sync-triggered run that finds a run in flight queues one follow-up run instead of being dropped; (d) priorities page grid with one child leaves an empty column; shared page-body wrapper instead of 8 copies.
