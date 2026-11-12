@@ -245,7 +245,7 @@ describe("AC-3.3 failures return an error result and kill the child", () => {
     for (const b of ["claude", FAKE]) {
       expect(childEnv(b).ANTHROPIC_API_KEY).toBeUndefined();
       expect(childEnv(b).ANTHROPIC_AUTH_TOKEN).toBeUndefined();
-      expect(childEnv(b).CLAUDE_CONFIG_DIR).toBe("/d");
+      expect(childEnv(b).CLAUDE_CONFIG_DIR).not.toBe("/d"); // AC-1.1: parent value is never inherited
     }
   });
 

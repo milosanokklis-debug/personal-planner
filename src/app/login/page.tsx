@@ -30,7 +30,7 @@ export default async function LoginPage({
   const message = errorMessage(error);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-canvas p-4">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-4">
       <Card className="w-full max-w-sm gap-6 p-6 sm:p-8">
         <CardHeader className="items-center gap-3 text-center">
           <div
@@ -66,6 +66,14 @@ export default async function LoginPage({
           </Button>
         </CardContent>
       </Card>
+      <nav aria-label="Legal" className="flex gap-4 text-sm text-muted-foreground">
+        <a href="/privacy" className="underline-offset-4 hover:underline">
+          Privacy Policy
+        </a>
+        <a href="/terms" className="underline-offset-4 hover:underline">
+          Terms of Service
+        </a>
+      </nav>
     </main>
   );
 }

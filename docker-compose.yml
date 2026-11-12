@@ -8,6 +8,7 @@ services:
     # Overrides DATABASE_PATH in .env; the environment block wins over env_file.
     environment:
       DATABASE_PATH: /data/planner.db
+      PLANNER_CLAUDE_CONFIG_DIR: /data/claude
     # Named volume by default. For a bind mount (./data:/data), run `chown 1000:1000 data` on the host
     # first: the container user is node (uid 1000).
     volumes:

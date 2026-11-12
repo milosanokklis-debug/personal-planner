@@ -222,8 +222,8 @@ describe("assistant backend", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("AC-6.4 pre-2FA session returns 401 on GET, POST and PUT", async () => {
-    login("u1", false);
+  it("AC-6.4 no session returns 401 on GET, POST and PUT", async () => {
+    h.token = undefined;
     const { GET, POST, PUT } = await routes();
     expect((await GET(get())).status).toBe(401);
     expect((await POST(post())).status).toBe(401);

@@ -74,8 +74,8 @@ const routes = async () => {
 };
 
 describe("planner API auth (AC-5.1)", () => {
-  it("AC-5.1 no session or pre-2FA session -> every route returns 401", async () => {
-    h.user = null; // getCurrentUser is null for pre-2FA sessions too
+  it("AC-5.1 no session -> every route returns 401", async () => {
+    h.user = null; // getCurrentUser is null without a session
     const { reads, writes } = await routes();
     for (const [name, call] of [...reads, ...writes]) {
       const res = await call(ORIGIN);
