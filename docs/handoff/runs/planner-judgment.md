@@ -199,7 +199,8 @@ Deps: 6
 Owns: src/app/(app)/memory/**, src/app/(app)/priorities/**, src/components/todo/**, src/app/(app)/todo/**, src/lib/todos/index.ts, tests/judgment/profile-priorities-ui.test.tsx, tests/**/todo*
 Status: done
 
-### 8. End-to-end fixtures, docs/agent.md, screenshots — status: doing
+### 8. End-to-end fixtures, docs/agent.md, screenshots — status: done
+commit: 3634d14 (leftovers RED ba5a444; reviewer + simplicity ran; 1248 tests; e2e uses vi.mock for extractor/reviewer/Google writer with the real runPlanner). Screenshot review (supervisor): on desktop Day view the full question cards push the timeline into a strip → Finish fix. Gaps → Finish: applyExtraction questions lack affected_dates (an answer replans all days); seed due dates are fixed Feb dates, not relative to today. D15 amended: the old Haiku explainer subagent went with the old plan code; explainer text now comes from the Sonnet extractor's `explainer` field.
 Also (leftovers): instruction files shipped in the runtime image (next.config.ts outputFileTracingIncludes or Dockerfile COPY) + a check; agent-judgment tests stop writing gen-*.json into tests/fixtures/planner (temp dir + absolute FAKE_CLAUDE_FIXTURE); Gmail links only rendered for https://mail.google.com/; Memory page shows learned preferences from active preference memories (drop the guessed profile field); add-priority hint when name is empty; layer param kept on calendar drill-down.
 batch: 6
 Goal: prove "Done means" from fixtures; document the agent pipeline.
@@ -215,7 +216,7 @@ Verifier: independent
 Verify: scripts/verify.sh
 Deps: 7a, 7b
 Owns: tests/judgment/e2e.test.ts, tests/fixtures/judgment-seed.ts, docs/agent.md, docs/screenshots/planner-judgment/**, Dockerfile, next.config.ts (instruction files in the runtime image only), plus for the leftovers: tests/planner/agent-judgment.test.ts, tests/fixtures/planner/fake-claude.mjs, src/components/todo/**, src/app/(app)/memory/**, src/app/(app)/priorities/**, src/components/calendar/** (layer param only), tests/judgment/step8-*.test.ts*
-Status: doing
+Status: done
 
 ## Batches
 - 1: steps 1, 2, 3 (parallel, worktrees pj-s1, pj-s2, pj-s3)
