@@ -5,7 +5,7 @@ export type TokenResult = { ok: true; token: string } | { ok: false; reason: str
 
 type Row = { access_token_enc: string | null; refresh_token_enc: string | null; expires_at: string | null };
 
-function fail(db: Db, userId: string, accountId: string, status: string, reason: string): TokenResult {
+function fail(db: Db, userId: string, accountId: string, status: string, reason: string): Extract<TokenResult, { ok: false }> {
   db.prepare("UPDATE linked_accounts SET status=?, last_error=?, updated_at=? WHERE id=? AND user_id=?").run(
     status,
     reason,
@@ -18,11 +18,14 @@ function fail(db: Db, userId: string, accountId: string, status: string, reason:
 
 const DECRYPT_REASON = "stored credentials could not be decrypted; reconnect this account";
 class StoredDecryptError extends Error {}
+// Messages thrown by decrypt() for a bad stored token; any other error (e.g. a missing TOKEN_ENCRYPTION_KEY) is rethrown.
+const STORED_DECRYPT_MESSAGES = new Set(["unrecognised token format", "token decryption failed"]);
 function open(enc: string): string {
   try {
     return decrypt(enc);
-  } catch {
-    throw new StoredDecryptError();
+  } catch (e) {
+    if (e instanceof Error && STORED_DECRYPT_MESSAGES.has(e.message)) throw new StoredDecryptError();
+    throw e;
   }
 }
 
@@ -62,8 +65,7 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
     return { ok: true, token: body.access_token };
   } catch (e) {
     if (e instanceof StoredDecryptError) {
-      fail(db, userId, accountId, "reauth", DECRYPT_REASON);
-      return { ok: false, reason: DECRYPT_REASON, kind: "decrypt" };
+      return { ...fail(db, userId, accountId, "reauth", DECRYPT_REASON), kind: "decrypt" };
     }
     return { ok: false, reason: "refresh_failed" };
   }

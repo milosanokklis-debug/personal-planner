@@ -170,8 +170,7 @@ export async function syncGmail(
       const n = permanent ? (failures[id] ?? 0) + 1 : 0;
       if (permanent) failures[id] = n;
       // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
-      if (permanent && n >= MAX_FAILS) failures[id] = n;
-      else {
+      if (!(permanent && n >= MAX_FAILS)) {
         failed++;
         lastError = e;
       }
