@@ -17,7 +17,7 @@ Pre-flight: Basic Memory ok; orchestrator probe: coder spawned, reviewer spawned
 - D5 Colour per source calendar: deterministic from source/calendar id onto a small Northlane-compatible palette with legible text in light and dark; planner sessions keep their own accent.
 - D6 Dedupe across accounts: same title + same start + same end from different Google accounts render once (detail lists all calendars). Done in data loading, not in the DB.
 - D7 Hour height 56px desktop, 48px phone. Grid scrolls inside the view (fixed-height scroll container below the header) and opens scrolled to 7:00, or to one hour before now when today is in view and now is after 8:00.
-- D8 To-do root-cause fix: (a) the deterministic fallback in apply.ts writes one todo per planned session it creates (title = session title, session_id set) — minimal planner fix, called out in the PR; (b) the to-do page shows every today session that is not skipped/moved, even with zero todos, with an inline "Add a to-do" for that session; (c) Canvas assignments due today (ET) appear in a read-only "Due today" group linking to Canvas; (d) when nothing at all is planned: empty state with "Run planner now" (reuse src/components/shell/run-now-button.tsx) and "Add a to-do" (focus quick add).
+- D8 To-do root-cause fix: (a) the deterministic fallback in apply.ts writes one todo per planned session it creates (title = session title, session_id set) — minimal planner fix, called out in the PR; (b) the to-do page shows every today session that is not skipped/moved, even with zero todos, with an inline "Add a to-do" for that session; (c) [dropped by inbox 16:48Z: email, maintenance and Canvas-derived to-dos come in the later planner-judgment part] groups are built from a source-agnostic shape (`kind: "session" | "unscheduled" | "carried"` plus room for more) so later sources plug in without UI rewrites; (d) when nothing at all is planned: empty state with "Run planner now" (reuse src/components/shell/run-now-button.tsx) and "Add a to-do" (focus quick add).
 - D9 Day view is first-class (inbox SCOPE+ 16:44Z): tabs become Day / Week / Month / Year; prev / next / Today step by one day; layout = day timeline (same engine and chips as week) with a side panel "Sessions and to-dos" listing that day's planned sessions in time order, each with its to-dos (toggle done) — panel beside the timeline at ≥ lg, stacked below the all-day row on phone. Phone (< md) default when no `view` param is Day (client redirect with router.replace to `?view=day`); desktop default stays Week. Clicking a weekday header in Week opens that Day.
 - D10 Screenshots: Playwright MCP against `npm run dev` with a throwaway DB (`DATABASE_PATH` under the scratch dir) seeded by a fixture script; never real credentials. Stored in docs/screenshots/ui-calendar-todo/ (before-*, after-*), 1440x900 and 390x844.
 - D11 No controller session was given; no question needed the controller: everything above follows from the brief, the inbox and the code.
@@ -28,7 +28,7 @@ Pre-flight: Basic Memory ok; orchestrator probe: coder spawned, reviewer spawned
 - Keep the Northlane design (src/app/globals.css tokens; do not edit globals.css). Desktop first, then phone width.
 
 ## Steps
-### 1. Busy-week fixture and "before" screenshots — status: todo
+### 1. Busy-week fixture and "before" screenshots — status: doing
 Goal: a reusable busy-week fixture and seed script, and screenshots of the broken state.
 Files: tests/fixtures/calendar-busy-week.ts (≈60 events from 3+ Google calendars on 2 accounts incl. a duplicated invite, all-day + multi-day, 3–5 concurrent meetings, 15-min events, a midnight-crosser, Canvas due-at-23:59 zero-length assignments, planner sessions with and without todos, week of 2026-11-09 ET); tests/fixtures/calendar-seed.ts (seeds a throwaway DB at `DATABASE_PATH`: user, an `auth_sessions` row with a printed cookie value, fixture rows; refuses to run without an explicit DATABASE_PATH outside ./data); docs/screenshots/ui-calendar-todo/before-{week,todo}-{desktop,phone}.png.
 Accept:
@@ -42,7 +42,7 @@ Deps: none
 Owns: tests/fixtures/calendar-*, docs/screenshots/ui-calendar-todo/**
 Status: todo
 
-### 2. Layout engine and calendar data — status: todo
+### 2. Layout engine and calendar data — status: doing
 Goal: pure layout functions per D1–D3, D6 and per-source data, unit-tested.
 Files: src/components/calendar/layout.ts, src/components/calendar/data.ts, src/components/calendar/format.ts (helpers only), tests/core/calendar-layout.test.ts (new), tests/core/calendar.test.ts (update only where the old lane rule is superseded).
 Accept:
@@ -61,13 +61,13 @@ Deps: none
 Owns: src/components/calendar/layout.ts, src/components/calendar/data.ts, src/components/calendar/format.ts, tests/core/calendar-layout.test.ts, tests/core/calendar.test.ts
 Status: todo
 
-### 3. To-do root cause and empty state — status: todo
+### 3. To-do root cause and empty state — status: doing
 Goal: today's to-dos show for planned sessions (D8); root cause written up for the PR.
 Files: src/lib/planner/apply.ts (fallback writes a todo per session, nothing else), src/lib/todos/index.ts (getTodayView: skip skipped/moved sessions, keep sessions with zero todos, add Canvas assignments due today ET), src/components/todo/helpers.ts, todo-view.tsx, group-header.tsx, quick-add.tsx (per-session add, "Due today" group, empty state), src/app/(app)/todo/page.tsx; tests/goals/todos-today.test.ts (new), tests/planner/todo-fallback.test.ts (new), tests/goals/todo-ui.test.tsx (update the empty-group assertion that encoded the bug).
 Accept:
 - AC-3.1 Given the deterministic fallback plans 2 sessions for today, when it applies, then 2 todo rows exist linked to those sessions (failing test first reproduces 0).
 - AC-3.2 Given a today session with zero todos, when /todo renders, then the session group shows with an "Add a to-do" control for it; skipped and moved sessions do not show.
-- AC-3.3 Given a Canvas assignment due today 23:59 ET (and one due tomorrow), when getTodayView runs, then only today's appears in a "Due today" group with its link; the ET boundary holds at 00:30 ET and 23:30 ET.
+- AC-3.3 Given sessions starting at 00:30 ET and 23:30 ET today and one at 00:30 ET tomorrow (stored in UTC), when getTodayView runs, then exactly the two today sessions are returned with their todos.
 - AC-3.4 Given no sessions, no todos and no due items today, when /todo renders, then the empty state shows "Run planner now" and "Add a to-do".
 - AC-3.5 Given the change, then the report's FINDINGS include a 3-line root-cause summary for the PR body.
 Tests: tests/goals/todos-today.test.ts, tests/planner/todo-fallback.test.ts, tests/goals/todo-ui.test.tsx
@@ -117,7 +117,7 @@ Goal: prove it in a real browser on the busy-week fixture at both widths.
 Files: docs/screenshots/ui-calendar-todo/after-{week,day,detail,todo}-{desktop,phone}.png; fixes only inside step 4/5 Owns if the check finds a defect.
 Accept:
 - AC-6.1 With the seeded busy week at 1440x900 and 390x844: no two event chips' boxes intersect in the time grid (checked by script over getBoundingClientRect), every chip's text is ≥ 1 line visible, and clicking every chip in one busy day opens its detail (no blocked clicks).
-- AC-6.2 /todo shows today's sessions with to-dos and the Due today group.
+- AC-6.2 /todo shows today's sessions with their to-dos, including a session with no to-dos yet.
 - AC-6.3 kit-design:design-auditor finds no blocker (a11y, contrast in light and dark, focus states).
 - AC-6.4 after-*.png files exist for week, day, detail and todo at both widths.
 Tests: none
@@ -135,3 +135,5 @@ Status: todo
 ## Decisions log
 - Brief commit 48535ed was not on origin/main; cherry-picked onto sup-ui-calendar-todo (6fb2c6c).
 - inbox 2026-11-12T16:44:47Z: SCOPE+ Day view → step 5 and D9 (inside the brief's Owns).
+- inbox 2026-11-12T16:48:44Z: Canvas/email/maintenance to-dos deferred to planner-judgment → D8(c) dropped, AC-3.3 now covers the ET boundary only; group shape stays source-agnostic. Canvas items still show on the calendar (Due strip, step 2/4).
+- Batch 1 started (steps 1, 2, 3 in worktrees). Usage at start: 5h 16%, weekly 56%.
