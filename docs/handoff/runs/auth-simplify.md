@@ -22,7 +22,9 @@ Pre-flight: Basic Memory ok; orchestrator spawned coder + reviewer OK; gh auth o
 - No new deps, no secrets, no force-push, no push to main, no skipped gates. No real Google credentials; tests mock Google.
 
 ## Steps
-### 1. Remove the app's own 2FA; add signed-in devices — status: doing
+### 1. Remove the app's own 2FA; add signed-in devices — status: done
+branch: auth-step1
+Result: RED 294b710, GREEN cb46712 (tests unchanged since RED), reviewer + simplicity ran, VERDICT PASS (verifier). Merged 5fe291f. Out-of-Owns change accepted: src/lib/db/index.ts sorts auth-* migrations right after core-* (fresh DBs otherwise ran auth-0001 before core-0001). Nits left for Finish: stale mfa_verified_at in session.ts Row type; settings page and GET /api/auth/sessions sort differently.
 batch: 1
 Goal: Google sign-in creates a usable session directly; all TOTP/recovery/trusted-device code, pages, routes and tables are gone; Settings › Security lists and revokes signed-in sessions.
 Files: src/lib/auth/session.ts, src/lib/auth/{totp,recovery,trusted-devices}.ts (delete), src/lib/auth/origin.ts, src/app/api/auth/2fa/** (delete), src/app/api/auth/sessions/route.ts (new), src/app/api/auth/google/callback/route.ts (drop trusted-device / redirect to /calendar), src/app/2fa/** (delete), src/app/(app)/settings/**, src/proxy.ts, src/lib/db/migrations/auth-0001-drop-2fa.sql, tests.
@@ -43,7 +45,7 @@ Deps: none
 Owns: src/lib/auth/**, src/app/api/auth/**, src/app/2fa/**, src/app/(app)/settings/**, src/app/(app)/layout.tsx, src/proxy.ts, src/lib/db/migrations/auth-*, tests/core/auth*, tests/core/twofactor.test.ts, tests/core/fixups.test.ts, tests/core/fixups2.test.ts, tests/core/gate.test.tsx, tests/core/db.test.ts, and (per Q1) the 2FA assertions in tests/sync/google-oauth.test.ts, tests/sync/google-oauth-scopes.test.ts, tests/planner/api.test.ts, tests/planner/assistant.test.ts
 Status: todo
 
-### 2. Sign in with any linked Google account → same user — status: todo
+### 2. Sign in with any linked Google account → same user — status: doing
 batch: 2
 Goal: the sign-in callback resolves the user by linked Google `sub` first, then users.google_sub, then allowlist-create; linked accounts follow the owner's allowed status; accounts page says so.
 Files: src/app/api/auth/google/callback/route.ts, src/lib/auth/** (a small resolveSignInUser helper), src/app/(app)/accounts/account-card.tsx (one line), tests.
@@ -79,7 +81,7 @@ Verify: npx vitest run tests/core/legal-pages.test.tsx && npm run typecheck && n
 Deps: none
 Owns: src/app/privacy/**, src/app/terms/**, src/app/login/**, .env.example, tests/core/legal-pages.test.tsx
 branch: auth-step3
-Status: done, not merged (RED 3c5f1bb, lock checked; commit 461e224; reviewer + simplicity ran; privacy discloses the Assistant sends data to Anthropic; pages force-dynamic for SUPPORT_EMAIL)
+Status: done, merged 712c910 (RED 3c5f1bb, lock checked; commit 461e224; reviewer + simplicity ran; privacy discloses the Assistant sends data to Anthropic; pages force-dynamic for SUPPORT_EMAIL)
 
 ### 4. Docs — status: todo
 batch: 3
