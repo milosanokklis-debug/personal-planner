@@ -1,7 +1,7 @@
 import type { Db } from "@/lib/db";
 import { decrypt, encrypt } from "@/lib/crypto";
 
-export type TokenResult = { ok: true; token: string } | { ok: false; reason: string };
+export type TokenResult = { ok: true; token: string } | { ok: false; reason: string; kind?: "decrypt" };
 
 type Row = { access_token_enc: string | null; refresh_token_enc: string | null; expires_at: string | null };
 
@@ -16,6 +16,16 @@ function fail(db: Db, userId: string, accountId: string, status: string, reason:
   return { ok: false, reason };
 }
 
+const DECRYPT_REASON = "stored credentials could not be decrypted; reconnect this account";
+class StoredDecryptError extends Error {}
+function open(enc: string): string {
+  try {
+    return decrypt(enc);
+  } catch {
+    throw new StoredDecryptError();
+  }
+}
+
 /** A usable access token for the user's Google account, refreshing it when it expires within 60 s. Never throws. */
 export async function getAccessToken(db: Db, userId: string, accountId: string): Promise<TokenResult> {
   const row = db
@@ -24,14 +34,14 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
   if (!row) return { ok: false, reason: "not_found" };
   try {
     const exp = row.expires_at ? Date.parse(row.expires_at) : 0;
-    if (row.access_token_enc && exp > Date.now() + 60_000) return { ok: true, token: decrypt(row.access_token_enc) };
+    if (row.access_token_enc && exp > Date.now() + 60_000) return { ok: true, token: open(row.access_token_enc) };
     if (!row.refresh_token_enc) return fail(db, userId, accountId, "reauth", "no_refresh_token");
     const res = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "refresh_token",
-        refresh_token: decrypt(row.refresh_token_enc),
+        refresh_token: open(row.refresh_token_enc),
         client_id: process.env.GOOGLE_CLIENT_ID ?? "",
         client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
       }),
@@ -50,7 +60,11 @@ export async function getAccessToken(db: Db, userId: string, accountId: string):
       userId,
     );
     return { ok: true, token: body.access_token };
-  } catch {
+  } catch (e) {
+    if (e instanceof StoredDecryptError) {
+      fail(db, userId, accountId, "reauth", DECRYPT_REASON);
+      return { ok: false, reason: DECRYPT_REASON, kind: "decrypt" };
+    }
     return { ok: false, reason: "refresh_failed" };
   }
 }

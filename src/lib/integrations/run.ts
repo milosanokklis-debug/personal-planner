@@ -19,8 +19,8 @@ function add(into: Record<string, number>, from: Record<string, unknown>) {
 
 function mark(db: Db, userId: string, id: string, status: string, error: string | null, syncedAt: string | null) {
   db.prepare(
-    "UPDATE linked_accounts SET status=CASE WHEN ?='error' AND status='reauth' THEN 'reauth' ELSE ? END, last_error=?, last_sync_at=COALESCE(?, last_sync_at), updated_at=? WHERE id=? AND user_id=?",
-  ).run(status, status, error, syncedAt, new Date().toISOString(), id, userId);
+    "UPDATE linked_accounts SET status=CASE WHEN ?='error' AND status='reauth' THEN 'reauth' ELSE ? END, last_error=CASE WHEN ? IN ('error','reauth') AND status='reauth' THEN last_error ELSE ? END, last_sync_at=COALESCE(?, last_sync_at), updated_at=? WHERE id=? AND user_id=?",
+  ).run(status, status, status, error, syncedAt, new Date().toISOString(), id, userId);
 }
 
 async function syncOne(db: Db, userId: string, a: Acct, now: Date): Promise<Record<string, number>> {

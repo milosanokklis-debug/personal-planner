@@ -42,10 +42,30 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** fetchWithRetry drops the body, so a 403 is re-fetched once to tell quota errors (transient) from real denials. */
+async function isRateLimited(url: URL, init: RequestInit): Promise<boolean> {
+  try {
+    const b = (await (await fetch(url, init)).json()) as { error?: { status?: string; errors?: { reason?: string }[] } };
+    return (
+      b.error?.status === "RESOURCE_EXHAUSTED" ||
+      !!b.error?.errors?.some((x) => x.reason === "rateLimitExceeded" || x.reason === "userRateLimitExceeded")
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function get<T>(token: string, path: string, params: [string, string][] = []): Promise<T> {
   const url = new URL(BASE + path);
   for (const [k, v] of params) url.searchParams.append(k, v);
-  const res = await fetchWithRetry(url, { method: "GET", headers: { Authorization: `Bearer ${token}` } });
+  const init = { method: "GET", headers: { Authorization: `Bearer ${token}` } };
+  let res: Response;
+  try {
+    res = await fetchWithRetry(url, init);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 403 && (await isRateLimited(url, init))) throw new HttpError(429);
+    throw e;
+  }
   return (await res.json()) as T;
 }
 
@@ -133,6 +153,7 @@ export async function syncGmail(
   const failures: Record<string, number> = { ...(meta.failedMessages as Record<string, number> | undefined) };
   for (const id of ids) {
     if (stored.get(userId, accountId, id)) continue;
+    if ((failures[id] ?? 0) >= MAX_FAILS) continue;
     let m: Msg;
     try {
       m = await get<Msg>(token, `messages/${encodeURIComponent(id)}`, [
@@ -149,7 +170,7 @@ export async function syncGmail(
       const n = permanent ? (failures[id] ?? 0) + 1 : 0;
       if (permanent) failures[id] = n;
       // After MAX_FAILS consecutive failing runs, give up on this message so the cursor can advance.
-      if (permanent && n >= MAX_FAILS) delete failures[id];
+      if (permanent && n >= MAX_FAILS) failures[id] = n;
       else {
         failed++;
         lastError = e;
