@@ -16,7 +16,7 @@ Note: the brief only existed on branch claude/gracious-hamilton-634c88 (commit f
 - No new deps, no secrets, no real model calls in tests, no force-push, no push to main, no skipped gates.
 
 ## Steps
-### 1. Hermetic spawn helper, tests, docs — status: todo
+### 1. Hermetic spawn helper, tests, docs — status: done (2d6a71a)
 Goal: every backend `claude` spawn is hermetic, proven by tests; login path and live check documented.
 Files: src/lib/agent/cli/index.ts, tests/planner/agent-cli-isolation.test.ts, docs/agent.md, Dockerfile, docker-compose.yml, .env.example, scripts/agent-isolation-check.mjs.
 Accept:
@@ -34,7 +34,7 @@ Verifier: independent
 Verify: npm run typecheck && npx vitest run tests/planner/agent-cli tests/planner/assistant tests/planner/docker && scripts/verify.sh --only syntax
 Deps: none
 Owns: src/lib/agent/cli/**, tests/planner/agent-cli-isolation.test.ts, docs/agent.md, Dockerfile, docker-compose.yml, .env.example, scripts/agent-isolation-check.mjs
-Status: todo
+Status: done (2d6a71a)
 
 ## Decisions log
 - 2026-11-12: single step: one spawn function plus tests and docs; splitting would only add handoffs. Tier sonnet.
