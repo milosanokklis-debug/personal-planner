@@ -67,21 +67,28 @@ describe("AC-3.1 runner with the fake CLI", () => {
     expect(val("--model")).toBe("sonnet");
     expect(val("--output-format")).toBe("json");
 
-    const agents = JSON.parse(val("--agents")) as Record<string, { model: string; description?: string; prompt?: string }>;
+    const agents = JSON.parse(val("--agents")) as Record<string, { model: string; description?: string; prompt?: string; tools?: string[] }>;
     const defs = Object.values(agents);
     expect(defs.length).toBeGreaterThan(0);
-    expect(defs.some((d) => d.model === "haiku")).toBe(true);
+    const haiku = defs.filter((d) => d.model === "haiku");
+    expect(haiku.length).toBeGreaterThan(0);
+    // The haiku subagent itself has no tools (key absent or empty array).
+    for (const d of haiku) expect(d.tools ?? []).toEqual([]);
 
-    // Tools: either all built-ins disabled (--tools "") or the dangerous ones explicitly denied.
-    const banned = ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch"];
+    // Main agent: only Task/Agent may be enabled (--tools Task), or every dangerous tool is denied.
+    // `--tools ""` is wrong: it also disables Task, so the subagent could not be called.
+    const banned = ["Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Glob", "Grep", "WebFetch", "WebSearch"];
+    const list = (flags: string[]) => args.flatMap((a, i) => (flags.includes(a) ? (args[i + 1] ?? "").split(/[ ,]+/).filter(Boolean) : []));
     const toolsIdx = args.indexOf("--tools");
     if (toolsIdx >= 0) {
-      expect(args[toolsIdx + 1]).toBe("");
+      const tools = list(["--tools"]);
+      expect(tools.length).toBeGreaterThan(0);
+      for (const t of tools) expect(["Task", "Agent"]).toContain(t);
     } else {
-      const denied = args.flatMap((a, i) => (a === "--disallowedTools" || a === "--disallowed-tools" ? args[i + 1].split(/[ ,]+/) : []));
+      const denied = list(["--disallowedTools", "--disallowed-tools"]);
       for (const t of banned) expect(denied).toContain(t);
     }
-    const allowed = args.flatMap((a, i) => (a === "--allowedTools" || a === "--allowed-tools" ? args[i + 1].split(/[ ,]+/) : []));
+    const allowed = list(["--allowedTools", "--allowed-tools"]);
     for (const t of banned) expect(allowed.some((a) => a.startsWith(t))).toBe(false);
     expect(allowed.some((a) => a.startsWith("mcp__"))).toBe(false);
     expect(args).toContain("--strict-mcp-config");
@@ -110,14 +117,33 @@ describe("AC-3.2 invalid plans give a typed error and never throw", () => {
     expect(r.error?.length).toBeGreaterThan(0);
   };
 
-  it("AC-3.2 validatePlan rejects wrong types, overlong text, 6 memories", () => {
+  it("AC-3.2 validatePlan rejects overlong text and 6 memories", () => {
     const p = fixtureJson("overlong-text.json") as { sessions: { add: { title: string }[] } };
     expect(p.sessions.add[0].title.length).toBeGreaterThan(120);
     expect((fixtureJson("too-many-memories.json") as { memories: unknown[] }).memories).toHaveLength(6);
     expect(() => JSON.parse(fixtureText("malformed.json"))).toThrow();
-    for (const f of ["wrong-types.json", "overlong-text.json", "too-many-memories.json"]) {
+    for (const f of ["overlong-text.json", "too-many-memories.json"]) {
       expectTypedError(validatePlan(fixtureJson(f)) as never);
     }
+  });
+
+  it("AC-3.2 validatePlan rejects each single wrong-typed or malformed field", () => {
+    const base = fixtureJson("valid-plan.json") as Record<string, unknown>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mut = (f: (p: Record<string, any>) => void) => {
+      const p = structuredClone(base);
+      f(p);
+      return validatePlan(p) as never;
+    };
+    expectTypedError(mut((p) => (p.sessions.add[0].goal_id = "7")));
+    expectTypedError(mut((p) => (p.sessions.add[0].title = 42)));
+    expectTypedError(mut((p) => (p.sessions.add[0].start = "not-a-date")));
+    expectTypedError(mut((p) => (p.sessions.add[0].todos[0].priority = "high")));
+    expectTypedError(mut((p) => (p.memories[0].kind = "rumor")));
+    expectTypedError(mut((p) => (p.sessions.move = [{ session_id: "1", start: "2026-11-17T09:00:00.000Z" }])));
+    expectTypedError(mut((p) => (p.sessions.move = [{ session_id: 1 }])));
+    expectTypedError(mut((p) => (p.sessions.drop = [{}])));
+    expectTypedError(mut((p) => (p.sessions.drop = [5])));
   });
 
   it("AC-3.2 validatePlan rejects non-objects without throwing", () => {
@@ -145,9 +171,17 @@ describe("AC-3.2 invalid plans give a typed error and never throw", () => {
     expectTypedError(mut((p) => (p.sessions.add[0].todos[0].source_ref = { type: "sms", id: "1" })));
   });
 
-  it("AC-3.2 runClaude returns a typed error for each bad fixture", async () => {
+  it("AC-3.2 runClaude returns a typed error for each bad fixture (result text envelope)", async () => {
     for (const f of bad) {
       setEnv({ FAKE_CLAUDE_FIXTURE: f });
+      const r = await runClaude({ bin: FAKE, context });
+      expectTypedError(r as never);
+    }
+  });
+
+  it("AC-3.2 runClaude returns a typed error for bad fixtures via structured_output", async () => {
+    for (const f of ["wrong-types.json", "overlong-text.json", "too-many-memories.json"]) {
+      setEnv({ FAKE_CLAUDE_FIXTURE: f, FAKE_CLAUDE_ENVELOPE: "structured" });
       const r = await runClaude({ bin: FAKE, context });
       expectTypedError(r as never);
     }
@@ -169,6 +203,16 @@ describe("AC-3.3 failures return an error result and kill the child", () => {
     expect(existsSync(argsFile)).toBe(true); // the child really ran
     expect(r.ok).toBe(false);
     expect((r as { error: string }).error).not.toBe("not implemented");
+  });
+
+  it("AC-3.3 exit 0 but envelope is_error true", async () => {
+    const argsFile = join(tmp, "args.json");
+    setEnv({ FAKE_CLAUDE_MODE: "is-error", FAKE_CLAUDE_ARGS_FILE: argsFile });
+    const r = await runClaude({ bin: FAKE, context });
+    expect(existsSync(argsFile)).toBe(true);
+    expect(r.ok).toBe(false);
+    expect((r as { error: string }).error).not.toBe("not implemented");
+    expect((r as { error: string }).error.length).toBeGreaterThan(0);
   });
 
   it("AC-3.3 hang past timeout: error result and child is killed", async () => {

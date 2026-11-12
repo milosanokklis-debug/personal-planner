@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fake `claude -p --output-format json`. Never calls a model.
 // Env: FAKE_CLAUDE_FIXTURE (file in this dir, default valid-plan.json), FAKE_CLAUDE_MODE
-// (exit-nonzero | hang), FAKE_CLAUDE_ENVELOPE (result | structured), FAKE_CLAUDE_ARGS_FILE,
+// (exit-nonzero | hang | is-error), FAKE_CLAUDE_ENVELOPE (result | structured), FAKE_CLAUDE_ARGS_FILE,
 // FAKE_CLAUDE_STDIN_FILE, FAKE_CLAUDE_PID_FILE.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +23,13 @@ if (env.FAKE_CLAUDE_MODE === "exit-nonzero") {
 if (env.FAKE_CLAUDE_MODE === "hang") {
   setInterval(() => {}, 1000);
   await new Promise(() => {});
+}
+
+if (env.FAKE_CLAUDE_MODE === "is-error") {
+  process.stdout.write(
+    JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, result: "fake claude: failed", session_id: "0" }) + "\n",
+  );
+  process.exit(0);
 }
 
 const dir = dirname(fileURLToPath(import.meta.url));
