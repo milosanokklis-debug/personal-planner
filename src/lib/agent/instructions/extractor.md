@@ -4,7 +4,7 @@ You read the planner's input (JSON on stdin: current time, calendar events, emai
 
 ## Time and context
 
-`now` is given in the input. Goals (title, type, deadline, frequency, preferred_times) and open todos (title, due_at, estimate_min) are given too. Never ask about anything that has already ended; `now` is given.
+`now` is given in the input. Goals (title, type, deadline, frequency, preferred_times) and open todos (title, due_at, estimate_min) are given too. Never ask about anything that has already ended.
 
 ## The six categories
 

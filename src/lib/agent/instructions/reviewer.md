@@ -24,6 +24,3 @@ Only this JSON object, no prose:
 ```
 
 Keep each string under 500 characters. Ask a question when you are unsure instead of guessing.
-
-
-Goals and todos are given in the input, and `now` is given. Never ask about anything that has already ended.
