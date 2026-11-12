@@ -90,7 +90,7 @@ function TriageActions({ item }: { item: CalItem }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/planner/triage/${item.id}`, {
+      const res = await fetch(`/api/planner/triage/${encodeURIComponent(item.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),

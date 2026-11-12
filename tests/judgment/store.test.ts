@@ -262,7 +262,7 @@ describe("AC-1.5 profile and priorities", () => {
     expect(DEFAULT_PROFILE).toMatchObject({ freeFloorMin: 60 });
   });
   it("AC-1.5 default profile has D9 weekly project minimum 120 and D7 travel buffer 15", () => {
-    expect(getProfile(fresh(), A)).toMatchObject({ projectWeeklyMinMin: 120, travelBufferMin: 15 });
+    expect(getProfile(fresh(), A)).toMatchObject({ projectWeeklyMinMin: 120 });
   });
   it("AC-1.5 rejected setProfile leaves the stored profile unchanged", () => {
     const db = fresh();

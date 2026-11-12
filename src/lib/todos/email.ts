@@ -1,7 +1,7 @@
 import type { Db } from "@/lib/db";
 import type { Extraction } from "@/lib/agent/extractor";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { normalizeTitle } from "@/lib/triage/store";
+import { listRules, normalizeTitle } from "@/lib/triage/store";
 
 type Task = Extraction["tasks"][number];
 type EmailRow = { id: string; sender: string | null; subject: string | null; snippet: string | null; extracted: string | null; link_url: string | null };
@@ -31,13 +31,15 @@ const day = (s: string | null) => (s ? s.slice(0, 10) : null);
 export function createEmailTodos(db: Db, userId: string, tasks?: Extraction["tasks"]): string[] {
   const emails = new Map((db.prepare("SELECT id, sender, subject, snippet, extracted, link_url FROM email_items WHERE user_id=?")
     .all(userId) as EmailRow[]).map((e) => [e.id, e]));
-  const list = tasks ?? fallbackTasks([...emails.values()]);
+  const noise = new Set(listRules(db, userId).filter((r) => r.sender && r.class === "noise").map((r) => r.sender!.trim()));
+  const muted = (e: EmailRow) => !!e.sender && noise.has(e.sender.trim());
+  const list = tasks ?? fallbackTasks([...emails.values()].filter((e) => !muted(e)));
   const existing = db.prepare("SELECT source, source_ref, title, due_at FROM todos WHERE user_id=?")
     .all(userId) as { source: string; source_ref: string | null; title: string; due_at: string | null }[];
   const created: string[] = [];
   for (const t of list) {
     const email = emails.get(t.ref.split("#")[0]);
-    if (email && skipForTask(email)) continue;
+    if (email && (skipForTask(email) || muted(email))) continue;
     if (existing.some((x) => x.source === t.source && x.source_ref === t.ref)) continue;
     const title = normalizeTitle(t.title);
     const dup = existing.some((x) => {

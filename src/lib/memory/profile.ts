@@ -8,7 +8,6 @@ type Profile = {
   freeFloorMin: number;
   bestHours: { start: string; end: string };
   projectWeeklyMinMin?: number;
-  travelBufferMin?: number;
   [k: string]: unknown;
 };
 
@@ -25,7 +24,6 @@ export const DEFAULT_PROFILE: Profile = {
   freeFloorMin: 60,
   bestHours: { start: "09:00", end: "12:00" },
   projectWeeklyMinMin: 120,
-  travelBufferMin: 15,
 };
 
 type Obj = Record<string, unknown>;
@@ -55,7 +53,7 @@ function checkTimes(path: string, v: unknown): void {
   if (typeof v.minHours === "number" && v.minHours > 24) bad(`${path}.minHours`);
 }
 function validate(p: Obj): void {
-  for (const k of ["freeFloorMin", "projectWeeklyMinMin", "travelBufferMin"]) if (k in p && !nonNeg(p[k])) bad(k);
+  for (const k of ["freeFloorMin", "projectWeeklyMinMin"]) if (k in p && !nonNeg(p[k])) bad(k);
   if (typeof p.freeFloorMin === "number" && p.freeFloorMin > 1440) bad("freeFloorMin");
   if ("sleep" in p) checkTimes("sleep", p.sleep);
   if ("bestHours" in p) checkTimes("bestHours", p.bestHours);

@@ -60,7 +60,6 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
       bestEnd: str(best.end, d.bestHours.end as string),
       floor: num(p.freeFloorMin, d.freeFloorMin as number),
       project: num(p.projectWeeklyMinMin, d.projectWeeklyMinMin as number),
-      travel: num(p.travelBufferMin, d.travelBufferMin as number),
     };
     for (const m of MEALS) {
       const r = isObj(routines[m]) ? routines[m] : {};
@@ -86,7 +85,7 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const numeric = ["sleepMin", "floor", "project", "travel", ...MEALS.map((m) => `${m}Min`)];
+    const numeric = ["sleepMin", "floor", "project", ...MEALS.map((m) => `${m}Min`)];
     if (numeric.some((k) => !Number.isFinite(n(k)))) {
       setSaved(false);
       return setError("Enter a number in every minutes and hours field.");
@@ -97,7 +96,6 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
       freeFloorMin: n("floor"),
       bestHours: { start: v.bestStart, end: v.bestEnd },
       projectWeeklyMinMin: n("project"),
-      travelBufferMin: n("travel"),
     };
     for (const f of TEXT_FIELDS) {
       const text = v[f.key];
@@ -193,7 +191,6 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
               {timeField("bestEnd", "profile-best-end", "Best hours end")}
               {numField("floor", "profile-floor", "Free-time floor (minutes)")}
               {numField("project", "profile-project", "Project weekly minimum (minutes)")}
-              {numField("travel", "profile-travel", "Travel buffer (minutes)")}
             </div>
           </fieldset>
 

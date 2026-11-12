@@ -7,8 +7,11 @@ import { cn } from "@/lib/utils";
 import { isPriorityTodo, safeHttpUrl } from "./helpers";
 
 const DUE_FMT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
-const dueLabel = (t: TodoRow): string | null =>
-  t.due_at ? DUE_FMT.format(new Date(t.due_at)) : t.due ? DUE_FMT.format(new Date(`${t.due}T12:00:00Z`)) : null;
+const fmtDue = (v: string): string | null => {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : DUE_FMT.format(d);
+};
+const dueLabel = (t: TodoRow): string | null => (t.due_at ? fmtDue(t.due_at) : t.due ? fmtDue(`${t.due}T12:00:00Z`) : null);
 
 export function TodoItem({ todo, onToggle }: { todo: TodoRow; onToggle: (t: TodoRow) => void }) {
   const [open, setOpen] = React.useState(false);

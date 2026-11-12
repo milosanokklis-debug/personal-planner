@@ -32,7 +32,6 @@ const profile = {
   freeFloorMin: 60,
   bestHours: { start: "09:00", end: "12:00" },
   projectWeeklyMinMin: 120,
-  travelBufferMin: 15,
   school: "State U",
   program: "CS",
   job: "Barista",
@@ -49,7 +48,6 @@ describe("AC-7b.1 profile editor", () => {
     expect(val(/min(imum)? .*hours/i)).toBe("7");
     expect(val(/best hours start/i)).toBe("09:00");
     expect(val(/free.?time floor/i)).toBe("60");
-    expect(val(/travel buffer/i)).toBe("15");
     expect(val(/^school/i)).toBe("State U");
     expect(val(/program/i)).toBe("CS");
     expect(val(/^job/i)).toBe("Barista");
@@ -75,7 +73,6 @@ describe("AC-7b.1 profile editor", () => {
       expect(val(/lunch.*start/i)).toBe(d.routines.lunch.start);
       expect(val(/best hours end/i)).toBe(d.bestHours.end);
       expect(val(/free.?time floor/i)).toBe(String(d.freeFloorMin));
-      expect(val(/travel buffer/i)).toBe(String(d.travelBufferMin));
       expect(val(/project.*(weekly|min)/i)).toBe(String(d.projectWeeklyMinMin));
       unmount();
     }
@@ -84,7 +81,6 @@ describe("AC-7b.1 profile editor", () => {
   it("AC-7b.1 Save profile PUTs a partial JSON body and shows a status", async () => {
     render(<ProfileEditor initialProfile={profile} />);
     expect(screen.queryByRole("status")).toBeNull();
-    fireEvent.change(screen.getByLabelText(/travel buffer/i), { target: { value: "25" } });
     fireEvent.change(screen.getByLabelText(/^school/i), { target: { value: "Tech" } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -92,7 +88,6 @@ describe("AC-7b.1 profile editor", () => {
     expect(url).toBe("/api/planner/profile");
     expect(init.method).toBe("PUT");
     const body = JSON.parse(init.body);
-    expect(body.travelBufferMin).toBe(25);
     expect(body.school).toBe("Tech");
     expect((await screen.findByRole("status")).textContent).toMatch(/saved/i);
   });

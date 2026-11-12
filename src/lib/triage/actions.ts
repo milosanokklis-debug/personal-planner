@@ -23,8 +23,10 @@ export function skipAllLikeEvent(db: Db, userId: string, e: Ev): void {
     const title = normalizeTitle(e.title ?? "");
     if (title) {
       const cal = e.calendar_id || null;
-      const have = listRules(db, userId).some((r) => (r.calendarId || null) === cal && r.titleNorm === title && r.class === "noise");
-      if (!have) addRule(db, userId, { calendarId: cal, titleNorm: title, class: "noise", origin: "answer" });
+      const same = listRules(db, userId).find((r) => (r.calendarId || null) === cal && r.titleNorm === title && !r.sender);
+      if (same) {
+        if (same.class !== "noise") db.prepare("UPDATE triage_rules SET class='noise', origin='answer' WHERE id=? AND user_id=?").run(same.id, userId);
+      } else addRule(db, userId, { calendarId: cal, titleNorm: title, class: "noise", origin: "answer" });
       const all = db.prepare("SELECT id, title, \"start\", \"end\", calendar_id FROM events WHERE user_id=?").all(userId) as Ev[];
       for (const m of all) if ((m.calendar_id || null) === cal && normalizeTitle(m.title ?? "") === title) setEventClass(db, userId, m, "noise");
     }
@@ -37,5 +39,8 @@ export function skipAllLikeSender(db: Db, userId: string, emailId: string): void
   const r = db.prepare("SELECT sender FROM email_items WHERE id=? AND user_id=?").get(emailId, userId) as { sender: string | null } | undefined;
   const sender = r?.sender?.trim();
   if (!sender) return;
-  if (!listRules(db, userId).some((x) => x.sender === sender && x.class === "noise")) addRule(db, userId, { sender, class: "noise", origin: "answer" });
+  const same = listRules(db, userId).find((x) => x.sender === sender);
+  if (same) {
+    if (same.class !== "noise") db.prepare("UPDATE triage_rules SET class='noise', origin='answer' WHERE id=? AND user_id=?").run(same.id, userId);
+  } else addRule(db, userId, { sender, class: "noise", origin: "answer" });
 }
