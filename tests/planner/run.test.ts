@@ -709,4 +709,55 @@ describe("planner run", () => {
     expect(user).toHaveLength(picked.length);
     expect(det.filter((d) => user.some((u) => overlaps(d, u)))).toHaveLength(0);
   });
+
+  const addPlan = () => agent(plan({
+    add: [{ goal_id: 1, title: "Free slot", start: "2026-11-13T15:00:00.000Z", end: "2026-11-13T16:00:00.000Z", todos: [] }],
+  }));
+  const lastPlanner = (db: Db) => {
+    const r = db.prepare("SELECT summary FROM agent_runs ORDER BY rowid DESC LIMIT 1").get() as { summary: string };
+    return (JSON.parse(r.summary) as { planner: { status: string; summary?: Summary & { error?: string } } }).planner;
+  };
+
+  it("AC-4.3 during-run: a goal deleted mid-run drops the add; run stays ok with no error", async () => {
+    const db = setup();
+    goal(db);
+    addPlan();
+    const summary = await runDuring(db, () => { db.prepare("DELETE FROM goals").run(); });
+    const p = lastPlanner(db);
+    expect(p.status).toBe("ok");
+    expect(summary.error).toBeUndefined();
+    expect(sessions(db)).toHaveLength(0);
+    expect(summary.dropped).toHaveLength(1);
+  });
+
+  it("AC-4.3 during-run: a goal deactivated mid-run drops the add and creates no session", async () => {
+    const db = setup();
+    goal(db);
+    addPlan();
+    const summary = await runDuring(db, () => { db.prepare("UPDATE goals SET active=0").run(); });
+    expect(lastPlanner(db).status).toBe("ok");
+    expect(sessions(db)).toHaveLength(0);
+    expect(summary.dropped).toHaveLength(1);
+  });
+
+  it("AC-4.3 during-run: fallback creates no deterministic session for a goal deactivated mid-run", async () => {
+    process.env.FAKE_CLAUDE_MODE = "exit-nonzero";
+    const db = fallbackSetup();
+    await runDuring(db, () => { db.prepare("UPDATE goals SET active=0 WHERE kind='gym'").run(); });
+    expect(sessions(db).filter((x) => x.source === "deterministic")).toHaveLength(0);
+  });
+
+  it("AC-4.3 during-run: data the agent never saw (new goal/event mid-run) makes the next run not skipped", async () => {
+    const db = setup();
+    goal(db);
+    addPlan();
+    await runDuring(db, () => {
+      goal(db, { title: "Late goal" });
+      event(db, { start: "2026-11-14T12:00:00.000Z", end: "2026-11-14T13:00:00.000Z" });
+    });
+    rmSync(argsFile);
+    const second = await run(db, new Date(NOW.getTime() + 60_000));
+    expect(second.status).not.toBe("skipped");
+    expect(spawned()).toBe(true);
+  });
 });
