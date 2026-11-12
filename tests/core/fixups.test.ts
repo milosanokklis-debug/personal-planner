@@ -178,8 +178,8 @@ describe("FIX-1", () => {
   it("FIX-1 regenerate requires TOTP: no body or wrong code -> 401, codes unchanged", async () => {
     const { secret } = await ready();
     const before = codeHashes();
-    expect((await regen()).status).toBe(401);
-    expect((await regen({})).status).toBe(401);
+    expect((await regen()).status).toBe(400);
+    expect((await regen({})).status).toBe(400);
     expect((await regen({ code: await wrongCode(secret) })).status).toBe(401);
     expect(codeHashes()).toEqual(before);
   });

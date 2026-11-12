@@ -196,7 +196,7 @@ describe("FIX-6", () => {
   });
   const CODES = Array.from({ length: 10 }, (_, i) => `code-${i}-abcd`);
   async function open(fetchImpl: () => Promise<Response>) {
-    const fetchMock = vi.fn(fetchImpl);
+    const fetchMock = vi.fn<typeof fetch>(fetchImpl);
     vi.stubGlobal("fetch", fetchMock);
     const { SecuritySettings } = await import("@/app/(app)/settings/security/security-settings");
     render(createElement(SecuritySettings, { initialDevices: [] }));
