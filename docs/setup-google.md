@@ -1,0 +1,95 @@
+# Set up Google
+
+Sign-in and sync both use one Google OAuth web client. You make it once.
+
+## 1. Create a Cloud project
+
+1. Open https://console.cloud.google.com.
+2. Create a new project, or pick one you own.
+
+## 2. Turn on the APIs
+
+1. Go to APIs & Services, then Library.
+2. Enable **Gmail API**.
+3. Enable **Google Calendar API**.
+
+## 3. Set up Google Auth Platform
+
+1. Open Google Auth Platform.
+2. **Branding**: set an app name and your support email (you@example.com).
+3. **Audience**: choose **External**.
+4. **Data access**: add these scopes:
+   - `openid`
+   - `email`
+   - `https://www.googleapis.com/auth/gmail.readonly`
+   - `https://www.googleapis.com/auth/calendar.readonly`
+   - `https://www.googleapis.com/auth/calendar.events`
+5. On Audience, set the publishing status to **In production**.
+
+Do not leave it in Testing. In Testing mode, refresh tokens expire after 7 days and sync stops.
+
+Gmail is read-only. The app writes only to a calendar it creates, named "Planner".
+
+### The "Google hasn't verified this app" warning
+
+You will see this because the app is not verified. It is your own app, so this is expected.
+
+1. On the warning page, click **Advanced**.
+2. Click **Go to (app name) (unsafe)**.
+3. Approve the scopes.
+
+## 4. Create the OAuth client
+
+1. Go to Clients, then Create client.
+2. Type: **Web application**.
+3. Under Authorized redirect URIs, add BOTH URIs for every `APP_URL` you use.
+
+   Local:
+   - `http://localhost:3000/api/auth/google/callback`
+   - `http://localhost:3000/api/integrations/google/callback`
+
+   Server:
+   - `https://planner.example.com/api/auth/google/callback`
+   - `https://planner.example.com/api/integrations/google/callback`
+
+4. Save. Copy the client ID and secret.
+
+The first URI is for login. The second is for linking accounts.
+
+## 5. Set env vars
+
+```
+APP_URL=https://planner.example.com
+GOOGLE_CLIENT_ID=YOUR_CLIENT_ID
+GOOGLE_CLIENT_SECRET=YOUR_CLIENT_SECRET
+TOKEN_ENCRYPTION_KEY=YOUR_KEY   # openssl rand -base64 32
+ALLOWED_EMAILS=you@example.com
+```
+
+`APP_URL` must match the redirect URIs exactly. Restart the app after changes. Tokens are stored encrypted with `TOKEN_ENCRYPTION_KEY`.
+
+## 6. Link accounts
+
+1. Open the Accounts page.
+2. Click to link a Google account and approve the scopes.
+3. Repeat for each account. You can link several, including Workspace accounts.
+
+## 7. If a Workspace admin blocks the app
+
+Use the calendar's secret iCal address instead. This gives calendar events only, not Gmail.
+
+1. Open Google Calendar on the web.
+2. Settings, then click the calendar in the left list.
+3. Open **Integrate calendar**.
+4. Copy **Secret address in iCal format**.
+5. Paste it on the Accounts page.
+
+Treat this URL like a password. Anyone with it can read the calendar.
+
+## 8. Revoke access
+
+1. Open https://myaccount.google.com/permissions.
+2. Pick the app and choose **Delete all connections**.
+3. In the app, click **Unlink** on the Accounts page.
+
+For the iCal fallback, reset the secret address in Google Calendar and remove the feed in the app.
