@@ -21,3 +21,10 @@ export const itemTone = (item: SlottedItem): string =>
   isSession(item)
     ? "border-l-4 border-accent border-l-[#6f5ce6] bg-[#ddd6ff] text-[#1b1540]"
     : CAL_PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), CAL_PALETTE.length)) % CAL_PALETTE.length].className;
+
+type Triage = { triageClass?: string; kept?: boolean };
+
+/** Ask items are tentative (dashed); noise and unkept optional items are muted. */
+export const isTentative = (item: Triage): boolean => item.triageClass === "ask";
+export const isMuted = (item: Triage): boolean =>
+  item.triageClass === "noise" || (item.triageClass === "optional" && !item.kept);
