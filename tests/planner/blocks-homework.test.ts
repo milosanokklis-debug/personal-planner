@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { place, validate } from "@/lib/planner/place";
+import type { PlaceInput, PlaceResult, PlacedBlock, PlaceTask } from "@/lib/planner/place";
+import { addDays, zonedToUtc } from "@/lib/planner/slots";
+
+const TZ = "America/New_York";
+const L = (date: string, time: string) => new Date(zonedToUtc(date, time, TZ)).toISOString();
+const ms = (iso: string) => Date.parse(iso);
+const mins = (b: PlacedBlock) => (ms(b.end) - ms(b.start)) / 60000;
+
+type Item = { ref: string; title: string; minutes: number };
+const itemsOf = (b: PlacedBlock): Item[] => ((b as PlacedBlock & { items?: Item[] }).items ?? []);
+
+function mk(days: number, over: Partial<PlaceInput> = {}, start = "2026-03-02"): PlaceInput {
+  return {
+    window: { start: L(start, "00:00"), end: L(addDays(start, days), "00:00") },
+    tz: TZ,
+    now: L(start, "08:00"),
+    frozen: [], fixed: [], soft: [], routines: [], tasks: [], projects: [], periods: [],
+    profile: { bestHours: { start: "09:00", end: "12:00" }, freeFloorMin: 60 },
+    priorityRank: {}, estimateRatios: {}, bufferMin: 10,
+    ...over,
+  };
+}
+const task = (o: Partial<PlaceTask> & { ref: string }): PlaceTask => ({ title: o.ref, deadline: L("2026-03-06", "17:00"), estimateMin: 60, priority: 3, ...o });
+const school = (ref: string, estimateMin: number, o: Partial<PlaceTask> = {}) => task({ ref, estimateMin, area: "school", ...o });
+const taskBlocks = (r: PlaceResult) => r.blocks.filter((b) => b.category === "task");
+const sorted = (r: PlaceResult) => [...r.blocks].sort((a, b) => ms(a.start) - ms(b.start));
+const errors = (r: PlaceResult, i: PlaceInput) => validate(r, i).filter((v) => v.severity === "error");
+
+describe("AC-1.1 merged homework block", () => {
+  it("AC-1.1 three school tasks merge into fewer 'Homework time' blocks, at most 180 min, items sum to length", () => {
+    const input = mk(5, { tasks: [school("a", 60), school("b", 45), school("c", 45)] });
+    const r = place(input);
+    const tb = taskBlocks(r);
+    expect(tb.length).toBeGreaterThan(0);
+    expect(tb.length).toBeLessThan(3);
+    for (const b of tb) {
+      expect(mins(b)).toBeLessThanOrEqual(180);
+      expect(b.title).toBe("Homework time");
+      const items = itemsOf(b);
+      expect(items.length).toBeGreaterThan(0);
+      for (const it of items) expect(it.title).toBeTruthy();
+      expect(items.reduce((s, i) => s + i.minutes, 0)).toBe(mins(b));
+    }
+    const refs = new Set(tb.flatMap((b) => itemsOf(b).map((i) => i.ref)));
+    expect([...refs].sort()).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("AC-1.2 recovery after merged block", () => {
+  it("AC-1.2 a 'recovery' free block follows a merged block, no overlaps, validate has no error", () => {
+    const input = mk(5, { tasks: [school("a", 60), school("b", 45), school("c", 45)] });
+    const r = place(input);
+    const s = sorted(r);
+    const merged = s.filter((b) => b.category === "task" && itemsOf(b).length > 1);
+    expect(merged.length).toBeGreaterThan(0);
+    for (const m of merged) {
+      const next = s[s.indexOf(m) + 1];
+      expect(next?.category).toBe("free");
+      expect(next?.label).toBe("recovery");
+      expect(ms(next.start)).toBe(ms(m.end));
+    }
+    for (let i = 1; i < s.length; i++) expect(ms(s[i].start)).toBeGreaterThanOrEqual(ms(s[i - 1].end));
+    expect(errors(r, input)).toEqual([]);
+  });
+});
+
+describe("AC-1.3 non-school task", () => {
+  it("AC-1.3 a single kind 'job' task is titled 'Task time' with one item", () => {
+    const r = place(mk(5, { tasks: [task({ ref: "j", kind: "job", estimateMin: 60 })] }));
+    const tb = taskBlocks(r);
+    expect(tb.length).toBeGreaterThan(0);
+    expect(tb[0].title).toBe("Task time");
+    expect(itemsOf(tb[0])).toHaveLength(1);
+    expect(itemsOf(tb[0])[0].ref).toBe("j");
+  });
+});
+
+describe("AC-1.4 cap at 180 min", () => {
+  it("AC-1.4 6 h of school tasks: no block over 180 min, total task minutes equal the estimates, blocks are merged", () => {
+    const input = mk(5, { tasks: [school("a", 120), school("b", 120), school("c", 120)] });
+    const r = place(input);
+    const tb = taskBlocks(r);
+    for (const b of tb) expect(mins(b)).toBeLessThanOrEqual(180);
+    expect(tb.reduce((s, b) => s + mins(b), 0)).toBe(360);
+    expect(tb.some((b) => itemsOf(b).length > 1)).toBe(true);
+    expect(tb.every((b) => itemsOf(b).length > 0)).toBe(true);
+  });
+});
+
+describe("AC-1.5 deadlines", () => {
+  it("AC-1.5 every item ends before its deadline and validator reports no task-past-deadline", () => {
+    const dl = L("2026-03-04", "17:00");
+    const input = mk(5, { tasks: [school("a", 60, { deadline: dl }), school("b", 45, { deadline: dl }), school("c", 45, { deadline: dl })] });
+    const r = place(input);
+    const tb = taskBlocks(r);
+    expect(tb.some((b) => itemsOf(b).length > 0)).toBe(true);
+    for (const b of tb) {
+      expect(itemsOf(b).length).toBeGreaterThan(0);
+      expect(ms(b.end)).toBeLessThanOrEqual(ms(dl));
+    }
+    expect(validate(r, input).filter((v) => v.code === "task-past-deadline")).toEqual([]);
+  });
+});
