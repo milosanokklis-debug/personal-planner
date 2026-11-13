@@ -136,12 +136,12 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const { result, errors, notes, widened } = pv;
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
-    // No plan is written and planner_state is not saved, so the next run looks again (answered-question replans are kept).
-    // Already saved before this point: extraction results, conflict notes and decisions (hideConflictingEvents, in one
-    // transaction), and overflow decisions (chooseDrops saves each at once; a stored one is only reused). The weekly copy is undone above.
+    // Not saved: the plan (no sessions written) and planner_state, so the next run looks again. The weekly copy is undone above.
+    // Already saved before this point and kept: extraction results, conflict notes and decisions (hideConflictingEvents, in one
+    // transaction), and overflow decisions (chooseDrops saves each as it is made).
     return {
       status: "error",
-      summary: { error: `plan failed validation; nothing new was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
+      summary: { error: `plan failed validation; no plan was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
     };
   }
   warnings.push(...notes.map((v) => v.text));
@@ -297,8 +297,8 @@ async function chooseDrops(db: Db, uid: string, now: Date, input: PlaceInput, ru
   if (options.length < 2) return rule;
   const key = `overflow:${options.map((o) => o.id).sort().join("|")}`;
   const pick = (await decide(db, uid, now, key, "overflow", options, run, (id) => {
-    const n = without(id.slice("event:".length)).pv.result.atRisk.length;
-    return n < base.atRisk.length && n <= rule.pv.result.atRisk.length;
+    const pv = without(id.slice("event:".length)).pv;
+    return pv.errors.length === 0 && pv.result.atRisk.length < base.atRisk.length && pv.result.atRisk.length <= rule.pv.result.atRisk.length;
   }))?.choice;
   return pick ? without(pick.slice("event:".length)) : rule;
 }

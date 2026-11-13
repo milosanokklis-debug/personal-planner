@@ -87,7 +87,7 @@ export async function hideConflictingEvents(db: Db, uid: string, now: Date, wind
         if (hidden.has(a.id) || hidden.has(b.id) || !(ms(a.start) < ms(b.end) && ms(b.start) < ms(a.end))) continue;
         // Rule order: earlier-created, then longer, then id.
         const [first, second] = [a, b].sort((x, y) => x.created_at.localeCompare(y.created_at) || (ms(y.end) - ms(y.start)) - (ms(x.end) - ms(x.start)) || x.id.localeCompare(y.id));
-        const duplicate = a.title === b.title && ms(a.start) === ms(b.start) && ms(a.end) === ms(b.end) && a.calendar_id !== b.calendar_id;
+        const duplicate = !!a.title?.trim() && a.title === b.title && ms(a.start) === ms(b.start) && ms(a.end) === ms(b.end) && a.calendar_id !== b.calendar_id;
         if (duplicate) {
           hide(second, first, `duplicate of ${label(first)} (same title and time on another calendar)`);
           continue;

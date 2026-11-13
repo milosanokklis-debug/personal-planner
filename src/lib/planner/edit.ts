@@ -13,10 +13,11 @@ const daysOf = (db: Db, userId: string, ...iso: string[]) => {
   return [...new Set(iso.map((t) => localDate(Date.parse(t), tz)))].sort();
 };
 
-/** Move/rename a planned session; it becomes the user's own, locked block. Unknown ids and tombstones give null. */
-export function applyEdit(db: Db, userId: string, id: string, e: { start: string; end: string; title?: string }): Edited | null {
+/** Move/rename a planned session; it becomes the user's own, locked block. Unknown ids and tombstones give null; "conflict" = done/missed, left untouched. */
+export function applyEdit(db: Db, userId: string, id: string, e: { start: string; end: string; title?: string }): Edited | "conflict" | null {
   const r = own(db, userId, id);
   if (!r || r.status === "skipped") return null;
+  if (r.status !== "planned") return "conflict";
   db.prepare(
     `UPDATE planned_sessions SET "start" = ?, "end" = ?, title = COALESCE(?, title), locked = 1, source = 'user', updated_at = ? WHERE id = ? AND user_id = ?`,
   ).run(e.start, e.end, e.title ?? null, new Date().toISOString(), id, userId);

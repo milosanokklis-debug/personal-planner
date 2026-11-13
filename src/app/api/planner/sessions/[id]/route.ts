@@ -29,12 +29,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (b instanceof Response) return b;
   const range = parseRange(b.start, b.end);
   if (!range) return json({ error: "invalid-times" }, 400);
+  if (range.a < Date.now()) return json({ error: "past-times" }, 400);
   let title: string | undefined;
   if (b.title !== undefined) {
     title = typeof b.title === "string" ? b.title.trim() : "";
     if (title.length < 1 || title.length > 120) return json({ error: "invalid-title" }, 400);
   }
   const r = applyEdit(getDb(), user.id, id, { start: new Date(range.a).toISOString(), end: new Date(range.z).toISOString(), title });
+  if (r === "conflict") return json({ error: "not-editable" }, 409);
   if (!r) return json({ error: "not-found" }, 404);
   await after(user, r);
   return json({ id });
