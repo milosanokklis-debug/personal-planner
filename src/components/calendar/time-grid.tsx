@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 
+import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
 import { EventChipButton, MoreButton } from "@/components/calendar/event-detail";
 import { calHref, dayLabel, dayNumber, weekdayShort } from "@/components/calendar/format";
 import { ItemChip } from "@/components/calendar/item-chip";
@@ -188,7 +189,7 @@ export function TimeGrid({
                 }}
               >
                 {d.timed.map((p) => {
-                  const isFree = p.item.category === "free";
+                  const isFree = isQuiet(blockTypeOf(p.item).id);
                   const geom = {
                     top: p.topPx,
                     height: p.heightPx,

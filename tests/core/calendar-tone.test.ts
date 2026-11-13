@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { sourceColorIndex, type SlottedItem } from "@/components/calendar/format";
+import { type SlottedItem } from "@/components/calendar/format";
+import { blockTypeOf } from "@/components/calendar/block-type";
 import * as tone from "@/components/calendar/tone";
 
 const { itemTone } = tone;
@@ -63,13 +64,58 @@ describe("AC-2.3 tone mapping", () => {
     expect(c).toContain("border-l-4");
     expect(c).toContain(`bg-[${sessionTone()?.fill}]`);
   });
-  it("AC-2.3 calendar ids map to their palette slot className", () => {
-    const p = palette();
+  it("AC-2.3 obligation events map to their title-hashed palette slot className", () => {
+    const ob = (tone as unknown as { OB_PALETTE?: { className: string }[] }).OB_PALETTE;
+    expect(ob).toBeDefined();
+    const [a, b] = ["Job1", "Job2"];
+    const [ca, cb] = [itemTone({ ...ev("cal-1"), title: a }), itemTone({ ...ev("cal-1"), title: b })];
+    expect(ob?.some((e) => ca.includes(e.className))).toBe(true);
+    expect(ob?.some((e) => cb.includes(e.className))).toBe(true);
+    expect(ca).not.toBe(cb);
+  });
+});
+
+describe("AC-4.2 neutral event tone", () => {
+  it("AC-4.2 plain event is slate and not a palette fill; Job1 and Job2 differ", () => {
+    const plain = itemTone({ ...ev("cal-1"), title: "Dentist", triageClass: "ask" });
+    expect(plain).toContain("bg-[#3b4256]");
+    for (const e of palette() ?? []) expect(plain).not.toContain(e.className);
+    expect(itemTone({ ...ev("cal-1"), title: "Job1" })).not.toBe(itemTone({ ...ev("cal-1"), title: "Job2" }));
+  });
+});
+
+describe("obligation colour pool", () => {
+  const titles = ["Job1", "Job2", "Job 1", "Job 2", "Work", "Shift", "Internship"];
+  const obPalette = () => (tone as unknown as { OB_PALETTE?: { fill: string; text: string }[] }).OB_PALETTE;
+  const obTone = (title: string) => {
+    const type = blockTypeOf(item({ kind: "event", title }));
+    expect(type.id.startsWith("ob:")).toBe(true);
+    return tone.typeTone(type.id);
+  };
+
+  it("AC-6.1 obligation fill never equals a fixed type or event tone fill", () => {
+    expect(obPalette()).toBeDefined();
+    const others = ["homework", "class", "meal", "project", "exercise", "soft", "routine", "event"].map((id) => tone.typeTone(id).fill);
+    for (const t of titles) expect(others).not.toContain(obTone(t).fill);
+  });
+
+  it("AC-6.2 the seven titles get pairwise distinct fills with contrast >= 4.5", () => {
+    expect(obPalette()).toBeDefined();
+    const tones = titles.map(obTone);
+    expect(new Set(tones.map((t) => t.fill)).size).toBe(titles.length);
+    for (const t of tones) expect(contrast(t.text, t.fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("AC-6.2 OB_PALETTE has >= 6 unique accessible fills outside CAL_PALETTE", () => {
+    const p = obPalette();
     expect(p).toBeDefined();
-    const [a, b] = ["cal-1", "cal-2"];
-    const [ia, ib] = [sourceColorIndex(a, p?.length ?? 8), sourceColorIndex(b, p?.length ?? 8)];
-    expect(ia).not.toBe(ib);
-    expect(itemTone(ev(a))).toContain(p?.[ia].className);
-    expect(itemTone(ev(b))).toContain(p?.[ib].className);
+    expect(p!.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(p!.map((e) => e.fill)).size).toBe(p!.length);
+    const cal = palette()!.map((e) => e.fill);
+    for (const e of p!) {
+      expect(cal).not.toContain(e.fill);
+      expect(e.fill).not.toBe("#3b4256");
+      expect(contrast(e.text, e.fill)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

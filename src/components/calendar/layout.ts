@@ -1,3 +1,5 @@
+import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
+
 export type CalItem = {
   id: string;
   kind: "event" | "session";
@@ -222,9 +224,10 @@ export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay 
     const ce = Math.min(b, e);
     const topPx = ((etWall(cs) - wallBase) / HOUR_MS) * hourPx;
     const realPx = ((etWall(ce) - etWall(cs)) / HOUR_MS) * hourPx;
-    const heightPx = it.category === "free" ? realPx : Math.max(realPx, MIN_PX);
+    const quiet = isQuiet(blockTypeOf(it).id);
+    const heightPx = quiet ? realPx : Math.max(realPx, MIN_PX);
     const dayPx = 24 * hourPx;
-    (it.category === "free" ? backdrop : placed).push({
+    (quiet ? backdrop : placed).push({
       item: it, top: (topPx / dayPx) * 100, height: (heightPx / dayPx) * 100,
       lane: 0, lanes: 1, left: 0, width: 1, topPx, heightPx,
       continuesBefore: a < s, continuesAfter: b > e,

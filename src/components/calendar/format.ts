@@ -55,6 +55,3 @@ export function sourceColorIndex(key: string, size = 8): number {
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return h % size;
 }
-
-/** Key an item is coloured by: its calendar, else its source. */
-export const colorKeyOf = (i: CalItem): string => i.calendarId ?? i.source ?? i.kind;

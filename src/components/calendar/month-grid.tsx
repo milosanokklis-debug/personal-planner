@@ -1,10 +1,12 @@
 import Link from "next/link";
 
-import { calHref, dayLabel, dayNumber, groupByDay, isSession } from "@/components/calendar/format";
+import { blockTypeOf } from "@/components/calendar/block-type";
+import { calHref, dayLabel, dayNumber, groupByDay } from "@/components/calendar/format";
 import { MoreButton } from "@/components/calendar/event-detail";
 import { ItemChip } from "@/components/calendar/item-chip";
 import { monthGrid } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
+import { swatchFill } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -55,13 +57,9 @@ export function MonthGrid({ items, date, today, layer }: { items: CalItem[]; dat
                     {dayNumber(cell.date)}
                   </span>
                   <span className="flex items-center gap-0.5 sm:hidden" aria-hidden="true">
-                    {dayItems.slice(0, 3).map((it) =>
-                      isSession(it) ? (
-                        <span key={it.id} className="size-1.5 rounded-full border border-accent" />
-                      ) : (
-                        <span key={it.id} className="size-1.5 rounded-full bg-accent" />
-                      ),
-                    )}
+                    {dayItems.slice(0, 3).map((it) => (
+                      <span key={it.id} className="size-1.5 rounded-full" style={{ backgroundColor: swatchFill(blockTypeOf(it).id) }} />
+                    ))}
                   </span>
                 </Link>
                 <div className="hidden min-w-0 flex-col gap-0.5 sm:flex">
