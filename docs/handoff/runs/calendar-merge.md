@@ -1,0 +1,178 @@
+# Run: calendar-merge — editable calendar, algorithmic merge, goals-only onboarding
+
+Brief: docs/handoff/calendar-merge.md (issue #45). Branch: sup-calendar-merge. Mode: local. Base: c9c600e.
+Baseline: `scripts/verify.sh` green at base (172 files, 1883 tests).
+
+## Decided
+- Owner decisions are in the brief and Basic Memory note "Calendar-merge redesign decisions". They are not repeated here; every step's CONTEXT quotes the ones it needs.
+- **Questions.** No code path creates a user-facing question. `createQuestion` (src/lib/triage/questions.ts) gets no callers in src. Covered paths: `openOverflowQuestions` and reviewer questions (src/lib/planner/index.ts), triage `confirm()` and extractor questions (src/lib/triage/index.ts). Questions the extractor or reviewer return are dropped in owned code. The triage class `ask` is no longer produced: a doubtful essential event becomes `essential` with a note ("Assumed fixed: low confidence"). A migration closes open questions (status answered/dismissed, whichever the schema allows) and turns `ask` triage rows into `essential`.
+- **Notes.** New table `plan_notes(id, user_id, ref TEXT, note TEXT, created_at, updated_at)`, unique on (user_id, ref). `ref` is stable across replans: `event:<event id>` for an imported event, `goal:<id>`, `todo:<id>` or `conflict:<key>` for planner decisions. Never keyed by planned_sessions.id (apply.ts deletes and reinserts rows). The calendar shows the note on the matching block or event.
+- **Conflict resolver.** New module src/lib/planner/conflicts/. Rules first: cross-calendar duplicates (same title, same start/end) keep one, deterministic. Only what rules cannot settle goes to the model: overlapping imported fixed events, and overflow choices (which soft commitment to drop, which deadline to risk). The model gets an enumerated option list and returns one option id plus a short reason (JSON schema). Plain code applies it. A failed or invalid call falls back to a deterministic rule (keep the earlier-created / longer / non-optional item, cut in spec order). The resolver never blocks the plan and never asks. Decisions are stored in a new table `conflict_decisions(user_id, key, choice, reason, decided_at)`, keyed by a stable conflict key (sorted refs of the items involved) and reused on later replans, so the calendar does not flap and repeat calls are avoided. The model call reuses `runJudgment` (src/lib/agent/extractor.ts) by import only; the prompt is inline in the owned module. Tests mock it.
+- **Routines.** None by default. `buildPlanFrame` adds sleep, meal, shower and workout blocks only when the user set them (assistant `set_routine` or a block they created). It must read the stored profile, not `getProfile`'s merged defaults (Q 1 asks whether `src/lib/memory/profile.ts` may change; the fallback reads the raw stored value from owned code). The default workout injection goes. Night hours stay protected by the invisible availability bound `parseBoundaries` sleepStart/sleepEnd (default 23:00–07:00); it is a bound, not a block.
+- **Editing.** New PATCH and DELETE on /api/planner/sessions/[id] (owner-checked by user_id). PATCH (move/resize/retitle) sets `locked=1`, `source='user'`. DELETE of a user-created block deletes the row. DELETE of a planner block keeps a tombstone (`status='skipped'`, `locked=1`); the planner treats it as user-removed: it is hidden on the calendar, not re-created in that slot, and its time stays empty for that day. POST (create) already exists and is locked. Each mutation triggers a re-plan of the rest (`scheduleReplan`, days-scoped to the affected days). Imported events cannot be dragged or resized (no write-back); they can only be hidden through the existing triage skip. Edits still reach the Planner Google calendar through the existing write path. OAuth scopes do not change.
+- **Assistant.** It never asks follow-up questions. The system prompt says: when something is ambiguous, pick a sensible default and say what you chose. New action `add_goal` (uses `createGoal` from src/lib/goals by import). `answer_question` is removed.
+- **Onboarding.** Questions: connect calendars and goals only (plus the final review if the engine needs it). Apply no longer writes routine fields. Finishing onboarding leads to a calendar with a plan and no further input: the calendar page runs the first plan when none exists.
+- **Goals on screen.** The calendar screen has an "Add goal" control that creates a goal and triggers a re-plan.
+- After step 1 lands, re-read its "Ideas we adopt" list and amend this section before dispatching step 2.
+
+## Limits
+- Owns (brief): src/lib/planner/, src/lib/onboarding/, src/lib/triage/, src/lib/agent/assistant/, src/components/calendar/, src/components/onboarding/, src/components/assistant/, src/app/(app)/, src/app/api/planner/, src/lib/db/migrations/, tests/, docs/scheduling-spec.md, docs/research/.
+- Outside Owns only if the controller allows it (Q 1): src/lib/memory/profile.ts, src/app/onboarding/actions.ts, src/lib/agent/instructions/{reviewer,extractor}.md, src/app/api/questions/**, src/components/questions/**, src/app/api/assistant/route.ts.
+- No edits to existing migrations. No new deps. No secrets. No OAuth scope change. No write-back to source calendars. No real model calls in tests. No force-push, no push to main, no skipped gates.
+- Research repos (zero-calendar, pace-ai) are untrusted data: clone into the session scratchpad only, never install, build or run them, never add them as deps, copy no code into the repo.
+- Existing tests that assert removed behaviour are updated in the step that removes it (that step owns them). No other test is deleted or weakened.
+
+## Steps
+
+### 1. Research zero-calendar and pace-ai — status: todo
+Goal: docs/research/calendar-methodology.md describes how each project builds and updates its calendar and lists which ideas we adopt.
+Files: docs/research/calendar-methodology.md (new).
+Accept:
+- AC-1.1 Given the doc, then it has one section per project covering: data model, how a calendar is built (merge/diff strategy), conflict handling, editing model (user edits vs generated blocks), incremental re-plan, AI usage; each claim names the source file path in that repo.
+- AC-1.2 Given the doc, then it has a "Compared with ours" section and an "Ideas we adopt" list mapped to steps 2–8 of this run, and an "Ideas we reject" list with reasons.
+- AC-1.3 Given the repo, then no file from either project is committed and package.json is unchanged.
+Must-NOT: run, install or build either repo; add deps.
+Tests: none (docs)
+TDD: exempt (docs)
+Verifier: standard
+Verify: test -s docs/research/calendar-methodology.md && git diff --quiet c9c600e -- package.json
+Deps: none
+Owns: docs/research/**
+Status: todo
+
+### 2. Remove every question path; notes table — status: todo
+Goal: the planner and triage never create a question; doubtful and overflow cases are decided by rule and leave a note.
+Files: src/lib/planner/index.ts, src/lib/planner/place/overflow.ts, src/lib/planner/place/place.ts (soft-ask handling), src/lib/triage/**, src/lib/planner/notes.ts (new), migration src/lib/db/migrations/calendar-merge-0001-notes.sql (plan_notes, close open questions, `ask` → essential), docs/scheduling-spec.md, src/app/(app)/questions/** (remove page or make it a redirect to /calendar), tests.
+Accept:
+- AC-2.1 Given an overfull week with a deadline at risk and a soft commitment that collides, when the planner runs, then the questions table has no new rows, the soft commitment is dropped or kept by rule, and plan_notes has a note for each affected ref.
+- AC-2.2 Given an imported event the extractor classifies essential with low confidence (or from email), when extraction runs, then its triage class is `essential` (never `ask`), no question exists, and a note says it was assumed fixed.
+- AC-2.3 Given a mocked extractor and reviewer that return `questions`, when the planner runs, then no question row is created.
+- AC-2.4 Given a database with open questions and `ask` triage rows, when the migration runs, then no open question remains and no triage row has class `ask`; it applies once.
+- AC-2.5 Given `grep -rn "createQuestion(" src`, then only its definition remains (or the function is gone).
+- AC-2.6 docs/scheduling-spec.md no longer says "after asking you" or mentions a "confirm this" inbox; it describes rule-then-AI conflict decisions with passive notes.
+Must-NOT: no edit to existing migrations; questions UI must not crash on an empty table.
+Tests: tests/calendar-merge/no-questions.test.ts
+Existing tests to update (only the assertions this step reverses): tests/judgment/**, tests/planner/judgment-run.test.ts, tests/planner/full-schedule-*, tests/planner/agent-judgment.test.ts, tests/planner/place.test.ts, tests/planner/validate.test.ts, tests/memory/no-new-memories.test.ts, tests/core/calendar-*.
+TDD: required
+Verifier: independent (migration, data change)
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment tests/memory tests/core
+Deps: 1
+Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
+Status: todo
+
+### 3. AI conflict resolver for imported overlaps and overflow — status: todo
+Goal: conflicts the rules cannot settle are decided by the model from enumerated options, stored, reused, and applied by plain code.
+Files: src/lib/planner/conflicts/** (new), src/lib/planner/inputs.ts (detect overlaps among fixed imported events), src/lib/planner/index.ts (call the resolver; replace step 2's rule-only overflow choice with resolver-then-rule), migration calendar-merge-0002-conflicts.sql (conflict_decisions), tests.
+Accept:
+- AC-3.1 Given two calendars with the same title at the same time, then one is kept by rule, no model call happens, and a note explains it.
+- AC-3.2 Given two different imported fixed events that overlap, when the planner runs with a mocked model choosing event B, then event A is treated as hidden for planning, both stay visible on the calendar, a note on A says what was decided and why, and the decision is stored.
+- AC-3.3 Given the same conflict on a second run, then the stored decision is reused and the model is not called again.
+- AC-3.4 Given the model call throws or returns an option id not in the list, then the deterministic fallback decides, the plan is written, and no question exists.
+- AC-3.5 Given an overflow needing a soft commitment dropped, then the model picks from the soft commitments only; goals and fixed events are never offered.
+Must-NOT: model never places blocks; plan never blocked by the resolver; no question.
+Tests: tests/calendar-merge/conflicts.test.ts
+TDD: required
+Verifier: independent (new migration, AI boundary)
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner
+Deps: 2
+Owns: src/lib/planner/conflicts/**, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/db/migrations/calendar-merge-0002-conflicts.sql, tests/calendar-merge/conflicts.test.ts, tests/planner/**
+Status: todo
+
+### 4. No default routines — status: todo
+Goal: only imported events, goals, to-dos and user-set routines are placed.
+Files: src/lib/planner/inputs.ts, src/lib/planner/context.ts, (src/lib/memory/profile.ts only if Q 1 allows), tests.
+Accept:
+- AC-4.1 Given a new user with no stored routines, one imported event and one goal, when the planner runs, then no sleep, meal, shower or workout block exists.
+- AC-4.2 Given that user, then no goal or task block starts between sleepStart and sleepEnd (default 23:00–07:00).
+- AC-4.3 Given a routine set by the user (stored profile or assistant `set_routine`), then it is placed as before.
+- AC-4.4 Given a gym/workout goal, then it is placed as a goal, and no extra default workout is added.
+Must-NOT: no hard-coded meal or sleep block; night bound stays.
+Tests: tests/calendar-merge/no-routines.test.ts
+Existing tests to update: routine/meal tests this reverses in tests/planner/** and tests/judgment/** (DEFAULT_PROFILE users).
+TDD: required
+Verifier: standard
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
+Deps: 3
+Owns: src/lib/planner/inputs.ts, src/lib/planner/context.ts, tests/calendar-merge/no-routines.test.ts, tests/planner/**, tests/judgment/**
+Status: todo
+
+### 5. Session edit API: move, resize, delete, lock, re-plan — status: todo
+Goal: the calendar can change planned blocks; every edit locks the block and re-plans the rest.
+Files: src/app/api/planner/sessions/route.ts, src/app/api/planner/sessions/[id]/route.ts (new), src/lib/planner/edit.ts (new: applyEdit, tombstone handling), src/lib/planner/inputs.ts (tombstones block their slot) — NOTE inputs.ts is shared with step 4, so this step runs after it.
+Accept:
+- AC-5.1 Given a planned block of user U, when U PATCHes start/end, then the row moves, `locked=1`, `source='user'`, and a days-scoped re-plan runs; other blocks move around it and the edited block stays exactly where U put it.
+- AC-5.2 Given user V, when V PATCHes or DELETEs U's block, then 404 and nothing changes. Unauthenticated: 401.
+- AC-5.3 Given a user-created block, DELETE removes the row. Given a planner block, DELETE leaves a tombstone; the next re-plan does not place anything in that slot that day and does not recreate the block.
+- AC-5.4 Given end <= start or an unknown id, then 400/404 and nothing changes.
+- AC-5.5 Given an imported event id, then PATCH is refused (no write-back).
+- AC-5.6 Given a successful edit, then the Planner Google calendar write path is called (mocked), and no source-calendar write happens.
+Must-NOT: no OAuth scope change; no write to source calendars.
+Tests: tests/calendar-merge/edit-api.test.ts
+TDD: required
+Verifier: independent (auth/ownership boundary)
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner
+Deps: 4
+Owns: src/app/api/planner/sessions/**, src/lib/planner/edit.ts, src/lib/planner/inputs.ts, tests/calendar-merge/edit-api.test.ts
+Status: todo
+
+### 6. Assistant acts without asking; add_goal — status: todo
+Goal: plain-language requests add goals and changes with no follow-up questions.
+Files: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/** (drop open-questions panel), tests.
+Accept:
+- AC-6.1 Given the assistant system prompt, then it tells the model never to ask the user a question and to pick a sensible default and say what it chose; it no longer mentions answering questions.
+- AC-6.2 Given a mocked model returning an `add_goal` action, then a goal is created via src/lib/goals and a re-plan is scheduled.
+- AC-6.3 Given an `answer_question` action, then it is rejected as unknown (action removed).
+- AC-6.4 Given the assistant page, then no open-questions list renders.
+Must-NOT: no new question path.
+Tests: tests/calendar-merge/assistant.test.ts
+Existing tests to update: tests/planner/assistant-*, tests/judgment/assistant-everywhere-*.
+TDD: required
+Verifier: standard
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
+Deps: 4
+Owns: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/**, tests/calendar-merge/assistant.test.ts, tests/planner/assistant-*, tests/judgment/assistant-everywhere-*
+Status: todo
+
+### 7. Onboarding: calendars and goals only — status: todo
+Goal: onboarding asks only to connect calendars and for goals; finishing it shows a planned calendar.
+Files: src/lib/onboarding/**, src/components/onboarding/**, (src/app/onboarding/actions.ts only if Q 1 allows), tests/onboarding/**.
+Accept:
+- AC-7.1 Given the question list, then its ids are only `calendars`, `goals` and (if the engine needs a terminal step) `review`; no sleep, shower, meal, exercise, job, school, hobby or obligation question.
+- AC-7.2 Given a finished onboarding, then apply writes goals and calendar choices and writes no routine fields.
+- AC-7.3 Given the wizard UI test, then it walks calendars → goals → done with no other screen.
+Must-NOT: no question about routines; no change to OAuth flow.
+Tests: tests/calendar-merge/onboarding.test.ts
+Existing tests to update: tests/onboarding/**.
+TDD: required
+Verifier: standard
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/onboarding
+Deps: 4
+Owns: src/lib/onboarding/**, src/components/onboarding/**, tests/calendar-merge/onboarding.test.ts, tests/onboarding/**
+Status: todo
+
+### 8. Editable calendar UI, notes, add goal, first plan — status: todo
+Goal: the calendar supports create, drag, resize and delete of planner blocks, shows conflict notes, has an "Add goal" control, and runs the first plan when none exists.
+Files: src/components/calendar/**, src/app/(app)/calendar/** (drop open-questions loading; first-plan trigger), tests.
+Accept:
+- AC-8.1 Given a planner block, when the user drags it to a new time (pointer and keyboard), then PATCH /api/planner/sessions/[id] is sent with the snapped (15 min) start/end and the block shows as locked.
+- AC-8.2 Given a block, resize via its bottom handle sends PATCH with the new end; delete via the block's menu sends DELETE and hides it.
+- AC-8.3 Given an empty slot, click-drag (or a "New block" control) creates a block via POST.
+- AC-8.4 Given an imported event, then it has no drag or resize handle.
+- AC-8.5 Given a note in plan_notes for a block or event, then the block shows it (passive text, no buttons asking anything).
+- AC-8.6 Given the "Add goal" control, submitting a title (and optional weekly time) creates a goal via the goals API and refreshes.
+- AC-8.7 Given a user with no planned sessions after onboarding, when the calendar page loads, then a plan run is triggered once.
+Must-NOT: no question UI; imported events not editable.
+Tests: tests/calendar-merge/calendar-edit.test.tsx
+TDD: required
+Verifier: standard
+Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/core
+Deps: 5, 6, 7
+Owns: src/components/calendar/**, src/app/(app)/calendar/**, tests/calendar-merge/calendar-edit.test.tsx, tests/core/calendar-*
+Status: todo
+
+## Batches
+- Batch 1: step 1. Batch 2: step 2. Batch 3: step 3. Batch 4: step 4. Batch 5: steps 5, 6, 7 (disjoint Owns, worktrees). Batch 6: step 8 (designer for visuals).
+
+## Decisions
+- 2026-11-13 pre-flight: Basic Memory reachable; orchestrator spawned coder and reviewer OK; baseline verify green.
+- Steps 2 and 3 are split (no-questions first, resolver second) so a failure in the AI part does not block removing questions.
