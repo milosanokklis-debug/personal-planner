@@ -117,13 +117,11 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
-  // Inherit first, but never over an explicit rule hit: an answered row is never rewritten below, so this pass reads the decisions as they were before this run.
-  const all = loadUserEvents(db, userId);
-  const inherited = new Set(events.filter((e) => !hits.has(e.id) && inheritSeries(db, userId, e, all)).map((e) => e.id));
+  let all: UserEvent[] | undefined;
+  const writes: (() => void)[] = [];
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const e of sorted) {
-    if (inherited.has(e.id)) continue;
-    if (hits.has(e.id)) { writeRule(db, userId, e, hits.get(e.id)!); continue; }
+    if (hits.has(e.id)) { writes.push(() => writeRule(db, userId, e, hits.get(e.id)!)); continue; }
     const r = parseRaw(e);
     const title = normalizeTitle(e.title ?? "");
     const key = `${title}|${e.start}|${e.end}`;
@@ -131,7 +129,8 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
     seen.add(key);
     const theirs = r.organizer?.self === false;
     let c: Cls = "essential", reason = "unclear whether this matters", conf = 0.3, assumed = true;
-    const pick = (cc: Cls, rr: string, ff: number) => { [c, reason, conf, assumed] = [cc, rr, ff, false]; };
+    let hard = false;
+    const pick = (cc: Cls, rr: string, ff: number) => { [c, reason, conf, assumed] = [cc, rr, ff, false]; hard = ff >= 0.8; };
     if (r.status === "cancelled") pick("noise", "cancelled", 0.8);
     else if (myResponse(r) === "declined") pick("noise", "you declined", 0.8);
     else if (dup) pick("noise", "duplicate of an event on another calendar", 0.8);
@@ -139,9 +138,15 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
     else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) pick("essential", "matches your job (profile) shift", 0.7);
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) pick("essential", "class, work or exam", 0.7);
     else if (r.organizer?.self === true || myResponse(r) === "accepted") pick("essential", "you organise or accepted it", 0.7);
-    upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
-    if (assumed) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
+    // Hard facts (cancelled, declined, duplicate, someone else's hold) beat inheritance; keyword and organiser picks are guesses and yield to it.
+    if (!hard && inheritSeries(db, userId, e, (all ??= loadUserEvents(db, userId)))) continue;
+    writes.push(() => {
+      upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
+      if (assumed) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
+    });
   }
+  // Writes wait until every inheritance read is done, so decisions are read as they were before this run.
+  for (const w of writes) w();
 }
 
 /** Median actual/estimate per task kind from task_log (D8): needs 3 samples, clamped 0.5-2. */
