@@ -151,6 +151,24 @@ Owns: src/app/(app)/layout.tsx, src/app/(app)/settings/page.tsx, src/lib/onboard
 Status: done (batch 4; branch: ow-s5; RED 8bf0877, HEAD 2681a1b; TESTS-LOCKED checked)
 Note: it also changed tests/core/gate.test.tsx (outside Owns, 2 lines). GATE-1 now seeds a completed onboarding first, which the redirect needs, and the supervisor accepted that. For Finish: resetForRedo keeps current_step, so a redo opens on review; it should start at the first question.
 
+### 5b. End-to-end fixes: job arrays and redo start
+Goal: a user with a job can finish the wizard, and redo starts at the first question.
+Files: src/lib/profile/index.ts, src/app/onboarding/actions.ts (only if needed), tests/onboarding/e2e.test.ts
+- saveAnswer creates arrays for numeric path segments (jobs.0.mode builds jobs: [{mode}]); an existing object with numeric keys is converted to an array when read back, for rows that were already saved.
+- resetForRedo clears current_step, so the wizard opens at the first question with answers prefilled.
+- An end-to-end test drives the server actions answer() through finish() for a user with an in-person job, a hobby, a one-off goal and a calendar purpose (mock requireUser like the other action tests), then checks status completed, the job goal, and getUserProfile().jobs as an array.
+Accept:
+- AC-5b.1 Given answers saved via saveAnswer at jobs.0.name and jobs.0.mode, then getUserProfile().jobs is an array of length 1.
+- AC-5b.2 Given a wizard run to finish through the actions with one in-person job, then status is completed and a job goal exists.
+- AC-5b.3 Given a completed profile, after redoSetup the wizard's current question is the first question (sleep.wake) with its saved value prefilled.
+Tests: tests/onboarding/e2e.test.ts
+TDD: required
+Verifier: standard
+Verify: npx vitest run tests/onboarding && npx tsc --noEmit
+Deps: 5
+Owns: src/lib/profile/index.ts, src/app/onboarding/actions.ts, tests/onboarding/e2e.test.ts
+Status: doing (batch 5)
+
 ### 6. Screenshots and profile contract doc
 Goal: desktop and 390x844 screenshots of the wizard and a doc of the exported type for the PR.
 Files: docs/screenshots/onboarding-wizard/*.png, docs/profile.md
@@ -191,5 +209,6 @@ Status: todo
 - 2026-11-12 2b needs-decision. Two locked tests in engine.test.ts expect exercise.perWeek right after the meals, which AC-2b.1 changes. Decision: update those two expectations in their own test: commit. Also add exercise.unit to UserProfile, and apply chooses perDay or perWeek by unit (AC-2b.7, new red/green). A fresh orchestrator works on ow-s2b (RED 9556f5b, GREEN afd1486 so far).
 - 2026-11-12 The hook blocks edits in another agent's worktree, so the 2b follow-up never ran (it is not a failure). New plan: merge ow-s2b at afd1486 together with ow-s4 at the batch 3 merge. Then step 2c runs in this checkout: the two test expectations (engine.test.ts:138, :416, check :83) plus AC-2b.7 (exercise.unit).
 - 2026-11-12 Batch 3 merged plus the A3 timeout commit (HEAD 70620dd). Verify: 1644/1646; the only failures are the 2 expected engine.test expectations. Batch 4 = 2c ∥ 5.
+- 2026-11-12 Batch 4 merged (HEAD 41ee8c2) and pushed. Verify passed 1651/1651. The merge also added `redirect: vi.fn()` to the next/navigation mock in tests/judgment/questions-ui.test.tsx (outside Owns, needed for the layout redirect; accepted). The pre-push independent reviewer passed, but it flagged a major bug: job answers are saved as an object rather than an array, so finish throws. That becomes step 5b, together with redo starting at the review screen.
 - 2026-11-12 Batch 3 = 2b ∥ 4 (disjoint Owns). The UI renders questions generically by input kind, so 2b's new exercise.unit question needs no UI change.
 - 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
