@@ -38,6 +38,8 @@ export const QUESTIONS: Record<string, Question> = Object.fromEntries(
     q("meals.lunch.minutes", "minutes", "How many minutes does lunch take?"),
     q("meals.dinner", "time", "When do you have dinner?", { allowDontCare: true }),
     q("meals.dinner.minutes", "minutes", "How many minutes does dinner take?"),
+    q("exercise.unit", "choice", "Do you plan exercise per day or per week?", { skippable: true, options: opts("day", "week") }),
+    q("exercise.perDay", "minutes", "How many times a day do you exercise?", { skippable: true }),
     q("exercise.perWeek", "minutes", "How many times a week do you exercise?", { skippable: true }),
     q("exercise.minutes", "minutes", "How many minutes is a session?", { skippable: true }),
     q("has_job", "confirm", "Do you have a job?"),
@@ -68,8 +70,8 @@ export function jobQuestion(i: number, field: string): Question {
   return q(`jobs.${i}.${field}`, kind, prompt, options ? { options } : {});
 }
 
-export function purposeQuestion(i: number, cal: { id: string; name: string }): Question {
-  return q(`calendars.${i}.purpose`, "choice", `What is "${cal.name}" used for?`, {
+export function purposeQuestion(i: number, cal: { id: string; name: string | null }): Question {
+  return q(`calendars.${i}.purpose`, "choice", cal.name ? `What is "${cal.name}" used for?` : "What is this calendar used for?", {
     options: opts("work", "school", "personal", "family", "other", "ignore"),
     meta: { calendarId: cal.id },
   });

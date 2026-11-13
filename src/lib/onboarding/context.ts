@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db";
 
 export type OnboardingContext = {
   linkedProviders: string[];
-  calendars: { id: string; name: string; provider: string }[];
+  calendars: { id: string; name: string | null; provider: string }[];
   hasAcademicPeriods: boolean;
 };
 
