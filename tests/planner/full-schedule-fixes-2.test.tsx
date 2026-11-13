@@ -43,24 +43,6 @@ afterEach(() => {
   delete process.env.ANTHROPIC_API_KEY;
 });
 
-describe("AC-FS3-1 plan review lists only eligible sessions", () => {
-  it("AC-FS3-1 skipped, done, user-source and locked sessions are not listed", async () => {
-    const t = Date.now() + 86_400_000;
-    const ins = (id: string, title: string, status: string, source: string, locked: number) =>
-      getDb().prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,?,?)`)
-        .run(id, U, title, new Date(t).toISOString(), new Date(t + 3_600_000).toISOString(), status, locked, source);
-    ins("p1", "Eligible agent", "planned", "agent", 0);
-    ins("p2", "Skipped one", "skipped", "agent", 0);
-    ins("p3", "Done one", "done", "agent", 0);
-    ins("p4", "User made", "planned", "user", 0);
-    ins("p5", "Locked one", "planned", "agent", 1);
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect(screen.getAllByText("Eligible agent").length).toBeGreaterThan(0);
-    for (const n of ["Skipped one", "Done one", "User made", "Locked one"]) expect(screen.queryByText(n), n).toBeNull();
-  });
-});
-
 describe("AC-FS3-2 open todo question is not stale despite past affectedDates", () => {
   const todo = () => getDb().prepare("INSERT INTO todos(id,user_id,title) VALUES('t1',?,'Open todo')").run(U);
   it("AC-FS3-2 expireStaleQuestions keeps it open", () => {

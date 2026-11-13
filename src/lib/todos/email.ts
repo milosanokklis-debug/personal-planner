@@ -7,15 +7,11 @@ type Task = Extraction["tasks"][number];
 type EmailRow = { id: string; sender: string | null; subject: string | null; snippet: string | null; extracted: string | null; link_url: string | null };
 type Candidate = { kind: string; title: string; date: string | null; confidence: number };
 
-const BULK_SENDER = /no-?reply|newsletter|marketing|promo|deals|offers|digest/i;
-const BULK_TEXT = /unsubscribe|\d+% off|\bsale\b/i;
 const SKIP_SENDER = /newsletter|marketing|promo/i;
 const SKIP_TEXT = /unsubscribe|newsletter|\bpromo(tion|tional)?\b|\d+% off|\bsale\b/i;
+const GENERIC = /^\s*(unsubscribe\b|(clean|declutter)(\s+(out|up))?\s+(your\s+|the\s+|my\s+)?(inbox|e-?mail)\b|(organi[sz]e|tidy)(\s+up)?\s+(your\s+|the\s+|my\s+)?files\b|back\s?up\s+(your\s+|the\s+|my\s+)?files\b|review\s+(your\s+|the\s+|my\s+)?calendar\s*$)/i;
 const skipForTask = (e: { sender: string | null; subject?: string | null; snippet?: string | null }) =>
   SKIP_SENDER.test(e.sender ?? "") || SKIP_TEXT.test(`${e.subject ?? ""} ${e.snippet ?? ""}`);
-/** Promotion/newsletter/automated-noise heuristic on sender and text (shared with maintenance to-dos). */
-export const isPromoLike = (e: { sender: string | null; subject?: string | null; snippet?: string | null }): boolean =>
-  BULK_SENDER.test(e.sender ?? "") || BULK_TEXT.test(`${e.subject ?? ""} ${e.snippet ?? ""}`);
 
 const sameInstant = (a: string | null, b: string | null): boolean => {
   if (a === null || b === null) return a === b;
@@ -38,6 +34,7 @@ export function createEmailTodos(db: Db, userId: string, tasks?: Extraction["tas
     .all(userId) as { source: string; source_ref: string | null; title: string; due_at: string | null }[];
   const created: string[] = [];
   for (const t of list) {
+    if (GENERIC.test(t.title)) continue;
     const email = emails.get(t.ref.split("#")[0]);
     if (email && (skipForTask(email) || muted(email))) continue;
     if (existing.some((x) => x.source === t.source && x.source_ref === t.ref)) continue;

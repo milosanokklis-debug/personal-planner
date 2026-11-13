@@ -2,7 +2,7 @@ import type { TodayGroup, TodayView, TodoRow } from "@/lib/todos";
 
 export type TodoGroup = {
   key: string;
-  kind: "session" | "carried" | "unscheduled";
+  kind: "session" | "due" | "no-due";
   title: string;
   timeRange: string | null;
   todos: TodoRow[];
@@ -19,26 +19,27 @@ export function formatTimeRange(start: string, end: string): string {
   return `${ET_TIME.format(new Date(start))} - ${ET_TIME.format(new Date(end))}`;
 }
 
-const KIND_ORDER = { session: 0, carried: 1, unscheduled: 2 } as const;
+const KIND_ORDER = { session: 0, due: 1, "no-due": 2 } as const;
 
-/** Sessions (in view order), then Carried over, then Unscheduled; empty groups omitted. */
+/** Stable order: sessions, then due groups ascending, then No due date. */
+export function orderGroups(groups: TodoGroup[]): TodoGroup[] {
+  return groups
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => KIND_ORDER[a.g.kind] - KIND_ORDER[b.g.kind] || (a.g.kind === "due" ? a.g.key.localeCompare(b.g.key) : a.i - b.i))
+    .map((x) => x.g);
+}
+
+/** Sessions (in view order), then due-date groups ascending, then No due date; empty non-session groups omitted. */
 export function buildGroups(view: TodayView): TodoGroup[] {
-  const mapped = view.groups.map((g: TodayGroup, i): TodoGroup & { i: number } => ({
-    i,
-    key: g.key,
-    kind: g.session ? "session" : g.key === "carried" ? "carried" : "unscheduled",
-    title: g.title,
-    timeRange: g.session ? formatTimeRange(g.session.start, g.session.end) : null,
-    todos: g.todos,
-  }));
-  return mapped
-    .filter((g) => g.kind === "session" || g.todos.length > 0)
-    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.i - b.i)
-    .map((g) => {
-      const { i, ...rest } = g;
-      void i;
-      return rest;
-    });
+  return view.groups
+    .map((g: TodayGroup): TodoGroup => ({
+      key: g.key,
+      kind: g.session ? "session" : g.key === "no-due" ? "no-due" : "due",
+      title: g.title,
+      timeRange: g.session ? formatTimeRange(g.session.start, g.session.end) : null,
+      todos: g.todos,
+    }))
+    .filter((g) => g.kind === "session" || g.todos.length > 0);
 }
 
 export function isPriorityTodo(t: Pick<TodoRow, "priority" | "explainer" | "link_url">): boolean {

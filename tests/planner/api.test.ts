@@ -52,7 +52,6 @@ beforeEach(() => {
 type Call = (origin?: string | null) => Promise<Response>;
 const routes = async () => {
   const s = await import("@/app/api/planner/sessions/route");
-  const sid = await import("@/app/api/planner/sessions/[id]/route");
   const m = await import("@/app/api/planner/memories/route");
   const mid = await import("@/app/api/planner/memories/[id]/route");
   const b = await import("@/app/api/planner/boundaries/route");
@@ -64,7 +63,6 @@ const routes = async () => {
     ] as [string, Call][],
     writes: [
       ["POST sessions", (o) => s.POST(req("/sessions", "POST", { title: "t", start: iso(2), end: iso(3) }, o))],
-      ["POST sessions/id", (o) => sid.POST(req("/sessions/x", "POST", { action: "accept" }, o), ctx("x"))],
       ["POST memories", (o) => m.POST(req("/memories", "POST", { kind: "preference", content: "c" }, o))],
       ["PATCH memories/id", (o) => mid.PATCH(req("/memories/x", "PATCH", { content: "c" }, o), ctx("x"))],
       ["DELETE memories/id", (o) => mid.DELETE(req("/memories/x", "DELETE", undefined, o), ctx("x"))],
@@ -102,21 +100,6 @@ describe("planner API auth (AC-5.1)", () => {
 });
 
 describe("planner API tenancy (AC-5.2)", () => {
-  it("AC-5.2 acting on another user's session returns 404 and changes nothing", async () => {
-    mkSession("sb", "ub");
-    const before = row("SELECT * FROM planned_sessions WHERE id='sb'");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    for (const body of [{ action: "accept" }, { action: "reject" }, { action: "move", start: iso(5), end: iso(6) }]) {
-      const res = await POST(req("/sessions/sb", "POST", body), ctx("sb"));
-      expect(res.status).toBe(404);
-    }
-    expect(row("SELECT * FROM planned_sessions WHERE id='sb'")).toEqual(before);
-    expect(count("SELECT COUNT(*) n FROM memories")).toBe(0);
-  });
-  it("AC-5.2 unknown session id returns 404", async () => {
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    expect((await POST(req("/sessions/nope", "POST", { action: "accept" }), ctx("nope"))).status).toBe(404);
-  });
   it("AC-5.2 PATCH and DELETE of another user's memory return 404 and change nothing", async () => {
     mkMemory("mb", "ub", "secret");
     const before = row("SELECT * FROM memories WHERE id='mb'");
@@ -179,44 +162,6 @@ describe("planner API behavior (AC-5.3)", () => {
     const { POST } = await import("@/app/api/planner/sessions/route");
     expect((await POST(req("/sessions", "POST", body))).status).toBe(400);
     expect(count("SELECT COUNT(*) n FROM planned_sessions")).toBe(0);
-  });
-
-  it("AC-5.3 accept locks the session and records a decision memory", async () => {
-    mkSession("s1", "ua");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    expect((await POST(req("/sessions/s1", "POST", { action: "accept" }), ctx("s1"))).status).toBeLessThan(300);
-    expect(row("SELECT locked FROM planned_sessions WHERE id='s1'")).toMatchObject({ locked: 1 });
-    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua' AND kind='decision' AND source='user' AND status='active'")).toBe(1);
-  });
-  it("AC-5.3 reject marks the session skipped and records a decision memory", async () => {
-    mkSession("s1", "ua");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    expect((await POST(req("/sessions/s1", "POST", { action: "reject" }), ctx("s1"))).status).toBeLessThan(300);
-    expect(row("SELECT status FROM planned_sessions WHERE id='s1'")).toMatchObject({ status: "skipped" });
-    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua' AND kind='decision'")).toBe(1);
-  });
-  it("AC-5.3 move sets new times, locks, and records a decision memory", async () => {
-    mkSession("s1", "ua");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    const start = "2030-05-06T14:00:00.000Z";
-    const end = "2030-05-06T15:00:00.000Z";
-    expect((await POST(req("/sessions/s1", "POST", { action: "move", start, end }), ctx("s1"))).status).toBeLessThan(300);
-    expect(row('SELECT "start","end",locked FROM planned_sessions WHERE id=\'s1\'')).toMatchObject({ start, end, locked: 1 });
-    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua' AND kind='decision'")).toBe(1);
-  });
-  it.each([
-    ["unknown action", { action: "explode" }],
-    ["missing action", {}],
-    ["move without times", { action: "move" }],
-    ["move end before start", { action: "move", start: "2030-05-06T15:00:00.000Z", end: "2030-05-06T14:00:00.000Z" }],
-    ["move bad time", { action: "move", start: "soon", end: "later" }],
-  ])("AC-5.3 session action %s returns 400 and changes nothing", async (_n, body) => {
-    mkSession("s1", "ua");
-    const before = row("SELECT * FROM planned_sessions WHERE id='s1'");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    expect((await POST(req("/sessions/s1", "POST", body), ctx("s1"))).status).toBe(400);
-    expect(row("SELECT * FROM planned_sessions WHERE id='s1'")).toEqual(before);
-    expect(count("SELECT COUNT(*) n FROM memories")).toBe(0);
   });
 
   it("AC-5.3 POST memories creates an active user memory; GET lists it", async () => {

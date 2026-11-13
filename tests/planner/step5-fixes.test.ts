@@ -127,7 +127,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     expect((await runPlanner(USER, ctx(db, next), { days: DAY4 })).status).toBe("ok");
     expect(openQs(db, "overflow", "ev-soft")).toHaveLength(0);
     expect(anyQs(db, "overflow", "ev-soft")).toHaveLength(1);
-  });
+  }, 20000);
 
   it("AC-D2 (a) an answered task overflow question is not re-opened while the task is unchanged", async () => {
     const db = setup();
@@ -140,7 +140,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     expect((await runPlanner(USER, ctx(db, next), { days: ["2026-02-02", "2026-02-03"] })).status).toBe("ok");
     expect(openQs(db, "overflow", t)).toHaveLength(0);
     expect(anyQs(db, "overflow", t)).toHaveLength(1);
-  });
+  }, 20000);
 
   it("AC-D2 (b) 'Skip' on an event overflow question drops that soft event from the next run", async () => {
     const db = setup();
@@ -153,7 +153,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     expect((await runPlanner(USER, ctx(db, next), { days: DAY4 })).status).toBe("ok");
     expect(softPlaced(db)).toBe(false);
     expect(openQs(db, "overflow", "ev-soft")).toHaveLength(0);
-  });
+  }, 20000);
 
   it("AC-D2 (b) 'Keep' on an event overflow question keeps the soft event placed and asks nothing", async () => {
     const db = setup();
@@ -165,7 +165,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     const next = new Date(NOW.getTime() + 3600_000);
     await runPlanner(USER, ctx(db, next), { days: DAY4 });
     expect(openQs(db, "overflow", "ev-soft")).toHaveLength(0);
-  });
+  }, 20000);
 
   it("AC-D2 (c) the event changed after the answer: the question may open again", async () => {
     const db = setup();

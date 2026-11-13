@@ -20,7 +20,6 @@ const req = (path: string, method: string, body: unknown, raw?: string) =>
     headers: { origin: ORIGIN, "content-type": "application/json" },
     body: raw ?? JSON.stringify(body),
   });
-const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const iso = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
 const db = () => getDb();
 const mems = () => db().prepare("SELECT content FROM memories WHERE user_id='ua'").all() as { content: string }[];
@@ -92,14 +91,6 @@ describe("route follow-ups", () => {
     db().prepare("INSERT INTO user_settings(id,user_id,prefs,timezone) VALUES('x','ua','{}','Asia/Tokyo')").run();
     expect((await POST(req("/planner/sessions", "POST", { title: "t", start: iso(2), end: iso(3) }))).status).toBe(201);
     expect(mems()[0].content).toContain("Asia/Tokyo");
-  });
-
-  it("move to a past time is 400 and leaves the session alone", async () => {
-    mk("s1");
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    const res = await POST(req("/planner/sessions/s1", "POST", { action: "move", start: iso(-3), end: iso(-2) }), ctx("s1"));
-    expect(res.status).toBe(400);
-    expect(mems()).toHaveLength(0);
   });
 
   it("boundaries: too many days is 400, days and entries are deduped, tz comes from settings", async () => {

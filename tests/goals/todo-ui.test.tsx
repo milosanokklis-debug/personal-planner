@@ -43,15 +43,15 @@ describe("todo helpers", () => {
   const view: TodayView = {
     today: "2026-01-15",
     groups: [
-      { key: "unscheduled", title: "Unscheduled", session: null, todos: [todo({ id: "u1" })] },
-      { key: "carried", title: "Carried over", session: null, todos: [todo({ id: "c1" })] },
       { key: "empty", title: "Empty", session: { id: "empty", title: "Empty", start: "2026-01-15T16:00:00Z", end: "2026-01-15T17:00:00Z" }, todos: [] },
       { key: "s1", title: "Study", session: { id: "s1", title: "Study", start: "2026-01-15T14:00:00Z", end: "2026-01-15T15:00:00Z" }, todos: [todo({ id: "a", done_at: "x" }), todo({ id: "b" })] },
+      { key: "due-2026-01-15", title: "Due Jan 15", session: null, todos: [todo({ id: "c1" })] },
+      { key: "no-due", title: "No due date", session: null, todos: [todo({ id: "u1" })] },
     ],
   };
-  it("AC-3.2 buildGroups keeps empty session groups; orders sessions, carried, unscheduled", () => {
+  it("AC-3.2 buildGroups keeps empty session groups and server order (sessions, due, no-due)", () => {
     const g = buildGroups(view);
-    expect(g.map((x) => x.key)).toEqual(["empty", "s1", "carried", "unscheduled"]);
+    expect(g.map((x) => x.key)).toEqual(["empty", "s1", "due-2026-01-15", "no-due"]);
     expect(g[1].timeRange).toBe("9:00 AM - 10:00 AM");
     expect(g[2].timeRange).toBeNull();
   });
@@ -98,8 +98,8 @@ const sample = () =>
     groups: [
       { key: "s1", title: "Study", session: { id: "s1", title: "Study", start: "2026-01-15T14:00:00Z", end: "2026-01-15T15:00:00Z" },
         todos: [todo({ id: "a", title: "Read ch1" }), todo({ id: "p", title: "Submit form", priority: 3, explainer: "Due <b>today</b>", link_url: "https://example.com/f" })] },
-      { key: "carried", title: "Carried over", session: null, todos: [todo({ id: "c", title: "Old thing", carried_from: "x" })] },
-      { key: "unscheduled", title: "Unscheduled", session: null, todos: [todo({ id: "u", title: "Loose" })] },
+      { key: "due-2026-01-15", title: "Due Jan 15", session: null, todos: [todo({ id: "c", title: "Old thing", carried_from: "x" })] },
+      { key: "no-due", title: "No due date", session: null, todos: [todo({ id: "u", title: "Loose" })] },
     ],
   });
 const view = (streak = { current: 2, best: 4, freezeUsed: false }) =>
@@ -110,9 +110,15 @@ describe("AC-5.1 groups render", () => {
     view();
     expect(screen.getByText("Study")).toBeTruthy();
     expect(screen.getByText("9:00 AM - 10:00 AM")).toBeTruthy();
-    expect(screen.getByText("Unscheduled")).toBeTruthy();
+    expect(screen.getByText("No due date")).toBeTruthy();
     expect(screen.getByText("Carried over", { selector: "span" })).toBeTruthy();
     expect(screen.getByLabelText("Goal streaks").textContent).toContain("Read");
+  });
+
+  it("AC-3.3 spacing: gap-6 between groups, gap-3 between items", () => {
+    view();
+    expect(screen.getByTestId("todo-groups").className).toContain("gap-6");
+    for (const ul of screen.getAllByTestId("todo-items")) expect(ul.className).toContain("gap-3");
   });
 
   it("renders the session actions slot", () => {
@@ -156,13 +162,13 @@ describe("AC-3.2 / AC-3.4 empty states", () => {
       today: "2026-01-15",
       groups: [
         { key: "s0", title: "Gym", session: { id: "s0", title: "Gym", start: "2026-01-15T14:00:00Z", end: "2026-01-15T15:00:00Z" }, todos: [] },
-        { key: "carried", title: "Carried over", session: null, todos: [] },
+        { key: "due-2026-01-14", title: "Due Jan 14", session: null, todos: [] },
       ],
     });
     render(<TodoView initialGroups={g} streak={empty} goalStreaks={[]} />);
     const sec = screen.getByRole("region", { name: "Gym" });
     expect(within(sec).getByRole("button", { name: "Add a to-do" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Carried over" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Due Jan 14" })).toBeNull();
   });
   it("AC-3.4 no groups: empty state has Run planner now and Add a to-do buttons", () => {
     vi.stubGlobal("fetch", vi.fn());
@@ -200,7 +206,7 @@ describe("AC-5.4 expandable card", () => {
     view();
     const btn = screen.getByRole("button", { name: /Submit form/ });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText(/Due/)).toBeNull();
+    expect(screen.queryByText("Due <b>today</b>")).toBeNull();
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("Due <b>today</b>")).toBeTruthy();
@@ -211,7 +217,7 @@ describe("AC-5.4 expandable card", () => {
     expect(btn.getAttribute("aria-expanded")).toBe("false");
   });
   it("omits the link for unsafe urls", () => {
-    const g = buildGroups({ today: "d", groups: [{ key: "unscheduled", title: "Unscheduled", session: null, todos: [todo({ id: "z", title: "Bad", explainer: "e", link_url: "javascript:alert(1)" })] }] });
+    const g = buildGroups({ today: "d", groups: [{ key: "no-due", title: "No due date", session: null, todos: [todo({ id: "z", title: "Bad", explainer: "e", link_url: "javascript:alert(1)" })] }] });
     render(<TodoView initialGroups={g} streak={{ current: 0, best: 0, freezeUsed: false }} goalStreaks={[]} />);
     fireEvent.click(screen.getByRole("button", { name: /Bad/ }));
     expect(screen.queryByRole("link")).toBeNull();

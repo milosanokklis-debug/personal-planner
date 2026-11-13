@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { loadSettings } from "@/lib/planner/context";
 import { localDate } from "@/lib/planner/slots";
+import { reuseForOpen } from "./reuse";
 
 export const QUESTION_KINDS = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
 type QuestionKind = (typeof QUESTION_KINDS)[number];
@@ -21,8 +22,20 @@ export function createQuestion(db: Db, userId: string, q: QuestionInput, nowMs =
      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,kind,ref_type,ref_id) WHERE status='open' DO NOTHING`,
   ).run(randomUUID(), userId, q.kind, q.refType, q.refId, q.prompt,
     q.options ? JSON.stringify(q.options) : null, q.affectedDates ? JSON.stringify(q.affectedDates) : null, q.itemHash ?? null);
-  return db.prepare("SELECT * FROM questions WHERE user_id=? AND kind=? AND ref_type=? AND ref_id=? AND status='open'")
+  const open = db.prepare("SELECT * FROM questions WHERE user_id=? AND kind=? AND ref_type=? AND ref_id=? AND status='open'")
     .get(userId, q.kind, q.refType, q.refId) as Question | undefined;
+  return open ? (reuseForOpen(db, userId, open) ?? open) : undefined;
+}
+/** Answers open questions covered by an earlier answer (after expiring stale ones). */
+function sweepReusable(db: Db, userId: string): void {
+  expireStaleQuestions(db, userId);
+  const open = db.prepare("SELECT * FROM questions WHERE user_id=? AND status='open' ORDER BY rowid").all(userId) as Question[];
+  for (const q of open) reuseForOpen(db, userId, q);
+}
+/** The oldest open question (by creation) after the reuse sweep. */
+export function nextQuestion(db: Db, userId: string): Question | undefined {
+  sweepReusable(db, userId);
+  return db.prepare("SELECT * FROM questions WHERE user_id=? AND status='open' ORDER BY rowid LIMIT 1").get(userId) as Question | undefined;
 }
 /** True when the question is about something already over: the event ended, the task/todo is done and its due date has passed, or all affected dates are before today (local). */
 export function isStaleQuestion(
@@ -59,7 +72,7 @@ export function expireStaleQuestions(db: Db, userId: string, nowMs = Date.now())
   return n;
 }
 export function listQuestions(db: Db, userId: string, status?: Question["status"]): Question[] {
-  if (status === undefined || status === "open") expireStaleQuestions(db, userId);
+  if (status === undefined || status === "open") sweepReusable(db, userId);
   return db.prepare("SELECT * FROM questions WHERE user_id=? AND (? IS NULL OR status=?) ORDER BY rowid")
     .all(userId, status ?? null, status ?? null) as Question[];
 }
