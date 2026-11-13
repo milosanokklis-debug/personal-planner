@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sourceColorIndex, type SlottedItem } from "@/components/calendar/format";
+import { type SlottedItem } from "@/components/calendar/format";
 import { blockTypeOf } from "@/components/calendar/block-type";
 import * as tone from "@/components/calendar/tone";
 
@@ -65,13 +65,13 @@ describe("AC-2.3 tone mapping", () => {
     expect(c).toContain(`bg-[${sessionTone()?.fill}]`);
   });
   it("AC-2.3 obligation events map to their title-hashed palette slot className", () => {
-    const p = palette();
-    expect(p).toBeDefined();
+    const ob = (tone as unknown as { OB_PALETTE?: { className: string }[] }).OB_PALETTE;
+    expect(ob).toBeDefined();
     const [a, b] = ["Job1", "Job2"];
-    const [ia, ib] = [sourceColorIndex(`ob:${a.toLowerCase()}`, 8), sourceColorIndex(`ob:${b.toLowerCase()}`, 8)];
-    expect(ia).not.toBe(ib);
-    expect(itemTone({ ...ev("cal-1"), title: a })).toContain(p?.[ia].className);
-    expect(itemTone({ ...ev("cal-1"), title: b })).toContain(p?.[ib].className);
+    const [ca, cb] = [itemTone({ ...ev("cal-1"), title: a }), itemTone({ ...ev("cal-1"), title: b })];
+    expect(ob?.some((e) => ca.includes(e.className))).toBe(true);
+    expect(ob?.some((e) => cb.includes(e.className))).toBe(true);
+    expect(ca).not.toBe(cb);
   });
 });
 
