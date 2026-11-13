@@ -64,7 +64,7 @@ Verify: ls docs/screenshots/calendar-visuals/
 Deps: 2
 Owns: docs/screenshots/calendar-visuals/**
 
-### 4. Fix: most events were "Soft commitment" brown — status: todo
+### 4. Fix: most events were "Soft commitment" brown — status: done (commit 2f021c3, RED 0814660 locked; known nit: /work\w*/ also matches Workout/Workshop events)
 Goal: step 3's screenshot showed nearly every event brown because loadCalendarItems defaults triageClass to "ask", so the D1 `soft` rule caught them (Job1/Job2 included). New rule: events are never `soft` by triage; session category `soft` (if ever present) → `soft`; event title /\b(job|work|shift|internship)\w*/i → `ob:<title>` with its own colour; other events → `event` (label "Event") with one neutral solid slate tone (fill #3b4256, text #f4f7fb); class rule unchanged. Obligation colours hash into a pool that never equals the neutral tone, and "Job1" and "Job2" must get different colours (pick a hash that makes them differ, e.g. add trailing-number offset). Legend shows only types present.
 Accept:
 - AC-4.1 Given events "Job1", "Job2", "Dentist", "Chem class" with triageClass "ask", then ids are ob:job1, ob:job2, event, class and none is `soft`.
