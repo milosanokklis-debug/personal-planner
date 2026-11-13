@@ -241,7 +241,7 @@ describe("R6 answer_question text creates a preference memory", () => {
   const memories = () => getDb().prepare("SELECT kind, content FROM memories WHERE user_id=?").all(U);
   const qState = (id: string) => getDb().prepare("SELECT status, answer FROM questions WHERE id=?").get(id);
 
-  it("R6 model action saves no memory; REST path with text saves a preference memory (decision a)", async () => {
+  it("R6 model action saves no memory; REST path with text saves no memory", async () => {
     addQuestion("qa");
     addQuestion("qb");
     const { applyActions } = await import("@/lib/agent/assistant/actions");
@@ -261,7 +261,7 @@ describe("R6 answer_question text creates a preference memory", () => {
       { params: Promise.resolve({ id: "qb" }) },
     );
     expect(res.status).toBeLessThan(300);
-    expect(memories()).toEqual([{ kind: "preference", content: "Only mornings" }]);
+    expect(memories()).toEqual([]);
     expect(qState("qb")).toEqual(stateA);
   });
 

@@ -1,9 +1,8 @@
 import type { Db } from "@/lib/db";
-import { createMemory } from "@/lib/memory";
 import { ANSWER_CLASS, getEvent, seriesEvents, setEventClass, skipAllLikeEvent, skipAllLikeSender } from "./actions";
 import { answerQuestion } from "./questions";
 
-/** The one answer path: records the answer, applies event/email effects and saves trimmed text as a preference, atomically. Undefined when already answered. */
+/** The one answer path: records the answer, applies event/email effects, atomically. Undefined when already answered. */
 export function applyQuestionAnswer(
   db: Db,
   userId: string,
@@ -11,6 +10,8 @@ export function applyQuestionAnswer(
   id: string,
   answer: keyof typeof ANSWER_CLASS,
   text?: string,
+  // Kept for callers in src/lib/agent/assistant/; currently unused (model answers save no memory).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   opts: { saveMemory?: boolean } = {},
 ) {
   const t = text?.trim() || undefined;
@@ -28,7 +29,6 @@ export function applyQuestionAnswer(
         }
       }
     } else if (q.ref_type === "email" && answer === "skip_all") skipAllLikeSender(db, userId, q.ref_id);
-    if (t && opts.saveMemory !== false) createMemory(db, userId, { kind: "preference", content: t });
     return done;
   })();
 }

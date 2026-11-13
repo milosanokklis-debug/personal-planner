@@ -202,14 +202,12 @@ describe("AC-6.2 answering questions", () => {
     expect(rules[0].calendarId).toBeTruthy();
     expect(getTriage(db(), "ua", ev)!.class).toBe("noise");
   });
-  it("AC-6.2 free text is stored as an active preference memory", async () => {
+  it("AC-6.2 free text adds no memory", async () => {
     const ev = mkEv("ua", "e1");
     const q = mkQ("ua", ev);
     await post(q.id, { answer: "optional", text: "I never go to club socials on Fridays" });
     const m = rows("SELECT kind, status, content FROM memories WHERE user_id='ua'");
-    expect(m).toHaveLength(1);
-    expect(m[0]).toMatchObject({ kind: "preference", status: "active" });
-    expect(String(m[0].content)).toContain("club socials on Fridays");
+    expect(m).toHaveLength(0);
   });
   it("AC-6.2 replans only the affected dates, asynchronously, once", async () => {
     const ev = mkEv("ua", "e1");

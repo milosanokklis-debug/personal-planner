@@ -59,14 +59,11 @@ describe("step8 (2) learned preferences come from active preference memories", (
     proposeMemories(db, U, [{ kind: "preference", content: "Proposed only pref" }]);
     state.db = db;
   });
-  it("lists active preference memories under Learned preferences, not boundaries or proposals", async () => {
+  it("shows no Learned preferences section and no memory content on the memory page", async () => {
     const { default: Page } = await import("@/app/(app)/memory/page");
     render(await Page());
-    const h = screen.getByRole("heading", { name: /learned preferences/i });
-    const section = (h.closest("section") ?? h.parentElement) as HTMLElement;
-    expect(within(section).getByText("Likes deep work before noon")).toBeTruthy();
-    expect(within(section).queryByText("No Friday meetings")).toBeNull();
-    expect(within(section).queryByText("Proposed only pref")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /learned preferences/i })).toBeNull();
+    expect(document.body.textContent).not.toContain("Likes deep work before noon");
   });
 });
 void acceptProposal;

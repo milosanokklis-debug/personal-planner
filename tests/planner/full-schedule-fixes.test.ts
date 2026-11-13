@@ -70,10 +70,10 @@ describe("(a) model-originated answers do not save memory", () => {
     expect((getDb().prepare("SELECT answer_text t FROM questions WHERE id='q2'").get() as { t: string }).t).toBe("I hate mornings");
   });
 
-  it("FS-a3 default applyQuestionAnswer (UI path) still saves text as a preference memory", () => {
+  it("FS-a3 default applyQuestionAnswer (UI path) saves no memory", () => {
     addQ("q3");
     applyQuestionAnswer(getDb(), U, { ref_type: "todo", ref_id: "q3" }, "q3", "optional", "I hate mornings");
-    expect(mems().map((m) => m.content)).toEqual(["I hate mornings"]);
+    expect(mems()).toEqual([]);
   });
 });
 
