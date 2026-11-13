@@ -13,6 +13,8 @@ function isAnswered(q: Question, a: Answers): boolean {
   const v = get(a, q.id);
   if (q.id === "review") return v === true;
   if (q.id === "calendars") return Array.isArray(v);
+  if (q.id === "exercise.unit") return v !== undefined || get(a, "exercise.perWeek") !== undefined;
+  if (/^jobs\.\d+\.mode$/.test(q.id)) return validate(q, v) === null;
   return v !== undefined;
 }
 
@@ -23,7 +25,10 @@ function* sequence(a: Answers, ctx: OnboardingContext): Generator<Question> {
     yield QUESTIONS[`meals.${m}`];
     if (get(a, `meals.${m}`) !== "dont_care") yield QUESTIONS[`meals.${m}.minutes`];
   }
-  yield* ids("exercise.perWeek", "exercise.minutes", "has_job");
+  yield QUESTIONS["exercise.unit"];
+  if (get(a, "exercise.unit") === "day") yield QUESTIONS["exercise.perDay"];
+  else yield QUESTIONS["exercise.perWeek"];
+  yield* ids("exercise.minutes", "has_job");
   if (get(a, "has_job") === true) {
     for (let i = 0; ; i++) {
       yield jobQuestion(i, "name");

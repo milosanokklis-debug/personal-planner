@@ -39,7 +39,7 @@ function profilePatch(p: UserProfile): Record<string, unknown> {
   else if (p.shower) routines.shower = { ...DEFAULT_PROFILE.routines.shower };
   const ex = p.exercise;
   if (ex?.minutes) {
-    const perWeek = ex.perWeek ?? (ex.perDay ? ex.perDay * 7 : undefined);
+    const perWeek = ex.perWeek ?? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined);
     routines.workout = { start: "06:00", end: "21:00", minMin: ex.minutes, ...(perWeek ? { perWeek } : {}) };
   } else if (ex) routines.workout = { ...DEFAULT_PROFILE.routines.workout };
   const patch: Record<string, unknown> = {};
@@ -96,7 +96,9 @@ function syncGoals(db: Db, userId: string, inputs: Record<string, Partial<GoalIn
       if (ids[key]) next[key] = ids[key]; // invalid now, but still wanted: stay active
       continue;
     }
-    next[key] = ids[key] && updateGoal(db, userId, ids[key], v.value) ? ids[key] : createGoal(db, userId, v.value).id;
+    const rest: Record<string, unknown> = { ...v.value };
+    delete rest.active;
+    next[key] = ids[key] && updateGoal(db, userId, ids[key], rest) ? ids[key] : createGoal(db, userId, v.value).id;
   }
   for (const [key, id] of Object.entries(ids)) if (!(key in next)) updateGoal(db, userId, id, { active: 0 });
   setWizardGoalIds(db, userId, next);
