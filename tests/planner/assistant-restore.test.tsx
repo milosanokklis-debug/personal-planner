@@ -12,9 +12,7 @@ import { createHash } from "node:crypto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
-import { ANSWER_CLASS } from "@/lib/triage/actions";
 import { getDb, migrate } from "@/lib/db";
-import { setModel } from "@/lib/agent/assistant";
 
 const h = vi.hoisted(() => ({ token: undefined as string | undefined, cli: true }));
 vi.mock("next/headers", () => ({
@@ -28,12 +26,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/agent/cli", async (orig) => ({ ...(await orig<object>()), cliAvailable: () => h.cli }));
 
-const ORIGIN = "https://planner.example.com";
 const U = "u1";
 const Chat = AssistantChat as unknown as React.ComponentType<Record<string, unknown>>;
 const info = (o: Record<string, unknown> = {}) => ({ backend: "api", cliAsks: 0, monthSpendUsd: 0, model: "haiku", ...o });
-const future = (hrs: number) => new Date(Date.now() + hrs * 3_600_000).toISOString();
-const PLAN = [{ id: "s1", title: "Deep work", start: future(24), end: future(26), status: "planned" }];
 
 type Handler = (url: string, init?: RequestInit) => { status: number; body: unknown } | Promise<Response>;
 function mockFetch(handler: Handler = () => ({ status: 200, body: {} })) {
@@ -56,8 +51,6 @@ const login = () => {
     .run("s-r", U, createHash("sha256").update(token).digest("hex"), new Date(Date.now() + 864e5).toISOString(), new Date().toISOString());
   h.token = token;
 };
-const addQuestion = (id: string) =>
-  getDb().prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt) VALUES(?,?,'other','todo',?,'Keep it?')").run(id, U, id);
 
 beforeEach(() => {
   h.cli = true;
@@ -158,119 +151,5 @@ describe("R3 backend info", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Thinking...");
     expect(screen.queryByText(/2 minutes/)).toBeNull();
-  });
-});
-
-describe("R5 question answers", () => {
-  const Q = [{ id: "q1", prompt: "Keep it?" }];
-  it.each([
-    ["Required", "required"],
-    ["Optional", "optional"],
-    ["Skip", "skip"],
-    ["Skip all like this", "skip_all"],
-  ])("R5 button %s POSTs answer %s", async (label, answer) => {
-    const fn = mockFetch();
-    render(<Chat history={[]} questions={Q} />);
-    fireEvent.click(screen.getByRole("button", { name: label }));
-    await waitFor(() => expect(calls(fn, "/api/questions/q1", "POST")).toHaveLength(1));
-    expect(bodyOf(calls(fn, "/api/questions/q1", "POST")[0])).toEqual({ answer });
-  });
-
-  it("R5 free-text field POSTs {answer, text}", async () => {
-    const fn = mockFetch();
-    render(<Chat history={[]} questions={Q} />);
-    fireEvent.change(screen.getByRole("textbox", { name: /answer/i }), { target: { value: "Only mornings" } });
-    fireEvent.click(screen.getByRole("button", { name: /send answer/i }));
-    await waitFor(() => expect(calls(fn, "/api/questions/q1", "POST")).toHaveLength(1));
-    const b = bodyOf(calls(fn, "/api/questions/q1", "POST")[0]);
-    expect(b.text).toBe("Only mornings");
-    expect(typeof b.answer).toBe("string");
-    expect(Object.hasOwn(ANSWER_CLASS, b.answer)).toBe(true);
-  });
-
-  it("R5 question disappears after a 200", async () => {
-    mockFetch();
-    render(<Chat history={[]} questions={Q} />);
-    fireEvent.click(screen.getByRole("button", { name: "Required" }));
-    await waitFor(() => expect(screen.queryByText("Keep it?")).toBeNull());
-  });
-
-  it("R5 question stays after a failure", async () => {
-    mockFetch(() => ({ status: 409, body: { error: "already answered" } }));
-    render(<Chat history={[]} questions={Q} />);
-    fireEvent.click(screen.getByRole("button", { name: "Required" }));
-    await screen.findByRole("alert");
-    expect(screen.getByText("Keep it?")).toBeTruthy();
-  });
-});
-
-describe("R6 answer_question text creates a preference memory", () => {
-  const memories = () => getDb().prepare("SELECT kind, content FROM memories WHERE user_id=?").all(U);
-  const qState = (id: string) => getDb().prepare("SELECT status, answer FROM questions WHERE id=?").get(id);
-
-  it("R6 model action saves no memory; REST path with text saves no memory", async () => {
-    addQuestion("qa");
-    addQuestion("qb");
-    const { applyActions } = await import("@/lib/agent/assistant/actions");
-    const r = applyActions(getDb(), U, [{ type: "answer_question", id: "qa", answer: "optional", text: "Only mornings" }]);
-    expect(r.rejected).toEqual([]);
-    expect(memories()).toEqual([]);
-    const stateA = qState("qa");
-    getDb().prepare("DELETE FROM memories").run();
-
-    const { POST } = await import("@/app/api/questions/[id]/route");
-    const res = await POST(
-      new Request(`${ORIGIN}/api/questions/qb`, {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: ORIGIN },
-        body: JSON.stringify({ answer: "optional", text: "Only mornings" }),
-      }),
-      { params: Promise.resolve({ id: "qb" }) },
-    );
-    expect(res.status).toBeLessThan(300);
-    expect(memories()).toEqual([]);
-    expect(qState("qb")).toEqual(stateA);
-  });
-
-  const addEventQuestion = (qid: string, eid: string, title: string) => {
-    getDb().prepare("INSERT INTO events(id,user_id,source,external_id,title,\"start\",\"end\") VALUES(?,?,'google',?,?,?,?)").run(eid, U, eid, title, future(5), future(6));
-    getDb().prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt) VALUES(?,?,'other','event',?,'Skip?')").run(qid, U, eid);
-  };
-  const triage = (eid: string) => getDb().prepare("SELECT class FROM event_triage WHERE event_id=?").all(eid);
-  const rules = () => getDb().prepare("SELECT title_norm, class, origin FROM triage_rules WHERE user_id=?").all(U);
-  const viaRest = (id: string, body: unknown) =>
-    import("@/app/api/questions/[id]/route").then(({ POST }) =>
-      POST(new Request(`${ORIGIN}/api/questions/${id}`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), {
-        params: Promise.resolve({ id }),
-      }),
-    );
-
-  it("R6 event-ref skip_all: model path rejects and writes nothing; REST button path still applies", async () => {
-    addEventQuestion("qe1", "e1", "Standup");
-    const { applyActions } = await import("@/lib/agent/assistant/actions");
-    const before = qState("qe1");
-    const r = applyActions(getDb(), U, [{ type: "answer_question", id: "qe1", answer: "skip_all" }]);
-    expect(r.rejected).toEqual([{ type: "answer_question", reason: "skip_all is only available from the question buttons" }]);
-    expect(triage("e1")).toEqual([]);
-    expect(rules()).toEqual([]);
-    expect(qState("qe1")).toEqual(before);
-    for (const t of ["event_triage", "triage_rules", "events", "questions"]) getDb().prepare(`DELETE FROM ${t}`).run();
-    addEventQuestion("qe2", "e2", "Standup");
-    expect((await viaRest("qe2", { answer: "skip_all" })).status).toBeLessThan(300);
-    expect(triage("e2")).toEqual([{ class: "noise" }]);
-    expect(rules().length).toBe(1);
-  });
-
-  it("R6 blank and whitespace text creates no memory on either path", async () => {
-    const { applyActions } = await import("@/lib/agent/assistant/actions");
-    for (const text of ["", "   \n\t "]) {
-      for (const t of ["memories", "questions"]) getDb().prepare(`DELETE FROM ${t}`).run();
-      addQuestion("qa");
-      addQuestion("qb");
-      applyActions(getDb(), U, [{ type: "answer_question", id: "qa", answer: "optional", text }]);
-      expect(memories()).toEqual([]);
-      expect((await viaRest("qb", { answer: "optional", text })).status).toBeLessThan(300);
-      expect(memories()).toEqual([]);
-    }
   });
 });

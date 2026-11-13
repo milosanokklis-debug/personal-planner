@@ -3,8 +3,8 @@ import type { Db } from "@/lib/db";
 import { DEFAULT_TZ } from "@/lib/memory";
 import { setProfile } from "@/lib/memory/profile";
 import { localDate, zonedToUtc } from "@/lib/planner/slots";
-import { ANSWER_CLASS } from "@/lib/triage/actions";
-import { applyQuestionAnswer } from "@/lib/triage/answer";
+import { createGoal } from "@/lib/goals";
+import { parseFrequency, type GoalKind } from "@/lib/goals/schema";
 
 const TZ = DEFAULT_TZ;
 export const MAX_ACTIONS = 10;
@@ -79,10 +79,18 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       const end = iso(a.end, "end");
       if (Date.parse(end) <= Date.parse(start)) no("end must be after start");
       if (Date.parse(end) - Date.parse(start) > MAX_SPAN_MS) no("too long");
+      const id = randomUUID();
       db.prepare(
         `INSERT INTO planned_sessions(id,user_id,title,"start","end",locked,source,category) VALUES(?,?,?,?,?,1,'user','fixed')`,
-      ).run(randomUUID(), userId, title, start, end);
-      return { summary: `Added "${title}"`, days: datesOf(start, end) };
+      ).run(id, userId, title, start, end);
+      const clash = db
+        .prepare(
+          `SELECT title FROM planned_sessions WHERE user_id=? AND locked=1 AND id<>? AND "start"<? AND "end">? UNION ALL SELECT title FROM events WHERE user_id=? AND "start"<? AND "end">? LIMIT 5`,
+        )
+        .all(userId, id, end, start, userId, end, start) as { title: string }[];
+      // clearStaleNotes may wipe a conflict note right away, so overlaps are reported in the summary only.
+      const overlap = clash.length ? ` (overlaps: ${clash.map((c) => c.title).join(", ")})` : "";
+      return { summary: `Added "${title}"${overlap}`, days: datesOf(start, end) };
     }
     case "clear_range": {
       // APPROVED exception: writes a locked, category-free block, only for a date/time range the owner stated.
@@ -156,25 +164,19 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       db.prepare("UPDATE planned_sessions SET locked=?, updated_at=? WHERE id=? AND user_id=?").run(type === "lock_session" ? 1 : 0, now, id, userId);
       return { summary: type === "lock_session" ? "Locked a session" : "Unlocked a session", days: sessionDays(db, userId, id) };
     }
-    case "answer_question": {
-      const id = str(a.id, 80, "id");
-      const answer = typeof a.answer === "string" && Object.hasOwn(ANSWER_CLASS, a.answer) ? (a.answer as keyof typeof ANSWER_CLASS) : no("invalid answer");
-      if (answer === "skip_all") return no("skip_all is only available from the question buttons");
-      const text = a.text === undefined ? undefined : str(a.text, MAX_TEXT, "text");
-      const q = db.prepare("SELECT ref_type, ref_id, affected_dates FROM questions WHERE id=? AND user_id=? AND status='open'").get(id, userId) as
-        | { ref_type: string; ref_id: string; affected_dates: string | null }
-        | undefined;
-      if (!q) return no("not found");
-      // Model-originated (may be steered by untrusted email/event content): never write persistent memory from it.
-      if (!applyQuestionAnswer(db, userId, q, id, answer, text, { saveMemory: false })) return no("already answered");
-      let days: string[] = [];
-      try {
-        const d: unknown = JSON.parse(q.affected_dates ?? "[]");
-        if (Array.isArray(d)) days = d.filter((x): x is string => typeof x === "string" && DATE.test(x));
-      } catch {
-        /* none */
-      }
-      return { summary: "Answered a question", days };
+    case "add_goal": {
+      const KINDS: GoalKind[] = ["personal", "necessity", "job", "work", "homework", "gym", "other"];
+      const title = str(a.title, MAX_TITLE, "title");
+      const kind = KINDS.find((k) => k === a.kind) ?? "personal";
+      const duration = typeof a.duration_min === "number" && Number.isFinite(a.duration_min) ? Math.min(720, Math.max(5, Math.round(a.duration_min))) : null;
+      const priority = typeof a.priority === "number" && Number.isFinite(a.priority) ? Math.min(3, Math.max(0, Math.round(a.priority))) : 0;
+      const frequency = typeof a.frequency === "string" && parseFrequency(a.frequency) ? a.frequency : null;
+      const deadline = typeof a.deadline === "string" && DATE.test(a.deadline) && !Number.isNaN(Date.parse(`${a.deadline}T00:00:00Z`)) ? a.deadline : null;
+      const notes = typeof a.notes === "string" && a.notes.length <= 1000 ? a.notes : null;
+      createGoal(db, userId, { kind, title, notes, duration_min: duration, frequency, deadline, priority });
+      const bits = [`kind ${kind}`, duration === null ? "no duration" : `${duration} min`, `priority ${priority}`, frequency ? `frequency ${frequency}` : "no frequency"];
+      if (deadline) bits.push(`deadline ${deadline}`);
+      return { summary: `Added goal "${title}" (${bits.join(", ")})`, days: nextDays(7) };
     }
     default:
       return no("unknown action type");
