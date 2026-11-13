@@ -4,6 +4,8 @@ import { EventChipButton } from "@/components/calendar/event-detail";
 import { isDone, isSession } from "@/components/calendar/format";
 import { formatTime } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
+import { ItemNotes } from "@/components/calendar/item-notes";
+import type { CalNote } from "@/components/calendar/item-notes";
 import { isMuted, isTentative, itemTone } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
@@ -20,11 +22,13 @@ function DoneMark({ item }: { item: CalItem }) {
 export function ItemChip({
   item,
   compact = true,
+  notes = [],
   className,
   style,
 }: {
   item: CalItem;
   compact?: boolean;
+  notes?: CalNote[];
   className?: string;
   style?: React.CSSProperties;
 }) {
@@ -48,6 +52,7 @@ export function ItemChip({
         <DoneMark item={item} />
       </span>
       {time && <span className={cn("min-w-0 truncate", compact && "shrink-[100]")}>{time}</span>}
+      <ItemNotes notes={notes} compact={compact} />
     </EventChipButton>
   );
 }

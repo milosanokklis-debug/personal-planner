@@ -2,9 +2,11 @@
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { blockTypeOf } from "@/components/calendar/block-type";
+import { ItemNotes } from "@/components/calendar/item-notes";
+import type { CalNote } from "@/components/calendar/item-notes";
 import { DayView } from "@/components/calendar/day-view";
 import type { CalItem, CalView } from "@/components/calendar/layout";
 import { LeftRail } from "@/components/calendar/left-rail";
@@ -12,7 +14,6 @@ import { MonthGrid } from "@/components/calendar/month-grid";
 import { filterHiddenTypes, railTypes } from "@/components/calendar/rail-filter";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
-import type { StackQuestion } from "@/components/questions/question-stack";
 import type { DaySession } from "@/lib/todos";
 
 const HIDDEN_KEY = "golem.cal.hidden-types";
@@ -25,15 +26,16 @@ type CalendarShellProps = {
   layer?: string;
   items: CalItem[];
   sessions?: DaySession[];
-  questions?: StackQuestion[];
+  notes?: CalNote[];
 };
 
-export function CalendarShell({ view, date, today, layer, items, sessions = [], questions = [] }: CalendarShellProps) {
+export function CalendarShell({ view, date, today, layer, items, sessions = [], notes = [] }: CalendarShellProps) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(false);
   // null until matchMedia is read, so the rail filter never applies on a guess.
   const [wide, setWide] = useState<boolean | null>(null);
   const router = useRouter();
+  const refresh = useCallback(() => router.refresh(), [router]);
 
   // Refresh server data when the tab regains focus (debounced, at most once per 2s).
   useEffect(() => {
@@ -110,6 +112,12 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
 
   const visibleSessions = useMemo(() => (wide ? sessions.filter((s) => !hidden.has(blockTypeOf({ ...s, kind: "session", allDay: false } as unknown as CalItem).id)) : sessions), [sessions, hidden, wide]);
 
+  // To-do and goal notes whose item is not on the calendar (e.g. "did not fit this week") stay visible as plain text.
+  const unplaced = useMemo(() => {
+    const ids = new Set(items.map((i) => i.id));
+    return notes.filter((n) => !n.ref.startsWith("event:") && !ids.has(n.ref.slice(n.ref.indexOf(":") + 1)));
+  }, [items, notes]);
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-3">
       <div className="hidden min-h-0 shrink-0 flex-col gap-2 md:flex">
@@ -129,14 +137,19 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
         )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {unplaced.length > 0 && (view === "day" || view === "week") && (
+          <div className="mb-2 flex shrink-0 flex-col gap-0.5 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm text-muted">
+            <ItemNotes notes={unplaced} className="text-sm opacity-100" />
+          </div>
+        )}
         {view === "month" ? (
           <MonthGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "year" ? (
           <YearGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "day" ? (
-          <DayView items={visible} date={date} today={today} sessions={visibleSessions} questions={questions} />
+          <DayView items={visible} date={date} today={today} sessions={visibleSessions} notes={notes} onRefresh={refresh} />
         ) : (
-          <WeekGrid items={visible} date={date} today={today} layer={layer} />
+          <WeekGrid items={visible} date={date} today={today} layer={layer} notes={notes} onRefresh={refresh} />
         )}
       </div>
     </div>

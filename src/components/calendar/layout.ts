@@ -18,6 +18,7 @@ export type CalItem = {
   triageClass?: string;
   triageReason?: string | null;
   kept?: boolean;
+  locked?: boolean;
 };
 
 export type CalView = "day" | "week" | "month" | "year";

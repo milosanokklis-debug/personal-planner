@@ -4,10 +4,11 @@ import Link from "next/link";
 import { calHref, longDay } from "@/components/calendar/format";
 import { navigate, rangeLabel } from "@/components/calendar/layout";
 import type { CalItem, CalView } from "@/components/calendar/layout";
+import { CalendarActions } from "@/components/calendar/calendar-actions";
+import type { CalNote } from "@/components/calendar/item-notes";
 import { CalendarShell } from "@/components/calendar/calendar-shell";
 import { LayerToggle, PILL_GROUP, PILL_LINK } from "@/components/calendar/layer-toggle";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
-import type { StackQuestion } from "@/components/questions/question-stack";
 import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
 import { buttonVariants } from "@/components/ui/button";
 import type { DaySession } from "@/lib/todos";
@@ -21,7 +22,7 @@ export type CalendarViewProps = {
   sessions?: DaySession[];
   explicitView?: boolean;
   layer?: CalLayer;
-  questions?: StackQuestion[];
+  notes?: CalNote[];
 };
 
 const TABS: { view: CalView; label: string }[] = [
@@ -31,7 +32,7 @@ const TABS: { view: CalView; label: string }[] = [
   { view: "year", label: "Year" },
 ];
 
-export function CalendarView({ view, date, today, items, sessions = [], explicitView = true, layer = "plan", questions = [] }: CalendarViewProps) {
+export function CalendarView({ view, date, today, items, sessions = [], explicitView = true, layer = "plan", notes = [] }: CalendarViewProps) {
   const nav = "size-9";
 
   return (
@@ -68,6 +69,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         </Link>
         <h1 className="min-w-0 truncate text-lg font-semibold">{view === "day" ? longDay(date) : rangeLabel(view, date)}</h1>
         <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+        {(view === "day" || view === "week") && <CalendarActions date={date} today={today} />}
         <LayerToggle layer={layer} view={view} date={date} />
         <nav
           aria-label="Calendar view"
@@ -105,7 +107,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
           , or plan a session to see it here.
         </p>
       )}
-      <CalendarShell layer={layer} view={view} date={date} today={today} items={items} sessions={sessions} questions={questions} />
+      <CalendarShell layer={layer} view={view} date={date} today={today} items={items} sessions={sessions} notes={notes} />
     </div>
   );
 }

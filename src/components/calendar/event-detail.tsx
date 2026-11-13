@@ -44,7 +44,7 @@ const isSafeHttpUrl = (url: string): boolean => {
   }
 };
 
-function Panel({
+export function Panel({
   children,
   title,
   description,
