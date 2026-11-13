@@ -1,5 +1,6 @@
 import type { SlottedItem } from "@/components/calendar/format";
-import { colorKeyOf, isSession, sourceColorIndex } from "@/components/calendar/format";
+import { blockTypeOf } from "@/components/calendar/block-type";
+import { isSession, sourceColorIndex } from "@/components/calendar/format";
 
 /** Eight muted, solid dark fills with light text (contrast >= 4.5). Class strings are literal so Tailwind sees them. */
 export const CAL_PALETTE = [
@@ -16,11 +17,27 @@ export const CAL_PALETTE = [
 /** Planned sessions: solid light-lavender fill, dark text, 4px strong-accent left stripe (distinct from the dark calendar fills). */
 export const SESSION_TONE = { fill: "#ddd6ff", text: "#1b1540" } as const;
 
+const FIXED_SLOT: Record<string, number> = { homework: 0, class: 1, meal: 2, project: 4, exercise: 5, soft: 6, routine: 7 };
+const QUIET = {
+  fill: "transparent",
+  text: "#6b7280",
+  className: "border border-dashed border-[#9ca3af] bg-transparent text-[#6b7280]",
+};
+
+/** Tone for a block type id: fill, text and class string. */
+export const typeTone = (typeId: string): { fill: string; text: string; className: string } => {
+  if (typeId === "free" || typeId === "sleep") return QUIET;
+  const slot = FIXED_SLOT[typeId] ?? sourceColorIndex(typeId, CAL_PALETTE.length);
+  return CAL_PALETTE[slot];
+};
+
 /** Event vs planned-session styling shared by every view. */
-export const itemTone = (item: SlottedItem): string =>
-  isSession(item)
-    ? "border-l-4 border-accent border-l-[#6f5ce6] bg-[#ddd6ff] text-[#1b1540]"
-    : CAL_PALETTE[(item.colorSlot ?? sourceColorIndex(colorKeyOf(item), CAL_PALETTE.length)) % CAL_PALETTE.length].className;
+export const itemTone = (item: SlottedItem): string => {
+  const type = blockTypeOf(item);
+  if (type.id === "session") return "border-l-4 border-accent border-l-[#6f5ce6] bg-[#ddd6ff] text-[#1b1540]";
+  const t = typeTone(type.id).className;
+  return isSession(item) && type.id !== "free" && type.id !== "sleep" ? `border-l-4 border-accent ${t}` : t;
+};
 
 type Triage = { triageClass?: string; kept?: boolean };
 
