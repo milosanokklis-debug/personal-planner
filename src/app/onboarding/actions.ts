@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { loadOnboardingContext, type OnboardingContext } from "@/lib/onboarding/context";
 import { applyOnboarding } from "@/lib/onboarding/apply";
 import { nextQuestion, prevQuestion, validate } from "@/lib/onboarding/engine";
-import { getUserProfile, saveAnswer, setOnboardingStatus } from "@/lib/profile";
+import { getUserProfile, resetForRedo, saveAnswer, setOnboardingStatus } from "@/lib/profile";
 import type { Question } from "@/lib/onboarding/questions";
 import { findQuestion } from "./find-question";
 
@@ -96,5 +96,7 @@ export async function finish(): Promise<void> {
 }
 
 export async function redoSetup(): Promise<void> {
-  // stub: real implementation pending (AC-5.2)
+  const user = await requireUser();
+  resetForRedo(getDb(), user.id);
+  redirect("/onboarding?redo");
 }
