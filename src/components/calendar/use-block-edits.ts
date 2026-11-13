@@ -3,23 +3,11 @@
 import * as React from "react";
 
 import type { CalItem } from "@/components/calendar/layout";
+import { failure, JSON_HEADERS } from "@/components/calendar/api-failure";
 import type { TimeRange } from "@/components/calendar/edit-time";
 
 type Patch = TimeRange & { locked: true };
 type State = { base: CalItem[]; patches: Map<string, Patch>; gone: Set<string> };
-
-const JSON_HEADERS = { "Content-Type": "application/json" };
-const REASONS: Record<string, string> = {
-  "past-times": "That time has already passed.",
-  "invalid-times": "Those times are not valid.",
-  "not-deletable": "This block cannot be deleted.",
-  "not-found": "That block no longer exists.",
-};
-
-async function failure(res: Response, fallback: string): Promise<string> {
-  const data = await res.json().catch(() => ({}));
-  return REASONS[data?.error as string] ?? fallback;
-}
 
 /**
  * Optimistic edits for planner blocks: patches and deletes show at once, revert on failure,
@@ -30,6 +18,11 @@ export function useBlockEdits(items: CalItem[], refresh?: () => void) {
   const [error, setError] = React.useState<string | null>(null);
   // Latest ranges, readable synchronously so quick repeated key presses build on each other.
   const live = React.useRef(new Map<string, TimeRange>());
+  // Per-block save counter: a failed save only reverts when no newer save has started.
+  const seq = React.useRef(new Map<string, number>());
+  // Saves run one at a time per block, and a revert goes back to the last range the server accepted.
+  const chain = React.useRef(new Map<string, Promise<void>>());
+  const accepted = React.useRef(new Map<string, TimeRange>());
 
   let cur = state;
   if (state.base !== items) {
@@ -38,6 +31,7 @@ export function useBlockEdits(items: CalItem[], refresh?: () => void) {
   }
   React.useEffect(() => {
     live.current = new Map();
+    accepted.current = new Map();
   }, [items]);
 
   const merged = React.useMemo(
@@ -50,16 +44,17 @@ export function useBlockEdits(items: CalItem[], refresh?: () => void) {
     [cur],
   );
 
-  const rangeOf = React.useCallback((item: CalItem): TimeRange => live.current.get(item.id) ?? { start: item.start, end: item.end }, []);
-
   const save = React.useCallback(
     async (item: CalItem, next: TimeRange) => {
-      const prev = live.current.get(item.id);
       if (next.start === item.start && next.end === item.end) return;
       live.current.set(item.id, next);
+      const mine = (seq.current.get(item.id) ?? 0) + 1;
+      seq.current.set(item.id, mine);
       setError(null);
       setState((s) => ({ ...s, patches: new Map(s.patches).set(item.id, { ...next, locked: true }) }));
       const revert = (msg: string) => {
+        if (seq.current.get(item.id) !== mine) return;
+        const prev = accepted.current.get(item.id);
         if (prev) live.current.set(item.id, prev);
         else live.current.delete(item.id);
         setState((s) => {
@@ -70,17 +65,24 @@ export function useBlockEdits(items: CalItem[], refresh?: () => void) {
         });
         setError(msg);
       };
-      try {
-        const res = await fetch(`/api/planner/sessions/${encodeURIComponent(item.id)}`, {
-          method: "PATCH",
-          headers: JSON_HEADERS,
-          body: JSON.stringify(next),
-        });
-        if (res.ok) refresh?.();
-        else revert(await failure(res, "Could not move this block."));
-      } catch {
-        revert("Could not move this block.");
-      }
+      const run = async () => {
+        try {
+          const res = await fetch(`/api/planner/sessions/${encodeURIComponent(item.id)}`, {
+            method: "PATCH",
+            headers: JSON_HEADERS,
+            body: JSON.stringify(next),
+          });
+          if (res.ok) {
+            accepted.current.set(item.id, next);
+            refresh?.();
+          } else revert(await failure(res, "Could not move this block."));
+        } catch {
+          revert("Could not move this block.");
+        }
+      };
+      const queued = (chain.current.get(item.id) ?? Promise.resolve()).then(run);
+      chain.current.set(item.id, queued);
+      await queued;
     },
     [refresh],
   );
@@ -127,5 +129,5 @@ export function useBlockEdits(items: CalItem[], refresh?: () => void) {
     [refresh],
   );
 
-  return { items: merged, error, clearError: () => setError(null), rangeOf, save, remove, create, setError };
+  return { items: merged, error, clearError: () => setError(null), save, remove, create, setError };
 }

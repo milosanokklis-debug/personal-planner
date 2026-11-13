@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { blockTypeOf } from "@/components/calendar/block-type";
-import { ItemNotes } from "@/components/calendar/item-notes";
 import type { CalNote } from "@/components/calendar/item-notes";
 import { DayView } from "@/components/calendar/day-view";
 import type { CalItem, CalView } from "@/components/calendar/layout";
@@ -112,12 +111,6 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
 
   const visibleSessions = useMemo(() => (wide ? sessions.filter((s) => !hidden.has(blockTypeOf({ ...s, kind: "session", allDay: false } as unknown as CalItem).id)) : sessions), [sessions, hidden, wide]);
 
-  // To-do and goal notes whose item is not on the calendar (e.g. "did not fit this week") stay visible as plain text.
-  const unplaced = useMemo(() => {
-    const ids = new Set(items.map((i) => i.id));
-    return notes.filter((n) => !n.ref.startsWith("event:") && !ids.has(n.ref.slice(n.ref.indexOf(":") + 1)));
-  }, [items, notes]);
-
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-3">
       <div className="hidden min-h-0 shrink-0 flex-col gap-2 md:flex">
@@ -126,7 +119,7 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
           aria-label={collapsed ? "Show calendar sidebar" : "Hide calendar sidebar"}
           aria-expanded={!collapsed}
           onClick={toggleCollapsed}
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:size-11"
         >
           {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
         </button>
@@ -137,11 +130,6 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
         )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {unplaced.length > 0 && (view === "day" || view === "week") && (
-          <div className="mb-2 flex shrink-0 flex-col gap-0.5 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-sm text-muted">
-            <ItemNotes notes={unplaced} className="text-sm opacity-100" />
-          </div>
-        )}
         {view === "month" ? (
           <MonthGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "year" ? (

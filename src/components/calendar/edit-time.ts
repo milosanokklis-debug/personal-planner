@@ -1,7 +1,7 @@
 /** America/New_York wall-clock arithmetic for editing planner blocks (DST-correct, 15-minute grid). */
 const ZONE = "America/New_York";
 export const MIN_MS = 60_000;
-export const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 export const SNAP_MIN = 15;
 
 const fmt = new Intl.DateTimeFormat("en-US", {
@@ -10,32 +10,32 @@ const fmt = new Intl.DateTimeFormat("en-US", {
 });
 
 /** The ET wall clock of an instant, expressed as a UTC-epoch ms. */
-export function wallOf(ms: number): number {
+function wallOf(ms: number): number {
   const p: Record<string, number> = {};
   for (const x of fmt.formatToParts(new Date(ms))) if (x.type !== "literal") p[x.type] = Number(x.value);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
 }
 
 /** The instant whose ET wall clock is `wall`. */
-export function fromWall(wall: number): number {
+function fromWall(wall: number): number {
   let g = wall + 5 * 3_600_000;
   for (let i = 0; i < 3; i++) g -= wallOf(g) - wall;
   return g;
 }
 
-export const snapWall = (wall: number, stepMin = SNAP_MIN): number => Math.round(wall / (stepMin * MIN_MS)) * stepMin * MIN_MS;
+const snapWall = (wall: number): number => Math.round(wall / (SNAP_MIN * MIN_MS)) * SNAP_MIN * MIN_MS;
 
 /** Wall ms of midnight ET on a YYYY-MM-DD key. */
-export const dayWall = (date: string): number => Date.parse(`${date}T00:00:00.000Z`);
+const dayWall = (date: string): number => Date.parse(`${date}T00:00:00.000Z`);
 
 export type TimeRange = { start: string; end: string };
 
-/** Move a block by a pixel/day delta; the new start snaps to 15 min and the duration is kept. */
+/** Move a block by a pixel/day delta; the new start snaps to 15 min and the wall-clock duration is kept. */
 export function moveRange(r: TimeRange, deltaMin: number, dayShift = 0): TimeRange {
   const s = Date.parse(r.start);
-  const dur = Date.parse(r.end) - s;
-  const ns = fromWall(snapWall(wallOf(s) + deltaMin * MIN_MS) + dayShift * DAY_MS);
-  return { start: new Date(ns).toISOString(), end: new Date(ns + dur).toISOString() };
+  const wallDur = wallOf(Date.parse(r.end)) - wallOf(s);
+  const nw = snapWall(wallOf(s) + deltaMin * MIN_MS) + dayShift * DAY_MS;
+  return { start: new Date(fromWall(nw)).toISOString(), end: new Date(fromWall(nw + wallDur)).toISOString() };
 }
 
 /** Move the end by a delta; it snaps to 15 min and never goes below start + 15 min. */

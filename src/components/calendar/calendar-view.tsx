@@ -33,7 +33,7 @@ const TABS: { view: CalView; label: string }[] = [
 ];
 
 export function CalendarView({ view, date, today, items, sessions = [], explicitView = true, layer = "plan", notes = [] }: CalendarViewProps) {
-  const nav = "size-9";
+  const nav = "size-9 pointer-coarse:size-11";
 
   return (
     <div
@@ -49,7 +49,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
       <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2 md:flex-nowrap">
         <Link
           href={calHref(view, today, layer)}
-          className={cn(buttonVariants({ variant: "outline" }), "min-h-9 rounded-pill")}
+          className={cn(buttonVariants({ variant: "outline" }), "min-h-9 rounded-pill pointer-coarse:min-h-11")}
         >
           Today
         </Link>

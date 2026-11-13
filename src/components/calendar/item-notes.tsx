@@ -9,8 +9,8 @@ export type CalNote = { ref: string; kind: string; note: string };
 export const notesFor = (notes: CalNote[], id: string): CalNote[] => notes.filter((n) => n.ref.slice(n.ref.indexOf(":") + 1) === id);
 
 /**
- * Passive note text: no controls, never asks anything. `compact` keeps the text for screen readers
- * and a hover title only, for chips too short to show a second line.
+ * Passive note text: no controls, never asks anything. `compact` (chips too short for a second line)
+ * shows only an icon as a visible cue; the full text stays in the title and for screen readers.
  */
 export function ItemNotes({ notes, compact, className }: { notes: CalNote[]; compact?: boolean; className?: string }) {
   if (notes.length === 0) return null;
@@ -24,10 +24,10 @@ export function ItemNotes({ notes, compact, className }: { notes: CalNote[]; com
             data-testid={`note-${n.ref}`}
             data-note-kind={n.kind}
             title={n.note}
-            className={cn(compact ? "sr-only" : "flex min-w-0 items-center gap-1 text-2xs font-normal opacity-90", className)}
+            className={cn(compact ? "inline-flex shrink-0 items-center" : "flex min-w-0 items-center gap-1 text-2xs font-normal", className)}
           >
-            {!compact && <Icon aria-hidden="true" className="size-3 shrink-0" />}
-            <span className={cn(!compact && "truncate")}>{n.note}</span>
+            <Icon aria-hidden="true" className="size-3 shrink-0" />
+            <span className={cn(compact ? "sr-only" : "truncate")}>{n.note}</span>
           </span>
         );
       })}

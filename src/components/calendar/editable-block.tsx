@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, Ellipsis, Lock, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Ellipsis, Lock, Sparkles, Trash2 } from "lucide-react";
 
 import { moveRange, resizeRange, SNAP_MIN } from "@/components/calendar/edit-time";
 import type { TimeRange } from "@/components/calendar/edit-time";
@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 
 const DRAG_PX = 3;
 type Drag = { mode: "move" | "resize"; y0: number; x0: number; dy: number; days: number; colW: number };
+const MENU_ITEM =
+  "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-md outline-none hover:bg-border-strong focus-visible:bg-border-strong focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:min-h-11";
 const KEY_STEP: Record<string, number> = { ArrowUp: -SNAP_MIN, ArrowDown: SNAP_MIN };
 
 /**
@@ -70,6 +72,16 @@ export function EditableBlock({
     };
   }, [menuOpen]);
   const range: TimeRange = { start: item.start, end: item.end };
+  const [announce, setAnnounce] = React.useState("");
+  const save = (next: TimeRange) => {
+    onSave(item, next);
+    setAnnounce(`${item.title} now ${formatTime(next.start)} – ${formatTime(next.end)}`);
+  };
+  const onMenuBlur = (e: React.FocusEvent<HTMLDivElement>) => {
+    const to = e.relatedTarget as Node | null;
+    // A null target (pointer press in some browsers, window blur) is handled by the outside-press listener.
+    if (menuOpen && to && !e.currentTarget.contains(to)) setMenuOpen(false);
+  };
 
   const preview = (d: Drag): TimeRange => {
     const min = (d.dy / hourPx) * 60;
@@ -132,7 +144,7 @@ export function EditableBlock({
     const step = KEY_STEP[e.key];
     if (step === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    onSave(item, e.shiftKey ? resizeRange(range, step) : moveRange(range, step));
+    save(e.shiftKey ? resizeRange(range, step) : moveRange(range, step));
   };
 
   const locked = item.locked === true;
@@ -148,7 +160,7 @@ export function EditableBlock({
       data-locked={locked ? "true" : "false"}
       data-dragging={moving ? "true" : undefined}
       aria-roledescription="movable block"
-      aria-label={`${item.title}, ${when}${locked ? ", locked" : ""}`}
+      aria-label={`${item.title}, ${when}${locked ? ", locked" : ""}${item.kind === "session" ? ", planned" : ""}`}
       aria-describedby={hintId}
       onPointerDown={(e) => begin("move", e)}
       onPointerMove={track}
@@ -160,7 +172,7 @@ export function EditableBlock({
         "focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/80 motion-safe:transition-shadow",
         itemTone(item),
         locked ? "border-solid" : "border-dashed",
-        moving && "z-20 cursor-grabbing opacity-90 shadow-lg ring-2 ring-ring/60",
+        moving && "z-20 cursor-grabbing shadow-lg ring-2 ring-ring/60",
         className,
       )}
       style={{ ...style, ...(moving && drag.mode === "move" ? { transform: `translate(${drag.days * drag.colW}px, ${snapPx(drag.dy, hourPx)}px)` } : null), ...(moving && drag.mode === "resize" ? { height: Number(style?.height ?? 0) + snapPx(drag.dy, hourPx) } : null) }}
@@ -168,17 +180,22 @@ export function EditableBlock({
       <span id={hintId} className="sr-only">
         Arrow up or down moves this block 15 minutes. Shift with arrow up or down changes its end time.
       </span>
+      <span aria-live="polite" role="status" className="sr-only">
+        {announce}
+      </span>
       <span className="flex min-w-0 items-start gap-1 pr-6">
         <span className="min-w-0 flex-1 truncate font-medium">
+          <Sparkles role="img" aria-label="Planned" className="mr-1 inline size-3 align-[-2px]" />
           {item.title}
           {isDone(item) && <Check role="img" aria-label="Done" className="ml-1 inline size-3 align-[-2px]" />}
         </span>
+        {compact && <ItemNotes notes={notes} compact />}
         {locked && <Lock role="img" aria-label="Locked" className="mt-px size-3 shrink-0" />}
       </span>
       {!compact && <span className="min-w-0 truncate">{moving ? when : formatTime(item.start)}</span>}
-      <ItemNotes notes={notes} compact={compact} />
+      {!compact && <ItemNotes notes={notes} />}
 
-      <div className="absolute top-0 right-0" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="absolute top-0 right-0" onPointerDown={(e) => e.stopPropagation()} onBlur={onMenuBlur}>
         <button
           ref={trigger}
           type="button"
@@ -186,7 +203,7 @@ export function EditableBlock({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-current opacity-70 outline-none hover:bg-black/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:size-8"
+          className="relative inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-current outline-none before:absolute before:-inset-2.5 before:hidden before:content-[''] hover:bg-canvas/15 focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:before:block"
         >
           <Ellipsis aria-hidden="true" className="size-4" />
         </button>
@@ -196,15 +213,31 @@ export function EditableBlock({
             aria-label={`Actions for ${item.title}`}
             className="absolute top-full right-0 z-30 mt-1 min-w-36 rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-lg"
           >
+            {([[-SNAP_MIN, "earlier", ArrowUp], [SNAP_MIN, "later", ArrowDown]] as const).map(([step, word, Icon], i) => (
+              <button
+                key={word}
+                type="button"
+                role="menuitem"
+                autoFocus={i === 0}
+                onClick={() => {
+                  setMenuOpen(false);
+                  save(moveRange(range, step));
+                  trigger.current?.focus();
+                }}
+                className={MENU_ITEM}
+              >
+                <Icon aria-hidden="true" className="size-4" />
+                Move {SNAP_MIN} min {word}
+              </button>
+            ))}
             <button
               type="button"
               role="menuitem"
-              autoFocus
               onClick={() => {
                 setMenuOpen(false);
                 onRemove(item);
               }}
-              className="flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-md text-danger outline-none hover:bg-border-strong focus-visible:bg-border-strong focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:min-h-11"
+              className={cn(MENU_ITEM, "text-danger")}
             >
               <Trash2 aria-hidden="true" className="size-4" />
               Delete
@@ -220,9 +253,9 @@ export function EditableBlock({
         onPointerMove={track}
         onPointerUp={finish}
         onPointerCancel={cancel}
-        className="absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize touch-none items-end justify-center pointer-coarse:h-4"
+        className="absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize touch-none items-end justify-center before:absolute before:inset-x-0 before:top-0 before:hidden before:h-11 before:content-[''] pointer-coarse:before:block"
       >
-        <span className="mb-0.5 h-0.5 w-5 rounded-full bg-current opacity-40 group-hover/block:opacity-70" />
+        <span className="mb-0.5 h-0.5 w-5 rounded-full bg-current" />
       </div>
     </div>
   );

@@ -129,16 +129,6 @@ describe("AC-7a.2 question stack", () => {
     expect(alert.textContent).toContain("already answered");
     expect(screen.getByRole("article", { name: "Is Lab required?" })).toBeTruthy();
   });
-  it("AC-7a.2 day view shows the stack only when there are questions", async () => {
-    const { DayView } = await load("src/components/calendar/day-view.tsx");
-    const base = { date: "2026-02-04", today: "2026-02-04", items: [], sessions: [] };
-    const { unmount } = render(<DayView {...base} questions={[Q("a", "Day question?")]} />);
-    expect(screen.getByRole("article", { name: "Day question?" })).toBeTruthy();
-    unmount();
-    render(<DayView {...base} questions={[]} />);
-    expect(screen.queryByRole("article")).toBeNull();
-    expect(screen.queryByText(/No open questions/)).toBeNull();
-  });
 });
 
 describe("AC-7a.3 plan layer", () => {
@@ -264,10 +254,13 @@ describe("AC-7a.4 event detail triage actions", () => {
     expect(c.init.method).toBe("PATCH");
     expect(c.body).toEqual({ action });
   });
-  it("AC-7a.4 sessions show no triage buttons", async () => {
-    const d = await open({ id: "s1", kind: "session", title: "Study", start: ev.start, end: ev.end, allDay: false, status: "planned" });
-    expect(within(d).queryByRole("button", { name: "Always required" })).toBeNull();
-    expect(within(d).queryByRole("button", { name: "Skip this" })).toBeNull();
-    expect(within(d).queryByRole("button", { name: "Skip all like this" })).toBeNull();
+  it("AC-7a.4 the day view renders no question UI or triage buttons", async () => {
+    const { CalendarView } = await load("src/components/calendar/calendar-view.tsx");
+    const session = { id: "s1", kind: "session", title: "Study", start: ev.start, end: ev.end, allDay: false, status: "planned", todos: [] };
+    render(<CalendarView view="day" date="2026-02-04" today="2026-02-04" items={[]} sessions={[session]} layer="all" />);
+    for (const n of [/next question/i, /^Required$/, /^Optional$/, /Always required/, /Skip this/, /Skip all like this/]) {
+      expect(screen.queryByRole("button", { name: n })).toBeNull();
+    }
+    expect(screen.queryByRole("article")).toBeNull();
   });
 });

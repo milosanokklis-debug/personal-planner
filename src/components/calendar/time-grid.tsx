@@ -327,7 +327,7 @@ export function TimeGrid({
                       items={hidden}
                       date={d.date}
                       compact
-                      className="absolute z-10 truncate py-0.5"
+                      className="absolute z-10 py-0.5 before:absolute before:-inset-2.5 before:hidden before:content-[''] pointer-coarse:before:block"
                       style={{
                         top: m.topPx,
                         left: `calc(100% - ${MORE_GUTTER_PX - 1}px)`,

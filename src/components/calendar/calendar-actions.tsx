@@ -5,23 +5,12 @@ import { Dialog } from "radix-ui";
 import { Plus, Target } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { failure, JSON_HEADERS } from "@/components/calendar/api-failure";
 import { isoToLocal, localToIso, MIN_MS } from "@/components/calendar/edit-time";
 import { Panel } from "@/components/calendar/event-detail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-const JSON_HEADERS = { "Content-Type": "application/json" };
-const REASONS: Record<string, string> = {
-  "past-times": "That time has already passed.",
-  "invalid-times": "Those times are not valid.",
-  "invalid-title": "Enter a title of up to 120 characters.",
-};
-
-async function reason(res: Response, fallback: string) {
-  const data = await res.json().catch(() => ({}));
-  return REASONS[data?.error as string] ?? (typeof data?.error === "string" && res.status === 400 ? data.error : fallback);
-}
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
@@ -66,7 +55,7 @@ function NewBlockDialog({ date, today, onClose }: { date: string; today: string;
     setError(null);
     try {
       const res = await fetch("/api/planner/sessions", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ title, start, end }) });
-      if (!res.ok) return setError(await reason(res, "Could not create this block."));
+      if (!res.ok) return setError(await failure(res, "Could not create this block."));
       router.refresh();
       onClose();
     } catch {
@@ -81,7 +70,7 @@ function NewBlockDialog({ date, today, onClose }: { date: string; today: string;
       <Panel title="New block" description="Times are Eastern. Blocks you add are locked in place.">
         <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
           <Field id={`${uid}-title`} label="Title">
-            <Input id={`${uid}-title`} name="title" required maxLength={120} autoComplete="off" autoFocus className={FIELD} aria-invalid={error ? true : undefined} />
+            <Input id={`${uid}-title`} name="title" required maxLength={120} autoComplete="off" autoFocus className={FIELD} aria-invalid={error ? true : undefined} aria-describedby={error ? `${uid}-error` : undefined} />
           </Field>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field id={`${uid}-start`} label="Start">
@@ -92,7 +81,7 @@ function NewBlockDialog({ date, today, onClose }: { date: string; today: string;
             </Field>
           </div>
           {error && (
-            <p role="alert" className="text-sm text-danger">
+            <p id={`${uid}-error`} role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -115,6 +104,8 @@ function AddGoalDialog({ onClose }: { onClose: () => void }) {
   const uid = React.useId();
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  // Set once the goal is saved, so a retry only re-runs the planner.
+  const saved = React.useRef(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -127,14 +118,22 @@ function AddGoalDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const body = minutes === null ? { kind: "personal", title } : { kind: "personal", title, duration_min: minutes, frequency: "weekly" };
-      const res = await fetch("/api/goals", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
-      if (!res.ok) return setError(await reason(res, "Could not save this goal."));
+      if (!saved.current) {
+        const body = minutes === null ? { kind: "personal", title } : { kind: "personal", title, duration_min: minutes, frequency: "weekly" };
+        const res = await fetch("/api/goals", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+        if (!res.ok) return setError(await failure(res, "Could not save this goal."));
+        saved.current = true;
+      }
       // Re-plan so the new goal gets blocks; the goal is saved either way.
       const run = await fetch("/api/runs", { method: "POST" }).catch(() => null);
       router.refresh();
-      if (run?.ok) onClose();
-      else setError("Goal saved, but planning did not finish. Try again from Today.");
+      if (!run?.ok) return setError("Goal saved, but planning did not finish. Save again to retry planning.");
+      // A run that found another one in flight is recorded as "skipped": not a failure, but not planned yet.
+      const runId = (await run.json().catch(() => null))?.runId;
+      const list = runId ? await fetch("/api/runs").then((r) => r.json()).catch(() => null) : null;
+      const skipped = list?.runs?.find((r: { id: string }) => r.id === runId)?.status === "skipped";
+      if (skipped) setError("Goal saved. Planning is already running; your week will update when it finishes.");
+      else onClose();
     } catch {
       setError("Could not save this goal.");
     } finally {
@@ -147,13 +146,13 @@ function AddGoalDialog({ onClose }: { onClose: () => void }) {
       <Panel title="Add goal" description="The planner will fit it into your week.">
         <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
           <Field id={`${uid}-title`} label="Title">
-            <Input id={`${uid}-title`} name="title" required maxLength={120} autoComplete="off" autoFocus className={FIELD} />
+            <Input id={`${uid}-title`} name="title" required maxLength={120} autoComplete="off" autoFocus className={FIELD} aria-describedby={error ? `${uid}-error` : undefined} />
           </Field>
           <Field id={`${uid}-min`} label="Weekly minutes (optional)">
             <Input id={`${uid}-min`} name="minutes" type="number" inputMode="numeric" min={5} max={720} step={1} className={FIELD} />
           </Field>
           {error && (
-            <p role="alert" className="text-sm text-danger">
+            <p id={`${uid}-error`} role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
@@ -177,11 +176,11 @@ export function CalendarActions({ date, today }: { date: string; today: string }
   const close = React.useCallback(() => setOpen(null), []);
   return (
     <>
-      <Button variant="outline" className="min-h-9 rounded-pill" onClick={() => setOpen("block")}>
+      <Button variant="outline" className="min-h-9 rounded-pill pointer-coarse:min-h-11" onClick={() => setOpen("block")}>
         <Plus aria-hidden="true" data-icon="inline-start" />
         New block
       </Button>
-      <Button variant="outline" className="min-h-9 rounded-pill" onClick={() => setOpen("goal")}>
+      <Button variant="outline" className="min-h-9 rounded-pill pointer-coarse:min-h-11" onClick={() => setOpen("goal")}>
         <Target aria-hidden="true" data-icon="inline-start" />
         Add goal
       </Button>
