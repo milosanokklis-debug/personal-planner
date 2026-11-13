@@ -26,9 +26,11 @@ function withPath(answers: Answers, id: string, value: unknown): Answers {
   const out = structuredClone(answers);
   const keys = id.split(".");
   let node = out;
-  for (const k of keys.slice(0, -1)) {
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    const wantArray = /^(0|[1-9]\d*)$/.test(keys[i + 1]);
     const next = node[k];
-    if (!next || typeof next !== "object" || Array.isArray(next)) node[k] = {};
+    if (!next || typeof next !== "object" || Array.isArray(next) !== wantArray) node[k] = wantArray ? [] : {};
     node = node[k] as Answers;
   }
   node[keys[keys.length - 1]] = value;
@@ -46,6 +48,14 @@ function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, 
     list[Number(purpose[1])] = { ...list[Number(purpose[1])], calendarId: question.meta?.calendarId, purpose: value };
     id = "calendars";
     stored = list;
+  }
+  const meal = /^meals\.(breakfast|lunch|dinner)\.minutes$/.exec(id);
+  if (meal) {
+    // apply.ts reads each meal as {time, minutes}; the time answer is stored as a bare string until minutes arrive.
+    const cur = (answers.meals as Answers | undefined)?.[meal[1]];
+    const time = typeof cur === "string" ? cur : (cur as Answers | undefined)?.time;
+    id = `meals.${meal[1]}`;
+    stored = { time, minutes: value };
   }
   const next = nextQuestion(withPath(answers, id, stored), ctx);
   saveAnswer(db, uid, id, stored, next ? next.id : id);
@@ -97,6 +107,8 @@ export async function finish(): Promise<void> {
 
 export async function redoSetup(): Promise<void> {
   const user = await requireUser();
-  resetForRedo(getDb(), user.id);
+  const db = getDb();
+  const first = nextQuestion({}, loadOnboardingContext(db, user.id));
+  resetForRedo(db, user.id, first ? first.id : null);
   redirect("/onboarding?redo");
 }

@@ -22,6 +22,21 @@ function parseObject(s: string): Record<string, unknown> {
   }
 }
 
+const INDEX = /^(0|[1-9]\d*)$/;
+
+/** Turn objects whose keys are all non-negative integers into arrays, recursively. */
+function normalize(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(normalize);
+  if (!v || typeof v !== "object") return v;
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length && entries.every(([k]) => INDEX.test(k))) {
+    const arr: unknown[] = [];
+    for (const [k, x] of entries) arr[Number(k)] = normalize(x);
+    return arr;
+  }
+  return Object.fromEntries(entries.map(([k, x]) => [k, normalize(x)]));
+}
+
 function getRow(db: Db, userId: string): Row | undefined {
   return db
     .prepare("SELECT answers, current_step, status, goal_ids, completed_at FROM onboarding_profile WHERE user_id=?")
@@ -31,7 +46,7 @@ function getRow(db: Db, userId: string): Row | undefined {
 export function getUserProfile(db: Db, userId: string): UserProfile | null {
   const r = getRow(db, userId);
   if (!r) return null;
-  return { ...parseObject(r.answers), version: 1, status: r.status, completedAt: r.completed_at } as UserProfile;
+  return { ...(normalize(parseObject(r.answers)) as Record<string, unknown>), version: 1, status: r.status, completedAt: r.completed_at } as UserProfile;
 }
 
 export function getOnboardingState(db: Db, userId: string): OnboardingState {
@@ -48,9 +63,11 @@ export function saveAnswer(db: Db, userId: string, questionId: string, value: un
   const r = getRow(db, userId);
   const answers = parseObject(r?.answers ?? "{}");
   let node = answers;
-  for (const k of keys.slice(0, -1)) {
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    const wantArray = INDEX.test(keys[i + 1]);
     const next = node[k];
-    if (!next || typeof next !== "object" || Array.isArray(next)) node[k] = {};
+    if (!next || typeof next !== "object" || Array.isArray(next) !== wantArray) node[k] = wantArray ? [] : {};
     node = node[k] as Record<string, unknown>;
   }
   node[keys[keys.length - 1]] = value;
@@ -70,10 +87,10 @@ export function setOnboardingStatus(db: Db, userId: string, status: ProfileStatu
 }
 
 /** Back to in_progress, keeping answers so the wizard can prefill. */
-export function resetForRedo(db: Db, userId: string): void {
+export function resetForRedo(db: Db, userId: string, firstStep: string | null = null): void {
   db.prepare(
-    "UPDATE onboarding_profile SET status='in_progress', completed_at=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?",
-  ).run(userId);
+    "UPDATE onboarding_profile SET status='in_progress', completed_at=NULL, current_step=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?",
+  ).run(firstStep, userId);
 }
 
 export function getWizardGoalIds(db: Db, userId: string): Record<string, string> {

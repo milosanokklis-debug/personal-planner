@@ -22,9 +22,10 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const answers = (getUserProfile(db, user.id) ?? {}) as Record<string, unknown>;
   const next = nextQuestion(answers, ctx);
   let question = next ?? QUESTIONS.review;
-  // Resume at the stored step only if it is still on the path (i.e. has a predecessor or is the first question).
-  if (currentStep && currentStep !== question.id && prevQuestion(answers, ctx, currentStep)) {
-    question = findQuestion(currentStep, ctx) ?? question;
+  // Resume at the stored step only if it is still on the question path.
+  if (currentStep && currentStep !== question.id) {
+    const stored = findQuestion(currentStep, ctx);
+    if (stored && (prevQuestion(answers, ctx, currentStep) || nextQuestion({}, ctx)?.id === currentStep)) question = stored;
   }
   const summary = question.kind === "review" ? buildSummary(answers) : undefined;
   return (

@@ -99,6 +99,9 @@ export function prefill(
   ctx: OnboardingContext,
 ): { value: unknown; guessed: boolean } | null {
   const stored = get(answers, question.id);
+  if (/^meals\.(breakfast|lunch|dinner)$/.test(question.id) && stored && typeof stored === "object" && "time" in stored) {
+    return { value: (stored as { time: unknown }).time, guessed: false };
+  }
   if (stored !== undefined) return { value: stored, guessed: false };
   const guess = (value: unknown) => (value === null ? null : { value, guessed: true });
   const wake = get(answers, "sleep.wake");
