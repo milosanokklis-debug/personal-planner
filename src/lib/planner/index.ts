@@ -130,7 +130,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
 
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
   let pv = placeAndValidate(frame.input);
-  const dropped = softDrops(pv.result);
+  const dropped = pv.result.softNeedsAnswer;
   if (dropped.length) pv = placeAndValidate({ ...frame.input, soft: frame.input.soft.filter((s) => !dropped.includes(s.ref)) });
   const { result, errors, notes, widened } = pv;
   if (errors.length) {
@@ -261,9 +261,6 @@ function placeAndValidate(input: PlaceInput) {
   const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
   return { result, errors, notes, widened: [...widened], input: cur };
 }
-
-/** The rule-based overflow choice (the one place a later AI resolver wraps): soft commitments are the last cut, so when the week overflowed they are dropped. */
-const softDrops = (r: ReturnType<typeof place>): string[] => r.softNeedsAnswer;
 
 /** Passive notes for an overflow decision: no question is ever created. */
 function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped: string[]) {

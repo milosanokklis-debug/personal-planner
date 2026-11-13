@@ -203,8 +203,8 @@ describe("assistant chat", () => {
     },
   );
 
-  it("AC-3.5 GET /assistant redirects to /questions", async () => {
+  it("AC-3.5 GET /assistant redirects to /calendar", async () => {
     const mod = await import("@/app/(app)/assistant/page");
-    await expect(Promise.resolve().then(() => (mod.default as () => unknown)())).rejects.toThrow("NEXT_REDIRECT:/questions");
+    await expect(Promise.resolve().then(() => (mod.default as () => unknown)())).rejects.toThrow("NEXT_REDIRECT:/calendar");
   });
 });

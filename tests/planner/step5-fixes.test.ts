@@ -114,3 +114,26 @@ const answer = (db: Db, id: string, a: string) => {
   db.prepare("UPDATE todos SET updated_at='2026-02-01T00:00:00.000Z' WHERE user_id=?").run(A);
   db.prepare("UPDATE questions SET answered_at='2026-02-02T09:30:00.000Z' WHERE id=?").run(id);
 };
+
+describe("AC-D3 a blocked run rolls back the weekly copy", () => {
+  it("AC-D3 validation error leaves no copy and no last_weekly_week; the retry copies exactly once", async () => {
+    const db = setup();
+    insSession(db, { title: "Recurring lecture", start: "2026-01-28T16:00:00.000Z", end: "2026-01-28T17:00:00.000Z", category: "fixed" });
+    const copies = () => sessions(db).filter((s) => s.title === "Recurring lecture" && ms(s.start) === ms("2026-02-04T16:00:00Z"));
+    const week = () => (db.prepare("SELECT last_weekly_week FROM planner_state WHERE user_id=?").get(A) as { last_weekly_week: string | null } | undefined)?.last_weekly_week ?? null;
+    expect(week()).toBeNull();
+
+    h.failValidate = true;
+    const blocked = await runPlanner(USER, ctx(db)); // Monday: the weekly copy is due
+    expect(blocked.status).toBe("error");
+    expect(copies(), "no copied session survives a blocked run").toHaveLength(0);
+    expect(sessions(db).filter((s) => ms(s.start) >= ms("2026-02-02T05:00:00Z"))).toHaveLength(0);
+    expect(week(), "last_weekly_week unchanged").toBeNull();
+
+    h.failValidate = false;
+    const retry = await runPlanner(USER, ctx(db, new Date(NOW.getTime() + 60_000)));
+    expect(retry.status).toBe("ok");
+    expect(copies(), "copied exactly once").toHaveLength(1);
+    expect(week()).toBe("2026-02-02");
+  });
+});
