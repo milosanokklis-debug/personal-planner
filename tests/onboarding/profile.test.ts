@@ -62,7 +62,7 @@ describe("onboarding profile store", () => {
     saveAnswer(db, U, "sleep.wake", "07:00", "done");
     setOnboardingStatus(db, U, "completed");
     expect(getUserProfile(db, U)?.status).toBe("completed");
-    resetForRedo(db, U);
+    resetForRedo(db, U, null);
     expect(getOnboardingState(db, U).status).toBe("in_progress");
     expect(getUserProfile(db, U)?.status).toBe("in_progress");
     expect(getUserProfile(db, U)?.sleep?.wake).toBe("07:00");

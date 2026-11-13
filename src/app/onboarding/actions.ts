@@ -37,6 +37,8 @@ function withPath(answers: Answers, id: string, value: unknown): Answers {
   return out;
 }
 
+const TIME_FIRST = "Answer the time first";
+
 function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, value: unknown) {
   const answers = (getUserProfile(db, uid) ?? {}) as Answers;
   let id = question.id;
@@ -54,6 +56,7 @@ function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, 
     // apply.ts reads each meal as {time, minutes}; the time answer is stored as a bare string until minutes arrive.
     const cur = (answers.meals as Answers | undefined)?.[meal[1]];
     const time = typeof cur === "string" ? cur : (cur as Answers | undefined)?.time;
+    if (!time) throw new Error(TIME_FIRST);
     id = `meals.${meal[1]}`;
     stored = { time, minutes: value };
   }
@@ -66,7 +69,14 @@ export async function answer(questionId: string, value: unknown): Promise<{ erro
   if (!question || question.kind === "review") return { error: "Unknown question" };
   const error = validate(question, value);
   if (error) return { error };
-  store(db, uid, ctx, question, value);
+  try {
+    store(db, uid, ctx, question, value);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg.startsWith("invalid questionId:")) return { error: "Unknown question" };
+    if (msg === TIME_FIRST) return { error: msg };
+    throw e;
+  }
   return {};
 }
 

@@ -59,18 +59,24 @@ export function getOnboardingState(db: Db, userId: string): OnboardingState {
 /** Save one answer at a dotted path into UserProfile (e.g. "sleep.wake") and advance to nextStep. */
 export function saveAnswer(db: Db, userId: string, questionId: string, value: unknown, nextStep: string): void {
   const keys = questionId.split(".");
-  if (keys.some((k) => !k || BAD_KEYS.has(k))) throw new Error(`invalid questionId: ${questionId}`);
+  const bad = () => new Error(`invalid questionId: ${questionId}`);
+  if (keys.some((k) => !k || BAD_KEYS.has(k))) throw bad();
   const r = getRow(db, userId);
   const answers = parseObject(r?.answers ?? "{}");
+  // An index past the end of an array would leave holes; only index == length (append) is allowed.
+  const holes = (node: unknown, k: string) => Array.isArray(node) && INDEX.test(k) && Number(k) > node.length;
   let node = answers;
   for (let i = 0; i < keys.length - 1; i++) {
     const k = keys[i];
+    if (holes(node, k)) throw bad();
     const wantArray = INDEX.test(keys[i + 1]);
     const next = node[k];
     if (!next || typeof next !== "object" || Array.isArray(next) !== wantArray) node[k] = wantArray ? [] : {};
     node = node[k] as Record<string, unknown>;
   }
-  node[keys[keys.length - 1]] = value;
+  const last = keys[keys.length - 1];
+  if (holes(node, last)) throw bad();
+  node[last] = value;
   db.prepare(
     `INSERT INTO onboarding_profile(user_id, answers, current_step) VALUES(?,?,?)
      ON CONFLICT(user_id) DO UPDATE SET answers=excluded.answers, current_step=excluded.current_step,
@@ -87,7 +93,7 @@ export function setOnboardingStatus(db: Db, userId: string, status: ProfileStatu
 }
 
 /** Back to in_progress, keeping answers so the wizard can prefill. */
-export function resetForRedo(db: Db, userId: string, firstStep: string | null = null): void {
+export function resetForRedo(db: Db, userId: string, firstStep: string | null): void {
   db.prepare(
     "UPDATE onboarding_profile SET status='in_progress', completed_at=NULL, current_step=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?",
   ).run(firstStep, userId);
