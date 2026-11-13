@@ -70,7 +70,7 @@ Verifier: standard
 Verify: npx vitest run tests/core tests/judgment && npx tsc --noEmit && npm run lint
 Deps: 1, 2
 Owns: src/components/assistant/**, src/app/(app)/layout.tsx, src/components/shell/**, src/app/(app)/questions/page.tsx, tests/core/assistant-launcher.test.tsx
-Status: doing
+Status: done (RED a3d11b7, GREEN aae86b7; reviewers ran; screenshots in step 4 must confirm 390x844 layout)
 
 ### 4. Screenshots and end-to-end check
 Goal: run the app with seeded data and capture screenshots: launcher button on the calendar, drawer open over the calendar (desktop 1440 and 390x844), a single question shown, an applied change visible.
@@ -84,7 +84,7 @@ Verifier: standard
 Verify: scripts/verify.sh && ls docs/screenshots/assistant-everywhere
 Deps: 3
 Owns: docs/screenshots/assistant-everywhere/**
-Status: todo
+Status: doing
 
 ## Batches
 - Batch 1: steps 1, 2 (disjoint Owns; run one at a time, simpler merges).
