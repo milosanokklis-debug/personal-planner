@@ -1,39 +1,89 @@
-// Stub implementation: every export compiles but returns wrong values. Replace when the real store lands.
 import type { Db } from "@/lib/db";
-import type { UserProfile } from "./types";
+import type { ProfileStatus, UserProfile } from "./types";
 
 export type { UserProfile } from "./types";
 
 export type OnboardingState = {
   started: boolean;
-  status: string;
+  status: ProfileStatus | null;
   currentStep: string | null;
 };
 
-export function getUserProfile(_db: Db, _userId: string): UserProfile | null {
-  return { version: 1 };
+type Row = { answers: string; current_step: string | null; status: ProfileStatus; goal_ids: string; completed_at: string | null };
+
+const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function parseObject(s: string): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(s);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
-export function getOnboardingState(_db: Db, _userId: string): OnboardingState {
-  return { started: false, status: "not_started", currentStep: null };
+function getRow(db: Db, userId: string): Row | undefined {
+  return db
+    .prepare("SELECT answers, current_step, status, goal_ids, completed_at FROM onboarding_profile WHERE user_id=?")
+    .get(userId) as Row | undefined;
 }
 
-export function saveAnswer(_db: Db, _userId: string, _key: string, _value: unknown, _nextStep: string): void {
-  // no-op stub
+export function getUserProfile(db: Db, userId: string): UserProfile | null {
+  const r = getRow(db, userId);
+  if (!r) return null;
+  return { ...parseObject(r.answers), version: 1, status: r.status, completedAt: r.completed_at } as UserProfile;
 }
 
-export function setOnboardingStatus(_db: Db, _userId: string, _status: string): void {
-  // no-op stub
+export function getOnboardingState(db: Db, userId: string): OnboardingState {
+  const r = getRow(db, userId);
+  return r
+    ? { started: true, status: r.status, currentStep: r.current_step }
+    : { started: false, status: null, currentStep: null };
 }
 
-export function resetForRedo(_db: Db, _userId: string): void {
-  // no-op stub
+/** Save one answer at a dotted path into UserProfile (e.g. "sleep.wake") and advance to nextStep. */
+export function saveAnswer(db: Db, userId: string, questionId: string, value: unknown, nextStep: string): void {
+  const keys = questionId.split(".");
+  if (keys.some((k) => !k || BAD_KEYS.has(k))) throw new Error(`invalid questionId: ${questionId}`);
+  const r = getRow(db, userId);
+  const answers = parseObject(r?.answers ?? "{}");
+  let node = answers;
+  for (const k of keys.slice(0, -1)) {
+    const next = node[k];
+    if (!next || typeof next !== "object" || Array.isArray(next)) node[k] = {};
+    node = node[k] as Record<string, unknown>;
+  }
+  node[keys[keys.length - 1]] = value;
+  db.prepare(
+    `INSERT INTO onboarding_profile(user_id, answers, current_step) VALUES(?,?,?)
+     ON CONFLICT(user_id) DO UPDATE SET answers=excluded.answers, current_step=excluded.current_step,
+       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+  ).run(userId, JSON.stringify(answers), nextStep);
 }
 
-export function getWizardGoalIds(_db: Db, _userId: string): Record<string, string> | null {
-  return null; // stub: real store reads {} on bad JSON or no row
+export function setOnboardingStatus(db: Db, userId: string, status: ProfileStatus): void {
+  db.prepare(
+    `INSERT INTO onboarding_profile(user_id, status, completed_at) VALUES(?,?,CASE WHEN ?='completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') END)
+     ON CONFLICT(user_id) DO UPDATE SET status=excluded.status, completed_at=excluded.completed_at,
+       updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+  ).run(userId, status, status);
 }
 
-export function setWizardGoalIds(_db: Db, _userId: string, _ids: Record<string, string>): void {
-  // no-op stub
+/** Back to in_progress, keeping answers so the wizard can prefill. */
+export function resetForRedo(db: Db, userId: string): void {
+  db.prepare(
+    "UPDATE onboarding_profile SET status='in_progress', completed_at=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id=?",
+  ).run(userId);
+}
+
+export function getWizardGoalIds(db: Db, userId: string): Record<string, string> {
+  const r = getRow(db, userId);
+  return r ? (parseObject(r.goal_ids) as Record<string, string>) : {};
+}
+
+export function setWizardGoalIds(db: Db, userId: string, ids: Record<string, string>): void {
+  db.prepare(
+    `INSERT INTO onboarding_profile(user_id, goal_ids) VALUES(?,?)
+     ON CONFLICT(user_id) DO UPDATE SET goal_ids=excluded.goal_ids, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+  ).run(userId, JSON.stringify(ids));
 }
