@@ -6,8 +6,9 @@ import {
   tzOf, weekFraction,
 } from "./overflow";
 import type { Level } from "./overflow";
+import { mergeTaskBlocks } from "./merge";
 import type {
-  Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
+  BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
 } from "./types";
 
 type Ctx = { input: PlaceInput; tz: string; now: number; start: number; end: number; from: number; days: string[] };
@@ -137,10 +138,20 @@ function routineDates(ctx: Ctx, r: Routine): string[] {
   return all.filter((d) => keep.has(d));
 }
 
-/** One contiguous slot if any is long enough, otherwise several pieces (for example around a fixed item). */
-function pickPieces(free: Interval[], minMin: number, targetMin: number): Interval[] {
-  const whole = free.find(([s, e]) => e - s >= minMin * MIN);
-  if (whole) return [[whole[0], whole[0] + Math.min(targetMin * MIN, whole[1] - whole[0])]];
+/** One contiguous slot if any is long enough (start nearest `prefer`, else earliest), otherwise several pieces. */
+function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number): Interval[] {
+  const fits = free.filter(([s, e]) => e - s >= minMin * MIN);
+  if (fits.length) {
+    let best: Interval = [0, 0];
+    let bestKey = [Infinity, Infinity];
+    for (const [s, e] of fits) {
+      const len = Math.min(targetMin * MIN, e - s);
+      const start = prefer === undefined ? s : Math.min(Math.max(prefer, s), e - len);
+      const k = [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
+      if (k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) { bestKey = k; best = [start, start + len]; }
+    }
+    return [best];
+  }
   const pieces: Interval[] = [];
   let got = 0;
   for (const [s, e] of free) {
@@ -167,7 +178,7 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       const fullTarget = r.targetMin ?? (r.kind === "sleep" ? Math.floor((we - ws) / MIN) : r.minMin);
       const target = Math.max(0, (level >= 2 ? r.minMin : Math.max(r.minMin, fullTarget)) - have);
       if (target === 0) continue;
-      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target);
+      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, r.prefer ? at(ctx, date, r.prefer) : undefined);
       let got = 0;
       for (const [s, e] of pieces) {
         addBlock(board, "routine", r.title, s, e, r.ref);
@@ -200,7 +211,9 @@ function buildJobs(ctx: Ctx): Job[] {
   const { input } = ctx;
   const rank = (ref: string, area?: string) => input.priorityRank[ref] ?? (area ? input.priorityRank[area] : undefined) ?? 1e9;
   const frozenMin = (ref: string) =>
-    input.frozen.filter((f) => f.category === "task" && f.ref === ref).reduce((s, f) => s + (instant(input, f.end) - instant(input, f.start)) / MIN, 0);
+    input.frozen
+      .filter((f) => f.category === "task")
+      .reduce((s, f) => s + (f.credits ? f.credits.filter((c) => c.ref === ref).reduce((n, c) => n + c.minutes, 0) : f.ref === ref ? (instant(input, f.end) - instant(input, f.start)) / MIN : 0), 0);
   const jobs: Job[] = [];
   for (const t of input.tasks) {
     const est = Math.round(t.estimateMin * (input.estimateRatios[t.kind ?? ""] ?? 1)) - frozenMin(t.ref);
@@ -378,10 +391,12 @@ function runLevel(ctx: Ctx, base: Base, jobs: Job[], level: Level): Run {
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((t, v) => t + v, 0);
 const missedMin = (r: Run) => r.missed.reduce((t, m) => t + m.minutes, 0);
-const key = (r: Run) => [missedMin(r), sum(r.projects.base), sum(r.projects.extra)];
+const shortN = (r: Run) => r.warnings.filter((w) => w.code === "routine-short").length;
+/** The extra only ranks levels 0 and 1; a level-2 run never wins by improving it (the routine cut is not made for the extra). */
+const key = (r: Run, level: Level) => [missedMin(r), shortN(r), sum(r.projects.base), level < 2 ? sum(r.projects.extra) : 0];
 const worse = (a: number[], b: number[]) => a.find((v, i) => v !== b[i])! > b.find((v, i) => v !== a[i])!;
 /** Another level only helps if tasks or bases miss; the extra alone may escalate to level 1 (free cut) but never to the routine cut. */
-const needsMore = (r: Run, level: Level) => missedMin(r) > 0 || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
+const needsMore = (r: Run, level: Level, canShrink: boolean) => missedMin(r) > 0 || (level < 2 && canShrink && shortN(r) > 0) || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
 
 // 6. Remaining free time.
 
@@ -441,19 +456,44 @@ function floorWarnings(ctx: Ctx, blocks: PlacedBlock[]): PlaceWarning[] {
     .map(({ date, free }) => ({ code: "below-free-floor", text: `${date}: ${free} min of free time, below the ${floor} min floor`, date }));
 }
 
+const ROUTINE_KEY: Record<string, BlockKey> = { sleep: "sleep", meal: "meal", shower: "shower", workout: "exercise" };
+
+/** Every block gets a blockKey; merged task blocks keep the homework/task key they already carry. */
+function withBlockKeys(ctx: Ctx, blocks: PlacedBlock[]): PlacedBlock[] {
+  const routines = new Map(ctx.input.routines.map((r) => [r.ref, r]));
+  const owner = new Map(ctx.input.frozen.filter((f) => f.goalId).map((f) => [f.ref, f.goalId as string]));
+  const key = (b: PlacedBlock): BlockKey => {
+    if (b.blockKey) return b.blockKey;
+    const r = b.ref ? routines.get(b.ref) : undefined;
+    if (b.category === "routine") {
+      if (r?.kind === "work") return `job:${b.ref!.slice(5)}`;
+      return (r && ROUTINE_KEY[r.kind]) || "routine";
+    }
+    if (b.category === "fixed" && b.ref?.startsWith("goal:")) return `job:${b.ref.slice(5)}`;
+    if (b.category === "fixed" && b.ref?.startsWith("shift:")) return `job:${b.ref.split(":")[1]}`;
+    if (b.category === "fixed" && b.ref && owner.has(b.ref)) return `job:${owner.get(b.ref)}`;
+    if (b.category === "task") return "task";
+    if (b.category === "project") return "project";
+    if (b.category === "free") return "free";
+    return "soft";
+  };
+  return blocks.map((b) => ({ ...b, blockKey: key(b) }));
+}
+
 /** Place everything in spec order. Pure and deterministic; the validator checks the result. */
 export function place(input: PlaceInput): PlaceResult {
   const ctx = makeCtx(input);
   const base = buildBase(ctx);
   const jobs = buildJobs(ctx);
 
+  const canShrink = ctx.input.routines.some((r) => r.kind === "sleep" || (r.targetMin ?? r.minMin) > r.minMin); // level 2 only helps a routine that can shrink
   const runs: Run[] = [];
   for (const level of LEVELS) {
     runs.push(runLevel(ctx, base, jobs, level));
-    if (!needsMore(runs[runs.length - 1], level)) break;
+    if (!needsMore(runs[runs.length - 1], level, canShrink)) break;
   }
   const first = runs[0];
-  const run = runs.reduce((best, r) => (worse(key(best), key(r)) ? r : best));
+  const run = runs.reduce((best, r, i) => (worse(key(best.r, best.i as Level), key(r, i as Level)) ? { r, i } : best), { r: runs[0], i: 0 }).r;
 
   const cuts: Cut[] = [{ stage: "free", minutes: run.freeCut }];
   for (const [ref, min] of Object.entries(first.routineMin)) cuts.push({ stage: "routine", ref, minutes: min - run.routineMin[ref] });
@@ -477,11 +517,14 @@ export function place(input: PlaceInput): PlaceResult {
     });
   }
 
+  const merged = mergeTaskBlocks(run.board.blocks, input, ctx.tz, run.board.busy);
+  run.board.blocks = merged.blocks;
+  run.board.busy = merged.busy;
   fillFree(ctx, run.board);
   run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];
-  const blocks = [...run.board.blocks].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const blocks = withBlockKeys(ctx, run.board.blocks).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }

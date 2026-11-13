@@ -4,7 +4,7 @@ export type { Period };
 
 export type SessionCategory = "fixed" | "soft" | "routine" | "task" | "project" | "free";
 
-export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; location?: string };
+export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; /** Work goal that owns this session (keys the block `job:<id>`). */ goalId?: string; location?: string; /** Merged task block: minutes credited to each carried to-do. */ credits?: { ref: string; minutes: number }[] };
 export type TimedItem = { ref: string; title: string; start: string; end: string; location?: string };
 export type RoutineKind = "sleep" | "meal" | "shower" | "workout" | (string & {});
 
@@ -18,6 +18,8 @@ export type Routine = {
   minMin: number;
   targetMin?: number;
   perWeek?: number;
+  /** Preferred local start "HH:MM"; the window is only a preference around it. */
+  prefer?: string;
 };
 
 export type PlaceTask = {
@@ -52,6 +54,9 @@ export type PlaceInput = {
   bufferMin: number;
 };
 
+export type PlacedItem = { ref: string; title: string; minutes: number };
+export type BlockKey = "homework" | "task" | "meal" | "sleep" | "shower" | "exercise" | "routine" | "project" | "free" | "soft" | `job:${string}`;
+
 export type PlacedBlock = {
   category: SessionCategory;
   title: string;
@@ -59,6 +64,9 @@ export type PlacedBlock = {
   end: string;
   ref?: string;
   label?: string;
+  /** Task blocks: the chunks merged into this block, in order; minutes sum to the block length. */
+  items?: PlacedItem[];
+  blockKey?: BlockKey;
 };
 
 export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };

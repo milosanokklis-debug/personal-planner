@@ -136,7 +136,7 @@ describe("full schedule fill", () => {
     const dated = createTodo(db, A, { ...base, title: "Dated chore", due: "2026-11-14" })!;
     const undated = createTodo(db, A, { ...base, title: "Undated chore", due: null })!;
     await run(db, NOW);
-    const blocks = (id: string) => all(db, "SELECT start, end FROM planned_sessions WHERE user_id=? AND todo_id=?", A, id);
+    const blocks = (id: string) => all(db, "SELECT ps.start, ps.end FROM planned_sessions ps JOIN todos t ON t.session_id = ps.id WHERE ps.user_id=? AND t.id=?", A, id);
     const d = blocks(dated.id), u = blocks(undated.id);
     expect(d.length, "dated manual to-do").toBeGreaterThan(0);
     expect(u.length, "undated manual to-do").toBeGreaterThan(0);

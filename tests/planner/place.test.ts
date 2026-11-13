@@ -22,7 +22,17 @@ function mk(days: number, over: Partial<PlaceInput> = {}, start = "2026-03-02"):
     ...over,
   };
 }
-const refBlocks = (r: PlaceResult, ref: string) => r.blocks.filter((b) => b.ref === ref).sort((a, b) => ms(a.start) - ms(b.start));
+/** Merged task blocks are expanded back to one virtual block per chunk (item) so per-task assertions still see chunks. */
+const chunksOf = (b: PlacedBlock): PlacedBlock[] => {
+  if (!b.items) return [b];
+  let t = ms(b.start);
+  return b.items.map((i) => {
+    const s = t;
+    t += i.minutes * 60000;
+    return { ...b, ref: i.ref, title: i.title, start: new Date(s).toISOString(), end: new Date(t).toISOString(), items: undefined };
+  });
+};
+const refBlocks = (r: PlaceResult, ref: string) => r.blocks.flatMap(chunksOf).filter((b) => b.ref === ref).sort((a, b) => ms(a.start) - ms(b.start));
 const total = (r: PlaceResult, ref: string) => refBlocks(r, ref).reduce((s, b) => s + mins(b), 0);
 const overlapping = (a: PlacedBlock, b: PlacedBlock) => ms(a.start) < ms(b.end) && ms(b.start) < ms(a.end);
 function expectNoOverlaps(r: PlaceResult) {

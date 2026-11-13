@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import { getProfile } from "@/lib/memory/profile";
+import { DEFAULT_PROFILE, getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
 import { estimateRatios } from "@/lib/triage";
 import type { Boundaries } from "./boundaries";
@@ -8,10 +8,11 @@ import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, Sessi
 import { localDate, zonedToUtc } from "./slots";
 import { settledAnswer } from "@/lib/triage/questions";
 import { isAnchorKind } from "./weekly";
+import { getWizardGoalIds } from "@/lib/profile";
 
 export type SessionRow = {
   id: string; goal_id: string | null; title: string; start: string; end: string; status: string; locked: number;
-  source: string; category: string | null; todo_id: string | null; updated_at: string; goal_kind: string | null;
+  source: string; category: string | null; todo_id: string | null; updated_at: string; goal_kind: string | null; items?: string | null;
 };
 export type PlanFrame = {
   input: PlaceInput;
@@ -80,6 +81,22 @@ function keepsOptional(e: EventRow, words: string[]): boolean {
   return mine(e.raw) || words.some((w) => w.length >= 4 && t.includes(w));
 }
 
+const hmMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const minHm = (m: number) => { const c = Math.min(1439, Math.max(0, m)); return `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`; };
+/** Meals: the stored window is a preference. Default window (dont_care) gets realistic times; a stated time is window start + 1 h. */
+function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; end: string; minMin: number }, wake: string): Routine {
+  const base = { ref: `routine:${k}`, kind: "meal" as const, title: k[0].toUpperCase() + k.slice(1) };
+  const d = DEFAULT_PROFILE.routines[k];
+  if (r.start !== d.start || r.end !== d.end) return { ...base, windowStart: r.start, windowEnd: r.end, minMin: r.minMin, prefer: minHm(hmMin(r.start) + 60) };
+  if (k === "breakfast") {
+    const w = hmMin(wake);
+    return { ...base, windowStart: minHm(w), windowEnd: minHm(w + 90), minMin: 20, targetMin: 30, prefer: minHm(w + 30) };
+  }
+  return k === "lunch"
+    ? { ...base, windowStart: "11:30", windowEnd: "14:15", minMin: 30, targetMin: 45, prefer: "12:30" }
+    : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
+}
+
 export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
@@ -102,8 +119,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     { ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) },
   ];
   for (const k of ["breakfast", "lunch", "dinner"] as const) {
-    const r = profile.routines[k];
-    routines.push({ ref: `routine:${k}`, kind: "meal", title: k[0].toUpperCase() + k.slice(1), windowStart: r.start, windowEnd: r.end, minMin: r.minMin });
+    routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
   }
   const sh = profile.routines.shower;
   routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
@@ -116,6 +132,8 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const baseWeekly = profile.projectWeeklyMinMin;
   const ratioKind = (kind: string) => (kind === "homework" ? "school" : kind);
 
+  // Long-term goals from the wizard (personal, weekly) are Projects; other personal frequency goals stay routines.
+  const wizardIds = new Set(Object.entries(getWizardGoalIds(db, userId)).filter(([k]) => k.startsWith("goal:")).map(([, v]) => v));
   let hasWorkout = false;
   for (const g of goals) {
     const ref = `goal:${g.id}`;
@@ -131,15 +149,19 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       } else if (g.deadline && daysLeft > 0 && dl <= horizon) {
         tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: "job", kind: "job" });
       }
+    } else if (g.kind === "personal" && wizardIds.has(g.id) && g.frequency?.trim().toLowerCase() === "weekly") {
+      const weekly = g.duration_min ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) && daysLeft > 0 ? g.deadline : undefined, weeklyMinMin: prorate(weekly) });
     } else if (g.kind === "gym" || (g.frequency && ["personal", "necessity", "other"].includes(g.kind))) {
       const w = prefWindow(g.preferred_times) ?? { start: "06:00", end: "21:00" };
       const min = g.duration_min ?? profile.routines.workout.minMin;
       hasWorkout ||= g.kind === "gym";
       routines.push({ ref, kind: g.kind === "gym" ? "workout" : "personal", title: g.title, windowStart: w.start, windowEnd: w.end, minMin: min, targetMin: min, perWeek: perWeek(g.frequency) });
-    } else if (g.deadline && daysLeft > 0 && (g.kind === "homework" || daysLeft <= 14)) {
+    } else if (g.deadline && daysLeft > 0 && daysLeft <= 14) {
       if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
     } else if (g.deadline || g.frequency || g.kind === "homework") {
-      const weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      let weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      if (g.duration_min && !g.frequency) weekly = Math.min(weekly, g.duration_min); // never more per week than the remaining estimate
       projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) ? g.deadline : undefined, weeklyMinMin: prorate(weekly), area: g.kind === "homework" ? "school" : undefined });
     }
   }
@@ -204,7 +226,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
 
   const existing = (db
     .prepare(
-      `SELECT s.id, s.goal_id, s.title, s."start", s."end", s.status, s.locked, s.source, s.category, s.todo_id, s.updated_at, g.kind AS goal_kind
+      `SELECT s.id, s.goal_id, s.title, s."start", s."end", s.status, s.locked, s.source, s.category, s.todo_id, s.items, s.updated_at, g.kind AS goal_kind
        FROM planned_sessions s LEFT JOIN goals g ON g.id = s.goal_id AND g.user_id = s.user_id
        WHERE s.user_id = ? AND s.status != 'skipped' AND s."end" > ? AND s."start" < ? ORDER BY s."start", s.id`,
     )
@@ -228,8 +250,40 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       : category === "project" ? goal
       : category === "routine" ? routineByTitle.get(s.title) ?? goal
       : same?.ref ?? `session:${s.id}`;
-    return { category, title: s.title, start: s.start, end: s.end, ref, ...(same?.location ? { location: same.location } : {}) };
+    let credits: { ref: string; minutes: number }[] | undefined;
+    if (category === "task" && s.items) {
+      try {
+        const parsed = (JSON.parse(s.items) as { ref?: string; minutes?: number }[]).filter((i) => i.ref && Number.isFinite(i.minutes));
+        const durMin = Math.max(0, (Date.parse(s.end) - Date.parse(s.start)) / 60000);
+        if (parsed.length) credits = parsed.map((i) => ({ ref: i.ref as string, minutes: Math.min(Math.max(i.minutes as number, 0), durMin) }));
+      } catch {
+        credits = undefined;
+      }
+    }
+    return { category, title: s.title, start: s.start, end: s.end, ref, ...(s.goal_id && isAnchorKind(s.goal_kind) ? { goalId: s.goal_id } : {}), ...(credits ? { credits } : {}), ...(same?.location ? { location: same.location } : {}) };
   });
+
+  // Job shifts (already widened by the commute at onboarding) are fixed, so nothing else lands in them.
+  const jobRows = db.prepare(`SELECT id, title, constraints FROM goals WHERE user_id = ? AND active = 1 AND kind = 'job' AND constraints IS NOT NULL`).all(userId) as { id: string; title: string; constraints: string }[];
+  const sameTitleOverlap = (title: string, s: number, e: number) =>
+    [...fixed, ...frozen].some((x) => x.title === title && Date.parse(x.start) < e && Date.parse(x.end) > s);
+  for (const jr of jobRows) {
+    if (routines.some((r) => r.ref === `work:${jr.id}`)) continue;
+    let cs: { type?: string; days?: number[]; from?: string; to?: string }[] = [];
+    try { cs = JSON.parse(jr.constraints); } catch { continue; }
+    for (let t = windowStart - DAY; t < windowEnd; t += DAY) {
+      const date = localDate(t + 12 * 3600000, tz);
+      const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
+      for (const c of Array.isArray(cs) ? cs : []) {
+        if (c?.type !== "shift" || !c.from || !c.to || !c.days?.includes(dow)) continue;
+        const s = zonedToUtc(date, c.from, tz);
+        let e = zonedToUtc(date, c.to, tz);
+        if (e <= s) e = zonedToUtc(localDate(t + 36 * 3600000, tz), c.to, tz); // night shift ends next day
+        e = Math.min(e, windowEnd);
+        if (e > s && e > windowStart && s < windowEnd && !sameTitleOverlap(jr.title, s, e)) fixed.push({ ref: `shift:${jr.id}:${date}`, title: jr.title, start: new Date(s).toISOString(), end: new Date(e).toISOString() });
+      }
+    }
+  }
 
   const priorityRank: Record<string, number> = {};
   for (const p of priorities) priorityRank[p.area] ??= p.rank;

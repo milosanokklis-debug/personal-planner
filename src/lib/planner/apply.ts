@@ -33,12 +33,17 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
   for (const s of a.existing) pool.set(key(s), [...(pool.get(key(s)) ?? []), s.id]);
   const kept = new Set<string>();
   const replaceableIds = new Set(a.replaceable.map((s) => s.id));
+  const stamp = new Map(a.replaceable.map((s) => [s.id, s.updated_at]));
   const insert = db.prepare(
-    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source,category,todo_id) VALUES(?,?,?,?,?,?,'planned',0,'deterministic',?,?)`,
+    `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source,category,todo_id,items,block_key) VALUES(?,?,?,?,?,?,'planned',0,'deterministic',?,?,?,?)`,
   );
   const del = db.prepare(
     `DELETE FROM planned_sessions WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status = 'planned' AND updated_at = ?`,
   );
+  const refresh = db.prepare(
+    `UPDATE planned_sessions SET items = ?, block_key = ? WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND updated_at = ?`,
+  );
+  const unlink = db.prepare("UPDATE todos SET session_id = NULL WHERE id = ? AND user_id = ? AND session_id = ?");
   let added = 0;
   let removed = 0;
   let dropped = 0;
@@ -69,6 +74,11 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
       if (hit !== undefined) {
         pool.set(k, ids.filter((id) => id !== hit));
         kept.add(hit);
+        if (replaceableIds.has(hit) && refresh.run(b.items?.length ? JSON.stringify(b.items) : null, b.blockKey ?? null, hit, userId, stamp.get(hit)).changes) {
+          const refs = new Set((b.items ?? []).map((i) => i.ref));
+          const stale = (db.prepare("SELECT id FROM todos WHERE user_id = ? AND session_id = ?").all(userId, hit) as { id: string }[]).filter((t) => !refs.has(t.id));
+          for (const t of stale) unlink.run(t.id, userId, hit);
+        }
         continue;
       }
       if (overlapsFresh(b) || (b.category === "free" && !b.ref && droppedTaskEnds.has(Date.parse(b.start)))) {
@@ -78,7 +88,8 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
       const goalId = b.ref?.startsWith("goal:") ? b.ref.slice(5) : null;
       insert.run(
         randomUUID(), userId, goalId && goals.has(goalId) ? goalId : null, b.title, b.start, b.end, b.category,
-        b.category === "task" && b.ref && a.todoIds.has(b.ref) ? b.ref : null,
+        b.category === "task" ? (b.items?.[0]?.ref && a.todoIds.has(b.items[0].ref) ? b.items[0].ref : b.ref && a.todoIds.has(b.ref) ? b.ref : null) : null,
+        b.items?.length ? JSON.stringify(b.items) : null, b.blockKey ?? null,
       );
       added++;
     }
@@ -89,9 +100,18 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     const link = db.prepare("UPDATE todos SET session_id = ? WHERE id = ? AND user_id = ? AND (session_id IS NOT ? )");
     const first = new Map<string, string>();
     const rows = db
-      .prepare(`SELECT id, todo_id FROM planned_sessions WHERE user_id = ? AND todo_id IS NOT NULL AND status != 'skipped' ORDER BY "start", id`)
-      .all(userId) as { id: string; todo_id: string }[];
-    for (const r of rows) if (!first.has(r.todo_id)) first.set(r.todo_id, r.id);
+      .prepare(`SELECT id, todo_id, items FROM planned_sessions WHERE user_id = ? AND (todo_id IS NOT NULL OR items IS NOT NULL) AND status != 'skipped' ORDER BY "start", id`)
+      .all(userId) as { id: string; todo_id: string | null; items: string | null }[];
+    for (const r of rows) {
+      let refs: string[] = [];
+      try {
+        refs = (JSON.parse(r.items ?? "[]") as { ref?: string }[]).map((i) => i.ref ?? "");
+      } catch {
+        refs = [];
+      }
+      if (r.todo_id) refs.push(r.todo_id);
+      for (const ref of refs) if (ref && !first.has(ref)) first.set(ref, r.id);
+    }
     for (const [todo, session] of first) link.run(session, todo, userId, session);
   })();
   const warnings = dropped ? [`dropped ${dropped} planned block(s) that overlapped sessions added or changed during the run`] : [];

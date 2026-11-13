@@ -12,7 +12,7 @@ import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/t
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { fillGaps, place, validate, type PlaceInput, type Violation } from "./place";
+import { fillGaps, place, validate, type PlaceInput, type SessionCategory, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -159,7 +159,35 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
   }
-  const applied = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days });
+  // Replaceable sessions the user edited since the snapshot survive; replace around them as occupied time.
+  const live = db.prepare("SELECT updated_at FROM planned_sessions WHERE id = ? AND user_id = ?");
+  const edited = frame.replaceable.filter((s) => {
+    const r = live.get(s.id, uid) as { updated_at: string } | undefined;
+    return r !== undefined && r.updated_at !== s.updated_at;
+  });
+  let finalBlocks = result.blocks;
+  if (edited.length) {
+    const re = placeAndValidate({
+      ...frame.input,
+      frozen: [
+        ...frame.input.frozen,
+        ...edited.map((s) => {
+          let credits: { ref: string; minutes: number }[] | undefined;
+          try {
+            const items = s.items ? (JSON.parse(s.items) as { ref?: string; minutes?: number }[]) : [];
+            const c = items.filter((i) => typeof i.ref === "string" && typeof i.minutes === "number").map((i) => ({ ref: i.ref as string, minutes: i.minutes as number }));
+            if (c.length) credits = c;
+          } catch {
+            /* unreadable items: credit the whole block to its first to-do */
+          }
+          return { category: (s.category ?? "task") as SessionCategory, title: s.title, start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}`, ...(credits ? { credits } : {}) };
+        }),
+      ],
+    });
+    if (!re.errors.length) finalBlocks = re.result.blocks;
+    else warnings.push("re-placing around sessions you edited failed validation; kept the original plan");
+  }
+  const applied = applyPlacement(db, uid, { ...frame, blocks: finalBlocks, now, tz, days });
   ({ added, removed } = applied);
   warnings.push(...applied.warnings);
 
@@ -188,6 +216,11 @@ const widenEnd = (t: string) => {
   return m >= 1440 ? "23:59" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
+const widenStart = (t: string) => {
+  const m = Math.max(0, Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - 120);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
 /**
  * Place, widening routine windows first when a fixed commitment leaves no room in them (placement reports it as a
  * "routine-short" warning): the window's end moves back 2 h, up to twice, so the routine still happens, just later.
@@ -208,10 +241,11 @@ function placeAndValidate(input: PlaceInput) {
       ...cur,
       routines: cur.routines.map((r) => {
         const end = short.has(r.ref) ? widenEnd(r.windowEnd) : r.windowEnd;
-        if (end === r.windowEnd) return r;
+        const start = short.has(r.ref) ? widenStart(r.windowStart) : r.windowStart;
+        if (end === r.windowEnd && start === r.windowStart) return r;
         changed = true;
         widened.add(r.title.toLowerCase());
-        return { ...r, windowEnd: end };
+        return { ...r, windowStart: start, windowEnd: end };
       }),
     };
     if (!changed) break;
