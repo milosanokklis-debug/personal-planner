@@ -30,11 +30,17 @@ const errors = (r: PlaceResult, i: PlaceInput) => validate(r, i).filter((v) => v
 
 describe("AC-1.1 merged homework block", () => {
   it("AC-1.1 three school tasks merge into fewer 'Homework time' blocks, at most 180 min, items sum to length", () => {
-    const input = mk(5, { tasks: [school("a", 60), school("b", 45), school("c", 45)] });
+    const input = mk(5, { tasks: [school("a", 60, { title: "Essay" }), school("b", 45, { title: "Maths" }), school("c", 45, { title: "Reading" })] });
     const r = place(input);
     const tb = taskBlocks(r);
     expect(tb.length).toBeGreaterThan(0);
     expect(tb.length).toBeLessThan(3);
+    const all = tb.flatMap(itemsOf);
+    expect(all.map(({ ref, title, minutes }) => ({ ref, title, minutes })).sort((x, y) => x.ref.localeCompare(y.ref))).toEqual([
+      { ref: "a", title: "Essay", minutes: 60 },
+      { ref: "b", title: "Maths", minutes: 45 },
+      { ref: "c", title: "Reading", minutes: 45 },
+    ]);
     for (const b of tb) {
       expect(mins(b)).toBeLessThanOrEqual(180);
       expect(b.title).toBe("Homework time");
@@ -66,22 +72,36 @@ describe("AC-1.2 recovery after merged block", () => {
   });
 });
 
+describe("AC-1.1 homework kind", () => {
+  it("AC-1.1 kind homework without area school is Homework time", () => {
+    const r = place(mk(5, { tasks: [task({ ref: "h", title: "Worksheet", kind: "homework", estimateMin: 60 })] }));
+    const tb = taskBlocks(r);
+    expect(tb.length).toBeGreaterThan(0);
+    expect(tb[0].title).toBe("Homework time");
+    expect(itemsOf(tb[0])[0]).toMatchObject({ ref: "h", title: "Worksheet", minutes: 60 });
+  });
+});
+
 describe("AC-1.3 non-school task", () => {
   it("AC-1.3 a single kind 'job' task is titled 'Task time' with one item", () => {
-    const r = place(mk(5, { tasks: [task({ ref: "j", kind: "job", estimateMin: 60 })] }));
+    const r = place(mk(5, { tasks: [task({ ref: "j", title: "Invoice", kind: "job", estimateMin: 60 })] }));
     const tb = taskBlocks(r);
     expect(tb.length).toBeGreaterThan(0);
     expect(tb[0].title).toBe("Task time");
     expect(itemsOf(tb[0])).toHaveLength(1);
     expect(itemsOf(tb[0])[0].ref).toBe("j");
+    expect(itemsOf(tb[0])[0].title).toBe("Invoice");
+    expect(itemsOf(tb[0])[0].minutes).toBe(60);
   });
 });
 
 describe("AC-1.4 cap at 180 min", () => {
   it("AC-1.4 6 h of school tasks: no block over 180 min, total task minutes equal the estimates, blocks are merged", () => {
-    const input = mk(5, { tasks: [school("a", 120), school("b", 120), school("c", 120)] });
+    const dl = L("2026-03-02", "23:00");
+    const input = mk(1, { tasks: [school("a", 120, { deadline: dl }), school("b", 120, { deadline: dl }), school("c", 120, { deadline: dl })] });
     const r = place(input);
     const tb = taskBlocks(r);
+    expect(tb.length).toBeGreaterThan(1);
     for (const b of tb) expect(mins(b)).toBeLessThanOrEqual(180);
     expect(tb.reduce((s, b) => s + mins(b), 0)).toBe(360);
     expect(tb.some((b) => itemsOf(b).length > 1)).toBe(true);
