@@ -39,7 +39,7 @@ Deps: none
 Owns: src/lib/planner/place/**, tests/planner/blocks-homework.test.ts
 Status: done
 
-### 2. Persist items and block key, link to-dos, frozen credits — status: doing
+### 2. Persist items and block key, link to-dos, frozen credits — status: done
 Goal: merged blocks survive apply, replans and weekly copies; each to-do links to its block.
 Files: migration planner-blocks-0001.sql, src/lib/planner/apply.ts, inputs.ts (frozen mapping), place/types.ts (FrozenSession.credits), place/place.ts (buildJobs credit), tests/planner/blocks-persist.test.ts.
 Accept:
@@ -54,9 +54,9 @@ Verifier: independent (migration, data persistence)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/planner tests/core
 Deps: 1
 Owns: src/lib/db/migrations/planner-blocks-0001.sql, src/lib/planner/apply.ts, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/planner/place/types.ts, src/lib/planner/place/place.ts, tests/planner/blocks-persist.test.ts
-Status: doing
+Status: done
 
-### 3. Realistic, flexible meals and routines — status: todo
+### 3. Realistic, flexible meals and routines — status: doing
 Goal: meals land near preferred times; routines are preferences that can move.
 Files: place/place.ts (pickPieces prefer), place/types.ts, inputs.ts (defaults and prefer from profile and wake), index.ts (widen both sides), tests/planner/blocks-meals.test.ts.
 Accept:
@@ -72,7 +72,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/planner
 Deps: 2
 Owns: src/lib/planner/place/place.ts, src/lib/planner/place/types.ts, src/lib/planner/inputs.ts, src/lib/planner/index.ts, tests/planner/blocks-meals.test.ts
-Status: todo
+Status: doing
 
 ### 4. Profile feed, long-term goals as Projects, block keys — status: todo
 Goal: sleep, shower, exercise, job commute, obligations and goals from the profile shape placement; blocks carry `blockKey`.
@@ -96,4 +96,5 @@ Status: todo
 - 2026-11-12: sequential steps (all touch place.ts/inputs.ts), tier sonnet. No get_usage tool; continuing.
 - No planner*.md prompt exists; step skipped, logged above.
 - Step 1 done at df2a9ea. MR-4 resolved per controller: index.ts re-places around edited survivors (occupied time), merged blocks get fresh ids, only MR-4 precondition edited; `existing` field removed. Open for step 2: merged block stores only first item's todo until items persist (do not merge to main before step 2); simplicity review runs at Finish.
+- Step 2 done at 39e612d. Controller-approved edit: planner-blocks-0001.sql appended to baseline in tests/todos/cleanup-generic.test.ts (SQLite can't re-add columns). AC-2.3 test corrected (2nd run was a no-op). Follow-ups (not fixed, outside Owns/pre-existing): frozen Free time merges with new free gap (place.ts ~421) -> duplicate overlapping Free row; weekly.ts:100 copy drops items/block_key.
 - (superseded) Step 1 (supervisor, resume): tests/planner/step5-midrun.test.ts MR-4 failed because merge could span a user-edited replaceable session. Chose option A: new `PlaceInput.replaceable?: Interval-like` field (existing user-edited session intervals), filled in inputs.ts/index.ts; merge skips any group overlapping them. Step 1 Owns widened to inputs.ts and index.ts (still inside the part's Owns). No existing test edited.
