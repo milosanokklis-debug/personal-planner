@@ -99,6 +99,22 @@ Deps: 2, 3
 Owns: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, tests/onboarding/engine-2b.test.ts, tests/onboarding/apply-2b.test.ts, tests/fixtures/onboarding-*
 Status: done (batch 3; branch: ow-s2b; RED 9556f5b, GREEN afd1486; the two stale engine.test expectations and AC-2b.7 move to step 2c)
 
+### 2c. Stale engine expectations and exercise unit on redo
+Goal: the onboarding tests are green again, and switching exercise from per-week to per-day on redo uses the new unit.
+Files: tests/onboarding/engine.test.ts (only :140 and :416 expectations, check :83), tests/onboarding/apply-2b.test.ts, src/lib/profile/types.ts (exercise.unit only), src/lib/onboarding/apply.ts, src/lib/onboarding/engine.ts if needed
+- Update the two stale expectations to exercise.unit in their own test: commit (supervisor decision).
+- Add `unit?: "day" | "week"` to UserProfile.exercise. Apply picks perDay or perWeek by unit.
+Accept:
+- AC-2b.7 Given perWeek 3 saved earlier and then unit "day" with perDay 1, when applied, then the workout routine has perWeek 7.
+- AC-2c.1 `npx vitest run tests/onboarding` has 0 failures.
+Tests: tests/onboarding/apply-2b.test.ts, tests/onboarding/engine.test.ts
+TDD: required
+Verifier: standard
+Verify: npx vitest run tests/onboarding && npx tsc --noEmit
+Deps: 2b
+Owns: tests/onboarding/engine.test.ts, tests/onboarding/apply-2b.test.ts, src/lib/profile/types.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/engine.ts
+Status: doing (batch 4; branch: ow-s2c)
+
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
 Files: src/app/onboarding/page.tsx, src/app/onboarding/actions.ts, src/components/onboarding/**, tests/onboarding/wizard-ui.test.tsx
@@ -132,7 +148,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding tests/core/shell.test.tsx && npx tsc --noEmit
 Deps: 4
 Owns: src/app/(app)/layout.tsx, src/app/(app)/settings/page.tsx, src/lib/onboarding/gate.ts, tests/onboarding/gate.test.ts
-Status: todo
+Status: doing (batch 4; branch: ow-s5)
 
 ### 6. Screenshots and profile contract doc
 Goal: desktop and 390x844 screenshots of the wizard and a doc of the exported type for the PR.
@@ -173,5 +189,6 @@ Status: todo
 - inbox A3: raise only the two AC-D2 tests in tests/planner/step5-fixes.test.ts to a 30 s timeout. No other test or hook changes; note it in the PR. The batch 3 merge orchestrator does it.
 - 2026-11-12 2b needs-decision. Two locked tests in engine.test.ts expect exercise.perWeek right after the meals, which AC-2b.1 changes. Decision: update those two expectations in their own test: commit. Also add exercise.unit to UserProfile, and apply chooses perDay or perWeek by unit (AC-2b.7, new red/green). A fresh orchestrator works on ow-s2b (RED 9556f5b, GREEN afd1486 so far).
 - 2026-11-12 The hook blocks edits in another agent's worktree, so the 2b follow-up never ran (it is not a failure). New plan: merge ow-s2b at afd1486 together with ow-s4 at the batch 3 merge. Then step 2c runs in this checkout: the two test expectations (engine.test.ts:138, :416, check :83) plus AC-2b.7 (exercise.unit).
+- 2026-11-12 Batch 3 merged plus the A3 timeout commit (HEAD 70620dd). Verify: 1644/1646; the only failures are the 2 expected engine.test expectations. Batch 4 = 2c ∥ 5.
 - 2026-11-12 Batch 3 = 2b ∥ 4 (disjoint Owns). The UI renders questions generically by input kind, so 2b's new exercise.unit question needs no UI change.
 - 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
