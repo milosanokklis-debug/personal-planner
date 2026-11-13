@@ -207,6 +207,9 @@ Status: done
 
 - Finish review 918479d (red c1205c4): F1, F2, F3, F5 fixed, F4 not a miscount (tests document it), DST tests added; reviewer 0 blockers, simplicity 3 blockers fixed; verify + tsc pass. Follow-up fix dispatched: POST must schedule a replan (Decided: every mutation re-plans); DELETE of a user block purges only after a successful Planner write. Overlap decision keyed by event ids only — accepted (event times changing makes a new overlap only if ids differ; acceptable for now).
 
+- Follow-up 8579e99 (red 022eb40): POST schedules a replan; DELETE purges a user block only after a successful Planner write. Final verifier FAIL at 4f755f7 (no-memories guard deleted from tests/judgment/assistant-everywhere-actions.test.ts) → restored in b5ff35e → final verifier VERDICT PASS at b5ff35e (verify.sh 1869 tests, tsc clean). Part done; controller lands it.
+- Known minor leftovers: a block crossing local midnight replans only its start day; repeat DELETE on a tombstone → 404; old tombstones never purged; overlap decisions keyed by event ids only; merged branches worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 await owner deletion.
+
 ## Handoff
 - Next: Finish (whole-branch review + full checks + fixes from the "For Finish" lines above), then kit-code:verifier over c9c600e..HEAD, then report state=done and send `sup calendar-merge DONE`.
 - Branch sup-calendar-merge in worktree gallant-villani-c2cb23. Merged-but-undeleted branches: worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 (owner-only deletion).
