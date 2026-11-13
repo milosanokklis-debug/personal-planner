@@ -74,11 +74,7 @@ describe("onboarding finish pass: summary", () => {
   const text = () =>
     buildSummary(
       {
-        has_job: true,
         calendars: [{ calendarId: CAL, purpose: "work" }],
-        jobs: [{ name: "Cafe", mode: "hybrid", days: ["mon", "tue"], start: "09:00", end: "17:00", commuteMin: 20 }],
-        hobbies: [{ name: "Guitar", perWeek: 3, minutes: 30 }],
-        obligations: [{ name: "Freelance", perWeek: 2, minutes: 90 }],
         goals: [{ title: "LSAT", kind: "one_off", deadline: "2027-03-01", estimateHours: 40 }],
       },
       { calendarNames: { [CAL]: "Team Calendar" } },
@@ -93,12 +89,12 @@ describe("onboarding finish pass: summary", () => {
   });
 
   it("AC-C1 summary labels are human, with no raw keys", () => {
-    expect(text()).not.toMatch(/has_job|Has_job|inPersonDays|perWeek/);
+    expect(text()).not.toMatch(/has_job|Has_job|calendarId|perWeek/);
   });
 
-  it("AC-C1 summary shows job, hobby, obligation and goal details", () => {
+  it("AC-C1 summary shows goal details", () => {
     const t = text();
-    for (const s of ["mon", "09:00", "17:00", "hybrid", "2027-03-01", "40", "Guitar", "3", "30", "Freelance", "90"]) expect(t).toContain(s);
+    for (const s of ["LSAT", "one off", "2027-03-01", "40"]) expect(t).toContain(s);
   });
 });
 

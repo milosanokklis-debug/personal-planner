@@ -107,6 +107,6 @@ describe("onboarding e2e", () => {
     const el = (await OnboardingPage({ searchParams: Promise.resolve({ redo: "" }) })) as { props: { question: { id: string }; prefill: unknown } };
     expect(getOnboardingState(db, U).status).toBe("in_progress");
     expect(el.props.question.id).toBe("calendars");
-    expect(el.props.prefill).toEqual({ value: [], guessed: false });
+    expect(el.props.prefill).toEqual({ value: [] });
   });
 });

@@ -77,7 +77,7 @@ function syncGoals(db: Db, userId: string, inputs: Record<string, Partial<GoalIn
 /** Writes the saved onboarding answers into the planner profile, goals and calendars. Idempotent. */
 export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnboardingResult> {
   const before = getUserProfile(db, userId) ?? { version: 1 as const };
-  const estimates = await estimateGoals(validGoals(before.goals), before);
+  const estimates = await estimateGoals(validGoals(before.goals), { calendars: before.calendars });
 
   if (validGoals(before.goals).length) {
     const step = getOnboardingState(db, userId).currentStep ?? "apply";

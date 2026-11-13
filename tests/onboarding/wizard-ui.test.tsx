@@ -57,14 +57,7 @@ describe("onboarding wizard UI", () => {
     expect(screen.getByText(nextQ.prompt)).toBeTruthy();
   });
 
-  it("AC-4.3 allowDontCare question shows Don't care and answers dont_care", () => {
-    const actions = mkActions();
-    render(ui({ ...nextQ, allowDontCare: true }, actions));
-    fireEvent.click(screen.getByRole("button", { name: /don't care/i }));
-    expect(actions.answer).toHaveBeenCalledWith("sleep.bed", "dont_care");
-  });
-
-  it("AC-4.3 question without allowDontCare shows no Don't care button", () => {
+  it("AC-4.3 no question shows a Don't care button", () => {
     render(ui(nextQ));
     expect(screen.queryByRole("button", { name: /don't care/i })).toBeNull();
   });

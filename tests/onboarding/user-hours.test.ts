@@ -58,14 +58,14 @@ describe("user-typed goal hours are kept", () => {
 });
 
 describe("summary of blank list rows", () => {
-  it("AC-J3 a blank class row yields no empty entry or stray separators", () => {
-    const lines = buildSummary({ school: { classes: [{ name: "" }, { name: "Math", days: ["Mon"] }, { name: "" }] } });
+  it("AC-J3 a blank goal row yields no empty entry or stray separators", () => {
+    const lines = buildSummary({ goals: [{ title: "" }, { title: "Math", kind: "one_off" }, { title: "" }] });
     const value = lines.map((l) => l.value).join("|");
     expect(value).not.toMatch(/(^|; );|;\s*$|^\s*;|;\s*;/);
-    expect(value).toBe("Math (Mon)");
+    expect(value).toBe("Math (one off)");
   });
 
-  it("AC-J3 only blank class rows yields no line", () => {
-    expect(buildSummary({ school: { classes: [{ name: "" }] } })).toEqual([]);
+  it("AC-J3 only blank goal rows yields no line", () => {
+    expect(buildSummary({ goals: [{ title: "" }] })).toEqual([]);
   });
 });

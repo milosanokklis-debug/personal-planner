@@ -101,7 +101,7 @@ describe("AC-2.6 lists and calendars", () => {
 describe("AC-2.7 progress", () => {
   it("is 0 for empty answers", async () => {
     const { progress } = await import("@/lib/onboarding/engine");
-    expect(progress({}, ctx0)).toBe(0);
+    expect(progress({})).toBe(0);
   });
   it("never decreases along a walk, stays in [0,1], and is 1 when done", async () => {
     const { progress } = await import("@/lib/onboarding/engine");
@@ -109,19 +109,19 @@ describe("AC-2.7 progress", () => {
     expect(w.done).toBe(true);
     let prev = 0;
     for (const s of w.snaps) {
-      const p = progress(s, cal2);
+      const p = progress(s);
       expect(p).toBeGreaterThanOrEqual(prev);
       expect(p).toBeLessThanOrEqual(1);
       prev = p;
     }
-    expect(progress(w.answers, cal2)).toBe(1);
+    expect(progress(w.answers)).toBe(1);
   });
   it("is strictly below 1 until review is answered", async () => {
     const { progress } = await import("@/lib/onboarding/engine");
     const w = await walk();
     expect(w.ids.at(-1)).toBe("review");
-    expect(progress(w.snaps[w.snaps.length - 2], ctx0)).toBeLessThan(1);
-    expect(progress(w.snaps[w.snaps.length - 1], ctx0)).toBe(1);
+    expect(progress(w.snaps[w.snaps.length - 2])).toBeLessThan(1);
+    expect(progress(w.snaps[w.snaps.length - 1])).toBe(1);
   });
 });
 
@@ -133,8 +133,8 @@ describe("AC-2.4 prefill", () => {
   it("unanswered questions have no prefill", async () => {
     expect(await pf("goals", {})).toBeNull();
   });
-  it("redo prefills an already-answered question with its stored value, not guessed", async () => {
-    expect(await pf("goals", { goals: [{ title: "Piano" }] })).toEqual({ value: [{ title: "Piano" }], guessed: false });
+  it("redo prefills an already-answered question with its stored value", async () => {
+    expect(await pf("goals", { goals: [{ title: "Piano" }] })).toEqual({ value: [{ title: "Piano" }] });
   });
 });
 
@@ -143,62 +143,30 @@ describe("AC-2.5 validate", () => {
     const { validate } = await import("@/lib/onboarding/engine");
     return validate({ id: "x", prompt: "p", kind, ...extra } as never, value);
   }
-  it("time accepts HH:MM and rejects bad formats", async () => {
-    expect(await v("time", "07:30")).toBeNull();
-    expect(await v("time", "7:30")).toEqual(expect.any(String));
-    expect(await v("time", "25:00")).toEqual(expect.any(String));
-    expect(await v("time", "12:60")).toEqual(expect.any(String));
-    expect(await v("time", "")).toEqual(expect.any(String));
-  });
-  it("time accepts dont_care only when allowed", async () => {
-    expect(await v("time", "dont_care", { allowDontCare: true })).toBeNull();
-    expect(await v("time", "dont_care")).toEqual(expect.any(String));
-  });
-  it("minutes must be a non-negative integer", async () => {
-    expect(await v("minutes", 30)).toBeNull();
-    expect(await v("minutes", 0)).toBeNull();
-    expect(await v("minutes", -5)).toEqual(expect.any(String));
-    expect(await v("minutes", 1.5)).toEqual(expect.any(String));
-    expect(await v("minutes", "abc")).toEqual(expect.any(String));
-    expect(await v("minutes", Number.NaN)).toEqual(expect.any(String));
-  });
-  it("multi-day accepts valid day keys, rejects unknown or empty", async () => {
-    expect(await v("multi-day", ["mon", "fri"])).toBeNull();
-    expect(await v("multi-day", ["funday"])).toEqual(expect.any(String));
-    expect(await v("multi-day", [])).toEqual(expect.any(String));
-    expect(await v("multi-day", "mon")).toEqual(expect.any(String));
-  });
-  it("choice must be one of the options", async () => {
-    const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
-    expect(await v("choice", "a", { options })).toBeNull();
-    expect(await v("choice", "z", { options })).toEqual(expect.any(String));
-  });
-  it("text must be non-blank", async () => {
-    expect(await v("text", "Acme")).toBeNull();
-    expect(await v("text", "   ")).toEqual(expect.any(String));
-  });
-  it("confirm must be boolean", async () => {
-    expect(await v("confirm", true)).toBeNull();
-    expect(await v("confirm", "yes")).toEqual(expect.any(String));
+  it("list and calendars answers must be arrays", async () => {
+    expect(await v("list", [])).toBeNull();
+    expect(await v("calendars", [])).toBeNull();
+    expect(await v("list", "x")).toEqual(expect.any(String));
+    expect(await v("calendars", {})).toEqual(expect.any(String));
   });
 });
 
 describe("AC-2.7 prevQuestion", () => {
   it("returns the previous answered applicable question", async () => {
     const { prevQuestion } = await import("@/lib/onboarding/engine");
-    expect((prevQuestion({ calendars: [] }, ctx0, "goals") as Q).id).toBe("calendars");
-    expect((prevQuestion({ calendars: [], goals: [] }, ctx0, "review") as Q).id).toBe("goals");
+    expect((prevQuestion({ calendars: [] }, "goals") as Q).id).toBe("calendars");
+    expect((prevQuestion({ calendars: [], goals: [] }, "review") as Q).id).toBe("goals");
   });
   it("over a walk, back from each question returns the one before it", async () => {
     const { prevQuestion } = await import("@/lib/onboarding/engine");
     const w = await walk({}, cal2);
     for (let i = 0; i < w.ids.length - 1; i++) {
-      expect((prevQuestion(w.snaps[i], cal2, w.ids[i + 1]) as Q | null)?.id).toBe(w.ids[i]);
+      expect((prevQuestion(w.snaps[i], w.ids[i + 1]) as Q | null)?.id).toBe(w.ids[i]);
     }
   });
   it("returns null at the first question", async () => {
     const { prevQuestion } = await import("@/lib/onboarding/engine");
-    expect(prevQuestion({}, ctx0, "calendars")).toBeNull();
+    expect(prevQuestion({}, "calendars")).toBeNull();
   });
 });
 

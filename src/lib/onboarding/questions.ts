@@ -14,7 +14,7 @@ export type QuestionOption = { value: string; label: string };
 export type ListField = {
   key: string;
   label: string;
-  type: "text" | "number" | "days" | "time" | "date" | "choice";
+  type: "text" | "number" | "time" | "date" | "choice";
   options?: QuestionOption[];
   /** Show this field only while the row's `key` equals `value`. */
   showWhen?: { key: string; value: string };
@@ -26,7 +26,6 @@ export type Question = {
   prompt: string;
   kind: QuestionKind;
   options?: QuestionOption[];
-  allowDontCare?: boolean;
   skippable?: boolean;
   meta?: Record<string, unknown>;
 };

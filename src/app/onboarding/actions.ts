@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { loadOnboardingContext, type OnboardingContext } from "@/lib/onboarding/context";
 import { applyOnboarding } from "@/lib/onboarding/apply";
 import { nextQuestion, prevQuestion, validate } from "@/lib/onboarding/engine";
 import { getUserProfile, resetForRedo, saveAnswer, setOnboardingStatus } from "@/lib/profile";
@@ -15,56 +14,33 @@ type Db = ReturnType<typeof getDb>;
 async function setup(questionId: string) {
   const user = await requireUser();
   const db = getDb();
-  const ctx = loadOnboardingContext(db, user.id);
-  return { db, uid: user.id, ctx, question: findQuestion(questionId, ctx) };
+  return { db, uid: user.id, question: findQuestion(questionId) };
 }
 
 type Answers = Record<string, unknown>;
 
-/** Copy of `answers` with a dotted path set (mirrors saveAnswer's object nesting). */
-function withPath(answers: Answers, id: string, value: unknown): Answers {
-  const out = structuredClone(answers);
-  const keys = id.split(".");
-  let node = out;
-  for (let i = 0; i < keys.length - 1; i++) {
-    const k = keys[i];
-    const wantArray = /^(0|[1-9]\d*)$/.test(keys[i + 1]);
-    const next = node[k];
-    if (!next || typeof next !== "object" || Array.isArray(next) !== wantArray) node[k] = wantArray ? [] : {};
-    node = node[k] as Answers;
-  }
-  node[keys[keys.length - 1]] = value;
-  return out;
-}
-
-function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, value: unknown) {
+function store(db: Db, uid: string, question: Question, value: unknown) {
   const answers = (getUserProfile(db, uid) ?? {}) as Answers;
   const id = question.id;
   let stored = value;
-  // The calendars step submits [] when continued without per-calendar answers; keep the stored list (e.g. purposes from before a Redo).
+  // Continuing the calendars step with no per-calendar answers submits []; keep the list already stored.
   if (question.kind === "calendars" && Array.isArray(value) && value.length === 0) stored = answers.calendars ?? [];
-  const next = nextQuestion(withPath(answers, id, stored), ctx);
+  const next = nextQuestion({ ...answers, [id]: stored });
   saveAnswer(db, uid, id, stored, next ? next.id : id);
 }
 
 export async function answer(questionId: string, value: unknown): Promise<{ error?: string }> {
-  const { db, uid, ctx, question } = await setup(questionId);
+  const { db, uid, question } = await setup(questionId);
   if (!question || question.kind === "review") return { error: "Unknown question" };
   const error = validate(question, value);
   if (error) return { error };
-  try {
-    store(db, uid, ctx, question, value);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "";
-    if (msg.startsWith("invalid questionId:")) return { error: "Unknown question" };
-    throw e;
-  }
+  store(db, uid, question, value);
   return {};
 }
 
 export async function back(questionId: string): Promise<void> {
-  const { db, uid, ctx } = await setup(questionId);
-  const prev = prevQuestion(getUserProfile(db, uid) ?? {}, ctx, questionId);
+  const { db, uid } = await setup(questionId);
+  const prev = prevQuestion(getUserProfile(db, uid) ?? {}, questionId);
   if (!prev) return;
   db.prepare(
     `INSERT INTO onboarding_profile(user_id, current_step) VALUES(?,?)
@@ -73,16 +49,10 @@ export async function back(questionId: string): Promise<void> {
 }
 
 export async function skip(questionId: string): Promise<{ error?: string }> {
-  const { db, uid, ctx, question } = await setup(questionId);
+  const { db, uid, question } = await setup(questionId);
   if (!question?.skippable || question.kind === "review") return { error: "This question can't be skipped" };
   // calendars count as answered only when an array
-  try {
-    store(db, uid, ctx, question, question.kind === "calendars" ? [] : null);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : "";
-    if (msg.startsWith("invalid questionId:")) return { error: "Unknown question" };
-    throw e;
-  }
+  store(db, uid, question, question.kind === "calendars" ? [] : null);
   return {};
 }
 
@@ -95,8 +65,7 @@ export async function skipAll(): Promise<void> {
 export async function finish(): Promise<void> {
   const user = await requireUser();
   const db = getDb();
-  const ctx = loadOnboardingContext(db, user.id);
-  const next = nextQuestion((getUserProfile(db, user.id) ?? {}) as Answers, ctx);
+  const next = nextQuestion((getUserProfile(db, user.id) ?? {}) as Answers);
   if (next && next.id !== "review") redirect("/onboarding");
   await applyOnboarding(db, user.id);
   setOnboardingStatus(db, user.id, "completed");
@@ -106,7 +75,7 @@ export async function finish(): Promise<void> {
 export async function redoSetup(): Promise<void> {
   const user = await requireUser();
   const db = getDb();
-  const first = nextQuestion({}, loadOnboardingContext(db, user.id));
+  const first = nextQuestion({});
   resetForRedo(db, user.id, first ? first.id : null);
   redirect("/onboarding?redo");
 }
