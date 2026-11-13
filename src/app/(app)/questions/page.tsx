@@ -24,12 +24,6 @@ function parseOptions(raw: unknown): string[] {
   }
 }
 
-/** 7-day window starting now; kept out of the component so render stays pure. */
-function planWindow() {
-  const now = Date.now();
-  return { from: new Date(now).toISOString(), to: new Date(now + 7 * 86_400_000).toISOString() };
-}
-
 export default async function Page() {
   const user = await requireUser();
   const db = getDb();
@@ -59,16 +53,10 @@ export default async function Page() {
   }
   const history = loadHistory(db, user.id);
   const info = { backend: backend(), cliAsks: cliAsks(db, user.id), monthSpendUsd: monthSpend(db, user.id), model: getModel(db, user.id) };
-  const { from, to } = planWindow();
-  const plan = db
-    .prepare(
-      `SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id=? AND "end">=? AND "start"<=? AND status IN ('planned','moved') AND COALESCE(source,'')<>'user' AND locked=0 ORDER BY "start"`,
-    )
-    .all(user.id, from, to) as { id: string; title: string; start: string; end: string; status: string }[];
   return (
     <>
       <PageHeader title="Assistant" />
-      <AssistantChat history={history} questions={questions} info={info} plan={plan} />
+      <AssistantChat history={history} questions={questions} info={info} />
     </>
   );
 }

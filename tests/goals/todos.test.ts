@@ -67,7 +67,7 @@ beforeEach(() => {
 });
 
 describe("getTodayView", () => {
-  it("AC-3.1 groups by today's sessions ordered by start, loose under Anytime today, isolates users", async () => {
+  it("AC-3.1 groups by today's sessions ordered by start, loose by due date, isolates users", async () => {
     const { getTodayView } = await lib();
     // later session inserted first to prove ordering by start
     addSession("s-late", "2026-11-12T20:00:00Z", "2026-11-12T21:00:00Z");
@@ -86,9 +86,10 @@ describe("getTodayView", () => {
     expect(sessionGroups.map((g) => g.session!.id)).toEqual(["s-early", "s-late"]);
     expect(sessionGroups[0].todos.map((t) => t.id)).toEqual(["t-early"]);
     expect(sessionGroups[1].todos.map((t) => t.id)).toEqual(["t-late"]);
-    const unsched = view.groups.find((g) => g.title === "Anytime today");
-    expect(unsched?.session).toBeNull();
-    expect(unsched?.todos.map((t) => t.id).sort()).toEqual(["t-loose", "t-nodue"]);
+    const due = view.groups.find((g) => g.key === `due-${TODAY}`);
+    expect(due?.session).toBeNull();
+    expect(due?.todos.map((t) => t.id)).toEqual(["t-loose"]);
+    expect(view.groups.find((g) => g.key === "no-due")?.todos.map((t) => t.id)).toEqual(["t-nodue"]);
     const all = view.groups.flatMap((g) => g.todos.map((t) => t.id));
     expect(all).not.toContain("t-other");
     expect(view.groups.map((g) => g.session?.id)).not.toContain("s-other");
@@ -111,27 +112,26 @@ describe("getTodayView", () => {
     expect(ids).not.toContain("s-out");
   });
 
-  it("AC-3.1 Anytime today excludes done loose items, items due tomorrow and the old original", async () => {
+  it("AC-3.1 due groups exclude the old original and keep tomorrow in its own group", async () => {
     const { getTodayView } = await lib();
     addTodo("t-done", { due: TODAY, done_at: "2026-11-12T14:00:00Z" });
     addTodo("t-tmrw", { due: "2026-11-13" });
     addTodo("t-ok", { due: TODAY });
     addTodo("old", { due: "2026-11-11" });
     const view = getTodayView(getDb(), "u1", NOW);
-    const unsched = view.groups.find((g) => g.title === "Anytime today");
-    expect(unsched?.todos.map((t) => t.id)).toEqual(["t-ok"]);
+    expect(view.groups.find((g) => g.key === `due-${TODAY}`)?.todos.filter((t) => !t.carried_from).map((t) => t.id)).toEqual(["t-ok"]);
+    expect(view.groups.find((g) => g.key === "due-2026-11-13")?.todos.map((t) => t.id)).toEqual(["t-tmrw"]);
+    expect(view.groups.flatMap((g) => g.todos.map((t) => t.id))).not.toContain("old");
   });
 
-  it("AC-3.4 carried copy appears in the Carried over group, not Anytime today", async () => {
+  it("AC-3.4 carried copy appears in today's due group", async () => {
     const { getTodayView } = await lib();
     addTodo("old", { due: "2026-11-11" });
     const view = getTodayView(getDb(), "u1", NOW);
-    const g = view.groups.find((x) => x.key === "carried");
-    expect(g?.title).toBe("Carried over");
+    const g = view.groups.find((x) => x.key === `due-${TODAY}`);
+    expect(g?.title).toBe("Due Nov 12");
     expect(g?.session).toBeNull();
     expect(g?.todos.map((t) => t.carried_from)).toEqual(["old"]);
-    const unsched = view.groups.find((x) => x.title === "Anytime today");
-    expect((unsched?.todos ?? []).some((t) => t.carried_from === "old")).toBe(false);
   });
 
   it("AC-3.4 unfinished to-do on yesterday's session with null due is carried", async () => {

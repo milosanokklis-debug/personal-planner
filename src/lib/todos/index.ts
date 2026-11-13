@@ -30,9 +30,6 @@ export type TodayView = { today: string; groups: TodayGroup[] };
 
 type Candidate = TodoRow & { created_at: string; session_start: string | null };
 
-/** ET day a to-do belongs to: due, else its session's start, else creation. */
-const dayOf = (t: Candidate) => t.due ?? etDay(t.session_start ?? t.created_at);
-
 const validDay = (iso: string | null | undefined): string | null => {
   if (!iso || Number.isNaN(Date.parse(iso))) return null;
   try {
@@ -44,8 +41,13 @@ const validDay = (iso: string | null | undefined): string | null => {
 
 /** True when an unscheduled to-do belongs to ET day `day`: due_at, else due (noon-ish), else creation. Never throws. */
 export function unscheduledBelongsToDay(t: { due_at: string | null; due: string | null; created_at: string }, day: string): boolean {
-  const d = validDay(t.due_at) ?? (t.due ? validDay(`${t.due}T17:00:00Z`) ?? t.due : null) ?? validDay(t.created_at);
-  return d === day;
+  return unscheduledDay(t) === day;
+}
+
+/** The one ET day a to-do belongs to, used by both carry-over and the view filter. */
+function unscheduledDay(t: { due_at: string | null; due: string | null; created_at: string; session_start?: string | null; carried_from?: string | null }): string | null {
+  if (t.carried_from && t.due) return t.due; // a carried copy lives on its carry day; its due_at is the original's
+  return validDay(t.due_at) ?? (t.due ? validDay(`${t.due}T17:00:00Z`) ?? t.due : null) ?? validDay(t.session_start) ?? validDay(t.created_at);
 }
 
 /** Deadline instant for a date-only due: the last minute of that ET day, so the planner treats it as end of day. */
@@ -64,7 +66,7 @@ export function carryOver(db: Db, userId: string, today: string): number {
          AND NOT EXISTS (SELECT 1 FROM todos c WHERE c.user_id=t.user_id AND c.carried_from=t.id)`,
     )
     .all(userId) as Candidate[];
-  const old = rows.filter((t) => dayOf(t) < today);
+  const old = rows.filter((t) => (unscheduledDay(t) ?? today) < today);
   const ins = db.prepare(
     `INSERT INTO todos(id,user_id,goal_id,title,due,carried_from,explainer,link_url,priority,source,due_at)
      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
@@ -74,6 +76,8 @@ export function carryOver(db: Db, userId: string, today: string): number {
   })();
   return old.length;
 }
+
+import { dueGroupFor } from "./due-group";
 
 export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   const today = etDay(now.toISOString());
@@ -95,18 +99,23 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
     session: s,
     todos: todos.filter((t) => t.session_id === s.id),
   }));
-  const loose = todos.filter((t) => !t.session_id);
-  const carried = loose.filter((t) => t.carried_from && t.due === today);
   const copied = new Set(todos.map((t) => t.carried_from).filter((x): x is string => x !== null));
-  const unsched = loose.filter(
+  const visible = todos.filter(
     (t) =>
-      !t.carried_from &&
-      !t.done_at &&
-      !copied.has(t.id) &&
-      unscheduledBelongsToDay(t, today),
+      !t.session_id &&
+      (t.carried_from
+        ? (t.due ?? "") >= today
+        : !t.done_at && !copied.has(t.id) && (unscheduledDay(t) ?? "") >= today),
   );
-  if (unsched.length) groups.push({ key: "unscheduled", title: "Anytime today", session: null, todos: unsched });
-  if (carried.length) groups.push({ key: "carried", title: "Carried over", session: null, todos: carried });
+  const byKey = new Map<string, TodayGroup>();
+  for (const t of visible) {
+    const g = dueGroupFor(t);
+    const cur = byKey.get(g.key) ?? { key: g.key, title: g.title, session: null, todos: [] };
+    cur.todos.push(t);
+    byKey.set(g.key, cur);
+  }
+  const loose = [...byKey.values()].sort((a, b) => (a.key === "no-due" ? 1 : b.key === "no-due" ? -1 : a.key.localeCompare(b.key)));
+  groups.push(...loose);
   return { today, groups };
 }
 

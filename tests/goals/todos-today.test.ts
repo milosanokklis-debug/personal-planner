@@ -60,3 +60,16 @@ describe("getTodayView sessions", () => {
     expect(v.groups[0].todos.map((x) => x.title)).toEqual(["tt"]);
   });
 });
+
+describe("getTodayView open overdue visibility", () => {
+  const loose = (db: Db, title: string, due: string | null, created: string, dueAt: string | null = null) =>
+    db.prepare("INSERT INTO todos(id,user_id,title,due,due_at,created_at) VALUES(?,?,?,?,?,?)").run(randomUUID(), "u", title, due, dueAt, created);
+  const titles = (v: ReturnType<typeof getTodayView>, key: string) => v.groups.find((g) => g.key === key)?.todos.map((t) => t.title);
+
+  it("an open to-do created today with a past due_at stays visible", () => {
+    const db = setup();
+    loose(db, "late", null, "2026-11-12T14:00:00Z", "2026-11-10T20:00:00Z");
+    const v = getTodayView(db, "u", NOW);
+    expect(v.groups.flatMap((g) => g.todos.map((t) => t.title))).toEqual(["late"]);
+  });
+});

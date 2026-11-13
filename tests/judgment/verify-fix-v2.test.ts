@@ -28,6 +28,6 @@ describe("V2 the sessions-and-to-dos list shows only task/project sessions plus 
     expect(titles).toContain("Block task");
     expect(titles).toContain("Block project");
     for (const c of ["routine", "free", "fixed", "soft"]) expect(titles, c).not.toContain(`Block ${c}`);
-    expect(titles).toContain("Anytime today");
+    expect(titles).toContain("No due date");
   });
 });

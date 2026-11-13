@@ -46,7 +46,7 @@ export function skipAllLikeSender(db: Db, userId: string, emailId: string): void
   } else addRule(db, userId, { sender, class: "noise", origin: "answer" });
 }
 
-const recurId = (raw: string | null): string | null => {
+export const recurId = (raw: string | null): string | null => {
   try { const v = (JSON.parse(raw ?? "null") as { recurringEventId?: unknown } | null)?.recurringEventId; return typeof v === "string" && v ? v : null; } catch { return null; }
 };
 

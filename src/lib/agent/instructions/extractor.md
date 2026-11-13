@@ -49,3 +49,7 @@ Every event has a confidence from 0 to 1. An essential event below 0.6 confidenc
 - Use questions for anything uncertain (kind "estimate", "commitment", "email", "other").
 - profile_suggestions are durable preferences you noticed, for the user to accept or reject.
 - Keep every string short (under 500 characters). No prose outside the JSON.
+
+## No housekeeping
+- Never emit generic housekeeping tasks (unsubscribe, clean inbox, organize files, back up, review calendar).
+- Every task must name a specific assignment or deliverable.
