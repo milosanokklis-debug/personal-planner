@@ -30,7 +30,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: none
 Owns: src/components/assistant/assistant-chat.tsx, src/app/(app)/questions/page.tsx, src/app/api/planner/sessions/[id]/**, tests/planner/assistant-restore.test.tsx, tests/planner/full-schedule-fixes-2.test.tsx, tests/planner/todo-cleanup-review.test.tsx
-Status: todo
+Status: done (963317c)
 
 ### 2. Remove generic to-dos
 Goal: no maintenance to-dos generated or shown; extractor and email path produce only specific tasks.
@@ -46,7 +46,7 @@ Verifier: independent
 Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: none
 Owns: src/lib/todos/maintenance.ts, src/lib/todos/email.ts, src/lib/planner/index.ts, src/lib/agent/instructions/extractor.md, src/lib/db/migrations/**, tests/judgment/maintenance.test.ts, tests/judgment/step5-leftovers.test.ts, tests/judgment/e2e.test.ts, tests/planner/place.test.ts, tests/todos/cleanup-generic.test.ts
-Status: todo
+Status: done (dcfd73b)
 
 ### 3. Group by work chunk and spacing
 Goal: the to-do page always groups by work chunk (session) or due date; more space.
@@ -61,7 +61,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: 2
 Owns: src/lib/todos/index.ts, src/components/todo/**, src/app/(app)/todo/**, tests/goals/**, docs/screenshots/todo-cleanup/**
-Status: todo
+Status: doing
 
 ## Limits
 - Owns (brief): src/components/todo/**, todo page, plan-review UI/API/lib, to-do generation prompts in src/lib/agent/instructions/, src/lib/todos/**.
