@@ -17,6 +17,12 @@ export const CAL_PALETTE = [
 /** Planned sessions: solid light-lavender fill, dark text, 4px strong-accent left stripe (distinct from the dark calendar fills). */
 export const SESSION_TONE = { fill: "#ddd6ff", text: "#1b1540" } as const;
 
+const EVENT_TONE = {
+  fill: "#3b4256",
+  text: "#f4f7fb",
+  className: "border-[#5b6682] bg-[#3b4256] text-[#f4f7fb]",
+};
+
 const FIXED_SLOT: Record<string, number> = { homework: 0, class: 1, meal: 2, project: 4, exercise: 5, soft: 6, routine: 7 };
 const QUIET = {
   fill: "transparent",
@@ -30,6 +36,7 @@ export const swatchFill = (typeId: string): string => (isQuiet(typeId) ? "#cbd0d
 /** Tone for a block type id: fill, text and class string. */
 export const typeTone = (typeId: string): { fill: string; text: string; className: string } => {
   if (isQuiet(typeId)) return QUIET;
+  if (typeId === "event") return EVENT_TONE;
   const slot = FIXED_SLOT[typeId] ?? sourceColorIndex(typeId, CAL_PALETTE.length);
   return CAL_PALETTE[slot];
 };

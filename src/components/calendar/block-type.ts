@@ -17,11 +17,12 @@ export function blockTypeOf(item: CalItem): BlockType {
       return { id: "routine", label: "Routine" };
     }
     if (item.category === "task") return { id: "homework", label: "Homework" };
+    if (item.category === "soft") return { id: "soft", label: "Soft commitment" };
     if (item.category === "project") return { id: "project", label: "Project" };
     return { id: "session", label: "Session" };
   }
   if (/\b(class|lecture|lab|course|seminar|exam)\b/i.test(title)) return { id: "class", label: "Class" };
-  if (item.triageClass === "ask") return { id: "soft", label: "Soft commitment" };
+  if (!/\b(job|work|shift|internship)\w*/i.test(title)) return { id: "event", label: "Event" };
   return { id: `ob:${title.trim().toLowerCase()}`, label: title };
 }
 export { typeTone } from "@/components/calendar/tone";
