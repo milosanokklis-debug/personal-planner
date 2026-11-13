@@ -39,7 +39,10 @@ function profilePatch(p: UserProfile): Record<string, unknown> {
   else if (p.shower) routines.shower = { ...DEFAULT_PROFILE.routines.shower };
   const ex = p.exercise;
   if (ex?.minutes) {
-    const perWeek = ex.perWeek ?? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined);
+    const perWeek =
+      ex.unit === "day" ? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined)
+      : ex.unit === "week" ? ex.perWeek ?? undefined
+      : (ex.perWeek ?? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined));
     routines.workout = { start: "06:00", end: "21:00", minMin: ex.minutes, ...(perWeek ? { perWeek } : {}) };
   } else if (ex) routines.workout = { ...DEFAULT_PROFILE.routines.workout };
   const patch: Record<string, unknown> = {};

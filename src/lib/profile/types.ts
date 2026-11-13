@@ -37,6 +37,8 @@ export type UserProfile = {
     perWeek?: number | null;
     /** Sessions per day; null when skipped or given per week. */
     perDay?: number | null;
+    /** Whether the user gave sessions per day or per week; decides which of perDay/perWeek apply uses. */
+    unit?: "day" | "week";
     /** Minutes per session; null when skipped. */
     minutes?: number | null;
     /** Free-text kind of exercise (e.g. "running"). */
