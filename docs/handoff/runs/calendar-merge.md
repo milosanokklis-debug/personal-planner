@@ -81,7 +81,7 @@ Deps: 2
 Owns: src/lib/planner/conflicts/**, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/db/migrations/calendar-merge-0002-conflicts.sql, tests/calendar-merge/conflicts.test.ts, tests/planner/**
 Status: done
 
-### 4. No default routines — status: doing
+### 4. No default routines — status: done (2deb179)
 Goal: only imported events, goals, to-dos and user-set routines are placed.
 Files: src/lib/planner/inputs.ts, src/lib/planner/context.ts, (src/lib/memory/profile.ts only if Q 1 allows), tests.
 Accept:
@@ -97,7 +97,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
 Deps: 3
 Owns: src/lib/planner/inputs.ts, src/lib/planner/context.ts, src/lib/memory/profile.ts, tests/calendar-merge/no-routines.test.ts, tests/planner/**, tests/judgment/**
-Status: todo
+Status: done
 
 ### 5. Session edit API: move, resize, delete, lock, re-plan — status: todo
 Goal: the calendar can change planned blocks; every edit locks the block and re-plans the rest.
@@ -116,7 +116,8 @@ Verifier: independent (auth/ownership boundary)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner
 Deps: 4
 Owns: src/app/api/planner/sessions/**, src/lib/planner/edit.ts, src/lib/planner/inputs.ts, tests/calendar-merge/edit-api.test.ts
-Status: todo
+batch: 5
+Status: doing
 
 ### 6. Assistant acts without asking; add_goal — status: todo
 Goal: plain-language requests add goals and changes with no follow-up questions.
@@ -134,7 +135,8 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
 Deps: 4
 Owns: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/**, src/app/api/assistant/route.ts, tests/calendar-merge/assistant.test.ts, tests/planner/assistant-*, tests/judgment/assistant-everywhere-*
-Status: todo
+batch: 5
+Status: doing
 
 ### 7. Onboarding: calendars and goals only — status: todo
 Goal: onboarding asks only to connect calendars and for goals; finishing it shows a planned calendar.
@@ -151,7 +153,8 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/onboarding
 Deps: 4
 Owns: src/lib/onboarding/**, src/components/onboarding/**, src/app/onboarding/actions.ts, tests/calendar-merge/onboarding.test.ts, tests/onboarding/**
-Status: todo
+batch: 5
+Status: doing
 
 ### 8. Editable calendar UI, notes, add goal, first plan — status: todo
 Goal: the calendar supports create, drag, resize and delete of planner blocks, shows conflict notes, has an "Add goal" control, and runs the first plan when none exists.
@@ -192,3 +195,5 @@ Status: todo
 - Resumed by the original supervisor session (restart died); its clean worktree removed, branch back in gallant-villani-c2cb23. Step 2 independent verifier VERDICT PASS at cc9a6ad (verify.sh 1872 tests, defects a–d closed). Step 3 dispatched.
 - Step 3 (red 440e893, green 867325f): verifier FAIL 1 — `run.decided` forced needless replans (test-driven); 0002 migration on existing DB untested; failed hide loop leaves stray conflict notes/decisions; timeout/budget/off paths untested. Decided: remove `run.decided`; AC-3.3 test is wrong and is rewritten (new red) to change source data; out-of-FILES edits (conflict-resolver.md prompt, instructions/index.ts, auth-migration seed, no-questions seeds) accepted by verifier. Fix round dispatched.
 - Step 3 fix 6818ed3 + cleanup b76b3b5: verifier VERDICT PASS at b76b3b5 (1887 tests). For Finish: chooseDrops `accept` should also require no validation errors (index.ts:301); duplicate rule should require non-null titles (conflicts/index.ts:89); wording nits in index.ts:139 comment and "nothing new was written" error. `scripts/verify.sh --only` ignores its argument (runs full chain).
+- Step 4 (red e1bbded, green 2deb179): stored-only routines (`getStoredProfile`), default workout removed, night bound via `PlaceInput.night` (place.ts/types.ts, inside Owns tests/planner but outside the step's src Owns — accepted, needed for AC-4.2). Existing tests now seed `storeDefaultRoutines` (tests/fixtures/judgment/routines.ts). Supervisor re-ran full verify at 2deb179: pass (1891). For Finish: overflow.ts free-floor may count night as free without a sleep block.
+- Batch 5: steps 5, 6, 7 in parallel worktrees from 2deb179+run commit.
