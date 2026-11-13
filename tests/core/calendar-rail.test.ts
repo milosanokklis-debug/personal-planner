@@ -1,8 +1,14 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { sourceColorIndex, type SlottedItem } from "@/components/calendar/format";
-import { SESSIONS_ID, filterHidden, miniMonthGrid, railCalendars } from "@/components/calendar/rail-filter";
-import { CAL_PALETTE, itemTone } from "@/components/calendar/tone";
+import { type SlottedItem } from "@/components/calendar/format";
+import { blockTypeOf } from "@/components/calendar/block-type";
+import { weekLayout } from "@/components/calendar/layout";
+import { LeftRail } from "@/components/calendar/left-rail";
+import * as railFilter from "@/components/calendar/rail-filter";
+import { miniMonthGrid } from "@/components/calendar/rail-filter";
+import { itemTone } from "@/components/calendar/tone";
 
 const item = (over: Partial<SlottedItem>): SlottedItem => ({
   id: "i-1",
@@ -13,9 +19,13 @@ const item = (over: Partial<SlottedItem>): SlottedItem => ({
   allDay: false,
   ...over,
 });
-const ev = (id: string, calendarId: string | null, calendars?: { id: string; name: string }[]) =>
-  item({ id, calendarId, calendars });
-const sess = () => item({ id: "s-1", kind: "session", status: "planned" });
+const ses = (id: string, category: string, title: string) =>
+  item({ id, kind: "session", category, title, status: "planned" });
+const ev = (id: string, title: string) => item({ id, title });
+const rf = railFilter as unknown as {
+  railTypes: (items: SlottedItem[]) => { id: string; label: string; fill: string }[];
+  filterHiddenTypes: <T extends SlottedItem>(items: T[], hidden: ReadonlySet<string>) => T[];
+};
 
 describe("AC-4.1 miniMonthGrid", () => {
   it.each(["2026-02-10", "2026-03-15", "2026-11-12", "2026-08-31", "2027-05-01"])(
@@ -72,72 +82,70 @@ describe("AC-4.1 miniMonthGrid", () => {
   });
 });
 
-describe("AC-4.2 filterHidden", () => {
-  const a = ev("a", "cal-a", [{ id: "cal-a", name: "A" }]);
-  const b = ev("b", "cal-b", [{ id: "cal-b", name: "B" }]);
-  const merged = ev("m", "cal-a", [{ id: "cal-a", name: "A" }, { id: "cal-b", name: "B" }]);
-  const none = ev("n", null);
-  const s = sess();
-  const all = [a, b, merged, none, s];
+describe("AC-2 block-type legend rail", () => {
+  const items = [
+    ev("e1", "Biology lecture"),
+    ses("s1", "free", "Free"),
+    ses("s2", "routine", "Sleep"),
+    ses("s3", "task", "Essay"),
+    ev("e2", "Chem class"),
+    ses("s4", "free", "Free"),
+  ];
 
-  it("AC-4.2 empty set returns all", () => {
-    expect(filterHidden(all, new Set())).toEqual(all);
+  it("AC-2.1 railTypes lists one entry per block type present, sorted by label", () => {
+    expect(typeof rf.railTypes).toBe("function");
+    const types = rf.railTypes(items);
+    expect(types.map((t) => t.label)).toEqual(["Class", "Free", "Homework", "Sleep"]);
+    expect(types.map((t) => t.id)).toEqual(["class", "free", "homework", "sleep"]);
   });
-  it("AC-4.2 removes only hidden-calendar items, keeps order, sessions and calendar-less events", () => {
-    expect(filterHidden(all, new Set(["cal-a"])).map((i) => i.id)).toEqual(["b", "m", "n", "s-1"]);
+  it("AC-2.1 railTypes fill equals the fill itemTone uses and names no calendar", () => {
+    expect(typeof rf.railTypes).toBe("function");
+    const withCal = [item({ id: "c1", title: "Chem class", calendarId: "cal-x", calendars: [{ id: "cal-x", name: "Personal Cal" }] })];
+    const [t] = rf.railTypes(withCal);
+    expect(t.fill).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(itemTone(withCal[0])).toContain(t.fill);
+    expect(JSON.stringify(rf.railTypes(withCal))).not.toContain("Personal Cal");
   });
-  it("AC-4.2 merged event dropped only when all its calendars are hidden", () => {
-    expect(filterHidden(all, new Set(["cal-a", "cal-b"])).map((i) => i.id)).toEqual(["n", "s-1"]);
+  it("AC-2.2 filterHiddenTypes drops items of hidden block types, keeps order", () => {
+    expect(typeof rf.filterHiddenTypes).toBe("function");
+    expect(rf.filterHiddenTypes(items, new Set(["free"])).map((i) => i.id)).toEqual(["e1", "s2", "s3", "e2"]);
+    expect(rf.filterHiddenTypes(items, new Set(["free", "class"])).map((i) => i.id)).toEqual(["s2", "s3"]);
+    expect(rf.filterHiddenTypes(items, new Set()).map((i) => i.id)).toEqual(items.map((i) => i.id));
+    expect(blockTypeOf(items[1]).id).toBe("free");
   });
-  it("AC-4.2 preserves input order for unsorted input", () => {
-    const input = [none, merged, s, b, a];
-    expect(filterHidden(input, new Set(["cal-b"])).map((i) => i.id)).toEqual(["n", "m", "s-1", "a"]);
-    expect(filterHidden(input, new Set(["cal-a"])).map((i) => i.id)).toEqual(["n", "m", "s-1", "b"]);
+  it("AC-2.3 LeftRail renders a Block types heading and no Calendars heading", () => {
+    const props = {
+      date: "2026-12-01", today: "2026-12-01", hidden: new Set<string>(), onToggle: () => {},
+      calendars: [], types: rf.railTypes ? rf.railTypes(items) : [],
+    };
+    const html = renderToStaticMarkup(createElement(LeftRail, props as never));
+    expect(html).toContain("Block types");
+    expect(html).not.toContain("Calendars");
   });
-  it("AC-4.2 event with calendarId but no/empty calendars is hidden by that id", () => {
-    const noList = ev("x", "cal-a");
-    const emptyList = ev("y", "cal-a", []);
-    const other = ev("z", "cal-b");
-    expect(filterHidden([noList, emptyList, other], new Set(["cal-a"])).map((i) => i.id)).toEqual(["z"]);
-  });
-  it("AC-4.2 mixed hidden set with sessions and a calendar", () => {
-    expect(filterHidden(all, new Set([SESSIONS_ID, "cal-a"])).map((i) => i.id)).toEqual(["b", "m", "n"]);
-  });
-  it("AC-4.2 sessions dropped only when SESSIONS_ID hidden", () => {
-    expect(filterHidden(all, new Set([SESSIONS_ID])).map((i) => i.id)).toEqual(["a", "b", "m", "n"]);
+  it("AC-2.4 a sleep session lands in the week-layout backdrop like a free block, with real height", () => {
+    const sleep = item({
+      id: "sl", kind: "session", category: "routine", title: "Sleep",
+      start: "2026-12-02T03:00:00.000Z", end: "2026-12-02T04:00:00.000Z",
+    });
+    const day = weekLayout([sleep], "2026-12-02").days.find((d) => d.timed.length > 0)!;
+    const p = day.timed[0];
+    expect(p.item.id).toBe("sl");
+    expect(p.lane).toBe(0);
+    expect(p.width).toBe(1);
+    expect(p.heightPx).toBeCloseTo(56 * 1, 5);
+    const short = item({ ...sleep, id: "sh", end: "2026-12-02T03:10:00.000Z" });
+    const free = item({ ...short, id: "fr", category: "free", title: "Free" });
+    const hp = (it: SlottedItem) => weekLayout([it], "2026-12-02").days.flatMap((d) => d.timed)[0].heightPx;
+    expect(hp(short)).toBe(hp(free));
   });
 });
 
-describe("AC-4.2 railCalendars", () => {
-  it("AC-4.2 unique calendars sorted by name (not id), sessions excluded", () => {
-    const items = [
-      ev("1", "cal-z", [{ id: "cal-z", name: "Alpha" }]),
-      ev("2", "cal-a", [{ id: "cal-a", name: "Zed" }, { id: "cal-z", name: "Alpha" }]),
-      sess(),
-    ];
-    expect(railCalendars(items).map((c) => [c.id, c.name])).toEqual([
-      ["cal-z", "Alpha"],
-      ["cal-a", "Zed"],
-    ]);
-  });
-  it("AC-4.2 swatch fill matches the palette colour itemTone gives that calendar", () => {
-    expect(sourceColorIndex("cal-b", 8)).not.toBe(sourceColorIndex("event", 8));
-    const e = ev("1", "cal-b", [{ id: "cal-b", name: "B" }]);
-    const [cal] = railCalendars([e]);
-    expect(cal?.fill).toBe(CAL_PALETTE[sourceColorIndex("cal-b", 8)].fill);
-    expect(itemTone(e)).toContain(cal?.fill);
-  });
-  it("AC-4.2 swatch follows colorSlot when an item has one", () => {
-    const e = { ...ev("1", "cal-b", [{ id: "cal-b", name: "B" }]), colorSlot: 6 };
-    expect(sourceColorIndex("cal-b", 8)).not.toBe(6);
-    const [cal] = railCalendars([e]);
-    expect(cal?.fill).toBe(CAL_PALETTE[6].fill);
-    expect(itemTone(e)).toContain(cal?.fill);
-  });
-  it("AC-4.2 calendar only in a merged event's list is listed with its hashed colour", () => {
-    const m = ev("m", "cal-a", [{ id: "cal-a", name: "A" }, { id: "cal-b", name: "B" }]);
-    const cals = railCalendars([m]);
-    expect(cals.map((c) => c.id)).toEqual(["cal-a", "cal-b"]);
-    expect(cals.find((c) => c.id === "cal-b")?.fill).toBe(CAL_PALETTE[sourceColorIndex("cal-b", 8)].fill);
+describe("AC-4.1 legend for generic events", () => {
+  it("AC-4.1 plain ask events list one Event entry with the slate swatch, no Soft commitment", () => {
+    const evs = [item({ id: "d1", title: "Dentist", triageClass: "ask" }), item({ id: "d2", title: "Lunch with Sam", triageClass: "ask" })];
+    const types = rf.railTypes(evs);
+    expect(types.map((t) => t.id)).toEqual(["event"]);
+    expect(types[0].label).toBe("Event");
+    expect(types[0].fill).toBe("#3b4256");
   });
 });

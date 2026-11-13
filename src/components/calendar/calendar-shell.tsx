@@ -4,17 +4,18 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { blockTypeOf } from "@/components/calendar/block-type";
 import { DayView } from "@/components/calendar/day-view";
 import type { CalItem, CalView } from "@/components/calendar/layout";
 import { LeftRail } from "@/components/calendar/left-rail";
 import { MonthGrid } from "@/components/calendar/month-grid";
-import { SESSIONS_ID, filterHidden, railCalendars } from "@/components/calendar/rail-filter";
+import { filterHiddenTypes, railTypes } from "@/components/calendar/rail-filter";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
 import type { StackQuestion } from "@/components/questions/question-stack";
 import type { DaySession } from "@/lib/todos";
 
-const HIDDEN_KEY = "golem.cal.hidden";
+const HIDDEN_KEY = "golem.cal.hidden-types";
 const COLLAPSED_KEY = "golem.cal.rail.collapsed";
 
 type CalendarShellProps = {
@@ -104,9 +105,10 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
     }
   };
 
-  const calendars = useMemo(() => railCalendars(items), [items]);
-  const visible = useMemo(() => (wide ? filterHidden(items, hidden) : items), [items, hidden, wide]);
-  const visibleSessions = wide && hidden.has(SESSIONS_ID) ? [] : sessions;
+  const types = useMemo(() => railTypes(items), [items]);
+  const visible = useMemo(() => (wide ? filterHiddenTypes(items, hidden) : items), [items, hidden, wide]);
+
+  const visibleSessions = useMemo(() => (wide ? sessions.filter((s) => !hidden.has(blockTypeOf({ ...s, kind: "session", allDay: false } as unknown as CalItem).id)) : sessions), [sessions, hidden, wide]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-3">
@@ -122,7 +124,7 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
         </button>
         {!collapsed && (
           <div id="calendar-rail" className="flex min-h-0 flex-1 flex-col">
-            <LeftRail date={date} today={today} layer={layer} calendars={calendars} hidden={hidden} onToggle={toggle} />
+            <LeftRail date={date} today={today} layer={layer} types={types} hidden={hidden} onToggle={toggle} />
           </div>
         )}
       </div>
