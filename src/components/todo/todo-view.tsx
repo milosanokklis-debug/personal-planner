@@ -6,7 +6,7 @@ import { didStreakIncrease } from "@/components/streak/helpers";
 import { StreakWidget, type GoalStreak } from "@/components/streak/streak-widget";
 import type { TodoRow } from "@/lib/todos";
 import { GroupHeader } from "./group-header";
-import { applyOptimisticDone, doneCount, remainingCount, type TodoGroup } from "./helpers";
+import { applyOptimisticDone, doneCount, looseGroupFor, orderGroups, remainingCount, type TodoGroup } from "./helpers";
 import { Button } from "@/components/ui/button";
 import { PlannerRunButton } from "./planner-run-button";
 import { QuickAdd } from "./quick-add";
@@ -20,9 +20,9 @@ function setDoneAt(groups: TodoGroup[], id: string, doneAt: string | null): Todo
 
 function addLoose(groups: TodoGroup[], todo: TodoRow): TodoGroup[] {
   if (groups.some((g) => g.todos.some((t) => t.id === todo.id))) return groups;
-  if (groups.some((g) => g.kind === "unscheduled"))
-    return groups.map((g) => (g.kind === "unscheduled" ? { ...g, todos: [...g.todos, todo] } : g));
-  return [...groups, { key: "unscheduled", kind: "unscheduled", title: "Anytime today", timeRange: null, todos: [todo] }];
+  const lg = looseGroupFor(todo);
+  if (groups.some((g) => g.key === lg.key)) return groups.map((g) => (g.key === lg.key ? { ...g, todos: [...g.todos, todo] } : g));
+  return orderGroups([...groups, { ...lg, timeRange: null, todos: [todo] }]);
 }
 
 function addToSession(groups: TodoGroup[], key: string, todo: TodoRow): TodoGroup[] {
@@ -138,11 +138,11 @@ export function TodoView({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 2xl:grid-cols-3" data-testid="todo-groups">
         {groups.map((g) => (
-          <section key={g.key} className="flex flex-col gap-2" aria-label={g.title}>
+          <section key={g.key} className="flex flex-col gap-3" aria-label={g.title}>
             <GroupHeader group={g} actions={g.kind === "session" ? renderSessionActions?.(g) : undefined} />
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-3" data-testid="todo-items">
               {g.todos.map((t) => (
                 <TodoItem key={t.id} todo={t} onToggle={toggle} />
               ))}
