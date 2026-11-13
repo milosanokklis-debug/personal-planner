@@ -3,7 +3,7 @@ process.env.DATABASE_PATH = ":memory:";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import { applyActions } from "@/lib/agent/assistant/actions";
-import { ASSISTANT_SYSTEM } from "@/lib/agent/assistant/chat";
+import { ASSISTANT_SYSTEM, assistantContext } from "@/lib/agent/assistant/chat";
 
 const db = () => getDb();
 const U = "u1";
@@ -56,6 +56,17 @@ describe("AC-2.2 add_task changes only todos", () => {
     const added = rows.find((x) => x.title === "A");
     expect(added?.user_id).toBe(U);
     expect(rows.find((x) => x.id === "T1")).toEqual({ id: "T1", title: "Mine", user_id: U });
+  });
+});
+
+describe("AC-2.3 context carries no memories", () => {
+  it("AC-2.3 assistantContext has no memories key and no memory text", () => {
+    db().prepare("INSERT INTO memories(id,user_id,kind,content) VALUES('M2',?,'preference','Remember the blue notebook')").run(U);
+    const raw = assistantContext(U, new Date());
+    const ctx = JSON.parse(raw) as Record<string, unknown>;
+    expect(ctx).not.toHaveProperty("memories");
+    expect(raw).not.toContain("Remember the blue notebook");
+    expect(raw).not.toContain("Likes mornings");
   });
 });
 
