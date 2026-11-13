@@ -30,7 +30,7 @@ Verifier: standard
 Verify: npx vitest run tests/judgment tests/planner && npx tsc --noEmit
 Deps: none
 Owns: src/lib/triage/**, tests/judgment/assistant-everywhere-reuse.test.ts
-Status: todo
+Status: done (RED 6d6a0b8, GREEN 2ee23b3; tests locked; reviewers ran)
 
 ### 2. Assistant changes only what was asked; uses past answers
 Goal: assistant actions never write memories or make unrelated edits; the model sees earlier answers to avoid re-asking.
@@ -49,7 +49,7 @@ Verifier: independent (LLM output → DB writes is a trust boundary)
 Verify: npx vitest run tests/planner tests/judgment && npx tsc --noEmit
 Deps: none
 Owns: src/lib/agent/assistant/**, tests/judgment/assistant-everywhere-actions.test.ts
-Status: todo
+Status: doing
 
 ### 3. Floating assistant button and drawer on every screen
 Goal: a bottom-right button on every signed-in screen opens the chat as a drawer; one question at a time; applied changes refresh the visible page live.
