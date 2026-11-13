@@ -6,6 +6,7 @@ export type Sheet = { name: string; rows: string[][] };
 const MAX_ROWS = 500;
 const MAX_CHARS = 200_000;
 const MAX_SHEETS = 3;
+const MAX_INPUT = 5 * 1024 * 1024;
 const MAX_INFLATED = 20 * 1024 * 1024;
 const MAX_ENTRIES = 1000;
 const MAX_COLS = 16384;
@@ -269,6 +270,7 @@ function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>, of
 }
 
 export function readXlsx(buf: Buffer): { ok: true; sheets: Sheet[] } | { ok: false; error: string } {
+  if (buf.length > MAX_INPUT) return { ok: false, error: "file too large (max 5 MB)" };
   try {
     const files = readZip(buf);
     const str = (n: string) => files.get(n)?.toString("utf8");
