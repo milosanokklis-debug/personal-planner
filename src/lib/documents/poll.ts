@@ -73,7 +73,7 @@ export async function pollDocuments(
         r.skipped++;
         continue;
       }
-      const text = await d.kind === "sheet" ? csvToText(await exportText(db, userId, acc, d.file_id, "text/csv")) : await exportText(db, userId, acc, d.file_id);
+      const text = d.kind === "sheet" ? csvToText(await exportText(db, userId, acc, d.file_id, "text/csv")) : await exportText(db, userId, acc, d.file_id);
       const hash = createHash("sha256").update(text).digest("hex");
       if (hash === d.content_hash) {
         updateDocument(db, userId, d.id, { modified_time: meta.modifiedTime, last_checked_at: checkedAt });
