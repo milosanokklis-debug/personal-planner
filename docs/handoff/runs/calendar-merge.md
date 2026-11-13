@@ -117,7 +117,7 @@ Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge t
 Deps: 4
 Owns: src/app/api/planner/sessions/**, src/lib/planner/edit.ts, src/lib/planner/inputs.ts, tests/calendar-merge/edit-api.test.ts
 batch: 5
-Status: doing
+Status: done
 
 ### 6. Assistant acts without asking; add_goal — status: todo
 Goal: plain-language requests add goals and changes with no follow-up questions.
@@ -136,7 +136,7 @@ Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge t
 Deps: 4
 Owns: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/**, src/app/api/assistant/route.ts, tests/calendar-merge/assistant.test.ts, tests/planner/assistant-*, tests/judgment/assistant-everywhere-*
 batch: 5
-Status: doing
+Status: done
 
 ### 7. Onboarding: calendars and goals only — status: todo
 Goal: onboarding asks only to connect calendars and for goals; finishing it shows a planned calendar.
@@ -154,7 +154,7 @@ Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge t
 Deps: 4
 Owns: src/lib/onboarding/**, src/components/onboarding/**, src/app/onboarding/actions.ts, tests/calendar-merge/onboarding.test.ts, tests/onboarding/**
 batch: 5
-Status: doing
+Status: done
 
 ### 8. Editable calendar UI, notes, add goal, first plan — status: todo
 Goal: the calendar supports create, drag, resize and delete of planner blocks, shows conflict notes, has an "Add goal" control, and runs the first plan when none exists.
@@ -174,7 +174,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/core
 Deps: 5, 6, 7
 Owns: src/components/calendar/**, src/app/(app)/calendar/**, tests/calendar-merge/calendar-edit.test.tsx, tests/core/calendar-*
-Status: todo
+Status: doing
 
 ## Batches
 - Batch 1: step 1. Batch 2: step 2. Batch 3: step 3. Batch 4: step 4. Batch 5: steps 5, 6, 7 (disjoint Owns, worktrees). Batch 6: step 8 (designer for visuals).
@@ -199,3 +199,7 @@ Status: todo
 - Batch 5: steps 5, 6, 7 in parallel worktrees from 2deb179+run commit.
 - Step 5 done in worktree: branch worktree-agent-af8d6deba6314fe48 (worktree .claude/worktrees/agent-af8d6deba6314fe48), red cba75cc, green 2db4236, verify 1902 pass. DELETE of user block tombstones, writes Planner calendar once, then purges. Needs independent verifier after batch merge.
 - Step 7 done: branch cm-step7 (worktree .claude/worktrees/agent-a16724ee3d098918e), red 4b82474, green 3fe68e7. Onboarding = calendars, goals, review. Outside src Owns: src/app/onboarding/{find-question,summary,page}.tsx and tests/planner/blocks-{meals,profile} setup — accepted (same route group as the allowed actions.ts; test setup only). Check at merge: apply must not flip existing calendars.included=0 back to 1.
+- Step 6 done: branch cm-step6, red b1c9937, green 9d00ba0. Overlaps reported in the reply only (no persisted note: clearStaleNotes would wipe it) — accepted. Out-of-Owns test edits (tests/core/assistant-launcher, tests/planner/full-schedule-fixes, tests/planner/assistant.test.ts) accepted: question-case removals only.
+- Batch 5 merge 4aeda48: no conflicts; verify.sh pass (1824 tests), tsc clean. Onboarding apply never writes calendars.included (check ok). 9 run worktrees removed. Branches worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 merged but NOT deleted (hook: owner-only deletion) — leftover for the owner/controller.
+- Step 5 independent verifier VERDICT PASS at 4aeda48. For Finish: PATCH should refuse non-planned rows like DELETE does (edit.ts:18); PATCH past-time check consistent with POST (route.ts:31); tests for DELETE 409, PATCH title, logged calendar-write failure, skipped-at-write order. Decided: deleting a user-edited (source='user') planner block removes it without a tombstone — intended (user owns it; the planner may place the goal elsewhere). Tombstone query also catches memory-rejected rows, but recordSessionDecision has no callers — fine.
+- Steps 5, 6, 7 done. Step 8 dispatched (base 4aeda48 + run commit).
