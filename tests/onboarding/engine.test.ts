@@ -135,9 +135,9 @@ describe("AC-2.5 meals and dont_care skipping", () => {
     expect(w.ids).toContain("review");
     expect(w.ids.filter((i) => i.startsWith("meals.") && i.endsWith(".minutes"))).toEqual([]);
   });
-  it("after meals comes exercise.perWeek", async () => {
+  it("after meals comes exercise.unit", async () => {
     const a = { sleep: { wake: "07:00", bed: "23:00" }, shower: { minutes: 10 }, meals: { breakfast: "dont_care", lunch: "dont_care", dinner: "dont_care" } };
-    expect(await nextId(a)).toBe("exercise.perWeek");
+    expect(await nextId(a)).toBe("exercise.unit");
   });
 });
 
@@ -413,7 +413,7 @@ describe("AC-2.7 prevQuestion", () => {
   it("skips questions that are not applicable (dont_care meal minutes)", async () => {
     const { prevQuestion } = await import("@/lib/onboarding/engine");
     const a = { sleep: { wake: "07:00", bed: "23:00" }, shower: { minutes: 10 }, meals: { breakfast: "dont_care", lunch: "dont_care", dinner: "dont_care" } };
-    expect((prevQuestion(a, ctx0, "exercise.perWeek") as Q).id).toBe("meals.dinner");
+    expect((prevQuestion(a, ctx0, "exercise.unit") as Q).id).toBe("meals.dinner");
   });
 });
 
