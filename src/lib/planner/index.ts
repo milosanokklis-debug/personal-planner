@@ -279,8 +279,10 @@ function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped:
 
 /**
  * Which soft commitments to leave off the plan (spec cut order: soft commitments, last).
- * Unplaceable ones are always dropped; placed ones only while a deadline is still at risk,
- * fewest needed, latest-starting first, re-placing after each drop.
+ * Unplaceable ones are always dropped. Placed ones are then dropped, latest-starting first,
+ * re-placing after each drop, until no deadline is at risk. If that does not lower the number
+ * of at-risk deadlines, nothing placed is dropped. Otherwise the drops are pruned: each one
+ * added is re-placed without it and stays off the plan only if the at-risk count still needs it.
  */
 function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndValidate>; dropped: string[] } {
   let pv = placeAndValidate(input);
@@ -293,12 +295,27 @@ function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndVal
   const candidates = [...placed].filter((r) => t(r) < latest).sort((a, b) => t(b) - t(a) || (a < b ? -1 : a > b ? 1 : 0));
   const replace = () => placeAndValidate({ ...input, soft: input.soft.filter((s) => !dropped.includes(s.ref)) });
   if (dropped.length) pv = replace();
+  const base = pv;
+  const baseLen = pv.result.atRisk.length;
+  const baseDropped = dropped.length;
+  const added: string[] = [];
   for (const ref of candidates) {
     if (pv.result.atRisk.length === 0) break;
     dropped.push(ref);
+    added.push(ref);
+    pv = replace();
+  }
+  // Dropping everything candidate did not help: keep the plan as it was.
+  if (pv.result.atRisk.length >= baseLen) {
+    dropped.length = baseDropped;
+    return { pv: base, dropped };
+  }
+  // Prune: keep only the drops the at-risk count still needs.
+  for (const ref of added) {
+    dropped.splice(dropped.indexOf(ref), 1);
     const next = replace();
-    if (next.result.atRisk.length < pv.result.atRisk.length) pv = next;
-    else dropped.pop();
+    if (next.result.atRisk.length <= pv.result.atRisk.length) pv = next;
+    else dropped.push(ref);
   }
   return { pv, dropped };
 }
