@@ -164,7 +164,7 @@ describe("calendar merge: AI conflict resolver", () => {
     expect(String(d[0]?.reason)).toBe("test pick");
   }, 30000);
 
-  it("AC-3.3 second run reuses the stored decision: no further model call, same outcome", async () => {
+  it("AC-3.3 stored decision is reused when source data changes: the run replans, no model call, same outcome", async () => {
     const db = setup();
     const { a, b } = overlapPair(db);
     h.judge.mockImplementation(picks(b));
@@ -174,7 +174,11 @@ describe("calendar merge: AI conflict resolver", () => {
     const d1 = decisions(db).map((r) => ({ choice: r.choice, reason: r.reason, decided_at: r.decided_at }));
     expect(d1, "decision row exists with its fields").toHaveLength(1);
     expect(d1[0]?.decided_at, "decided_at set").toBeTruthy();
+    // Unrelated source change: the next run must replan, and the stored decision must be reused.
+    const writesBefore = h.write.mock.calls.length;
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-unrelated", title: "Unrelated task", dueAt: "2026-02-06T17:00:00.000Z", estimateMin: 30, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(h.write.mock.calls.length, "the run replanned").toBeGreaterThan(writesBefore);
     expect(h.judge).not.toHaveBeenCalled();
     expect(decisions(db)).toHaveLength(1);
     expect(decisions(db).map((r) => ({ choice: r.choice, reason: r.reason, decided_at: r.decided_at })), "decision unchanged").toEqual(d1);
