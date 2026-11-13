@@ -43,6 +43,7 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,created_at) VALUES('r20','u','event','event','r7','p',?)", NOW);
     run("INSERT INTO triage_rules(id,user_id,calendar_id,class,origin,created_at) VALUES('r21','u','r10','noise','user',?)", NOW);
     run("INSERT INTO user_profile(user_id,data,updated_at) VALUES('u','{}',?)", NOW);
+    run("INSERT INTO onboarding_profile(user_id,answers) VALUES('u','{}')");
     run("INSERT INTO priorities(id,user_id,name,area,weight,rank) VALUES('r22','u','n','a',3,1)");
     run("INSERT INTO task_log(id,user_id,todo_id,kind,created_at) VALUES('r23','u','r9','done',?)", NOW);
     run("INSERT INTO doc_grants(id,user_id,linked_account_id,scopes,access_token_enc,created_at,updated_at) VALUES('r24','u','r6','s','a',?,?)", NOW, NOW);

@@ -49,6 +49,8 @@ describe("auth gate", () => {
   it("GATE-1 / AC-1.2 app layout renders for a session with mfa_verified_at NULL (no /2fa redirect)", async () => {
     vi.stubEnv("ALLOWED_EMAILS", "me@example.com");
     await seed();
+    const { setOnboardingStatus } = await import("@/lib/profile");
+    setOnboardingStatus(db, "u1", "completed");
     const { default: AppLayout } = await import("@/app/(app)/layout");
     await expect(AppLayout({ children: null })).resolves.toBeTruthy();
   });

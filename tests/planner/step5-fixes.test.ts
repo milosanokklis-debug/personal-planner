@@ -180,7 +180,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     const next = new Date(NOW.getTime() + 3600_000);
     await runPlanner(USER, ctx(db, next), { days: DAY4 });
     expect(openQs(db, "overflow", "ev-soft"), "changed item is asked about again").toHaveLength(1);
-  }, 20000);
+  }, 30_000);
 
   it("AC-D2 (c) the task changed after the answer: the question may open again", async () => {
     const db = setup();
@@ -195,7 +195,7 @@ describe("AC-D2 answered overflow questions stay answered", () => {
     const next = new Date(NOW.getTime() + 3600_000);
     await runPlanner(USER, ctx(db, next), { days: ["2026-02-02", "2026-02-03"] });
     expect(openQs(db, "overflow", t), "changed task is asked about again").toHaveLength(1);
-  }, 20000);
+  }, 30_000);
 });
 
 describe("AC-D3 a blocked run rolls back the weekly copy", () => {

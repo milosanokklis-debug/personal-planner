@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({ pathname: "/todo", refresh: vi.fn(), push: vi.fn()
 vi.mock("next/navigation", () => ({
   usePathname: () => h.pathname,
   useRouter: () => ({ refresh: h.refresh, push: h.push }),
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT:${to}`);
+  },
 }));
 
 const jar = vi.hoisted(() => new Map<string, string>());
@@ -198,6 +201,7 @@ describe("AssistantLauncher", () => {
       db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run("u1", "sub-1", "me@example.com");
       const { createSession, SESSION_COOKIE } = await import("@/lib/auth/session");
       jar.set(SESSION_COOKIE, (await createSession("u1")).token);
+      (await import("@/lib/profile")).setOnboardingStatus(db, "u1", "completed");
       const AssistantLauncher = await loadLauncher();
       const { default: AppLayout } = await import("@/app/(app)/layout");
       const tree = await AppLayout({ children: null });
