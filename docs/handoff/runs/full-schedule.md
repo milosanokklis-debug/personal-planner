@@ -80,7 +80,7 @@ Verifier: independent (LLM output → DB writes is a trust boundary)
 Verify: npx vitest run tests/planner tests/judgment && npx tsc --noEmit
 Deps: 1, 2
 Owns: src/lib/agent/assistant/**, src/app/(app)/questions/**, src/app/(app)/assistant/**, src/app/api/assistant/**, src/app/api/questions/**, src/components/questions/**, src/components/shell/sidebar-nav.tsx, src/components/calendar/calendar-shell.tsx, src/lib/db/migrations/assistant-chat-*.sql, tests/planner/assistant-chat.test.ts
-Status: doing (batch 2)
+Status: done (batch 2; final c32442b, independent verifier VERDICT PASS on round 4)
 
 ### 4. Use the width on non-calendar pages
 Goal: memory, priorities, settings (+security), todo, documents, goals, accounts use the available desktop width (no narrow centred column); phone keeps a 16px gutter and no horizontal scroll.
@@ -109,7 +109,7 @@ Verifier: standard
 Verify: scripts/verify.sh && ls docs/screenshots/full-schedule
 Deps: 1, 2, 3, 4
 Owns: docs/screenshots/full-schedule/**, scripts/seed-full-schedule.ts, tests/fixtures/full-schedule-seed.ts
-Status: todo
+Status: doing (batch 3)
 
 ## Batches
 - Batch 1: steps 1, 2, 4 (disjoint Owns, worktrees).
@@ -133,3 +133,9 @@ Status: todo
 - Batch 1 merged at acb96b1 with no conflicts; scripts/verify.sh green (1459 tests).
 - Guard refuses deleting the batch branches (feat/full-schedule-fill, sup-full-schedule-step2, sup-full-schedule-step2b, full-schedule-step4, worktree-agent-*) and their agent-* worktrees: left for the controller's land/cleanup.
 - Finish fixes queued: (a) createQuestion itself skips stale questions so planner reviewer/overflow questions (planner/index.ts ~159, ~239) are never created about the past; (b) a task/todo question is not expired while its todo is still open (overdue work is still worth asking about) — questions.ts:34; (c) a sync-triggered run that finds a run in flight queues one follow-up run instead of being dropped; (d) priorities page grid with one child leaves an empty column; shared page-body wrapper instead of 8 copies.
+- Step 3: RED ba6a092/7cb8a36 (locked), impl b6b1c10. Accepted deviations: test file .tsx, migration named planner-0002-assistant-chat.sql, new src/components/assistant/** and src/components/shell/nav-items.ts (inside the brief's Owns).
+- Step 3 verifier round 1 FAIL (CLI fallback on all errors, deleted guard tests, memories/cache dropped, user_id scoping, no action tests) → fixed e5111f2..2fc444e. clear_range approved as an exception: a locked free block only for a range the owner stated.
+- Step 3 verifier round 2 FAIL on different defects (dropped model picker save, plan review list, backend info, disabled state, option labels, answer path split) → restored d215847..5e90bd9. Deleted-for-good tests: haiku→sonnet invalid-JSON retry, max_tokens retry, CLI 2-spawn content retry, proposals-only CLI tests (behaviour removed).
+- Queued fixes a–e + page-body wrapper + priorities grid landed c80cc51..017b150. Decisions: model-originated answer_question saves no memory (untrusted text could steer persistent memory); the UI path still does. Disabled assistant still lists open questions. Locked tests R6 and AC-2.1 amended on purpose to (a)/(c) in e386158.
+- Not done: 7 other components still use deprecated React.FormEvent (outside Owns; follow-up).
+- Step 3 verifier round 3 FAIL (plan review status filter, open-todo expiry via affected_dates) → fixed 24ad389..c32442b; R4 setup amended on purpose (73cc966: planner-made session). Round 4 VERDICT PASS at c32442b.
