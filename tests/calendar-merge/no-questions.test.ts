@@ -7,8 +7,10 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { MIGRATIONS_DIR, migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { applyExtraction } from "@/lib/triage";
-import { upsertTriage } from "@/lib/triage/store";
+import { applyExtraction, fallbackClassify } from "@/lib/triage";
+import { getEvent, setEventClass } from "@/lib/triage/actions";
+import { listNotes, upsertNote } from "@/lib/planner/notes";
+import { getTriage, upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
 
 // Calendar merge, no questions: the planner and triage decide by rule and leave a plan note instead of asking.
@@ -161,4 +163,105 @@ describe("calendar merge: no questions", () => {
     expect(spec).not.toMatch(/after asking you/i);
     expect(spec).not.toMatch(/confirm this/i);
   });
+});
+
+// Calendar merge follow-ups: series inheritance, soft commitments kept unless needed, stale overflow notes.
+const assumed = (db: Db) => listNotes(db, A).filter((n) => /^Assumed fixed/.test(n.note));
+const addSoft = (db: Db, key: string, start: string, end: string) => {
+  const id = addEvent(db, A, { key, title: `Soft ${key}`, start, end });
+  db.prepare("UPDATE events SET updated_at='2026-02-01T00:00:00.000Z' WHERE id=?").run(id);
+  upsertTriage(db, A, { eventId: id, class: "optional", contentHash: `h-${key}` });
+  db.prepare("UPDATE event_triage SET kept=1 WHERE user_id=? AND event_id=?").run(A, id);
+  return id;
+};
+const addFixed = (db: Db, key: string, start: string, end: string) => {
+  const id = addEvent(db, A, { key, title: `Fix ${key}`, start, end });
+  upsertTriage(db, A, { eventId: id, class: "essential", contentHash: `f-${key}` });
+  return id;
+};
+/** Mon-Sun 7am-7:30pm ET fixed commitments (rest of each day is routines/sleep and a short evening gap): routines and projects must be cut. */
+const packWeek = (db: Db) => {
+  for (const d of ["02", "03", "04", "05", "06", "07", "08"]) addFixed(db, `f${d}`, `2026-02-${d}T12:00:00Z`, `2026-02-${String(Number(d) + 1).padStart(2, "0")}T00:30:00Z`);
+};
+const sessionsOverlapping = (db: Db, s: string, e: string) =>
+  all(db, `SELECT title FROM planned_sessions WHERE user_id=? AND status!='skipped' AND "start" < ? AND "end" > ?`, A, e, s);
+const droppedNotes = (db: Db) => listNotes(db, A).filter((n) => /^Dropped/.test(n.note)).map((n) => n.ref);
+
+describe("calendar merge: follow-ups", () => {
+  const seriesSetup = () => {
+    const db = setup();
+    addAccount(db, A);
+    const first = addEvent(db, A, { key: "a", title: "Stats Lab", start: "2026-02-04T19:00:00Z" });
+    setEventClass(db, A, getEvent(db, A, first)!, "noise");
+    const fresh = addEvent(db, A, { key: "n", title: "Stats Lab", start: "2026-02-11T19:00:00Z" });
+    return { db, fresh };
+  };
+
+  it("AC-2.7a doubtful extraction of a new instance of a decided series inherits the decision: same class, answered, no assumed-fixed note, no question", () => {
+    const { db, fresh } = seriesSetup();
+    const out: Extraction = { ...EMPTY, events: [{ event_id: fresh, class: "essential", reason: "maybe a lab", confidence: 0.1 }] };
+    applyExtraction(db, A, out, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, fresh)?.class).toBe("noise");
+    expect(getTriage(db, A, fresh)?.answered).toBeTruthy();
+    expect(assumed(db).map((n) => n.ref)).toEqual([]);
+    expect(questions(db)).toHaveLength(0);
+  });
+
+  it("AC-2.7b fallback classification of a new instance of a decided series inherits the decision too", () => {
+    const { db, fresh } = seriesSetup();
+    fallbackClassify(db, A, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, fresh)?.class).toBe("noise");
+    expect(getTriage(db, A, fresh)?.answered).toBeTruthy();
+    expect(assumed(db).map((n) => n.ref)).toEqual([]);
+    expect(questions(db)).toHaveLength(0);
+  });
+
+  it("AC-2.8a overfull week where cutting routine/project time is enough: a placed soft commitment is kept", async () => {
+    const db = setup();
+    addAccount(db, A);
+    db.prepare("INSERT INTO goals(id,user_id,kind,title,deadline,priority) VALUES(?,?,?,?,?,?)").run(randomUUID(), A, "personal", "Side project", "2026-06-01", 1);
+    packWeek(db);
+    const soft = addSoft(db, "s1", "2026-02-04T02:45:00Z", "2026-02-04T03:45:00Z");
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db), "no deadline at risk, so nothing is dropped").not.toContain(`event:${soft}`);
+    expect(noteFor(db, `event:${soft}`)?.note ?? "").not.toMatch(/^Dropped/);
+    expect(sessionsOverlapping(db, "2026-02-04T02:45:00Z", "2026-02-04T03:45:00Z"), "nothing planned over the kept commitment").toEqual([]);
+  }, 30000);
+
+  it("AC-2.8b deadline still at risk: only the fewest soft commitments needed are dropped, latest-starting first", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    // 130 min fits only if one of the two 60 min soft commitments is left off the plan (measured with the same slots as fixed events).
+    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db)).toEqual([`event:${s2}`]);
+    expect(String(noteFor(db, `event:${s2}`)?.note)).toMatch(/^Dropped: /);
+    expect(noteFor(db, `event:${s1}`)?.note ?? "").not.toMatch(/^Dropped/);
+  }, 30000);
+
+  it("AC-2.8c a soft commitment that cannot be placed (collides with a fixed one) is still dropped with a note", async () => {
+    const db = setup();
+    addAccount(db, A);
+    addFixed(db, "fx", "2026-02-04T15:00:00Z", "2026-02-04T17:00:00Z");
+    const soft = addSoft(db, "s1", "2026-02-04T15:30:00Z", "2026-02-04T16:30:00Z");
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(String(noteFor(db, `event:${soft}`)?.note)).toMatch(/^Dropped: /);
+  }, 30000);
+
+  it("AC-2.9 stale overflow notes are removed on the next run when the week is no longer overfull; assumed-fixed notes survive", async () => {
+    const db = setup();
+    addAccount(db, A);
+    const keep = addFixed(db, "keep", "2026-02-04T15:00:00Z", "2026-02-04T16:00:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Small", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 30, area: "school" });
+    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.");
+    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.");
+    upsertNote(db, A, "goal:g-gone", "Deadline at risk: may not fit before 2026-02-06.");
+    upsertNote(db, A, `event:${keep}`, "Assumed fixed: unclear whether this is fixed");
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(listNotes(db, A).map((n) => n.ref)).toEqual([`event:${keep}`]);
+    expect(String(noteFor(db, `event:${keep}`)?.note)).toMatch(/^Assumed fixed/);
+  }, 30000);
 });
