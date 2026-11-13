@@ -41,13 +41,13 @@ When the week doesn't fit, cut in this order:
 1. Extra free time above the protected minimum
 2. Project time above the weekly minimum
 3. Routine lengths, down to their minimums
-4. Soft commitments, after asking you
+4. Soft commitments, last. A rule decides which are dropped or kept and leaves a passive note on the item; it never asks you.
 
 If tasks still don't fit, the app tells you which deadline is at risk instead of producing an impossible schedule.
 
 ## Missing from the spec (to build)
 - Rescheduling. Decide what happens when you miss a block or a new assignment appears. Suggested default: lock anything in the next few hours, plus anything you moved by hand, and only re-plan the rest, so the calendar doesn't reshuffle constantly.
-- Confidence on AI guesses. If the agent infers that an email is a fixed commitment, it should ask you before treating it as immovable. Low-confidence items go in a "confirm this" inbox.
+- Confidence on AI guesses. If the agent infers that an email is a fixed commitment, a rule treats it as fixed and leaves an "Assumed fixed: <reason>" note instead of asking. Conflicts are decided by rule first, then by AI where the rule cannot choose, and each decision leaves a passive note.
 - Estimate learning. Record how long tasks actually took and feed that back, since first estimates will be off.
 - Energy preferences. Hard tasks should go in your best hours. This fits the user-defined criteria slot.
 
@@ -65,6 +65,6 @@ Give the reviewer a specific checklist, since a second copy of the same model sh
 
 ## Fit with earlier owner requests (controller notes)
 - The Priorities page ranks items within a category; it never moves an item across categories or overrides the overflow order.
-- Event triage (essential/optional/noise/ask) maps onto: fixed commitment / soft commitment / hidden / "confirm this" inbox.
+- Event triage (essential/optional/noise/ask) maps onto: fixed commitment / soft commitment / hidden; the old "ask" class is now essential with an "Assumed fixed" note.
 - To-dos from email and maintenance to-dos (e.g. clean old emails) are Tasks (or low-priority Projects for maintenance); Google Docs goals and scholarships become Projects.
 - Weekly "weatherman" copy still applies: copy last week's fixed commitments and work blocks first, then re-run placement for the rest.

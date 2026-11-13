@@ -64,7 +64,7 @@ describe("AC-8.1 planner judgment end to end", () => {
     seedWeek(db, A);
     expect((await run(db)).status).toBe("ok");
     const events = all(db, "SELECT id, title FROM events WHERE user_id=?", A);
-    const kept = events.filter((e) => cls(db, e.id as string) !== "noise" && cls(db, e.id as string) !== "ask").map((e) => e.id);
+    const kept = events.filter((e) => cls(db, e.id as string) !== "noise" && e.id !== "ev-office").map((e) => e.id);
     const noise = events.filter((e) => cls(db, e.id as string) === "noise").map((e) => e.id);
     expect(kept).toEqual(expect.arrayContaining(["ev-class", "ev-shift", "ev-exam", "ev-meeting", "ev-club", "ev-mine"]));
     expect(noise.sort()).toEqual(["ev-declined", "ev-dup", "ev-newsletter", "ev-ooo"]);
@@ -72,32 +72,6 @@ describe("AC-8.1 planner judgment end to end", () => {
     expectFixedInput(db, "ev-class", "CS 101 Lecture");
     for (const t of ["Faculty mixer", "Sam OOO", "Newsletter launch party (invite)"]) expect(titles).not.toContain(t);
     expect(sessions(db).every((s) => s.source === "deterministic")).toBe(true);
-  });
-
-  it("AC-8.1 uncertain item becomes a question; the answer applies a rule on rerun and re-places only its day", async () => {
-    useFakeCli({ ...EXTRACTION, questions: [{ kind: "event", ref_type: "event", ref_id: "ev-office", prompt: "Do you need Office hours?" }] });
-    const db = setup();
-    seedWeek(db, A);
-    await run(db);
-    expect(cls(db, "ev-office")).toBe("ask");
-    const q = listQuestions(db, A, "open").find((x) => x.ref_id === "ev-office");
-    expect(q, "ask event raised a question").toBeDefined();
-    const before = sessions(db);
-    expectFixedInput(db, "ev-office", "Office hours");
-    db.prepare("UPDATE questions SET affected_dates=? WHERE id=?").run(JSON.stringify(["2026-02-05"]), q!.id);
-    // what POST /api/questions/[id] does for skip_all on an event
-    expect(answerQuestion(db, A, q!.id, "skip_all")).toBeDefined();
-    skipAllLikeEvent(db, A, getEvent(db, A, "ev-office")!);
-    expect(cls(db, "ev-office")).toBe("noise");
-    const r = await run(db); // same clock: the freeze window is unchanged, so only the triage change can move sessions
-    expect(r.status).toBe("ok");
-    const after = sessions(db);
-    expect(after.some((s) => s.title === "Office hours")).toBe(false);
-    const dayStart = ms("2026-02-05T05:00:00Z");
-    const dayEnd = ms("2026-02-06T05:00:00Z");
-    const outside = (x: Row) => ms(x.end) <= dayStart || ms(x.start) >= dayEnd;
-    const keep = (rows: Row[]) => rows.filter(outside).map((x) => `${x.id}|${x.start}|${x.end}`).sort();
-    expect(keep(after)).toEqual(keep(before));
   });
 
   it("AC-8.1 email fixture: the run itself produces the expected to-dos with Gmail links, without duplicates", async () => {
@@ -118,7 +92,7 @@ describe("AC-8.1 planner judgment end to end", () => {
     expect(all(db, "SELECT 1 FROM todos WHERE user_id=? AND title LIKE '%Essay 2%'", A)).toHaveLength(1);
   });
 
-  it("AC-8.1 the profile influences triage: with a barista job the shift is essential, without it the event is a question", async () => {
+  it("AC-8.1 the profile influences triage: with a barista job the shift is essential, without it the event is assumed fixed", async () => {
     useFakeCli(EXTRACTION);
     process.env.FAKE_CLAUDE_MODE = "exit-nonzero"; // the extractor "fails"; the rule-based fallback uses the profile
     const run1 = async (job: string | null) => {
@@ -129,8 +103,8 @@ describe("AC-8.1 planner judgment end to end", () => {
       return db;
     };
     const without = await run1(null);
-    expect(cls(without, "ev-shift")).toBe("ask");
-    expect(listQuestions(without, A, "open").some((q) => q.ref_id === "ev-shift")).toBe(true);
+    expect(cls(without, "ev-shift")).toBe("essential");
+    expect(listQuestions(without, A, "open")).toHaveLength(0);
     const withJob = await run1("barista at Bean Co");
     expect(cls(withJob, "ev-shift")).toBe("essential");
     expectFixedInput(withJob, "ev-shift", "Bean Co shift");

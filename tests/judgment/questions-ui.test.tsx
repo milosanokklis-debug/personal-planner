@@ -129,13 +129,6 @@ describe("AC-7a.2 question stack", () => {
     expect(alert.textContent).toContain("already answered");
     expect(screen.getByRole("article", { name: "Is Lab required?" })).toBeTruthy();
   });
-  it("AC-7a.2 questions page lists the user's open questions", async () => {
-    const db = seedU1();
-    createQuestion(db, "u1", { kind: "event", refType: "event", refId: "e1", prompt: "Open one?" });
-    const { default: Page } = await load("src/app/(app)/questions/page.tsx");
-    render(await Page());
-    expect(screen.getByText("Open one?")).toBeTruthy();
-  });
   it("AC-7a.2 day view shows the stack only when there are questions", async () => {
     const { DayView } = await load("src/components/calendar/day-view.tsx");
     const base = { date: "2026-02-04", today: "2026-02-04", items: [], sessions: [] };

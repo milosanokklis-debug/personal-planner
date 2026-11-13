@@ -203,14 +203,6 @@ describe("assistant chat", () => {
     },
   );
 
-  it("AC-3.4 /questions page renders AssistantChat with open questions", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/app/(app)/questions/page.tsx", "utf8");
-    expect(src).toMatch(/AssistantChat/);
-    expect(src).toMatch(/loadHistory/);
-    expect(src).toMatch(/listQuestions/);
-  });
-
   it("AC-3.5 GET /assistant redirects to /questions", async () => {
     const mod = await import("@/app/(app)/assistant/page");
     await expect(Promise.resolve().then(() => (mod.default as () => unknown)())).rejects.toThrow("NEXT_REDIRECT:/questions");

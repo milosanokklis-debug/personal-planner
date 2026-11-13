@@ -36,15 +36,6 @@ describe("full-schedule questions", () => {
     expect(r.answer).toBe("expired");
   });
 
-  it("AC-2.2 applyExtraction stores only the question about the future event", () => {
-    const past = addEvent(db(), U, { key: "p", title: "Past thing", start: iso(-2 * DAY), end: iso(-2 * DAY + HOUR) });
-    const fut = addEvent(db(), U, { key: "f", title: "Future thing", start: iso(2 * DAY), end: iso(2 * DAY + HOUR) });
-    const q = (ref_id: string) => ({ kind: "event", ref_type: "event", ref_id, prompt: `About ${ref_id}?` });
-    applyExtraction(db(), U, { events: [], tasks: [], profile_suggestions: [], questions: [q(past), q(fut)] }, loadEvents(db(), U));
-    const refs = (db().prepare("SELECT ref_id FROM questions WHERE user_id=?").all(U) as { ref_id: string }[]).map((r) => r.ref_id);
-    expect(refs).toEqual([fut]);
-  });
-
   it("AC-2.3 context holds all 5 future events and no past event among 200 past", () => {
     for (let i = 0; i < 200; i++) addEvent(db(), U, { key: `old${i}`, title: `Old ${i}`, start: iso(-(i + 2) * DAY), end: iso(-(i + 2) * DAY + HOUR) });
     for (let i = 0; i < 5; i++) addEvent(db(), U, { key: `new${i}`, title: `New ${i}`, start: iso((i + 1) * DAY), end: iso((i + 1) * DAY + HOUR) });

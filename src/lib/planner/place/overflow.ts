@@ -112,8 +112,3 @@ const STAGE_ORDER = { free: 0, project: 1, routine: 2 } as const;
 export function sortCuts(cuts: Cut[]): Cut[] {
   return cuts.filter((c) => c.minutes > 0).sort((a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]);
 }
-
-/** Soft commitments are never cut silently: once anything beyond free time had to give, ask about them. */
-export function needsSoftQuestion(cuts: Cut[], atRiskCount: number): boolean {
-  return atRiskCount > 0 || cuts.some((c) => c.stage !== "free");
-}

@@ -7,8 +7,7 @@ import { listContextMemories } from "@/lib/memory";
 import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/contracts";
 import { createEmailTodos } from "@/lib/todos/email";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
-import { questionDates } from "@/lib/triage/dates";
-import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
+import { upsertNote } from "./notes";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
@@ -130,7 +129,10 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (ex.warning) warnings.push(ex.warning);
 
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
-  const { result, errors, notes, widened } = placeAndValidate(frame.input);
+  let pv = placeAndValidate(frame.input);
+  const dropped = softDrops(pv.result);
+  if (dropped.length) pv = placeAndValidate({ ...frame.input, soft: frame.input.soft.filter((s) => !dropped.includes(s.ref)) });
+  const { result, errors, notes, widened } = pv;
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
     // Nothing was written and no state is saved, so the next run looks again (and answered-question replans are kept).
@@ -145,7 +147,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   let removed = 0;
   let review: "ok" | "failed" | "skipped" = "skipped";
   warnings.push(...result.warnings.map((x) => x.text));
-  openOverflowQuestions(db, uid, result, now.getTime());
+  noteOverflow(db, uid, result, dropped);
   const rv = await runReviewer({
     now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
     at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
@@ -154,7 +156,6 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (rv.ok) {
     review = "ok";
     for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
-    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, uid, q.ref_type, q.ref_id), prompt: q.prompt }, now.getTime());
   } else {
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
@@ -261,18 +262,16 @@ function placeAndValidate(input: PlaceInput) {
   return { result, errors, notes, widened: [...widened], input: cur };
 }
 
-/** Deadlines at risk and soft commitments that need an answer become questions (D10); ask events already have one. */
-function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>, nowMs = Date.now()) {
+/** The rule-based overflow choice (the one place a later AI resolver wraps): soft commitments are the last cut, so when the week overflowed they are dropped. */
+const softDrops = (r: ReturnType<typeof place>): string[] => r.softNeedsAnswer;
+
+/** Passive notes for an overflow decision: no question is ever created. */
+function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped: string[]) {
   for (const a of r.atRisk) {
-    if (settledAnswer(db, uid, "overflow", "task", a.ref)) continue;
-    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, affectedDates: questionDates(db, uid, "task", a.ref), itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` }, nowMs);
+    const kind = db.prepare("SELECT 1 FROM todos WHERE id = ? AND user_id = ?").get(a.ref, uid) ? "todo" : "goal";
+    upsertNote(db, uid, `${kind}:${a.ref}`, `Deadline at risk: may not fit before ${a.deadline.slice(0, 10)}.`);
   }
-  const asks = new Set(
-    (db.prepare("SELECT event_id FROM event_triage WHERE user_id = ? AND class = 'ask'").all(uid) as { event_id: string }[]).map((x) => x.event_id),
-  );
-  for (const ref of r.softNeedsAnswer) {
-    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, affectedDates: questionDates(db, uid, "event", ref), itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" }, nowMs);
-  }
+  for (const ref of dropped) upsertNote(db, uid, `event:${ref}`, "Dropped: the week is full, so this optional commitment is left off the plan.");
 }
 
 async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {

@@ -41,6 +41,7 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO academic_periods(id,user_id,linked_account_id,kind,title,\"start\",\"end\",created_at,updated_at) VALUES('r19','u','r6','term','t',?,?,?,?)", NOW, NOW, NOW, NOW);
     run("INSERT INTO event_triage(user_id,event_id,class,content_hash,updated_at) VALUES('u','r7','essential','h',?)", NOW);
     run("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,created_at) VALUES('r20','u','event','event','r7','p',?)", NOW);
+    run("INSERT INTO plan_notes(id,user_id,ref,note) VALUES('r28','u','event:r7','n')");
     run("INSERT INTO triage_rules(id,user_id,calendar_id,class,origin,created_at) VALUES('r21','u','r10','noise','user',?)", NOW);
     run("INSERT INTO user_profile(user_id,data,updated_at) VALUES('u','{}',?)", NOW);
     run("INSERT INTO onboarding_profile(user_id,answers) VALUES('u','{}')");

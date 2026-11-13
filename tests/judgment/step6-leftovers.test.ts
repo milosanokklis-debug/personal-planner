@@ -72,16 +72,3 @@ describe("step 6 leftovers: email due-date dedupe compares instants", () => {
     expect(createEmailTodos(db, A, [emailTask("em-z", "Reading response 3", "2026-02-12T23:59:00Z", 1)])).toHaveLength(1);
   });
 });
-
-describe("step 6 leftovers: reviewer question kind", () => {
-  it("AC-6.1 an unknown reviewer question kind is coerced to an allowed kind instead of failing the run", async () => {
-    const db = setup();
-    h.rev.mockResolvedValue({ ok: true, data: { warnings: [], questions: [{ kind: "bogus", ref_type: "task", ref_id: "t1", prompt: "Is this right?" }] } });
-    const { runPlanner } = await import("@/lib/planner");
-    const r = await runPlanner({ id: A, email: "a@x.test" }, { runId: "r", trigger: "manual", now: NOW, db });
-    expect(r.status).not.toBe("error");
-    const q = db.prepare("SELECT kind FROM questions WHERE user_id=? AND ref_id='t1'").get(A) as { kind: string } | undefined;
-    expect(q).toBeDefined();
-    expect(["event", "email", "estimate", "overflow", "commitment", "other"]).toContain(q!.kind);
-  });
-});

@@ -10,7 +10,7 @@ You review the judgment calls in a finished plan (JSON on stdin: the extracted i
 
 ## Hard limit
 
-You can only add warnings and questions. You must never move, add, resize or remove blocks. Do not propose a new schedule.
+You can only add warnings. You must never move, add, resize or remove blocks. Do not propose a new schedule.
 
 ## Output
 
@@ -23,4 +23,4 @@ Only this JSON object, no prose:
 }
 ```
 
-Keep each string under 500 characters. Ask a question when you are unsure instead of guessing.
+Keep each string under 500 characters. Always return "questions" as an empty list.

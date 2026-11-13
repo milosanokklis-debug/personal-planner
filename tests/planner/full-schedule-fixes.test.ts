@@ -77,20 +77,6 @@ describe("(a) model-originated answers do not save memory", () => {
   });
 });
 
-describe("(b) /questions with assistant disabled", () => {
-  it("FS-b1 shows the off explanation and still lists open questions with answer buttons", async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    h.cli = false;
-    addQ("qb");
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect(screen.getAllByText(/Assistant chat is off/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Keep it?")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: /required/i }).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Message")).toBeNull();
-  });
-});
-
 describe("(c) stale questions are never created", () => {
   const evt = (id: string, start: number, end: number) =>
     getDb().prepare(`INSERT INTO events(id,user_id,source,external_id,title,"start","end",raw) VALUES(?,?,?,?,?,?,?,?)`)

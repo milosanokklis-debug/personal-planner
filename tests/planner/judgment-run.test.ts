@@ -129,8 +129,7 @@ describe("AC-5.1 extract -> place -> validate -> review -> apply", () => {
     expect(h.validated.flat().filter((v) => v.severity === "error")).toEqual([]);
     expect(r.summary.warnings?.join(" ")).toContain("Dinner looks thin on Wednesday");
     const q = all(db, "SELECT * FROM questions WHERE user_id=? AND kind='estimate'", A);
-    expect(q).toHaveLength(1);
-    expect(q[0].ref_id).toBe("cv-1");
+    expect(q).toHaveLength(0); // reviewer questions are discarded
     expect(h.ext).toHaveBeenCalledTimes(1);
     expect(h.rev).toHaveBeenCalledTimes(1);
   });
@@ -150,8 +149,9 @@ describe("AC-5.2 failures degrade to warnings", () => {
     expect(r.summary.warnings?.join(" ")).toMatch(/extract/i);
     expect(getTriage(db, A, "ev-class")?.class).toBe("essential");
     expect(getTriage(db, A, "ev-declined")?.class).toBe("noise");
-    expect(getTriage(db, A, "ev-office")?.class).toBe("ask");
-    expect(all(db, "SELECT 1 FROM questions WHERE user_id=? AND ref_id='ev-office'", A)).toHaveLength(1);
+    expect(getTriage(db, A, "ev-office")?.class).toBe("essential");
+    expect(all(db, "SELECT 1 FROM questions WHERE user_id=?", A)).toHaveLength(0);
+    expect(all(db, "SELECT 1 FROM plan_notes WHERE user_id=? AND ref='event:ev-office' AND note LIKE 'Assumed fixed:%'", A)).toHaveLength(1);
     expect(all(db, "SELECT title FROM todos WHERE user_id=? AND source='email'", A).map((t) => t.title)).toContain("Submit housing form");
     const s = sessions(db);
     expect(s.some((x) => x.category === "fixed" || x.category === "soft")).toBe(false);

@@ -2,7 +2,7 @@ import { addDays, localDate, parseInstant, subtract, zonedToUtc } from "../slots
 import type { Interval } from "../slots";
 import {
   DAY, DEFAULT_FLOOR_MIN, DEFAULT_WEEKLY_MIN, FREE_MIN, LEVELS, MIN, TRAVEL_MIN,
-  dayBounds, freeAfterMin, freeMinutesOn, instant, isTaskProject, localDays, lowFreeDays, needsSoftQuestion, projectFactor, routineWindow, sortCuts, splitChunks,
+  dayBounds, freeAfterMin, freeMinutesOn, instant, isTaskProject, localDays, lowFreeDays, projectFactor, routineWindow, sortCuts, splitChunks,
   tzOf, weekFraction,
 } from "./overflow";
 import type { Level } from "./overflow";
@@ -524,7 +524,7 @@ export function place(input: PlaceInput): PlaceResult {
   run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
-  const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];
+  const softNeedsAnswer = [...base.softAsk, ...(atRisk.length > 0 || sorted.some((c) => c.stage !== "free") ? base.softPlaced : [])];
   const blocks = withBlockKeys(ctx, run.board.blocks).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }

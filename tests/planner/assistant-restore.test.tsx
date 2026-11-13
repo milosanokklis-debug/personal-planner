@@ -161,39 +161,6 @@ describe("R3 backend info", () => {
   });
 });
 
-describe("R4 disabled page", () => {
-  it("R4 /questions explains the assistant is off and renders no message form", async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    h.cli = false;
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect(screen.getByText(/Assistant chat is off — the server has no ANTHROPIC_API_KEY/)).toBeTruthy();
-    expect(screen.queryByLabelText("Message")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
-  });
-
-  it("R4 with a key set the page renders Message field and Send button", async () => {
-    process.env.ANTHROPIC_API_KEY = "sk-test";
-    h.cli = false;
-    mockFetch();
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect(screen.getByLabelText("Message")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
-  });
-
-  it("R4 page passes info to the chat (saved model, badge)", async () => {
-    process.env.ANTHROPIC_API_KEY = "sk-test";
-    h.cli = false;
-    mockFetch();
-    setModel(getDb(), U, "haiku");
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("haiku");
-    expect(screen.getByText("API")).toBeTruthy();
-  });
-});
-
 describe("R5 question answers", () => {
   const Q = [{ id: "q1", prompt: "Keep it?" }];
   it.each([
