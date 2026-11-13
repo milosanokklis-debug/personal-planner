@@ -45,6 +45,15 @@ describe("onboarding apply 2b", () => {
     expect((await routines()).workout).toMatchObject({ perWeek: 14 });
   });
 
+  it("AC-2b.7 perWeek 3 saved earlier then unit day with perDay 1 gives workout perWeek 7", async () => {
+    await answer("exercise.perWeek", 3);
+    await answer("exercise.unit", "day");
+    await answer("exercise.perDay", 1);
+    await answer("exercise.minutes", 30);
+    await apply();
+    expect((await routines()).workout).toMatchObject({ perWeek: 7 });
+  });
+
   it("AC-2b.3 a wizard goal the user set active=0 stays 0 when apply runs again with the same answers", async () => {
     await answer("hobbies", [{ name: "Guitar", perWeek: 3, minutes: 30 }]);
     await apply();
