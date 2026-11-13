@@ -5,7 +5,7 @@ import { DEFAULT_PROFILE, setProfile } from "@/lib/memory/profile";
 import { getOnboardingState, getUserProfile, getWizardGoalIds, saveAnswer, setWizardGoalIds } from "@/lib/profile";
 import type { MealAnswer, UserProfile } from "@/lib/profile/types";
 import { DAYS } from "./questions";
-import { estimateGoals, fallbackEstimate, type Estimate, type GoalAnswer } from "./estimate";
+import { estimateGoals, fallbackEstimate, isUserEstimate, type Estimate, type GoalAnswer } from "./estimate";
 
 export type ApplyOnboardingResult = {
   profile: UserProfile;
@@ -168,7 +168,8 @@ export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnbo
     const step = getOnboardingState(db, userId).currentStep ?? "apply";
     const goals: GoalAnswer[] = validGoals(before.goals).map((g) => {
       const e = estimates[g.title];
-      return e ? { ...g, estimateHours: e.estimateHours, estimatedBy: e.estimatedBy } : g;
+      if (e) return { ...g, estimateHours: e.estimateHours, estimatedBy: e.estimatedBy };
+      return isUserEstimate(g) ? { ...g, estimatedBy: "user" as const } : g;
     });
     saveAnswer(db, userId, "goals", goals, step);
   }

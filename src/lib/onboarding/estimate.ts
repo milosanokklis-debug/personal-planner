@@ -32,6 +32,10 @@ const SCHEMA = {
   required: ["estimates"],
 };
 
+/** A positive hours figure the user typed (UI rows carry no estimatedBy) or explicitly marked as theirs. */
+export const isUserEstimate = (g: GoalAnswer): boolean =>
+  (g.estimateHours ?? 0) > 0 && (g.estimatedBy === "user" || g.estimatedBy === undefined);
+
 /** Deterministic estimate used when the CLI is missing or fails. */
 export function fallbackEstimate(g: GoalAnswer): Estimate {
   if (g.kind === "long_term") return { estimateHours: 2, sessionsPerWeek: 1, sessionMinutes: 120, rationale: "default: 2 hours per week" };
@@ -74,7 +78,7 @@ async function askClaude(goals: GoalAnswer[], profile: UserProfile): Promise<Map
  * One Sonnet call; goals it does not answer (or all of them when the CLI is missing) get the fallback. Never throws.
  */
 export async function estimateGoals(goals: GoalAnswer[], profile: UserProfile): Promise<Record<string, EstimateResult>> {
-  const todo = goals.filter((g) => !(g.estimatedBy === "user" && (g.estimateHours ?? 0) > 0));
+  const todo = goals.filter((g) => !isUserEstimate(g));
   let ai = new Map<string, Estimate>();
   if (todo.length > 0 && cliAvailable()) {
     try {

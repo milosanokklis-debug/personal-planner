@@ -74,7 +74,7 @@ const walk = (path: string, value: unknown, out: SummaryLine[], names: Record<st
   if (Array.isArray(value)) {
     const items = value
       .map((it) => (isPlainObject(it) ? detail(path, it, names) : null) ?? itemName(it))
-      .filter((s): s is string => s !== null);
+      .filter((s): s is string => s !== null && s.trim() !== "");
     if (items.length > 0) out.push({ label: LABELS[path] ?? pathLabel(path), value: items.join("; ") });
     return;
   }
