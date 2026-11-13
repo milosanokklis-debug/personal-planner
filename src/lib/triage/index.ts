@@ -145,7 +145,7 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
       if (assumed) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
     });
   }
-  // Writes wait until every inheritance read is done, so decisions are read as they were before this run.
+  // Rule-hit and fallback writes are queued and run after the loop, so inheritance reads never see them mid-run. Inherited rows are written immediately by inheritSeries.
   for (const w of writes) w();
 }
 
