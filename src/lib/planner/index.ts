@@ -206,6 +206,11 @@ const widenEnd = (t: string) => {
   return m >= 1440 ? "23:59" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
 
+const widenStart = (t: string) => {
+  const m = Math.max(0, Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - 120);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
 /**
  * Place, widening routine windows first when a fixed commitment leaves no room in them (placement reports it as a
  * "routine-short" warning): the window's end moves back 2 h, up to twice, so the routine still happens, just later.
@@ -226,10 +231,11 @@ function placeAndValidate(input: PlaceInput) {
       ...cur,
       routines: cur.routines.map((r) => {
         const end = short.has(r.ref) ? widenEnd(r.windowEnd) : r.windowEnd;
-        if (end === r.windowEnd) return r;
+        const start = short.has(r.ref) ? widenStart(r.windowStart) : r.windowStart;
+        if (end === r.windowEnd && start === r.windowStart) return r;
         changed = true;
         widened.add(r.title.toLowerCase());
-        return { ...r, windowEnd: end };
+        return { ...r, windowStart: start, windowEnd: end };
       }),
     };
     if (!changed) break;

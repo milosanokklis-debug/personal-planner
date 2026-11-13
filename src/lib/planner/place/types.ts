@@ -18,6 +18,8 @@ export type Routine = {
   minMin: number;
   targetMin?: number;
   perWeek?: number;
+  /** Preferred local start "HH:MM"; the window is only a preference around it. */
+  prefer?: string;
 };
 
 export type PlaceTask = {

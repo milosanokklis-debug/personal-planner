@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import { getProfile } from "@/lib/memory/profile";
+import { DEFAULT_PROFILE, getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
 import { estimateRatios } from "@/lib/triage";
 import type { Boundaries } from "./boundaries";
@@ -80,6 +80,22 @@ function keepsOptional(e: EventRow, words: string[]): boolean {
   return mine(e.raw) || words.some((w) => w.length >= 4 && t.includes(w));
 }
 
+const hmMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const minHm = (m: number) => { const c = Math.min(1439, Math.max(0, m)); return `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`; };
+/** Meals: the stored window is a preference. Default window (dont_care) gets realistic times; a stated time is window start + 1 h. */
+function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; end: string; minMin: number }, wake: string): Routine {
+  const base = { ref: `routine:${k}`, kind: "meal" as const, title: k[0].toUpperCase() + k.slice(1) };
+  const d = DEFAULT_PROFILE.routines[k];
+  if (r.start !== d.start || r.end !== d.end) return { ...base, windowStart: r.start, windowEnd: r.end, minMin: r.minMin, prefer: minHm(hmMin(r.start) + 60) };
+  if (k === "breakfast") {
+    const w = hmMin(wake);
+    return { ...base, windowStart: minHm(w), windowEnd: minHm(w + 90), minMin: 20, targetMin: 30, prefer: minHm(w + 30) };
+  }
+  return k === "lunch"
+    ? { ...base, windowStart: "11:30", windowEnd: "14:15", minMin: 30, targetMin: 45, prefer: "12:30" }
+    : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
+}
+
 export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
@@ -102,8 +118,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     { ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) },
   ];
   for (const k of ["breakfast", "lunch", "dinner"] as const) {
-    const r = profile.routines[k];
-    routines.push({ ref: `routine:${k}`, kind: "meal", title: k[0].toUpperCase() + k.slice(1), windowStart: r.start, windowEnd: r.end, minMin: r.minMin });
+    routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
   }
   const sh = profile.routines.shower;
   routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });

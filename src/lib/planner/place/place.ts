@@ -138,10 +138,20 @@ function routineDates(ctx: Ctx, r: Routine): string[] {
   return all.filter((d) => keep.has(d));
 }
 
-/** One contiguous slot if any is long enough, otherwise several pieces (for example around a fixed item). */
-function pickPieces(free: Interval[], minMin: number, targetMin: number): Interval[] {
-  const whole = free.find(([s, e]) => e - s >= minMin * MIN);
-  if (whole) return [[whole[0], whole[0] + Math.min(targetMin * MIN, whole[1] - whole[0])]];
+/** One contiguous slot if any is long enough (start nearest `prefer`, else earliest), otherwise several pieces. */
+function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number): Interval[] {
+  const fits = free.filter(([s, e]) => e - s >= minMin * MIN);
+  if (fits.length) {
+    let best: Interval = [0, 0];
+    let bestKey = [Infinity, Infinity];
+    for (const [s, e] of fits) {
+      const len = Math.min(targetMin * MIN, e - s);
+      const start = prefer === undefined ? s : Math.min(Math.max(prefer, s), e - len);
+      const k = [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
+      if (k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) { bestKey = k; best = [start, start + len]; }
+    }
+    return [best];
+  }
   const pieces: Interval[] = [];
   let got = 0;
   for (const [s, e] of free) {
@@ -168,7 +178,7 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       const fullTarget = r.targetMin ?? (r.kind === "sleep" ? Math.floor((we - ws) / MIN) : r.minMin);
       const target = Math.max(0, (level >= 2 ? r.minMin : Math.max(r.minMin, fullTarget)) - have);
       if (target === 0) continue;
-      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target);
+      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, r.prefer ? at(ctx, date, r.prefer) : undefined);
       let got = 0;
       for (const [s, e] of pieces) {
         addBlock(board, "routine", r.title, s, e, r.ref);
@@ -381,10 +391,12 @@ function runLevel(ctx: Ctx, base: Base, jobs: Job[], level: Level): Run {
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((t, v) => t + v, 0);
 const missedMin = (r: Run) => r.missed.reduce((t, m) => t + m.minutes, 0);
-const key = (r: Run) => [missedMin(r), sum(r.projects.base), sum(r.projects.extra)];
+const shortN = (r: Run) => r.warnings.filter((w) => w.code === "routine-short").length;
+/** The extra only ranks levels 0 and 1; a level-2 run never wins by improving it (the routine cut is not made for the extra). */
+const key = (r: Run, level: Level) => [missedMin(r), shortN(r), sum(r.projects.base), level < 2 ? sum(r.projects.extra) : 0];
 const worse = (a: number[], b: number[]) => a.find((v, i) => v !== b[i])! > b.find((v, i) => v !== a[i])!;
 /** Another level only helps if tasks or bases miss; the extra alone may escalate to level 1 (free cut) but never to the routine cut. */
-const needsMore = (r: Run, level: Level) => missedMin(r) > 0 || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
+const needsMore = (r: Run, level: Level, canShrink: boolean) => missedMin(r) > 0 || (level < 2 && canShrink && shortN(r) > 0) || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
 
 // 6. Remaining free time.
 
@@ -450,13 +462,14 @@ export function place(input: PlaceInput): PlaceResult {
   const base = buildBase(ctx);
   const jobs = buildJobs(ctx);
 
+  const canShrink = ctx.input.routines.some((r) => r.kind === "sleep" || (r.targetMin ?? r.minMin) > r.minMin); // level 2 only helps a routine that can shrink
   const runs: Run[] = [];
   for (const level of LEVELS) {
     runs.push(runLevel(ctx, base, jobs, level));
-    if (!needsMore(runs[runs.length - 1], level)) break;
+    if (!needsMore(runs[runs.length - 1], level, canShrink)) break;
   }
   const first = runs[0];
-  const run = runs.reduce((best, r) => (worse(key(best), key(r)) ? r : best));
+  const run = runs.reduce((best, r, i) => (worse(key(best.r, best.i as Level), key(r, i as Level)) ? { r, i } : best), { r: runs[0], i: 0 }).r;
 
   const cuts: Cut[] = [{ stage: "free", minutes: run.freeCut }];
   for (const [ref, min] of Object.entries(first.routineMin)) cuts.push({ stage: "routine", ref, minutes: min - run.routineMin[ref] });
