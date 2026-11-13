@@ -52,6 +52,9 @@ export type PlaceInput = {
   bufferMin: number;
 };
 
+export type PlacedItem = { ref: string; title: string; minutes: number };
+export type BlockKey = "homework" | "task";
+
 export type PlacedBlock = {
   category: SessionCategory;
   title: string;
@@ -59,6 +62,9 @@ export type PlacedBlock = {
   end: string;
   ref?: string;
   label?: string;
+  /** Task blocks: the chunks merged into this block, in order; minutes sum to the block length. */
+  items?: PlacedItem[];
+  blockKey?: BlockKey;
 };
 
 export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };

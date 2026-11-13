@@ -133,7 +133,8 @@ describe("mid-run user sessions", () => {
     });
     const r2 = await runPlanner(USER, ctx(db, new Date(NOW.getTime() + 60000)));
     expect(r2.status, JSON.stringify(r2.summary)).toBe("ok");
-    expect(det(db).some((s) => s.id !== stale.id && s.category === "task"), "precondition: the block was replanned elsewhere").toBe(true);
+    const quiz = db.prepare("SELECT session_id FROM todos WHERE user_id=? AND source_ref='cv-q'").get(A) as { session_id: string | null } | undefined;
+    expect(det(db).some((s) => s.id !== stale.id && s.category === "task" && s.id === quiz?.session_id), "precondition: a task block other than stale covers the Quiz prep todo").toBe(true);
     const row = sessions(db).find((s) => s.id === stale.id);
     expect(row, "edited session survives").toBeDefined();
     expect(row?.title).toBe("Edited by user");

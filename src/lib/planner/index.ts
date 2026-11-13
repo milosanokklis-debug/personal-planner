@@ -12,7 +12,7 @@ import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/t
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { fillGaps, place, validate, type PlaceInput, type Violation } from "./place";
+import { fillGaps, place, validate, type PlaceInput, type SessionCategory, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -159,7 +159,25 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
   }
-  const applied = applyPlacement(db, uid, { ...frame, blocks: result.blocks, now, tz, days });
+  // Replaceable sessions the user edited since the snapshot survive; replace around them as occupied time.
+  const live = db.prepare("SELECT updated_at FROM planned_sessions WHERE id = ? AND user_id = ?");
+  const edited = frame.replaceable.filter((s) => {
+    const r = live.get(s.id, uid) as { updated_at: string } | undefined;
+    return r !== undefined && r.updated_at !== s.updated_at;
+  });
+  let finalBlocks = result.blocks;
+  if (edited.length) {
+    const re = placeAndValidate({
+      ...frame.input,
+      frozen: [
+        ...frame.input.frozen,
+        ...edited.map((s) => ({ category: (s.category ?? "task") as SessionCategory, title: s.title, start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}` })),
+      ],
+    });
+    if (!re.errors.length) finalBlocks = re.result.blocks;
+    else warnings.push("re-placing around sessions you edited failed validation; kept the original plan");
+  }
+  const applied = applyPlacement(db, uid, { ...frame, blocks: finalBlocks, now, tz, days });
   ({ added, removed } = applied);
   warnings.push(...applied.warnings);
 

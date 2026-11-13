@@ -6,6 +6,7 @@ import {
   tzOf, weekFraction,
 } from "./overflow";
 import type { Level } from "./overflow";
+import { mergeTaskBlocks } from "./merge";
 import type {
   Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
 } from "./types";
@@ -477,6 +478,9 @@ export function place(input: PlaceInput): PlaceResult {
     });
   }
 
+  const merged = mergeTaskBlocks(run.board.blocks, input, ctx.tz, run.board.busy);
+  run.board.blocks = merged.blocks;
+  run.board.busy = merged.busy;
   fillFree(ctx, run.board);
   run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
   warnings.push(...floorWarnings(ctx, run.board.blocks));
