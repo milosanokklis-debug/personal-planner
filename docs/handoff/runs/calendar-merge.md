@@ -1,6 +1,6 @@
 # Run: calendar-merge — editable calendar, algorithmic merge, goals-only onboarding
 
-> BLOCKED (2026-11-13): step 2 independent verifier FAIL twice (c3d4766, b6220d2). Defect 2 (soft drops, "fewest needed") still open: `chooseSoftDrops` stops at the first unhelpful drop (src/lib/planner/index.ts:299). Defects 1, 3, 4 fixed. Waiting for the controller to allow a third fix round.
+> Was BLOCKED (step 2 verifier FAIL twice). Controller allowed a third fix round; a further FAIL → ESCALATE.
 
 Brief: docs/handoff/calendar-merge.md (issue #45). Branch: sup-calendar-merge. Mode: local. Base: c9c600e.
 Baseline: `scripts/verify.sh` green at base (172 files, 1883 tests).
@@ -43,7 +43,7 @@ Deps: none
 Owns: docs/research/**
 Status: done
 
-### 2. Remove every question path; notes table — status: blocked
+### 2. Remove every question path; notes table — status: doing
 Goal: the planner and triage never create a question; doubtful and overflow cases are decided by rule and leave a note.
 Files: src/lib/planner/index.ts, src/lib/planner/place/overflow.ts, src/lib/planner/place/place.ts (soft-ask handling), src/lib/triage/**, src/lib/planner/notes.ts (new), migration src/lib/db/migrations/calendar-merge-0001-notes.sql (plan_notes, close open questions, `ask` → essential), docs/scheduling-spec.md, src/app/(app)/questions/** (remove page or make it a redirect to /calendar), tests.
 Accept:
@@ -61,7 +61,7 @@ Verifier: independent (migration, data change)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment tests/memory tests/core
 Deps: 1
 Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, src/app/api/questions/**, src/components/questions/**, src/lib/agent/instructions/reviewer.md, src/lib/agent/instructions/extractor.md, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
-Status: blocked
+Status: doing
 
 ### 3. AI conflict resolver for imported overlaps and overflow — status: todo
 Goal: conflicts the rules cannot settle are decided by the model from enumerated options, stored, reused, and applied by plain code.
@@ -184,4 +184,5 @@ Status: todo
 - Step 2: TESTS-LOCKED no — test helper `sessionsOverlapping` changed after red to compare epoch ms (string compare was a test bug). Accepted as a test fix; it does not weaken an assertion.
 - Step 3 additions: plan_notes holds one note per ref, so an overflow/conflict note overwrites "Assumed fixed". Step 3's migration adds a `kind` column (triage|overflow|conflict) and makes the unique key (user_id, ref, kind). Series lookup is O(n²) (seriesEvents per event); acceptable for now, follow-up only if slow.
 - Step 2 verifier FAIL 2 (b6220d2): chooseSoftDrops `pop(); break` stops at the first unhelpful (post-deadline) soft drop, so earlier helpful ones are never tried; "Kept:" note can be false and is untested; days-replan note retention untested; series inheritance widened to confident events and overrides explicit triage rules in fallbackClassify (O(n²) seriesEvents); softPlaced half of softNeedsAnswer dead. Stop condition → BLOCKED to controller.
+- inbox (controller DECISION): third fix round for step 2 allowed; the soft-drop loop must keep going until every conflict is settled, with a regression test; if it fails again, ESCALATE.
 - Steps 2 and 3 are split (no-questions first, resolver second) so a failure in the AI part does not block removing questions.
