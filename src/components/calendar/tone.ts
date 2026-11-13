@@ -46,12 +46,12 @@ const EVENT_TONE = {
 const FIXED_SLOT: Record<string, number> = { homework: 0, class: 1, meal: 2, project: 4, exercise: 5, soft: 6, routine: 7 };
 const QUIET = {
   fill: "transparent",
-  text: "#6b7280",
-  className: "border border-dashed border-[#9ca3af] bg-transparent text-[#6b7280]",
+  text: "var(--text-muted)",
+  className: "border border-dashed border-border-strong bg-transparent text-muted",
 };
 
 /** Solid swatch colour for a block type; quiet types get a faint grey. */
-export const swatchFill = (typeId: string): string => (isQuiet(typeId) ? "#cbd0d8" : typeTone(typeId).fill);
+export const swatchFill = (typeId: string): string => (isQuiet(typeId) ? "var(--text-subtle)" : typeTone(typeId).fill);
 
 /** Tone for a block type id: fill, text and class string. */
 export const typeTone = (typeId: string): { fill: string; text: string; className: string } => {

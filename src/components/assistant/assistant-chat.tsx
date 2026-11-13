@@ -12,11 +12,6 @@ export type ChatMessage = {
   content: string;
   created_at: string;
 };
-export type ChatQuestion = {
-  id: string;
-  prompt: string;
-  options?: string[] | null;
-};
 export type AssistantInfo = {
   backend: "api" | "cli";
   cliAsks: number;
@@ -31,12 +26,6 @@ type PreviewSession = {
 };
 type Status = { id: string; text: string; tone: "ok" | "warn" };
 
-const DEFAULT_OPTIONS = ["Required", "Optional", "Skip", "Skip all like this"];
-const answerFor = (option: string) => {
-  const o = option.trim().toLowerCase();
-  if (o === "skip all like this" || o === "skip all") return "skip_all";
-  return o === "required" || o === "optional" || o === "skip" ? o : option;
-};
 const touch = "pointer-coarse:h-11";
 const describe = (x: unknown): string => {
   const o = (x ?? {}) as { summary?: unknown; reason?: unknown };
@@ -109,113 +98,14 @@ function SchedulePreview({ sessions }: { sessions: PreviewSession[] }) {
   );
 }
 
-function QuestionMessage({
-  question,
-  onDone,
-}: {
-  question: ChatQuestion;
-  onDone: (id: string) => void;
-}) {
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [free, setFree] = React.useState("");
-  const freeId = React.useId();
-  const options = question.options?.length ? question.options : DEFAULT_OPTIONS;
-
-  async function send(answer: string, freeText?: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/questions/${question.id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          freeText ? { answer, text: freeText } : { answer },
-        ),
-      });
-      if (res.ok) return onDone(question.id);
-      const data = await res.json().catch(() => ({}));
-      setError(
-        typeof data?.error === "string"
-          ? data.error
-          : "Could not save your answer.",
-      );
-    } catch {
-      setError("Could not save your answer.");
-    }
-    setBusy(false);
-  }
-
-  return (
-    <div
-      data-role="assistant"
-      className="flex max-w-[85%] flex-col gap-2 self-start rounded-lg border border-border bg-surface p-3"
-    >
-      <p className="text-md break-words">{question.prompt}</p>
-      <div className="flex flex-wrap gap-2">
-        {options.map((o) => (
-          <Button
-            key={o}
-            variant="outline"
-            size="sm"
-            className={touch}
-            disabled={busy}
-            onClick={() => void send(answerFor(o))}
-          >
-            {o}
-          </Button>
-        ))}
-      </div>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const t = free.trim();
-          if (t && !busy) void send("optional", t);
-        }}
-      >
-        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-          <Label htmlFor={freeId} className="text-xs text-muted">
-            Your answer
-          </Label>
-          <Input
-            id={freeId}
-            value={free}
-            onChange={(e) => setFree(e.target.value)}
-            disabled={busy}
-            autoComplete="off"
-            className={touch}
-          />
-        </div>
-        <Button
-          type="submit"
-          variant="outline"
-          size="sm"
-          className={touch}
-          disabled={busy || !free.trim()}
-        >
-          Send answer
-        </Button>
-      </form>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function AssistantChat({
   history,
-  questions,
   info,
   compact,
   onApplied,
   hideComposer,
 }: {
   history: ChatMessage[];
-  questions: ChatQuestion[];
   info?: AssistantInfo;
   compact?: boolean;
   onApplied?: () => void;
@@ -227,7 +117,6 @@ export function AssistantChat({
   };
   const [messages, setMessages] =
     React.useState<(ChatMessage & { statuses?: Status[] })[]>(history);
-  const [done, setDone] = React.useState<ReadonlySet<string>>(() => new Set());
   const [sessions, setSessions] = React.useState<PreviewSession[]>([]);
   const [text, setText] = React.useState("");
   const [model, setModel] = React.useState<"haiku" | "sonnet">(
@@ -238,12 +127,11 @@ export function AssistantChat({
   const inputId = React.useId();
   const modelId = React.useId();
   const endRef = React.useRef<HTMLDivElement>(null);
-  const open = questions.filter((q) => !done.has(q.id)).slice(0, 1);
   const cli = info?.backend === "cli";
 
   React.useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages.length, open.length]);
+  }, [messages.length]);
 
   function changeModel(next: "haiku" | "sonnet") {
     const prev = model;
@@ -348,7 +236,7 @@ export function AssistantChat({
           aria-label="Conversation"
           className="flex min-w-0 flex-col gap-3"
         >
-          {messages.length === 0 && open.length === 0 && (
+          {messages.length === 0 && (
             <p className="text-md text-muted">
               Ask about your schedule or tell the assistant about a commitment.
             </p>
@@ -377,16 +265,6 @@ export function AssistantChat({
                 </span>
               ))}
             </div>
-          ))}
-          {open.map((q) => (
-            <QuestionMessage
-              key={q.id}
-              question={q}
-              onDone={(id) => {
-                setDone((s) => new Set(s).add(id));
-                changed();
-              }}
-            />
           ))}
           {busy && (
             <p className="self-start text-sm text-muted">

@@ -2,6 +2,9 @@ import { getDb } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk } from "@/lib/auth/origin";
 import { readCappedBody } from "@/lib/planner/body";
+import { loadSettings } from "@/lib/planner/context";
+import { localDate } from "@/lib/planner/slots";
+import { scheduleReplan } from "@/lib/triage/replan";
 import { randomUUID } from "node:crypto";
 
 import { DAY_MS as DAY, parseRange } from "../_time";
@@ -46,5 +49,6 @@ export async function POST(req: Request) {
       `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',1,'user')`,
     ).run(id, user.id, goalId, title, new Date(a).toISOString(), new Date(z).toISOString());
   })();
+  scheduleReplan(user, [localDate(a, loadSettings(db, user.id).tz)]);
   return json({ id }, 201);
 }

@@ -52,6 +52,8 @@ export type PlaceInput = {
   priorityRank: Record<string, number>;
   estimateRatios: Record<string, number>;
   bufferMin: number;
+  /** Night bound (local "HH:MM"; start > end wraps midnight). Nothing is placed in it, and no sleep block is made for it. Set only when no sleep routine is stored. */
+  night?: { start: string; end: string };
 };
 
 export type PlacedItem = { ref: string; title: string; minutes: number };

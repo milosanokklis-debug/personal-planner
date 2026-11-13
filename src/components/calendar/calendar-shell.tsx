@@ -2,9 +2,10 @@
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { blockTypeOf } from "@/components/calendar/block-type";
+import type { CalNote } from "@/components/calendar/item-notes";
 import { DayView } from "@/components/calendar/day-view";
 import type { CalItem, CalView } from "@/components/calendar/layout";
 import { LeftRail } from "@/components/calendar/left-rail";
@@ -12,7 +13,6 @@ import { MonthGrid } from "@/components/calendar/month-grid";
 import { filterHiddenTypes, railTypes } from "@/components/calendar/rail-filter";
 import { WeekGrid } from "@/components/calendar/week-grid";
 import { YearGrid } from "@/components/calendar/year-grid";
-import type { StackQuestion } from "@/components/questions/question-stack";
 import type { DaySession } from "@/lib/todos";
 
 const HIDDEN_KEY = "golem.cal.hidden-types";
@@ -25,15 +25,16 @@ type CalendarShellProps = {
   layer?: string;
   items: CalItem[];
   sessions?: DaySession[];
-  questions?: StackQuestion[];
+  notes?: CalNote[];
 };
 
-export function CalendarShell({ view, date, today, layer, items, sessions = [], questions = [] }: CalendarShellProps) {
+export function CalendarShell({ view, date, today, layer, items, sessions = [], notes = [] }: CalendarShellProps) {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(false);
   // null until matchMedia is read, so the rail filter never applies on a guess.
   const [wide, setWide] = useState<boolean | null>(null);
   const router = useRouter();
+  const refresh = useCallback(() => router.refresh(), [router]);
 
   // Refresh server data when the tab regains focus (debounced, at most once per 2s).
   useEffect(() => {
@@ -118,7 +119,7 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
           aria-label={collapsed ? "Show calendar sidebar" : "Hide calendar sidebar"}
           aria-expanded={!collapsed}
           onClick={toggleCollapsed}
-          className="inline-flex size-8 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex size-8 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:size-11"
         >
           {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
         </button>
@@ -134,9 +135,9 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
         ) : view === "year" ? (
           <YearGrid items={visible} date={date} today={today} layer={layer} />
         ) : view === "day" ? (
-          <DayView items={visible} date={date} today={today} sessions={visibleSessions} questions={questions} />
+          <DayView items={visible} date={date} today={today} sessions={visibleSessions} notes={notes} onRefresh={refresh} />
         ) : (
-          <WeekGrid items={visible} date={date} today={today} layer={layer} />
+          <WeekGrid items={visible} date={date} today={today} layer={layer} notes={notes} onRefresh={refresh} />
         )}
       </div>
     </div>

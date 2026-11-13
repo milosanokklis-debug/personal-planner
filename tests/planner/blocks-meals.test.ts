@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
-import { applyOnboarding } from "@/lib/onboarding/apply";
-import { saveAnswer } from "@/lib/profile";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { setProfile } from "@/lib/memory/profile";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 import { buildPlanFrame } from "@/lib/planner/inputs";
@@ -42,6 +41,7 @@ function setup() {
   addUser(db, A);
   addAccount(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, TZ, "{}");
+  storeDefaultRoutines(db, A);
   return db;
 }
 const frame = (db: ReturnType<typeof setup>) =>
@@ -83,10 +83,9 @@ describe("AC-3.1 dont_care meals get realistic default times", () => {
 });
 
 describe("AC-3.2 a stated meal time is the preferred start", () => {
-  it("AC-3.2 stated lunch 13:00 for 40 min starts at 13:00 (+-5 min) and lasts 40 min", async () => {
+  it("AC-3.2 stated lunch 13:00 for 40 min starts at 13:00 (+-5 min) and lasts 40 min", () => {
     const db = setup();
-    saveAnswer(db, A, "meals.lunch", { time: "13:00", minutes: 40 }, "next");
-    await applyOnboarding(db, A); // the real route: onboarding writes the profile window, the planner must still prefer the stated time
+    setProfile(db, A, { routines: { lunch: { start: "12:00", end: "14:40", minMin: 40 } } }); // a window around the stated time, as stored in the profile
     const [l] = day1(place(frame(db)), "routine:lunch");
     expect(Math.abs(clock(l.start) - hm("13:00"))).toBeLessThanOrEqual(5);
     expect(mins(l)).toBe(40);

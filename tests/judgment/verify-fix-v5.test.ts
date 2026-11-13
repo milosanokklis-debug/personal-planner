@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EXTRACTION, seedWeek, addUser } from "../fixtures/judgment/week";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { A, runAt, setupDb, useFakeCli } from "../fixtures/judgment/fake-run";
 
 const h = vi.hoisted(() => ({ write: vi.fn() }));
@@ -15,6 +16,7 @@ describe("V5 only task and project blocks are pushed to Google Calendar", () => 
     h.write.mockReset().mockResolvedValue({ errors: [] });
     const db = setupDb();
     seedWeek(db, A);
+    storeDefaultRoutines(db, A);
     db.prepare(`INSERT INTO todos(id,user_id,title,source,source_ref,due_at,estimate_min) VALUES('t1',?,'Write report','canvas','cv1','2026-02-06T22:00:00Z',120)`).run(A);
     await runAt(db, new Date("2026-02-02T09:00:00.000Z"));
     const cats = new Map((db.prepare("SELECT id, category FROM planned_sessions WHERE user_id=?").all(A) as { id: string; category: string }[]).map((r) => [r.id, r.category]));

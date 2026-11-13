@@ -62,11 +62,11 @@ function parse(value: unknown): Map<string, Estimate> {
   return out;
 }
 
-async function askClaude(goals: GoalAnswer[], profile: UserProfile): Promise<Map<string, Estimate>> {
+async function askClaude(goals: GoalAnswer[], profile: Pick<UserProfile, "calendars">): Promise<Map<string, Estimate>> {
   const dir = process.env.PLANNER_INSTRUCTIONS_DIR || join(process.cwd(), "src/lib/agent/instructions");
   const text = await readFile(join(dir, "onboarding-estimator.md"), "utf8");
   const args = ["-p", text, "--model", "sonnet", "--output-format", "json", "--tools", "", ...isolationArgs(), "--json-schema", JSON.stringify(SCHEMA)];
-  const input = JSON.stringify({ now: new Date().toISOString(), goals, profile: { ...profile, goals: undefined } });
+  const input = JSON.stringify({ now: new Date().toISOString(), goals, profile: { calendars: profile.calendars } });
   const r = await spawnClaude(claudeBin(), args, input, 60000);
   if (!r.ok) return new Map();
   const v = envelopeValue(r.stdout);
@@ -77,7 +77,7 @@ async function askClaude(goals: GoalAnswer[], profile: UserProfile): Promise<Map
  * Estimates each goal that has no user-supplied estimate, keyed by title.
  * One Sonnet call; goals it does not answer (or all of them when the CLI is missing) get the fallback. Never throws.
  */
-export async function estimateGoals(goals: GoalAnswer[], profile: UserProfile): Promise<Record<string, EstimateResult>> {
+export async function estimateGoals(goals: GoalAnswer[], profile: Pick<UserProfile, "calendars">): Promise<Record<string, EstimateResult>> {
   const todo = goals.filter((g) => !isUserEstimate(g));
   let ai = new Map<string, Estimate>();
   if (todo.length > 0 && cliAvailable()) {

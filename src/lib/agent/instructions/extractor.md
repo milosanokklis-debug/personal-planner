@@ -26,11 +26,11 @@ Give each event exactly one class in `events`:
 - essential: becomes a fixed commitment. For example a lecture, a work shift, an exam.
 - optional: becomes a soft commitment, kept only if it fits the goals and priorities. For example a club meeting or a party.
 - noise: hidden from the planner. For example a holiday banner, a duplicate, an all-day "FYI" entry.
-- ask: you are not sure, so the user gets a "confirm this" question. For example a vague "Meeting" with no title, or an email that seems to set a time.
+- ask: retired, never output. For example a vague "Meeting" is still classed essential, and the app notes it was assumed fixed.
 
 ## Confidence rule
 
-Every event has a confidence from 0 to 1. An essential event below 0.6 confidence, or any fixed commitment inferred from an email, must be output as ask with a matching entry in questions (kind "commitment", ref_type "event", ref_id the event_id, a short prompt). Never treat an email-inferred time as immovable without asking.
+Every event has a confidence from 0 to 1. An essential event below 0.6 confidence, or any fixed commitment inferred from an email, is output as essential (never ask) with its low confidence; the app records an assumption note. Do not ask questions.
 
 ## Output contract
 
@@ -46,7 +46,7 @@ Every event has a confidence from 0 to 1. An essential event below 0.6 confidenc
 ```
 
 - Estimate effort honestly in minutes; split big tasks into chunks of 45 to 90 minutes.
-- Use questions for anything uncertain (kind "estimate", "commitment", "email", "other").
+- Always return "questions" as an empty list; the app never asks the user.
 - profile_suggestions are durable preferences you noticed, for the user to accept or reject.
 - Keep every string short (under 500 characters). No prose outside the JSON.
 

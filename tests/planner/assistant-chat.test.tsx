@@ -10,7 +10,7 @@ process.env.APP_URL = "https://planner.example.com";
 process.env.ALLOWED_EMAILS = "u1@x.test";
 
 import { createHash, randomUUID } from "node:crypto";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 
@@ -170,49 +170,9 @@ describe("assistant chat", () => {
     expect(msgs).toEqual(["user:first", "assistant:first reply", "user:second", "assistant:second reply"]);
   });
 
-  const insertQ = (prompt: string, options: string[]) => {
-    const id = randomUUID();
-    getDb()
-      .prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,options) VALUES(?,?,?,?,?,?,?)")
-      .run(id, U, "other", "event", id, prompt, JSON.stringify(options));
-    return id;
-  };
-  const openQs = async () => {
-    const { listQuestions } = await import("@/lib/triage/questions");
-    return listQuestions(getDb(), U, "open").map((q) => ({ ...q, options: JSON.parse((q as unknown as { options: string }).options) }));
-  };
 
-  it.each([["optional"], ["required"], ["skip"]])(
-    "AC-3.4 open question is an assistant message with all option buttons; clicking %s posts that answer",
-    async (answer) => {
-      const qid = insertQ("Is the dentist required?", ["required", "optional", "skip"]);
-      const fn = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }) as Response);
-      vi.stubGlobal("fetch", fn);
-      const { AssistantChat } = await import(/* @vite-ignore */ chatPath);
-      const { container } = render(<AssistantChat history={[]} questions={await openQs()} />);
-      const prompt = await screen.findByText("Is the dentist required?");
-      expect(prompt.closest('[data-role="assistant"]')).not.toBeNull();
-      for (const o of ["required", "optional", "skip"]) expect(screen.getByRole("button", { name: new RegExp(`^${o}$`, "i") })).toBeTruthy();
-      expect(container.querySelectorAll('[data-role="assistant"] button').length).toBeGreaterThanOrEqual(3);
-      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${answer}$`, "i") }));
-      await waitFor(() => expect(fn).toHaveBeenCalled());
-      const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
-      expect(url).toBe(`/api/questions/${qid}`);
-      expect(init.method).toBe("POST");
-      expect(JSON.parse(String(init.body)).answer).toBe(answer);
-    },
-  );
-
-  it("AC-3.4 /questions page renders AssistantChat with open questions", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/app/(app)/questions/page.tsx", "utf8");
-    expect(src).toMatch(/AssistantChat/);
-    expect(src).toMatch(/loadHistory/);
-    expect(src).toMatch(/listQuestions/);
-  });
-
-  it("AC-3.5 GET /assistant redirects to /questions", async () => {
+  it("AC-3.5 GET /assistant redirects to /calendar", async () => {
     const mod = await import("@/app/(app)/assistant/page");
-    await expect(Promise.resolve().then(() => (mod.default as () => unknown)())).rejects.toThrow("NEXT_REDIRECT:/questions");
+    await expect(Promise.resolve().then(() => (mod.default as () => unknown)())).rejects.toThrow("NEXT_REDIRECT:/calendar");
   });
 });

@@ -34,43 +34,11 @@ afterEach(() => {
 /** Value for a question, by id/kind. */
 function valueFor(q: { id: string; kind: string; options?: { value: string }[] }): unknown {
   switch (q.id) {
-    case "has_job":
-      return true;
-    case "school.enrolled":
-      return false;
-    case "hobbies":
-      return [{ name: "Guitar", perWeek: 3, minutes: 30 }];
     case "goals":
       return [{ title: "LSAT", kind: "one_off", deadline: weeksOut(8), estimatedBy: "default" }];
-    case "obligations":
-    case "school.classes":
-      return [];
-    case "jobs.0.name":
-      return "Office";
-    case "jobs.0.mode":
-      return "in_person";
-    case "exercise.unit":
-      return "week";
   }
-  if (/^jobs\.\d+\.another$/.test(q.id)) return false;
-  if (/^calendars\.\d+\.purpose$/.test(q.id)) return "work";
   if (q.id === "calendars") return [];
-  switch (q.kind) {
-    case "time":
-      return /bed/.test(q.id) ? "23:00" : /jobs\.\d+\.end/.test(q.id) ? "17:00" : /breakfast/.test(q.id) ? "08:00" : q.id === "sleep.wake" ? "07:00" : /lunch/.test(q.id) ? "12:30" : /dinner/.test(q.id) ? "19:00" : "09:00";
-    case "minutes":
-      return 30;
-    case "multi-day":
-      return ["mon", "tue", "wed", "thu", "fri"];
-    case "choice":
-      return q.options?.[0]?.value;
-    case "text":
-      return "x";
-    case "confirm":
-      return false;
-    default:
-      return [];
-  }
+  return [];
 }
 
 async function driveToReview() {
@@ -83,7 +51,7 @@ async function driveToReview() {
   let last = "";
   for (let i = 0; i < 80; i++) {
     const ctx = loadOnboardingContext(db, U);
-    const q = nextQuestion((getUserProfile(db, U) ?? {}) as Record<string, unknown>, ctx);
+    const q = nextQuestion((getUserProfile(db, U) ?? {}) as Record<string, unknown>);
     if (!q || q.kind === "review") return { reached: true, errors, last };
     last = q.id;
     const r = await answer(q.id, valueFor(q));
@@ -115,9 +83,9 @@ describe("onboarding e2e", () => {
     expect(jobs).toHaveLength(1);
   });
 
-  it("AC-5b.2 answering every question then finish completes with a job goal and jobs array", async () => {
+  it("AC-5b.2 answering every question then finish completes with the stated goal", async () => {
     const { finish } = await import("@/app/onboarding/actions");
-    const { getOnboardingState, getUserProfile } = await import("@/lib/profile");
+    const { getOnboardingState } = await import("@/lib/profile");
     const { listGoals } = await import("@/lib/goals");
     const db = getDb();
     const run = await driveToReview();
@@ -125,11 +93,10 @@ describe("onboarding e2e", () => {
     expect(run.reached).toBe(true);
     await finish().catch(() => {});
     expect(getOnboardingState(db, U).status).toBe("completed");
-    expect(listGoals(db, U).some((g) => g.kind === "job")).toBe(true);
-    expect(Array.isArray(getUserProfile(db, U)?.jobs)).toBe(true);
+    expect(listGoals(db, U).some((g) => g.title === "LSAT")).toBe(true);
   });
 
-  it("AC-5b.3 after redoSetup the real onboarding page renders sleep.wake with the saved value prefilled", async () => {
+  it("AC-5b.3 after redoSetup the real onboarding page renders calendars with the saved value prefilled", async () => {
     const { redoSetup } = await import("@/app/onboarding/actions");
     const { default: OnboardingPage } = await import("@/app/onboarding/page");
     const { getOnboardingState, setOnboardingStatus } = await import("@/lib/profile");
@@ -139,7 +106,7 @@ describe("onboarding e2e", () => {
     await redoSetup().catch(() => {});
     const el = (await OnboardingPage({ searchParams: Promise.resolve({ redo: "" }) })) as { props: { question: { id: string }; prefill: unknown } };
     expect(getOnboardingState(db, U).status).toBe("in_progress");
-    expect(el.props.question.id).toBe("sleep.wake");
-    expect(el.props.prefill).toEqual({ value: "07:00", guessed: false });
+    expect(el.props.question.id).toBe("calendars");
+    expect(el.props.prefill).toEqual({ value: [] });
   });
 });

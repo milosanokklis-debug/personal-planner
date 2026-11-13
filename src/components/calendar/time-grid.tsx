@@ -4,12 +4,17 @@ import * as React from "react";
 import Link from "next/link";
 
 import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
+import { EditableBlock } from "@/components/calendar/editable-block";
+import { rangeFromMinutes } from "@/components/calendar/edit-time";
 import { EventChipButton, MoreButton } from "@/components/calendar/event-detail";
 import { calHref, dayLabel, dayNumber, weekdayShort } from "@/components/calendar/format";
 import { ItemChip } from "@/components/calendar/item-chip";
+import { notesFor } from "@/components/calendar/item-notes";
+import type { CalNote } from "@/components/calendar/item-notes";
 import { dayLayout } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
 import { itemTone } from "@/components/calendar/tone";
+import { useBlockEdits } from "@/components/calendar/use-block-edits";
 import { cn } from "@/lib/utils";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -24,6 +29,11 @@ const LANE_MIN_PX = 52;
 const MORE_GUTTER_PX = 30;
 const MORE_PILL_PX = 28;
 const MORE_PILL_MIN_H_PX = 24;
+/** Pointer travel (px) before a drag on an empty slot counts as creating a block. */
+const CREATE_DRAG_PX = 6;
+
+/** Planner blocks the user can move, resize and delete; imported events never are. */
+const isEditable = (item: CalItem) => item.kind === "session" && !isQuiet(blockTypeOf(item).id);
 
 const etHourFmt = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit",
@@ -46,19 +56,27 @@ function useHourPx() {
 
 /** Scrollable time grid for one or more ET days: sticky headers, Due strip, All-day row, timed columns. */
 export function TimeGrid({
-  items,
+  items: sourceItems,
   dates,
   today,
   now,
   layer,
+  notes = [],
+  onRefresh,
 }: {
   items: CalItem[];
   dates: string[];
   today: string;
   now?: Date;
   layer?: string;
+  notes?: CalNote[];
+  /** Called after a block is saved, created or deleted so the server data reloads. */
+  onRefresh?: () => void;
 }) {
   const hourPx = useHourPx();
+  const edits = useBlockEdits(sourceItems, onRefresh);
+  const items = edits.items;
+  const [create, setCreate] = React.useState<{ date: string; y0: number; y1: number; pid: number } | null>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
   const key = dates.join(",");
   const days = React.useMemo(() => dates.map((d) => dayLayout(items, d, hourPx)), [items, dates, hourPx]);
@@ -89,10 +107,60 @@ export function TimeGrid({
     return Math.max(COL_MIN, lanes * LANE_MIN_PX + (d.more.length ? MORE_GUTTER_PX : 0));
   };
   const cols = `3.5rem ${days.map((d) => `minmax(${colMin(d)}px, 1fr)`).join(" ")}`;
+  const createProps = (date: string) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      // Only a press on the empty column starts a block; chips and blocks handle their own presses.
+      if (e.button !== 0 || e.target !== e.currentTarget) return;
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* capture is best effort */
+      }
+      const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+      setCreate({ date, y0: y, y1: y, pid: e.pointerId });
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!create || create.date !== date) return;
+      const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+      setCreate({ ...create, y1: y });
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!create || create.date !== date) return;
+      const c = create;
+      setCreate(null);
+      try {
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+      } catch {
+        /* not captured */
+      }
+      const y1 = e.clientY - e.currentTarget.getBoundingClientRect().top;
+      if (Math.abs(y1 - c.y0) < CREATE_DRAG_PX) return;
+      const r = rangeFromMinutes(date, (c.y0 / hourPx) * 60, (y1 / hourPx) * 60);
+      if (!r) return;
+      void edits.create("New block", r).then((err) => err && edits.setError(err));
+    },
+    onPointerCancel: () => setCreate(null),
+  });
   const hasDue = days.some((d) => d.due.length > 0);
   const hasAllDay = days.some((d) => d.allDay.length > 0);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {edits.error && (
+        <p
+          role="alert"
+          className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-danger/40 bg-surface-2 px-3 py-1.5 text-sm text-danger"
+        >
+          <span className="min-w-0">{edits.error}</span>
+          <button
+            type="button"
+            onClick={edits.clearError}
+            className="inline-flex min-h-6 shrink-0 cursor-pointer items-center rounded-sm px-1.5 text-foreground outline-none hover:bg-border-strong focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:min-h-11"
+          >
+            Dismiss
+          </button>
+        </p>
+      )}
     <div
       ref={scroller}
       data-testid="time-grid-scroll"
@@ -181,7 +249,9 @@ export function TimeGrid({
             return (
               <div
                 key={d.date}
-                className={cn("relative border-l border-border", d.date === today && "bg-today-bg")}
+                data-testid={`day-col-${d.date}`}
+                {...createProps(d.date)}
+                className={cn("relative touch-pan-y border-l border-border", d.date === today && "bg-today-bg")}
                 style={{
                   height: 24 * hourPx,
                   backgroundImage: "linear-gradient(to bottom, var(--border) 1px, transparent 1px)",
@@ -201,6 +271,22 @@ export function TimeGrid({
                     p.continuesAfter && "rounded-b-none border-b-0",
                   );
                   const durMs = Date.parse(p.item.end) - Date.parse(p.item.start);
+                  if (isEditable(p.item)) {
+                    return (
+                      <EditableBlock
+                        key={p.item.id}
+                        item={p.item}
+                        hourPx={hourPx}
+                        multiDay={dates.length > 1}
+                        compact={p.heightPx < COMPACT_PX}
+                        notes={notesFor(notes, p.item.id)}
+                        className={cn("absolute z-[1]", edges)}
+                        style={geom}
+                        onSave={(it, next) => void edits.save(it, next)}
+                        onRemove={(it) => void edits.remove(it)}
+                      />
+                    );
+                  }
                   if (isFree && durMs < FREE_TEXT_MIN_MS) {
                     return (
                       <EventChipButton
@@ -219,11 +305,20 @@ export function TimeGrid({
                       key={p.item.id}
                       item={p.item}
                       compact={p.heightPx < COMPACT_PX}
+                      notes={notesFor(notes, p.item.id)}
                       className={cn("absolute", isFree ? "z-0" : "z-[1]", edges)}
                       style={geom}
                     />
                   );
                 })}
+                {create?.date === d.date && Math.abs(create.y1 - create.y0) >= CREATE_DRAG_PX && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="create-ghost"
+                    className="pointer-events-none absolute inset-x-1 z-10 rounded-sm border border-dashed border-accent bg-accent/20"
+                    style={{ top: Math.min(create.y0, create.y1), height: Math.abs(create.y1 - create.y0) }}
+                  />
+                )}
                 {d.more.map((m) => {
                   const hidden = m.ids.flatMap((id) => byId.get(id) ?? []);
                   return (
@@ -232,7 +327,7 @@ export function TimeGrid({
                       items={hidden}
                       date={d.date}
                       compact
-                      className="absolute z-10 truncate py-0.5"
+                      className="absolute z-10 py-0.5 before:absolute before:-inset-2.5 before:hidden before:content-[''] pointer-coarse:before:block"
                       style={{
                         top: m.topPx,
                         left: `calc(100% - ${MORE_GUTTER_PX - 1}px)`,
@@ -247,6 +342,7 @@ export function TimeGrid({
           })}
         </div>
       </div>
+    </div>
     </div>
   );
 }

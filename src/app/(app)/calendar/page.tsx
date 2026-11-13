@@ -4,7 +4,8 @@ import { loadCalendarItems } from "@/components/calendar/data";
 import { parseDate, parseView, todayET, viewRange } from "@/components/calendar/layout";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { listQuestions } from "@/lib/triage/questions";
+import { listNotes } from "@/lib/planner/notes";
+import { ensureFirstPlan } from "./first-plan";
 import { getSessionsWithTodos } from "@/lib/todos";
 
 export const dynamic = "force-dynamic";
@@ -25,14 +26,13 @@ export default async function CalendarPage({
   const layer: CalLayer = one(sp.layer) === "all" ? "all" : "plan";
   const { from, to } = viewRange(view, date);
   const items = loadCalendarItems(getDb(), user.id, from, to, layer);
-  const questions = view === "day"
-    ? listQuestions(getDb(), user.id, "open")
-    : [];
+  void ensureFirstPlan(getDb(), user.id);
+  const notes = listNotes(getDb(), user.id).map((n) => ({ ref: n.ref, kind: n.kind, note: n.note }));
   const sessions = view === "day" ? getSessionsWithTodos(getDb(), user.id, date) : [];
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden p-2 md:p-3">
-      <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} questions={questions} />
+      <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} notes={notes} />
     </div>
   );
 }
