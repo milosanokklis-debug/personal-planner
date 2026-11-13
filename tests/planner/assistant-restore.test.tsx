@@ -257,7 +257,7 @@ describe("R4 disabled page", () => {
     h.cli = false;
     mockFetch();
     setModel(getDb(), U, "haiku");
-    getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,\"start\",\"end\",status) VALUES('s1',?,'Deep work',?,?,'planned')").run(U, PLAN[0].start, PLAN[0].end);
+    getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,\"start\",\"end\",status,source) VALUES('s1',?,'Deep work',?,?,'planned','deterministic')").run(U, PLAN[0].start, PLAN[0].end);
     const { default: Page } = await import("@/app/(app)/questions/page");
     render(await Page());
     expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("haiku");
