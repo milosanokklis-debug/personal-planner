@@ -29,7 +29,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding/profile.test.ts && npx tsc --noEmit
 Deps: none
 Owns: src/lib/db/migrations/onboarding-*.sql, src/lib/profile/**, tests/onboarding/profile.test.ts
-Status: todo
+Status: done (batch 1; RED c48fc75, GREEN 72e6f7a, TESTS-LOCKED checked)
 
 ### 2. Question engine: one question at a time, branching and prefill
 Goal: a pure engine that, from answers so far plus synced-data context, returns the next question (or done), previous question, progress, and a prefilled suggestion.
@@ -52,7 +52,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding/engine.test.ts && npx tsc --noEmit
 Deps: 1
 Owns: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, tests/onboarding/engine.test.ts
-Status: todo
+Status: doing (batch 2)
 
 ### 3. Apply answers: planner profile, goals rows and AI estimates
 Goal: finishing the wizard writes the planner profile and goals rows, idempotent on redo; AI estimates prep time and fills gaps.
@@ -73,7 +73,7 @@ Verifier: independent
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit
 Deps: 1
 Owns: src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, src/lib/agent/instructions/onboarding-*.md, tests/onboarding/apply.test.ts, tests/fixtures/onboarding-*
-Status: todo
+Status: doing (batch 2)
 
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
@@ -136,7 +136,10 @@ Status: todo
 ## Decisions
 - 2026-11-12 Pre-flight: the coder and reviewer spawned OK; Basic Memory works; origin and gh auth OK; main is green (131 files, 1560 tests).
 - 2026-11-12 scripts/verify.sh has no --only; targeted step checks are vitest + tsc + eslint on the step's paths. The full verify runs at batch merge and Finish.
-- 2026-11-12 Storage: the new table onboarding_profile holds the "About you" answers. On finish the wizard also writes the existing planner profile (user_profile via setProfile) and goals rows, so the planner uses it right away (pending controller Q1).
+- 2026-11-12 Storage: the new table onboarding_profile holds the "About you" answers. On finish the wizard also writes the existing planner profile (user_profile via setProfile) and goals rows, so the planner uses it right away. Confirmed by controller A1.
 - 2026-11-12 Redirect: a user with no onboarding row (existing users included) is sent to the wizard once; "Set up later" marks it skipped. Google OAuth returns to /accounts, and the layout redirect brings an unfinished user back into the wizard, so the callback needs no edit.
 - 2026-11-12 Onboarding reads its own instruction file (the shared loader's name union is outside Owns).
 - 2026-11-12 Batches: 1 → (2 ∥ 3) → 4 → 5 → 6.
+- inbox 2026-11-13T02:13Z: A1 yes, storage design as planned.
+- 2026-11-12 Step 1 contract: answers are stored at dotted paths shaped like UserProfile (saveAnswer(db,u,"sleep.wake",v,next)). Days are "mon".."sun" strings in the profile; goals use 0-6 Mon..Sun, so apply maps them. Simplicity nits (Day alias, strftime constant) are left as they are.
+- 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
