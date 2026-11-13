@@ -109,7 +109,7 @@ Verifier: standard
 Verify: scripts/verify.sh && ls docs/screenshots/full-schedule
 Deps: 1, 2, 3, 4
 Owns: docs/screenshots/full-schedule/**, scripts/seed-full-schedule.ts, tests/fixtures/full-schedule-seed.ts
-Status: doing (batch 3)
+Status: done (batch 3; 6cbc937; largest gap 2.7 min Thu 20:32-20:35, plan run ok via rules fallback)
 
 ## Batches
 - Batch 1: steps 1, 2, 4 (disjoint Owns, worktrees).
@@ -139,3 +139,4 @@ Status: doing (batch 3)
 - Queued fixes a–e + page-body wrapper + priorities grid landed c80cc51..017b150. Decisions: model-originated answer_question saves no memory (untrusted text could steer persistent memory); the UI path still does. Disabled assistant still lists open questions. Locked tests R6 and AC-2.1 amended on purpose to (a)/(c) in e386158.
 - Not done: 7 other components still use deprecated React.FormEvent (outside Owns; follow-up).
 - Step 3 verifier round 3 FAIL (plan review status filter, open-todo expiry via affected_dates) → fixed 24ad389..c32442b; R4 setup amended on purpose (73cc966: planner-made session). Round 4 VERDICT PASS at c32442b.
+- Step 5 screenshots reviewed by the supervisor: week full from today on. Finish fixes added: one confirm question per recurring series (not per instance; answer applies to all instances), and merge adjacent free blocks / absorb free slivers < 15 min into a neighbouring free block so the calendar has no narrow chip columns. Re-take week.png and assistant-chat.png after.
