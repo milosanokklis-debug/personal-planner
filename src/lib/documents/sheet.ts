@@ -7,6 +7,9 @@ const MAX_ROWS = 500;
 const MAX_CHARS = 200_000;
 const MAX_SHEETS = 3;
 const MAX_INFLATED = 20 * 1024 * 1024;
+const MAX_ENTRIES = 1000;
+const MAX_COLS = 16384;
+const MAX_SHEET_ROWS = 10_000;
 
 export function parseCsv(input: string): string[][] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
@@ -105,20 +108,69 @@ export function csvToText(text: string, name = "Sheet"): string {
 
 // ---- xlsx ----
 
+function codePoint(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return "";
+  return String.fromCodePoint(n);
+}
+
 function unescapeXml(s: string): string {
   return s
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d{1,8});/g, (_, n) => codePoint(Number(n)))
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, n) => codePoint(parseInt(n, 16)))
     .replace(/&amp;/g, "&");
+}
+
+const clean = (s: string) => s.replace(/\s+/g, " ");
+
+// Linear scan for <name ...>body</name> or <name .../>; stops at the first unclosed element.
+function* elements(xml: string, name: string): Generator<{ tag: string; body?: string }> {
+  const open = `<${name}`;
+  let i = 0;
+  while (i < xml.length) {
+    const s = xml.indexOf(open, i);
+    if (s < 0) return;
+    const after = xml.charCodeAt(s + open.length);
+    // next char must end the name: whitespace, ">" or "/"
+    if (!(after === 62 || after === 47 || after === 32 || after === 9 || after === 10 || after === 13)) {
+      i = s + open.length;
+      continue;
+    }
+    const gt = xml.indexOf(">", s + open.length);
+    if (gt < 0) return;
+    if (xml.charCodeAt(gt - 1) === 47) {
+      yield { tag: xml.slice(s + open.length, gt - 1) };
+      i = gt + 1;
+      continue;
+    }
+    const end = xml.indexOf(`</${name}>`, gt + 1);
+    if (end < 0) return;
+    yield { tag: xml.slice(s + open.length, gt), body: xml.slice(gt + 1, end) };
+    i = end + name.length + 3;
+  }
+}
+
+function stripBlocks(xml: string, name: string): string {
+  if (!xml.includes(`<${name}`)) return xml;
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const s = xml.indexOf(`<${name}`, i);
+    if (s < 0) break;
+    const end = xml.indexOf(`</${name}>`, s);
+    if (end < 0) break;
+    out += xml.slice(i, s);
+    i = end + name.length + 3;
+  }
+  return out + xml.slice(i);
 }
 
 function textOf(xml: string): string {
   let s = "";
-  for (const m of xml.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)) s += m[1];
+  for (const m of elements(stripBlocks(xml, "rPh"), "t")) s += m.body ?? "";
   return unescapeXml(s);
 }
 
@@ -136,7 +188,7 @@ function readZip(buf: Buffer): Map<string, Buffer> {
     }
   }
   if (eocd < 0) throw new Error("not a zip file");
-  const count = buf.readUInt16LE(eocd + 10);
+  const count = Math.min(buf.readUInt16LE(eocd + 10), MAX_ENTRIES);
   let p = buf.readUInt32LE(eocd + 16);
   const files = new Map<string, Buffer>();
   let total = 0;
@@ -144,7 +196,6 @@ function readZip(buf: Buffer): Map<string, Buffer> {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error("bad zip directory");
     const method = buf.readUInt16LE(p + 10);
     const csize = buf.readUInt32LE(p + 20);
-    const usize = buf.readUInt32LE(p + 24);
     const nlen = buf.readUInt16LE(p + 28);
     const xlen = buf.readUInt16LE(p + 30);
     const clen = buf.readUInt16LE(p + 32);
@@ -152,14 +203,17 @@ function readZip(buf: Buffer): Map<string, Buffer> {
     const name = buf.toString("utf8", p + 46, p + 46 + nlen);
     p += 46 + nlen + xlen + clen;
     if (!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(name)) continue;
-    total += usize;
-    if (usize > MAX_INFLATED || total > MAX_INFLATED) throw new Error("zip too large when inflated");
+    if (files.has(name)) continue;
     if (buf.readUInt32LE(off) !== 0x04034b50) throw new Error("bad zip entry");
     const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
     const raw = buf.subarray(start, start + csize);
-    if (method === 0) files.set(name, Buffer.from(raw));
-    else if (method === 8) files.set(name, inflateRawSync(raw, { maxOutputLength: MAX_INFLATED }));
+    let data: Buffer;
+    if (method === 0) data = Buffer.from(raw);
+    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(1, MAX_INFLATED - total) });
     else throw new Error("unsupported zip compression");
+    total += data.length;
+    if (total > MAX_INFLATED) throw new Error("zip too large when inflated");
+    files.set(name, data);
   }
   return files;
 }
@@ -177,21 +231,23 @@ function isDateFormat(id: number, custom: Map<number, string>): boolean {
   return /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""));
 }
 
-function serialToDate(serial: number): string | null {
+function serialToDate(serial: number, offsetDays = 0): string | null {
   if (!Number.isFinite(serial) || serial < 1 || serial > 2958465) return null;
-  return new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86_400_000).toISOString().slice(0, 10);
+  return new Date(Date.UTC(1899, 11, 30) + (Math.floor(serial) + offsetDays) * 86_400_000).toISOString().slice(0, 10);
 }
 
-function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>): string[][] {
+function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>, offsetDays: number): string[][] {
   const rows: string[][] = [];
-  for (const rm of xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+  for (const rm of elements(xml, "row")) {
+    if (rows.length >= MAX_SHEET_ROWS) break;
     const row: string[] = [];
-    for (const cm of (rm[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const tag = cm[1];
-      const body = cm[2] ?? "";
+    for (const cm of elements(rm.body ?? "", "c")) {
+      const tag = cm.tag;
+      const body = cm.body ?? "";
       const t = attr(tag, "t");
       const ref = attr(tag, "r");
-      const v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      const vEl = elements(body, "v").next().value;
+      const v = vEl?.body;
       let val = "";
       if (t === "s") val = shared[Number(v)] ?? "";
       else if (t === "inlineStr") val = textOf(body);
@@ -200,11 +256,12 @@ function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>): s
       else if (v !== undefined) {
         val = unescapeXml(v);
         const s = Number(attr(tag, "s"));
-        if (t !== "str" && dateStyles.has(s)) val = serialToDate(Number(val)) ?? val;
+        if (t !== "str" && dateStyles.has(s)) val = serialToDate(Number(val), offsetDays) ?? val;
       }
       const idx = ref ? colIndex(ref) : row.length;
+      if (!(idx >= 0 && idx < MAX_COLS)) continue;
       while (row.length < idx) row.push("");
-      row[idx] = val;
+      row[idx] = clean(val);
     }
     rows.push(row);
   }
@@ -224,7 +281,7 @@ export function readXlsx(buf: Buffer): { ok: true; sheets: Sheet[] } | { ok: fal
       if (id && target) rels.set(id, target);
     }
     const shared: string[] = [];
-    for (const m of (str("xl/sharedStrings.xml") ?? "").matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) shared.push(textOf(m[1] ?? ""));
+    for (const m of elements(str("xl/sharedStrings.xml") ?? "", "si")) shared.push(clean(textOf(m.body ?? "")));
     const styles = str("xl/styles.xml") ?? "";
     const custom = new Map<number, string>();
     for (const m of styles.matchAll(/<numFmt\b[^>]*>/g)) {
@@ -237,16 +294,17 @@ export function readXlsx(buf: Buffer): { ok: true; sheets: Sheet[] } | { ok: fal
     [...xfs.matchAll(/<xf\b[^>]*>/g)].forEach((m, i) => {
       if (isDateFormat(Number(attr(m[0], "numFmtId")), custom)) dateStyles.add(i);
     });
+    const offsetDays = ["1", "true"].includes(attr(/<workbookPr\b[^>]*>/.exec(wb)?.[0] ?? "", "date1904") ?? "") ? 1462 : 0;
     const sheets: Sheet[] = [];
     for (const m of wb.matchAll(/<sheet\b[^>]*>/g)) {
       if (sheets.length >= MAX_SHEETS) break;
-      const name = attr(m[0], "name") ?? `Sheet${sheets.length + 1}`;
+      const name = clean(attr(m[0], "name") ?? `Sheet${sheets.length + 1}`);
       const target = rels.get(attr(m[0], "r:id") ?? "");
       if (!target) continue;
       const path = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
       const xml = str(path);
       if (xml === undefined) continue;
-      sheets.push({ name, rows: readSheetXml(xml, shared, dateStyles) });
+      sheets.push({ name, rows: readSheetXml(xml, shared, dateStyles, offsetDays) });
     }
     if (!sheets.length) return { ok: false, error: "no readable sheets" };
     return { ok: true, sheets };
