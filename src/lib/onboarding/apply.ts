@@ -66,7 +66,12 @@ const isDays = (d: unknown): d is string[] => Array.isArray(d) && d.length > 0 &
 const isName = (n: unknown): n is string => typeof n === "string" && n.trim() !== "";
 const list = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x.filter((i) => i && typeof i === "object") as T[]) : []);
 
-const validGoals = (x: unknown) => list<GoalAnswer>(x).filter((g) => isName(g.title) && !!g.kind);
+/** The wizard's list editor stores plain `{name}` rows: read them as recurring goals titled by that name. */
+const validGoals = (x: unknown): GoalAnswer[] =>
+  list<GoalAnswer & { name?: unknown }>(x)
+    .map((g) => (isName(g.title) ? g : isName(g.name) ? { ...g, title: g.name.trim() } : g))
+    .map((g) => (g.kind ? g : { ...g, kind: "long_term" as const }))
+    .filter((g) => isName(g.title));
 
 function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<string, Partial<GoalInput>> {
   const out: Record<string, Partial<GoalInput>> = {};
