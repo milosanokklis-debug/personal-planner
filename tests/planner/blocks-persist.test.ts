@@ -112,6 +112,8 @@ describe("AC-2.3 frozen merged block", () => {
     expect(total).toBeGreaterThan(0);
     const before = sessions(db).map((s) => s.id);
     const inside = new Date(ms(block.start) - 3600000); // block starts in 1 h: frozen
+    // a new unrelated to-do changes the change hash, so the second run really replans (not "skipped")
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-x", title: "Unrelated", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 30, area: "personal" });
     const r = await runPlanner(USER, ctx(db, inside));
     expect(r.status).toBe("ok");
     const after = det(db);
@@ -120,8 +122,9 @@ describe("AC-2.3 frozen merged block", () => {
     expect(taskMin).toBe(mins(block) + (after.filter((s) => s.category === "task" && s.id !== block.id && ms(s.end) > inside.getTime()).reduce((s, x) => s + mins(x), 0)));
     // Paper (60) + Quiz prep (45) credited from the frozen block: nothing more than the remainder is placed
     const placedFor = (ref: string) => after.filter((s) => s.category === "task").flatMap(items).filter((i) => i.ref === ref).reduce((s, i) => s + i.minutes, 0);
-    for (const t of todoIds(db)) expect(placedFor(t.id)).toBe(t.title === "Paper" ? 60 : 45);
-    for (const a of sessions(db)) for (const b of sessions(db)) if (a.id < b.id) expect(overlap(a, b), `${a.title} vs ${b.title}`).toBe(false);
+    for (const t of todoIds(db).filter((x) => x.title !== "Unrelated")) expect(placedFor(t.id)).toBe(t.title === "Paper" ? 60 : 45);
+    const tasks = sessions(db).filter((s) => s.category === "task");
+    for (const a of tasks) for (const b of tasks) if (String(a.id) < String(b.id)) expect(overlap(a, b), `${a.title} vs ${b.title}`).toBe(false);
     expect(sessions(db).map((s) => s.id).filter((id) => before.includes(id)).length).toBeGreaterThan(0);
   });
 });

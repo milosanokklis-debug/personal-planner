@@ -201,7 +201,9 @@ function buildJobs(ctx: Ctx): Job[] {
   const { input } = ctx;
   const rank = (ref: string, area?: string) => input.priorityRank[ref] ?? (area ? input.priorityRank[area] : undefined) ?? 1e9;
   const frozenMin = (ref: string) =>
-    input.frozen.filter((f) => f.category === "task" && f.ref === ref).reduce((s, f) => s + (instant(input, f.end) - instant(input, f.start)) / MIN, 0);
+    input.frozen
+      .filter((f) => f.category === "task")
+      .reduce((s, f) => s + (f.credits ? f.credits.filter((c) => c.ref === ref).reduce((n, c) => n + c.minutes, 0) : f.ref === ref ? (instant(input, f.end) - instant(input, f.start)) / MIN : 0), 0);
   const jobs: Job[] = [];
   for (const t of input.tasks) {
     const est = Math.round(t.estimateMin * (input.estimateRatios[t.kind ?? ""] ?? 1)) - frozenMin(t.ref);

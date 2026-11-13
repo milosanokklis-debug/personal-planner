@@ -4,7 +4,7 @@ export type { Period };
 
 export type SessionCategory = "fixed" | "soft" | "routine" | "task" | "project" | "free";
 
-export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; location?: string };
+export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; location?: string; /** Merged task block: minutes credited to each carried to-do. */ credits?: { ref: string; minutes: number }[] };
 export type TimedItem = { ref: string; title: string; start: string; end: string; location?: string };
 export type RoutineKind = "sleep" | "meal" | "shower" | "workout" | (string & {});
 

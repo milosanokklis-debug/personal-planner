@@ -11,7 +11,7 @@ import { isAnchorKind } from "./weekly";
 
 export type SessionRow = {
   id: string; goal_id: string | null; title: string; start: string; end: string; status: string; locked: number;
-  source: string; category: string | null; todo_id: string | null; updated_at: string; goal_kind: string | null;
+  source: string; category: string | null; todo_id: string | null; updated_at: string; goal_kind: string | null; items?: string | null;
 };
 export type PlanFrame = {
   input: PlaceInput;
@@ -204,7 +204,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
 
   const existing = (db
     .prepare(
-      `SELECT s.id, s.goal_id, s.title, s."start", s."end", s.status, s.locked, s.source, s.category, s.todo_id, s.updated_at, g.kind AS goal_kind
+      `SELECT s.id, s.goal_id, s.title, s."start", s."end", s.status, s.locked, s.source, s.category, s.todo_id, s.items, s.updated_at, g.kind AS goal_kind
        FROM planned_sessions s LEFT JOIN goals g ON g.id = s.goal_id AND g.user_id = s.user_id
        WHERE s.user_id = ? AND s.status != 'skipped' AND s."end" > ? AND s."start" < ? ORDER BY s."start", s.id`,
     )
@@ -228,7 +228,17 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       : category === "project" ? goal
       : category === "routine" ? routineByTitle.get(s.title) ?? goal
       : same?.ref ?? `session:${s.id}`;
-    return { category, title: s.title, start: s.start, end: s.end, ref, ...(same?.location ? { location: same.location } : {}) };
+    let credits: { ref: string; minutes: number }[] | undefined;
+    if (category === "task" && s.items) {
+      try {
+        const parsed = (JSON.parse(s.items) as { ref?: string; minutes?: number }[]).filter((i) => i.ref && Number.isFinite(i.minutes));
+        const durMin = Math.max(0, (Date.parse(s.end) - Date.parse(s.start)) / 60000);
+        if (parsed.length) credits = parsed.map((i) => ({ ref: i.ref as string, minutes: Math.min(Math.max(i.minutes as number, 0), durMin) }));
+      } catch {
+        credits = undefined;
+      }
+    }
+    return { category, title: s.title, start: s.start, end: s.end, ref, ...(credits ? { credits } : {}), ...(same?.location ? { location: same.location } : {}) };
   });
 
   const priorityRank: Record<string, number> = {};
