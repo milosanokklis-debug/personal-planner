@@ -50,6 +50,7 @@ export function listContextMemories(db: Db, userId: string): Memory[] {
 }
 
 /** Free-form memories are no longer created; kept so callers need no change. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function proposeMemories(_db: Db, _userId: string, _items: MemoryInput[]): Result {
   return { ok: true };
 }
