@@ -75,7 +75,7 @@ Verifier: standard
 Deps: 2
 Owns: src/app/api/documents/upload/**, src/lib/documents/upload.ts, src/components/documents/upload-button.tsx, tests/documents/upload.test.ts (documents-view.tsx edit coordinated: step 2 finished first)
 
-### 4. Autofill proposals — status: doing
+### 4. Autofill proposals — status: done (RED 2d1bcb1 locked, GREEN e2138c3, VERDICT PASS; follow-ups folded into step 5)
 Goal: D6–D7: context builder, proposer, instruction file, throttled hook in pollDocumentsSafe, refresh route.
 Files: src/lib/documents/autofill.ts, src/lib/agent/instructions/goals-autofill.md, src/lib/agent/instructions/index.ts (only if registration is needed), src/lib/documents/poll.ts, src/app/api/documents/autofill/route.ts, tests/documents/autofill.test.ts.
 Accept:
@@ -92,7 +92,8 @@ Verifier: independent (prompt input from synced data)
 Deps: 2
 Owns: src/lib/documents/autofill.ts, src/lib/agent/instructions/goals-autofill.md, src/lib/agent/instructions/index.ts, src/lib/documents/poll.ts, src/app/api/documents/autofill/**, tests/documents/autofill.test.ts
 
-### 5. Goals tab: Suggested for you — status: todo
+### 5. Goals tab: Suggested for you — status: doing
+Extra scope (step 4 verifier findings, Owns extended to src/lib/documents/autofill.ts, src/app/api/documents/autofill/route.ts, tests/documents/autofill-followup.test.ts; tests/documents/autofill.test.ts stays locked): (a) apply carryPending in autofill so a never-reviewed pending suggestion stays visible instead of turning `same`; (b) throttle compares against the last `ready` extraction, so a failed run retries; (c) all-day events (YYYY-MM-DD) included in the context window; (d) route returns an error status (502 generic) when the agent run failed, so the UI shows its error state, and `force` is rate-capped (e.g. min 30 s between forced runs per user); (e) unused `force` param removed or used.
 Goal: D8 UI on the Goals page; prefilled accept/edit/reject; screenshots.
 Files: src/app/(app)/goals/page.tsx, src/components/goals/suggestions.tsx, src/components/goals/goals-view.tsx, src/components/documents/review-panel.tsx (reuse only), tests/goals/suggestions.test.tsx, docs/screenshots/goals-import/**, docs/setup-google.md.
 Accept:
