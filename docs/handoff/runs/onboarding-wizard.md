@@ -77,6 +77,28 @@ Owns: src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, src/lib/agent
 Status: done (batch 2; branch: ow-s3; RED d9474b3, GREEN d0e85f7, fix d41caf3; TESTS-LOCKED checked; VERDICT PASS)
 Minor items, for step 2b or Finish: syncGoals forces active=1 (a goal the user turned off comes back on); answers with the same title share a key; no test for a CLI that exits non-zero or returns bad JSON.
 
+### 2b. Engine and apply gaps from batch 2
+Goal: close the gaps that batch 2's reviews and verifier found.
+Files: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, tests/onboarding/engine-2b.test.ts, tests/onboarding/apply-2b.test.ts
+- Exercise: first ask "per day or per week?" (exercise.unit day|week), then exercise.perDay or exercise.perWeek, then minutes. Apply maps perDay to a daily routine (perWeek = 7 × perDay, capped at 14).
+- A stored invalid job mode does not count as answered (the engine asks again).
+- Apply keeps a wizard goal inactive if the user turned it off by hand: only new goals get active=1, and updates never change `active` unless the goal left the answers.
+- Tests cover a null calendar name, a CLI that exits non-zero or returns bad JSON (fallback used), and dont_care on redo restoring the default routine.
+Accept:
+- AC-2b.1 Given exercise.unit "day" and perDay 1 with 30 minutes, then apply gives a workout routine with perWeek 7 and minMin 30.
+- AC-2b.2 Given jobs.0.mode "boat", then nextQuestion returns jobs.0.mode.
+- AC-2b.3 Given a wizard goal set active=0 by the user, when apply runs again with the same answers, then it stays active=0.
+- AC-2b.4 Given a calendar with null name, then prefill and the purpose question do not throw.
+- AC-2b.5 Given the fake CLI exits 1 or prints bad JSON, then apply finishes and estimatedBy is "default".
+- AC-2b.6 Given lunch had a time and is changed to dont_care on redo, then the lunch routine equals the default.
+Tests: tests/onboarding/engine-2b.test.ts, tests/onboarding/apply-2b.test.ts
+TDD: required
+Verifier: standard
+Verify: npx vitest run tests/onboarding && npx tsc --noEmit
+Deps: 2, 3
+Owns: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, tests/onboarding/engine-2b.test.ts, tests/onboarding/apply-2b.test.ts, tests/fixtures/onboarding-*
+Status: doing (batch 3; branch: ow-s2b)
+
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
 Files: src/app/onboarding/page.tsx, src/app/onboarding/actions.ts, src/components/onboarding/**, tests/onboarding/wizard-ui.test.tsx
@@ -93,7 +115,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit && npx eslint src/app/onboarding src/components/onboarding
 Deps: 2, 3
 Owns: src/app/onboarding/**, src/components/onboarding/**, tests/onboarding/wizard-ui.test.tsx
-Status: todo
+Status: doing (batch 3; branch: ow-s4)
 
 ### 5. First sign-in redirect and Redo setup
 Goal: a signed-in user with no onboarding row is sent to /onboarding once; Settings has "Redo setup".
@@ -146,4 +168,6 @@ Status: todo
 - 2026-11-12 Step 1 contract: answers are stored at dotted paths shaped like UserProfile (saveAnswer(db,u,"sleep.wake",v,next)). Days are "mon".."sun" strings in the profile; goals use 0-6 Mon..Sun, so apply maps them. Simplicity nits (Day alias, strftime constant) are left as they are.
 - inbox A2: add one onboarding_profile seed INSERT to tests/core/auth-migration.test.ts AC-1.4 and touch nothing else in that file. The batch 2 merge orchestrator does it before the full checks.
 - 2026-11-12 tests/planner/step5-fixes.test.ts AC-D2 is flaky: a 5 s timeout failed 1 of 3 solo runs. It was already there and is outside Owns, so it goes to the controller as a follow-up.
+- 2026-11-12 Batch 2 merged (7eccab3, 2cca6f4) plus the A2 seed (9379eb1); verify passed 1629/1629. The hook blocks `git branch -d ow-s2 ow-s3` (the kit did not create them), so they stay as merged local branches. The pre-push flake on step5-fixes AC-D2 blocks pushes; Q3 asks to raise its timeout.
+- 2026-11-12 Batch 3 = 2b ∥ 4 (disjoint Owns). The UI renders questions generically by input kind, so 2b's new exercise.unit question needs no UI change.
 - 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
