@@ -22,7 +22,7 @@ export default async function Page() {
     id: d.id,
     title: d.title,
     webUrl: d.web_url,
-    accountEmail: grantAccount.get(d.grant_id) ?? "",
+    accountEmail: (d.grant_id && grantAccount.get(d.grant_id)) || "",
     lastChecked: d.last_checked_at,
     status: d.status,
     pending: getReview(db, user.id, d.id).items.filter((i) => i.status === "pending").length,

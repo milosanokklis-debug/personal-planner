@@ -4,6 +4,8 @@ import { exportText, getFileMeta } from "@/lib/integrations/google/docs";
 import { HttpError } from "@/lib/integrations/http";
 import { extractDocument, type DocAgent } from "./extract";
 import { createDocAgent } from "./agent";
+import { runAutofillIfDue } from "./autofill";
+import { csvToText } from "./sheet";
 import { createExtraction, listDocuments, updateDocument } from "./store";
 
 export interface PollResult {
@@ -45,7 +47,7 @@ export async function pollDocuments(
   const checkedAt = opts.now.toISOString();
   let docs: ReturnType<typeof listDocuments> = [];
   try {
-    docs = listDocuments(db, userId).filter((d) => d.status !== "lost");
+    docs = listDocuments(db, userId).filter((d) => d.status !== "lost" && d.grant_id !== null && (d.kind === "doc" || d.kind === "sheet"));
     // Least recently changed first, so a budget cut-off leaves the freshest docs for the next poll.
     docs = [...docs].sort((a, b) => (a.modified_time ?? "").localeCompare(b.modified_time ?? ""));
   } catch {
@@ -72,7 +74,7 @@ export async function pollDocuments(
         r.skipped++;
         continue;
       }
-      const text = await exportText(db, userId, acc, d.file_id);
+      const text = d.kind === "sheet" ? csvToText(await exportText(db, userId, acc, d.file_id, "text/csv")) : await exportText(db, userId, acc, d.file_id);
       const hash = createHash("sha256").update(text).digest("hex");
       if (hash === d.content_hash) {
         updateDocument(db, userId, d.id, { modified_time: meta.modifiedTime, last_checked_at: checkedAt });
@@ -126,10 +128,15 @@ export async function pollDocuments(
 }
 
 /** Polls the user's documents with the production agent; never throws and never touches sync status. */
-export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}): Promise<void> {
+export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}, autofill?: { agent?: DocAgent }): Promise<void> {
   try {
     await pollDocuments(db, userId, { agent: createDocAgent(), now, ...budget });
   } catch {
     /* documents must never break a sync */
+  }
+  try {
+    await runAutofillIfDue(db, userId, now, { agent: autofill?.agent ?? createDocAgent() });
+  } catch {
+    /* autofill must never break a sync */
   }
 }
