@@ -10,7 +10,7 @@ import { upsertSourceTodo } from "@/lib/todos/store";
 import { applyExtraction, fallbackClassify } from "@/lib/triage";
 import { getEvent, setEventClass } from "@/lib/triage/actions";
 import { listNotes, upsertNote } from "@/lib/planner/notes";
-import { getTriage, upsertTriage } from "@/lib/triage/store";
+import { addRule, getTriage, upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
 
 // Calendar merge, no questions: the planner and triage decide by rule and leave a plan note instead of asking.
@@ -270,4 +270,50 @@ describe("calendar merge: follow-ups", () => {
     expect(listNotes(db, A).map((n) => n.ref)).toEqual([`event:${keep}`]);
     expect(String(noteFor(db, `event:${keep}`)?.note)).toMatch(/^Assumed fixed/);
   }, 30000);
+
+  it("AC-2.8d an earlier helpful soft drop is made even when a later soft commitment (after the deadline) would not help", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
+    const late = addSoft(db, "s3", "2026-02-07T00:45:00Z", "2026-02-07T01:45:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db)).toEqual([`event:${s2}`]);
+    expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
+    expect(noteFor(db, `event:${s1}`)?.note ?? "").not.toMatch(/^Dropped/);
+    expect(noteFor(db, `event:${late}`)?.note ?? "").not.toMatch(/^Dropped/);
+  }, 30000);
+
+  it("AC-2.8e a soft commitment whose drop cannot save any deadline is kept, with a Kept note", async () => {
+    const db = setup();
+    addAccount(db, A);
+    const s1 = addSoft(db, "s1", "2026-02-04T15:30:00Z", "2026-02-04T16:30:00Z");
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-risk", title: "Huge", dueAt: "2026-02-03T12:00:00.000Z", estimateMin: 900, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db)).toEqual([]);
+    expect(String(noteFor(db, `event:${s1}`)?.note)).toMatch(/^Kept: .*dropping this commitment would not help/);
+  }, 30000);
+
+  it("AC-2.9b a partial replan (opts.days) keeps existing overflow notes", async () => {
+    const db = setup();
+    addAccount(db, A);
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Small", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 30, area: "school" });
+    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.");
+    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.");
+    expect((await runPlanner(USER, ctx(db), { days: ["2026-02-03"] })).status).toBe("ok");
+    expect(listNotes(db, A).map((n) => n.ref).sort()).toEqual(["event:ev-gone", `todo:${todo}`]);
+  }, 30000);
+
+  it("AC-6.2c an explicit triage rule wins over a series member's answer", () => {
+    const db = setup();
+    addAccount(db, A);
+    const first = addEvent(db, A, { key: "a", title: "Stats Lab", start: "2026-02-04T19:00:00Z" });
+    setEventClass(db, A, getEvent(db, A, first)!, "noise");
+    const fresh = addEvent(db, A, { key: "n", title: "Stats Lab", start: "2026-02-11T19:00:00Z" });
+    addRule(db, A, { titleNorm: "Stats Lab", class: "essential", origin: "user" } as never);
+    fallbackClassify(db, A, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, fresh)?.class).toBe("essential");
+  });
 });
