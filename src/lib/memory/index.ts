@@ -18,7 +18,6 @@ export type MemoryResult = { ok: true; memory: Memory } | Fail;
 export type DecisionAction = "accept" | "reject" | "move";
 
 const MAX_CONTENT = 500;
-const MAX_PROPOSALS = 5;
 const KINDS = ["preference", "boundary", "decision"];
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const NOT_FOUND: Fail = { ok: false, error: "not-found" };
@@ -82,12 +81,8 @@ export function deleteMemory(db: Db, userId: string, id: string): Result {
   return r.changes ? { ok: true } : NOT_FOUND;
 }
 
-export function proposeMemories(db: Db, userId: string, items: MemoryInput[]): Result {
-  db.transaction(() => {
-    for (const i of items.slice(0, MAX_PROPOSALS)) {
-      if (validInput(i)) insert(db, userId, i, "agent", "proposed");
-    }
-  })();
+/** Free-form memories are no longer created; kept so callers need no change. */
+export function proposeMemories(_db: Db, _userId: string, _items: MemoryInput[]): Result {
   return { ok: true };
 }
 
@@ -164,24 +159,10 @@ export function recordSessionDecision(
     start = a;
     end = b;
   }
-  // repeating a decision that is already in effect changes nothing and adds no memory
   if (action === "accept" && s.locked === 1) return { ok: true };
   if (action === "move" && s.status === "moved" && s.start === start && s.end === end) return { ok: true };
-  const tz = userTimezone(db, userId);
-  const at = (iso: string) => `${formatWhen(iso, tz)} ${tz}`;
-  db.transaction(() => {
-    let content: string;
-    if (action === "accept") {
-      upd("locked = 1");
-      content = `Accepted "${s.title}" at ${at(s.start)}.`;
-    } else if (action === "reject") {
-      upd("status = 'skipped'");
-      content = `Rejected "${s.title}" planned for ${at(s.start)}.`;
-    } else {
-      upd(`"start" = ?, "end" = ?, status = 'moved', locked = 1`, start, end);
-      content = `Moved "${s.title}" from ${at(s.start)} to ${at(start)}.`;
-    }
-    insert(db, userId, { kind: "decision", content: content.slice(0, MAX_CONTENT) }, "user", "active");
-  })();
+  if (action === "accept") upd("locked = 1");
+  else if (action === "reject") upd("status = 'skipped'");
+  else upd(`"start" = ?, "end" = ?, status = 'moved', locked = 1`, start, end);
   return { ok: true };
 }

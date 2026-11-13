@@ -2,7 +2,6 @@ import { getDb } from "@/lib/db";
 import { requireApiUser } from "@/lib/auth/session";
 import { json, originOk } from "@/lib/auth/origin";
 import { readCappedBody } from "@/lib/planner/body";
-import { createMemory, formatWhen, userTimezone } from "@/lib/memory";
 import { randomUUID } from "node:crypto";
 
 import { DAY_MS as DAY, parseRange } from "../_time";
@@ -42,14 +41,10 @@ export async function POST(req: Request) {
     goalId = b.goal_id;
   }
   const id = randomUUID();
-  const tz = userTimezone(db, user.id);
-  const when = formatWhen(new Date(a).toISOString(), tz);
   db.transaction(() => {
     db.prepare(
       `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,?,'planned',1,'user')`,
     ).run(id, user.id, goalId, title, new Date(a).toISOString(), new Date(z).toISOString());
-    const m = createMemory(db, user.id, { kind: "decision", content: `Added ${title} on ${when} ${tz}` });
-    if (!m.ok) throw new Error(m.error);
   })();
   return json({ id }, 201);
 }

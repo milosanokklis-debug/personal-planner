@@ -1,5 +1,4 @@
 import type { Db } from "@/lib/db";
-import { createMemory } from "@/lib/memory";
 import { ANSWER_CLASS, getEvent, seriesEvents, setEventClass, skipAllLikeEvent, skipAllLikeSender } from "./actions";
 import { answerQuestion } from "./questions";
 
@@ -28,7 +27,6 @@ export function applyQuestionAnswer(
         }
       }
     } else if (q.ref_type === "email" && answer === "skip_all") skipAllLikeSender(db, userId, q.ref_id);
-    if (t && opts.saveMemory !== false) createMemory(db, userId, { kind: "preference", content: t });
     return done;
   })();
 }

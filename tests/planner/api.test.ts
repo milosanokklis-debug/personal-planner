@@ -25,7 +25,6 @@ const req = (path: string, method = "GET", body?: unknown, origin: string | null
     headers: { ...(origin ? { origin } : {}), "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 const iso = (offsetH: number) => new Date(Date.now() + offsetH * 3600_000).toISOString();
 const db = () => getDb();
@@ -38,8 +37,6 @@ const mkSession = (id: string, userId: string, extra: { start?: string; end?: st
       `INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source) VALUES(?,?,?,?,?,'planned',0,'agent')`,
     )
     .run(id, userId, "Gym", extra.start ?? iso(48), extra.end ?? iso(49));
-const mkMemory = (id: string, userId: string, content = "likes mornings") =>
-  db().prepare("INSERT INTO memories(id,user_id,kind,content) VALUES(?,?,'preference',?)").run(id, userId, content);
 
 beforeEach(() => {
   h.user = A;
@@ -52,20 +49,14 @@ beforeEach(() => {
 type Call = (origin?: string | null) => Promise<Response>;
 const routes = async () => {
   const s = await import("@/app/api/planner/sessions/route");
-  const m = await import("@/app/api/planner/memories/route");
-  const mid = await import("@/app/api/planner/memories/[id]/route");
   const b = await import("@/app/api/planner/boundaries/route");
   return {
     reads: [
       ["GET sessions", () => s.GET(req("/sessions"))],
-      ["GET memories", () => m.GET(req("/memories"))],
       ["GET boundaries", () => b.GET(req("/boundaries"))],
     ] as [string, Call][],
     writes: [
       ["POST sessions", (o) => s.POST(req("/sessions", "POST", { title: "t", start: iso(2), end: iso(3) }, o))],
-      ["POST memories", (o) => m.POST(req("/memories", "POST", { kind: "preference", content: "c" }, o))],
-      ["PATCH memories/id", (o) => mid.PATCH(req("/memories/x", "PATCH", { content: "c" }, o), ctx("x"))],
-      ["DELETE memories/id", (o) => mid.DELETE(req("/memories/x", "DELETE", undefined, o), ctx("x"))],
       ["PUT boundaries", (o) => b.PUT(req("/boundaries", "PUT", { sleepStart: "22:00" }, o))],
     ] as [string, Call][],
   };
@@ -100,27 +91,13 @@ describe("planner API auth (AC-5.1)", () => {
 });
 
 describe("planner API tenancy (AC-5.2)", () => {
-  it("AC-5.2 PATCH and DELETE of another user's memory return 404 and change nothing", async () => {
-    mkMemory("mb", "ub", "secret");
-    const before = row("SELECT * FROM memories WHERE id='mb'");
-    const { PATCH, DELETE } = await import("@/app/api/planner/memories/[id]/route");
-    expect((await PATCH(req("/memories/mb", "PATCH", { content: "x", pinned: true }), ctx("mb"))).status).toBe(404);
-    expect((await DELETE(req("/memories/mb", "DELETE"), ctx("mb"))).status).toBe(404);
-    expect(row("SELECT * FROM memories WHERE id='mb'")).toEqual(before);
-  });
-  it("AC-5.2 lists only the caller's sessions and memories", async () => {
+  it("AC-5.2 lists only the caller's sessions", async () => {
     mkSession("sa", "ua");
     mkSession("sb", "ub");
-    mkMemory("ma", "ua", "mine-text");
-    mkMemory("mb", "ub", "theirs-text");
     const s = await import("@/app/api/planner/sessions/route");
-    const m = await import("@/app/api/planner/memories/route");
     const st = JSON.stringify(await (await s.GET(req("/sessions"))).json());
     expect(st).toContain("sa");
     expect(st).not.toContain("sb");
-    const mt = JSON.stringify(await (await m.GET(req("/memories"))).json());
-    expect(mt).toContain("mine-text");
-    expect(mt).not.toContain("theirs-text");
   });
   it("AC-5.2 creating a session with another user's goal returns 404 or 400 and inserts nothing", async () => {
     db().prepare("INSERT INTO goals(id,user_id,kind,title) VALUES('gb','ub','gym','Gym')").run();
@@ -164,64 +141,10 @@ describe("planner API behavior (AC-5.3)", () => {
     expect(count("SELECT COUNT(*) n FROM planned_sessions")).toBe(0);
   });
 
-  it("AC-5.3 POST memories creates an active user memory; GET lists it", async () => {
-    const m = await import("@/app/api/planner/memories/route");
-    const res = await m.POST(req("/memories", "POST", { kind: "boundary", content: "No calls before 9" }));
-    expect(res.status).toBeLessThan(300);
-    expect(row("SELECT * FROM memories WHERE user_id='ua'")).toMatchObject({
-      kind: "boundary", content: "No calls before 9", source: "user", status: "active",
-    });
-    expect(JSON.stringify(await (await m.GET(req("/memories"))).json())).toContain("No calls before 9");
-  });
-  it.each([
-    ["over 500 chars", { kind: "preference", content: "x".repeat(501) }],
-    ["empty", { kind: "preference", content: "" }],
-    ["bad kind", { kind: "mood", content: "ok" }],
-  ])("AC-5.3 POST memories rejects %s with 400", async (_n, body) => {
-    const m = await import("@/app/api/planner/memories/route");
-    expect((await m.POST(req("/memories", "POST", body))).status).toBe(400);
-    expect(count("SELECT COUNT(*) n FROM memories")).toBe(0);
-  });
-  it("AC-5.3 PATCH memory edits content, kind and pin", async () => {
-    mkMemory("m1", "ua");
-    const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
-    const res = await PATCH(req("/memories/m1", "PATCH", { content: "new text", kind: "boundary", pinned: true }), ctx("m1"));
-    expect(res.status).toBeLessThan(300);
-    expect(row("SELECT * FROM memories WHERE id='m1'")).toMatchObject({ content: "new text", kind: "boundary", pinned: 1 });
-  });
-  it("AC-5.3 PATCH memory status accepts or rejects a proposal", async () => {
-    db().prepare("INSERT INTO memories(id,user_id,kind,content,source,status) VALUES('p1','ua','preference','p','agent','proposed')").run();
-    db().prepare("INSERT INTO memories(id,user_id,kind,content,source,status) VALUES('p2','ua','preference','q','agent','proposed')").run();
-    const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
-    expect((await PATCH(req("/memories/p1", "PATCH", { status: "active" }), ctx("p1"))).status).toBeLessThan(300);
-    expect((await PATCH(req("/memories/p2", "PATCH", { status: "rejected" }), ctx("p2"))).status).toBeLessThan(300);
-    expect(row("SELECT status FROM memories WHERE id='p1'")).toMatchObject({ status: "active" });
-    expect(row("SELECT status FROM memories WHERE id='p2'")).toMatchObject({ status: "rejected" });
-  });
-  it("AC-5.3 PATCH memory with status active on a non-proposed memory returns 409 not-proposed and changes nothing", async () => {
-    mkMemory("m1", "ua", "keep me");
-    const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
-    const res = await PATCH(req("/memories/m1", "PATCH", { content: "changed", pinned: true, status: "active" }), ctx("m1"));
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "not-proposed" });
-    expect(row("SELECT content, pinned FROM memories WHERE id='m1'")).toMatchObject({ content: "keep me", pinned: 0 });
-  });
-  it("AC-5.3 POST sessions also records one active user decision memory", async () => {
+  it("AC-5.3 POST sessions records no memory", async () => {
     const { POST } = await import("@/app/api/planner/sessions/route");
     expect((await POST(req("/sessions", "POST", { title: "Study", start: iso(2), end: iso(3) }))).status).toBe(201);
-    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua' AND kind='decision' AND source='user' AND status='active'")).toBe(1);
-  });
-  it("AC-5.3 PATCH memory with content over 500 returns 400 and keeps the old text", async () => {
-    mkMemory("m1", "ua", "keep me");
-    const { PATCH } = await import("@/app/api/planner/memories/[id]/route");
-    expect((await PATCH(req("/memories/m1", "PATCH", { content: "x".repeat(501) }), ctx("m1"))).status).toBe(400);
-    expect(row("SELECT content FROM memories WHERE id='m1'")).toMatchObject({ content: "keep me" });
-  });
-  it("AC-5.3 DELETE memory removes it", async () => {
-    mkMemory("m1", "ua");
-    const { DELETE } = await import("@/app/api/planner/memories/[id]/route");
-    expect((await DELETE(req("/memories/m1", "DELETE"), ctx("m1"))).status).toBeLessThan(300);
-    expect(count("SELECT COUNT(*) n FROM memories")).toBe(0);
+    expect(count("SELECT COUNT(*) n FROM memories WHERE user_id='ua'")).toBe(0);
   });
 
   it("AC-5.3 GET boundaries returns defaults when unset", async () => {

@@ -202,14 +202,11 @@ describe("doc review", () => {
     expect(res.status).toBe(403);
   });
 
-  it("AC-5.6 accepting profile_fact proposes one preference memory", () => {
+  it("AC-5.6 accepting profile_fact adds no memory", () => {
     const d = setup();
     const items = extract("u1", d.id, [{ key: "p", kind: "profile_fact", payload: { text: "Prefers mornings" } }]);
     decide(getDb(), "u1", d.id, [acc(items[0].id)]);
     const m = all("SELECT * FROM memories WHERE user_id='u1'");
-    expect(m).toHaveLength(1);
-    expect(m[0].kind).toBe("preference");
-    expect(m[0].status).toBe("proposed");
-    expect(String(m[0].content)).toContain("Prefers mornings");
+    expect(m).toHaveLength(0);
   });
 });

@@ -50,6 +50,14 @@ const mem = (db: Db, userId: string) =>
     id: string; kind: string; content: string; pinned: number; source: string; status: string;
   }[];
 
+// proposeMemories is a no-op now; tests that need proposed rows insert them directly.
+const seedProposals = (db: Db, userId: string, items: { kind: string; content: string }[]) => {
+  for (const i of items)
+    db.prepare("INSERT INTO memories(id,user_id,kind,content,source,status) VALUES(?,?,?,?,'agent','proposed')").run(
+      `p-${Math.random().toString(36).slice(2)}`, userId, i.kind, i.content,
+    );
+};
+
 // Results are `{ ok: true, ... } | { ok: false, error }`; createMemory returns `{ ok: true, memory }`.
 const idOf = (r: unknown): string => (r as { memory: { id: string } }).memory.id;
 
@@ -102,32 +110,16 @@ describe("planner memory library", () => {
     expect(mem(db, A)[0].content).toBe("x".repeat(500));
   });
 
-  it("AC-1.3 proposals are source=agent status=proposed, at most 5 per call", () => {
+  it("AC-1.3 proposeMemories is a no-op that returns ok", () => {
     const db = setup();
     const many = Array.from({ length: 8 }, (_, i) => ({ kind: "preference" as const, content: `p${i}` }));
-    expect(proposeMemories(db, A, many)).toMatchObject({ ok: true });
-    const rows = mem(db, A);
-    expect(rows).toHaveLength(5);
-    expect(rows.every((m) => m.source === "agent" && m.status === "proposed")).toBe(true);
-    expect(mem(db, B)).toHaveLength(0);
-    expect(rows.map((m) => m.content).sort()).toEqual(["p0", "p1", "p2", "p3", "p4"]);
-    const more = Array.from({ length: 5 }, (_, i) => ({ kind: "preference" as const, content: `q${i}` }));
-    expect(proposeMemories(db, A, more)).toMatchObject({ ok: true });
-    expect(mem(db, A)).toHaveLength(10);
-  });
-
-  it("AC-1.3 a proposed item over 500 chars is never inserted", () => {
-    const db = setup();
-    proposeMemories(db, A, [
-      { kind: "preference", content: "ok" },
-      { kind: "preference", content: "z".repeat(501) },
-    ]);
-    expect(mem(db, A).map((m) => m.content)).toEqual(["ok"]);
+    expect(proposeMemories(db, A, many)).toEqual({ ok: true });
+    expect(mem(db, A)).toHaveLength(0);
   });
 
   it("AC-1.3 accept sets active, reject sets rejected, other users' proposals are refused", () => {
     const db = setup();
-    proposeMemories(db, A, [{ kind: "preference", content: "keep" }, { kind: "boundary", content: "drop" }]);
+    seedProposals(db, A, [{ kind: "preference", content: "keep" }, { kind: "boundary", content: "drop" }]);
     const [keepRow, dropRow] = ["keep", "drop"].map((c) => mem(db, A).find((m) => m.content === c));
     expect(keepRow).toBeDefined();
     expect(dropRow).toBeDefined();
@@ -149,7 +141,7 @@ describe("planner memory library", () => {
     const pinned = createMemory(db, A, { kind: "boundary", content: "pinned" });
     expect(pinned).toMatchObject({ ok: true });
     pinMemory(db, A, idOf(pinned), true);
-    proposeMemories(db, A, [{ kind: "decision", content: "proposed" }, { kind: "decision", content: "rejected" }]);
+    seedProposals(db, A, [{ kind: "decision", content: "proposed" }, { kind: "decision", content: "rejected" }]);
     const rej = mem(db, A).find((m) => m.content === "rejected");
     expect(rej).toBeDefined();
     rejectProposal(db, A, rej!.id);
@@ -168,7 +160,7 @@ describe("planner memory library", () => {
     mk("u3");
     pinMemory(db, A, first, true);
     pinMemory(db, A, last, true);
-    proposeMemories(db, A, [{ kind: "decision", content: "prop-pinned" }, { kind: "decision", content: "rej-pinned" }]);
+    seedProposals(db, A, [{ kind: "decision", content: "prop-pinned" }, { kind: "decision", content: "rej-pinned" }]);
     const prop = mem(db, A).find((m) => m.content === "prop-pinned")!;
     const rej = mem(db, A).find((m) => m.content === "rej-pinned")!;
     rejectProposal(db, A, rej.id);
@@ -177,40 +169,29 @@ describe("planner memory library", () => {
     expect(listContextMemories(db, A).map((m) => m.content)).toEqual(["pin-first", "pin-last", "u1", "u2", "u3"]);
   });
 
-  it("AC-1.4 accept locks the session and records one active user decision memory", () => {
+  it("AC-1.4 accept locks the session and records no memory", () => {
     const db = setup();
     mkSession(db, A, "s1");
     expect(recordSessionDecision(db, A, "s1", "accept")).toMatchObject({ ok: true });
     expect(session(db, "s1")).toMatchObject({ locked: 1, status: "planned" });
-    const rows = mem(db, A);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "decision", source: "user", status: "active" });
-    expect(rows[0].content).toContain("Gym");
+    expect(mem(db, A)).toHaveLength(0);
   });
 
-  it("AC-1.4 reject marks the session skipped with one decision memory", () => {
+  it("AC-1.4 reject marks the session skipped and records no memory", () => {
     const db = setup();
     mkSession(db, A, "s1");
     expect(recordSessionDecision(db, A, "s1", "reject")).toMatchObject({ ok: true });
     expect(session(db, "s1").status).toBe("skipped");
-    const rows = mem(db, A);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "decision", source: "user", status: "active" });
-    expect(rows[0].content).toContain("Gym");
-    expect(rows[0].content.length).toBeGreaterThan(10);
+    expect(mem(db, A)).toHaveLength(0);
   });
 
-  it("AC-1.4 move sets new times, status moved, locked, and one decision memory", () => {
+  it("AC-1.4 move sets new times, status moved, locked, and records no memory", () => {
     const db = setup();
     mkSession(db, A, "s1");
     const times = { start: "2026-03-03T15:00:00.000Z", end: "2026-03-03T16:00:00.000Z" };
     expect(recordSessionDecision(db, A, "s1", "move", times)).toMatchObject({ ok: true });
     expect(session(db, "s1")).toEqual({ status: "moved", locked: 1, ...times });
-    const rows = mem(db, A);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "decision", source: "user", status: "active" });
-    expect(rows[0].content).toContain("Gym");
-    expect(rows[0].content.length).toBeGreaterThan(10);
+    expect(mem(db, A)).toHaveLength(0);
   });
 
   it("AC-1.4 another user's or unknown session is refused with not-found and no changes", () => {
