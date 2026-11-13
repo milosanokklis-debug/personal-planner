@@ -18,10 +18,13 @@ export interface DocGrant {
   updated_at: string;
 }
 
+export type DocumentKind = "doc" | "sheet" | "upload" | "autofill";
+
 export interface DocumentRow {
   id: string;
   user_id: string;
-  grant_id: string;
+  grant_id: string | null;
+  kind: DocumentKind;
   file_id: string;
   title: string;
   web_url: string | null;

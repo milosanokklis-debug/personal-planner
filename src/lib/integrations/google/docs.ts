@@ -39,8 +39,8 @@ export async function getFileMeta(db: Db, userId: string, accountId: string, fil
   return (await (await docsFetch(db, userId, accountId, url)).json()) as DriveFileMeta;
 }
 
-export async function exportText(db: Db, userId: string, accountId: string, fileId: string): Promise<string> {
-  const url = new URL(`${DRIVE}/${encodeURIComponent(fileId)}/export?mimeType=text/plain`);
+export async function exportText(db: Db, userId: string, accountId: string, fileId: string, mimeType = "text/plain"): Promise<string> {
+  const url = new URL(`${DRIVE}/${encodeURIComponent(fileId)}/export?mimeType=${mimeType}`);
   const res = await docsFetch(db, userId, accountId, url);
   const reader = res.body?.getReader();
   if (!reader) return "";

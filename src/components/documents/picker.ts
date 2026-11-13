@@ -66,7 +66,7 @@ export async function openPicker(opts: {
 }): Promise<void> {
   await loadPicker();
   const g = (window as unknown as W).google!.picker;
-  const view = new g.DocsView(g.ViewId.DOCUMENTS).setMimeTypes("application/vnd.google-apps.document");
+  const view = new g.DocsView(g.ViewId.DOCUMENTS).setMimeTypes("application/vnd.google-apps.document,application/vnd.google-apps.spreadsheet");
   if (opts.fileId) view.setFileIds(opts.fileId);
   const picker = new g.PickerBuilder()
     .addView(view)
