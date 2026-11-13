@@ -148,7 +148,8 @@ Each wizard answer maps to one goal row, keyed `job:<index>`, `hobby:<name>`, `o
 
 | Answer | Goal kind | Details |
 |---|---|---|
-| job | `job` | One `shift` constraint. `days` map to numbers Mon=0 .. Sun=6 (unknown names dropped). `from`/`to` are `start`/`end` widened by the one-way `commuteMin` on each side (clamped to 00:00-23:59). Remote jobs get no commute. A note records the commute when it is non-zero. |
+| job | `job` | One `shift` constraint. `days` map to numbers Mon=0 .. Sun=6 (unknown names dropped). `from`/`to` are `start`/`end` widened by the one-way `commuteMin` on each side (clamped to 00:00-23:59). Remote jobs get no commute. A hybrid job widens the shift by the commute only on `inPersonDays` (other days keep the plain shift as a second `shift` constraint). A remote job with `schedule: "async"` gets no shift; its weekly hours go in `notes`. A rigid remote job keeps its shift. A note records the commute when it is non-zero. |
+| school class | `other` | Title `Class: <name>`, one `shift` constraint on the class `days`, `start`, `end`. Keyed `class:<index>:<name>`; idempotent like jobs. |
 | hobby | `personal` | `frequency` `"<perWeek>x/week"`, `duration_min` = minutes. |
 | obligation | `work` | Same as hobby. |
 | goal, `long_term` | `personal` | Sessions per week from the estimate (1-14); `"weekly"` for 1, else `"Nx/week"`; `duration_min` = session minutes. |
@@ -166,7 +167,9 @@ Redo and ids:
 
 A calendar with `purpose: "ignore"` is set `included=0` and its `sync_token` cleared. Other purposes and `notes` are stored in the profile only; apply does nothing with them.
 
-Not applied by `applyOnboarding`: `school`, `exercise.kind`, `jobs[].schedule`, `jobs[].inPersonDays`, `jobs[].mode` (except remote meaning no commute).
+Not applied by `applyOnboarding`: `exercise.kind`.
+
+Skipping: every question except review can be skipped; a skip saves `null` and apply keeps the defaults for it.
 
 ## Screenshots
 

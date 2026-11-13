@@ -64,12 +64,28 @@ function schedule(e: Estimate, deadline?: string): { frequency: string; duration
 function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<string, Partial<GoalInput>> {
   const out: Record<string, Partial<GoalInput>> = {};
   (p.jobs ?? []).forEach((j, i) => {
+    const days = dayNums(j.days);
     const commute = j.mode === "remote" ? 0 : (j.commuteMin ?? 0);
+    const widen = (ds: number[], m: number) => ({ type: "shift" as const, days: ds, from: toTime(toMin(j.start) - m), to: toTime(toMin(j.end) + m) });
+    const inPerson = j.mode === "hybrid" && j.inPersonDays ? dayNums(j.inPersonDays) : days;
+    const far = days.filter((d) => inPerson.includes(d));
+    const near = days.filter((d) => !inPerson.includes(d));
+    const constraints = [];
+    if (far.length) constraints.push(widen(far, commute));
+    if (near.length) constraints.push(widen(near, 0));
+    const async = j.mode === "remote" && j.schedule === "async";
     out[`job:${i}`] = {
       kind: "job",
       title: j.name,
-      notes: commute ? `Shift widened by a ${commute} min commute each way.` : null,
-      constraints: [{ type: "shift", days: dayNums(j.days), from: toTime(toMin(j.start) - commute), to: toTime(toMin(j.end) + commute) }],
+      notes: async ? `Flexible hours, about ${(toMin(j.end) - toMin(j.start)) / 60} h on ${j.days.join(", ")}.` : commute ? `Shift widened by a ${commute} min commute each way.` : null,
+      constraints: async ? [] : constraints,
+    };
+  });
+  (p.school?.classes ?? []).forEach((c, i) => {
+    out[`class:${i}:${c.name}`] = {
+      kind: "other",
+      title: `Class: ${c.name}`,
+      constraints: [{ type: "shift", days: dayNums(c.days), from: c.start, to: c.end }],
     };
   });
   for (const h of p.hobbies ?? [])

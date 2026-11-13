@@ -67,7 +67,7 @@ export function CalendarsStep() {
         </form>
       </div>
       {msg && (
-        <p role="status" className={msg.ok ? "text-body text-success" : "text-body text-danger"}>
+        <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-body text-success" : "text-body text-danger"}>
           {msg.text}
         </p>
       )}

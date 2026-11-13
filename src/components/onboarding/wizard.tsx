@@ -129,7 +129,7 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
           </div>
           <p className="-mt-3 text-body text-muted">{pct}% done</p>
           <CardHeader>
-            <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
+            <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {q.prompt}
             </h1>
             {prefill?.guessed && (

@@ -24,7 +24,7 @@ export type Question = {
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 const opts = (...v: string[]): QuestionOption[] => v.map((value) => ({ value, label: value.replace(/_/g, " ") }));
-const q = (id: string, kind: QuestionKind, prompt: string, extra: Partial<Question> = {}): Question => ({ id, kind, prompt, ...extra });
+const q = (id: string, kind: QuestionKind, prompt: string, extra: Partial<Question> = {}): Question => ({ id, kind, prompt, skippable: kind !== "review", ...extra });
 
 /** Static questions by id. */
 export const QUESTIONS: Record<string, Question> = Object.fromEntries(

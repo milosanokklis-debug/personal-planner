@@ -27,7 +27,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     const stored = findQuestion(currentStep, ctx);
     if (stored && (prevQuestion(answers, ctx, currentStep) || nextQuestion({}, ctx)?.id === currentStep)) question = stored;
   }
-  const summary = question.kind === "review" ? buildSummary(answers) : undefined;
+  const summary = question.kind === "review" ? buildSummary(answers, { calendarNames: Object.fromEntries(ctx.calendars.map((c) => [c.id, c.name ?? "Untitled calendar"])) }) : undefined;
   return (
     <Wizard
       key={question.id}

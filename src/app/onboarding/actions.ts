@@ -93,8 +93,8 @@ export async function back(questionId: string): Promise<void> {
 export async function skip(questionId: string): Promise<{ error?: string }> {
   const { db, uid, ctx, question } = await setup(questionId);
   if (!question?.skippable || question.kind === "review") return { error: "This question can't be skipped" };
-  // calendars/list kinds count as answered only when an array
-  store(db, uid, ctx, question, question.kind === "calendars" || question.kind === "list" ? [] : null);
+  // calendars count as answered only when an array
+  store(db, uid, ctx, question, question.kind === "calendars" ? [] : null);
   return {};
 }
 

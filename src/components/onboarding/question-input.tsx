@@ -11,7 +11,7 @@ type Props = {
   question: Question;
   value: unknown;
   onChange: (v: unknown) => void;
-  invalid: boolean;
+  invalid?: boolean;
   describedBy?: string;
 };
 
@@ -27,7 +27,7 @@ const chip = (on: boolean) =>
 
 export function QuestionInput({ question, value, onChange, invalid, describedBy }: Props) {
   const id = useId();
-  const common = { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy, className: cn("h-11", EDGE) };
+  const common = { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy, className: cn("h-11 focus-visible:ring-3 focus-visible:ring-ring", EDGE) };
 
   switch (question.kind) {
     case "time":
@@ -52,7 +52,7 @@ export function QuestionInput({ question, value, onChange, invalid, describedBy 
           options={(question.options ?? []).map((o) => ({ value: o.value as unknown, label: cap(o.label) }))}
           value={value}
           onChange={onChange}
-          invalid={invalid}
+          invalid={!!invalid}
           describedBy={describedBy}
           className="flex flex-wrap gap-2"
         />
@@ -88,14 +88,14 @@ export function QuestionInput({ question, value, onChange, invalid, describedBy 
           ]}
           value={value}
           onChange={onChange}
-          invalid={invalid}
+          invalid={!!invalid}
           describedBy={describedBy}
           className="flex gap-2"
           chipClassName="flex-1"
         />
       );
     case "list":
-      return <ListEditor question={question} value={value} onChange={onChange} invalid={invalid} describedBy={describedBy} />;
+      return <ListEditor question={question} value={value} onChange={onChange} invalid={!!invalid} describedBy={describedBy} />;
     default:
       return <Input {...common} type="text" aria-label={question.prompt} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
   }

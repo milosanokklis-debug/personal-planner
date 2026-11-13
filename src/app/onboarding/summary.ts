@@ -3,6 +3,8 @@ const META_KEYS = new Set(["version", "status", "completedAt"]);
 
 /** Labels for dot paths where the default humanised path reads badly. */
 const LABELS: Record<string, string> = {
+  has_job: "Has a job",
+  "school.enrolled": "In school",
   "sleep.wake": "Wake time",
   "sleep.bed": "Bedtime",
 };
@@ -40,15 +42,43 @@ const itemName = (item: unknown): string | null => {
   return null;
 };
 
-const walk = (path: string, value: unknown, out: SummaryLine[]): void => {
+export type SummaryOptions = { calendarNames?: Record<string, string> };
+
+const times = (o: Record<string, unknown>) => (o.start && o.end ? `${o.start}-${o.end}` : null);
+const list = (v: unknown) => (Array.isArray(v) && v.length ? v.join(", ") : null);
+const join = (parts: unknown[]) => parts.filter((x) => typeof x === "string" && x).join(", ");
+
+/** One readable string for an item of a list answer, or null to fall back to its name. */
+const detail = (path: string, it: Record<string, unknown>, names: Record<string, string>): string | null => {
+  const name = scalar(it.name) ?? scalar(it.title) ?? "";
+  const per = (n: unknown, m: unknown) => join([`${n}x per week`, `${m} min`]);
+  switch (path) {
+    case "calendars":
+      return `${names[String(it.calendarId)] ?? "Calendar"}: ${scalar(it.purpose) ?? ""}`;
+    case "jobs":
+      return `${name} (${join([String(it.mode ?? "").replace(/_/g, " "), list(it.days), times(it), it.commuteMin ? `${it.commuteMin} min commute` : null])})`;
+    case "school.classes":
+      return `${name} (${join([list(it.days), times(it)])})`;
+    case "hobbies":
+    case "obligations":
+      return `${name} (${per(it.perWeek, it.minutes)})`;
+    case "goals":
+      return `${name} (${join([String(it.kind ?? "").replace(/_/g, " "), it.deadline ? `by ${it.deadline}` : null, it.estimateHours ? `${it.estimateHours} h` : null])})`;
+  }
+  return null;
+};
+
+const walk = (path: string, value: unknown, out: SummaryLine[], names: Record<string, string>): void => {
   if (value === null || value === undefined) return;
   if (Array.isArray(value)) {
-    const names = value.map(itemName).filter((s): s is string => s !== null);
-    if (names.length > 0) out.push({ label: LABELS[path] ?? pathLabel(path), value: names.join(", ") });
+    const items = value
+      .map((it) => (isPlainObject(it) ? detail(path, it, names) : null) ?? itemName(it))
+      .filter((s): s is string => s !== null);
+    if (items.length > 0) out.push({ label: LABELS[path] ?? pathLabel(path), value: items.join("; ") });
     return;
   }
   if (isPlainObject(value)) {
-    for (const [key, child] of Object.entries(value)) walk(`${path}.${key}`, child, out);
+    for (const [key, child] of Object.entries(value)) walk(`${path}.${key}`, child, out, names);
     return;
   }
   const text = scalar(value);
@@ -56,11 +86,11 @@ const walk = (path: string, value: unknown, out: SummaryLine[]): void => {
 };
 
 /** Flattens the saved profile answers into label/value lines for the review screen. */
-export function buildSummary(answers: Record<string, unknown>): SummaryLine[] {
+export function buildSummary(answers: Record<string, unknown>, opts: SummaryOptions = {}): SummaryLine[] {
   const out: SummaryLine[] = [];
   for (const [key, value] of Object.entries(answers)) {
     if (META_KEYS.has(key)) continue;
-    walk(key, value, out);
+    walk(key, value, out, opts.calendarNames ?? {});
   }
   return out;
 }

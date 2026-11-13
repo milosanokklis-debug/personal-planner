@@ -14,7 +14,7 @@ function isAnswered(q: Question, a: Answers): boolean {
   if (q.id === "review") return v === true;
   if (q.id === "calendars") return Array.isArray(v);
   if (q.id === "exercise.unit") return v !== undefined || get(a, "exercise.perWeek") !== undefined;
-  if (/^jobs\.\d+\.mode$/.test(q.id)) return validate(q, v) === null;
+  if (/^jobs\.\d+\.mode$/.test(q.id)) return v === null || validate(q, v) === null;
   return v !== undefined;
 }
 
