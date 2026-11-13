@@ -30,7 +30,7 @@ export const OB_PALETTE = [
 
 /** Stable obligation slot: title hash plus a trailing-number offset so "Job1"/"Job2"/"Job 1"/"Job 2" differ. */
 const obSlot = (typeId: string): number => {
-  const n = /(\d+)$/.exec(typeId);
+  const n = /(\d)$/.exec(typeId);
   return (sourceColorIndex(typeId, OB_PALETTE.length) + 2 * (n ? Number(n[1]) : 0)) % OB_PALETTE.length;
 };
 
@@ -57,7 +57,7 @@ export const swatchFill = (typeId: string): string => (isQuiet(typeId) ? "#cbd0d
 export const typeTone = (typeId: string): { fill: string; text: string; className: string } => {
   if (isQuiet(typeId)) return QUIET;
   if (typeId === "event") return EVENT_TONE;
-  if (typeId.startsWith("ob:") && !(typeId in FIXED_SLOT)) return OB_PALETTE[obSlot(typeId)];
+  if (typeId.startsWith("ob:")) return OB_PALETTE[obSlot(typeId)];
   const slot = FIXED_SLOT[typeId] ?? sourceColorIndex(typeId, CAL_PALETTE.length);
   return CAL_PALETTE[slot];
 };
