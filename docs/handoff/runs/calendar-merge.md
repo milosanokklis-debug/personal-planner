@@ -174,7 +174,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/core
 Deps: 5, 6, 7
 Owns: src/components/calendar/**, src/app/(app)/calendar/**, tests/calendar-merge/calendar-edit.test.tsx, tests/core/calendar-*
-Status: doing
+Status: done
 
 ## Batches
 - Batch 1: step 1. Batch 2: step 2. Batch 3: step 3. Batch 4: step 4. Batch 5: steps 5, 6, 7 (disjoint Owns, worktrees). Batch 6: step 8 (designer for visuals).
@@ -203,3 +203,9 @@ Status: doing
 - Batch 5 merge 4aeda48: no conflicts; verify.sh pass (1824 tests), tsc clean. Onboarding apply never writes calendars.included (check ok). 9 run worktrees removed. Branches worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 merged but NOT deleted (hook: owner-only deletion) — leftover for the owner/controller.
 - Step 5 independent verifier VERDICT PASS at 4aeda48. For Finish: PATCH should refuse non-planned rows like DELETE does (edit.ts:18); PATCH past-time check consistent with POST (route.ts:31); tests for DELETE 409, PATCH title, logged calendar-write failure, skipped-at-write order. Decided: deleting a user-edited (source='user') planner block removes it without a tombstone — intended (user owns it; the planner may place the goal elsewhere). Tombstone query also catches memory-rejected rows, but recordSessionDecision has no callers — fine.
 - Steps 5, 6, 7 done. Step 8 dispatched (base 4aeda48 + run commit).
+- Step 8 done: red de16a68, green 21967f7, verify pass (1837). Question-stack tests removed from tests/judgment/finish-day-questions and questions-ui (outside step Owns, question-only) — accepted. "Weekly minutes" maps to goal duration_min + frequency weekly; re-plan after goal save via POST /api/runs. First plan via ensureFirstPlan (once, agent_runs check). Not done (Finish candidates): DST unit test for edit-time.ts, rendered 390/1280 check, delete undo (out of scope), hex colours in tone.ts (pinned by tests, out of scope).
+
+## Handoff
+- Next: Finish (whole-branch review + full checks + fixes from the "For Finish" lines above), then kit-code:verifier over c9c600e..HEAD, then report state=done and send `sup calendar-merge DONE`.
+- Branch sup-calendar-merge in worktree gallant-villani-c2cb23. Merged-but-undeleted branches: worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 (owner-only deletion).
+- Pickup: `/kit-core:supervise calendar-merge`
