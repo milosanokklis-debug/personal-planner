@@ -171,7 +171,17 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
       ...frame.input,
       frozen: [
         ...frame.input.frozen,
-        ...edited.map((s) => ({ category: (s.category ?? "task") as SessionCategory, title: s.title, start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}` })),
+        ...edited.map((s) => {
+          let credits: { ref: string; minutes: number }[] | undefined;
+          try {
+            const items = s.items ? (JSON.parse(s.items) as { ref?: string; minutes?: number }[]) : [];
+            const c = items.filter((i) => typeof i.ref === "string" && typeof i.minutes === "number").map((i) => ({ ref: i.ref as string, minutes: i.minutes as number }));
+            if (c.length) credits = c;
+          } catch {
+            /* unreadable items: credit the whole block to its first to-do */
+          }
+          return { category: (s.category ?? "task") as SessionCategory, title: s.title, start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}`, ...(credits ? { credits } : {}) };
+        }),
       ],
     });
     if (!re.errors.length) finalBlocks = re.result.blocks;

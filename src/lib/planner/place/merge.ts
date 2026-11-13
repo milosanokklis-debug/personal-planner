@@ -3,7 +3,7 @@ import type { Interval } from "../slots";
 import { MIN, freeAfterMin } from "./overflow";
 import type { PlaceInput, PlacedBlock } from "./types";
 
-export const MAX_MERGED_MIN = 180;
+const MAX_MERGED_MIN = 180;
 
 const ms = (iso: string) => Date.parse(iso);
 const len = (b: PlacedBlock) => (ms(b.end) - ms(b.start)) / MIN;

@@ -161,7 +161,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
     } else if (g.deadline || g.frequency || g.kind === "homework") {
       let weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
-      if (g.duration_min) weekly = Math.min(weekly, g.duration_min); // never more per week than the remaining estimate
+      if (g.duration_min && !g.frequency) weekly = Math.min(weekly, g.duration_min); // never more per week than the remaining estimate
       projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) ? g.deadline : undefined, weeklyMinMin: prorate(weekly), area: g.kind === "homework" ? "school" : undefined });
     }
   }

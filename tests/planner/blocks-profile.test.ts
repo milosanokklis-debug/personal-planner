@@ -21,7 +21,6 @@ beforeEach(() => {
 const TZ = "America/New_York";
 const A = "u-profile";
 const NOW = new Date("2026-02-02T09:00:00.000Z"); // Monday 04:00 New York
-const DAY1 = "2026-02-02";
 const L = (date: string, time: string) => zonedToUtc(date, time, TZ);
 const ms = (iso: string) => Date.parse(iso);
 const mins = (b: { start: string; end: string }) => (ms(b.end) - ms(b.start)) / 60000;
@@ -68,6 +67,17 @@ describe("AC-4.2 far-off homework goal", () => {
     const r = place(input);
     const total = r.blocks.filter((b) => b.ref === ref).reduce((s, b) => s + mins(b), 0);
     expect(total).toBeGreaterThanOrEqual(proj!.weeklyMinMin!);
+  });
+});
+
+describe("goal weekly minutes", () => {
+  it("a 45 min x3/week goal keeps 135 weekly minutes (duration is per session)", () => {
+    const db = setup();
+    const deadline = new Date(NOW.getTime() + 30 * 86400000).toISOString();
+    const g = createGoal(db, A, { kind: "homework", title: "Reading", deadline, duration_min: 45, frequency: "3x/week" } as never);
+    const proj = frame(db).projects.find((p) => p.ref === `goal:${g.id}`);
+    expect(proj).toBeDefined();
+    expect(proj!.weeklyMinMin).toBeGreaterThanOrEqual(135);
   });
 });
 

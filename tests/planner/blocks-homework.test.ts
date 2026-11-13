@@ -9,7 +9,7 @@ const ms = (iso: string) => Date.parse(iso);
 const mins = (b: PlacedBlock) => (ms(b.end) - ms(b.start)) / 60000;
 
 type Item = { ref: string; title: string; minutes: number };
-const itemsOf = (b: PlacedBlock): Item[] => ((b as PlacedBlock & { items?: Item[] }).items ?? []);
+const itemsOf = (b: PlacedBlock): Item[] => (b.items ?? []);
 
 function mk(days: number, over: Partial<PlaceInput> = {}, start = "2026-03-02"): PlaceInput {
   return {

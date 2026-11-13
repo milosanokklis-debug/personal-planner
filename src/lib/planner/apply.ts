@@ -33,6 +33,7 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
   for (const s of a.existing) pool.set(key(s), [...(pool.get(key(s)) ?? []), s.id]);
   const kept = new Set<string>();
   const replaceableIds = new Set(a.replaceable.map((s) => s.id));
+  const stamp = new Map(a.replaceable.map((s) => [s.id, s.updated_at]));
   const insert = db.prepare(
     `INSERT INTO planned_sessions(id,user_id,goal_id,title,"start","end",status,locked,source,category,todo_id,items,block_key) VALUES(?,?,?,?,?,?,'planned',0,'deterministic',?,?,?,?)`,
   );
@@ -40,7 +41,7 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
     `DELETE FROM planned_sessions WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND status = 'planned' AND updated_at = ?`,
   );
   const refresh = db.prepare(
-    `UPDATE planned_sessions SET items = ?, block_key = ? WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic')`,
+    `UPDATE planned_sessions SET items = ?, block_key = ? WHERE id = ? AND user_id = ? AND locked = 0 AND source IN ('agent','deterministic') AND updated_at = ?`,
   );
   const unlink = db.prepare("UPDATE todos SET session_id = NULL WHERE id = ? AND user_id = ? AND session_id = ?");
   let added = 0;
@@ -73,7 +74,7 @@ export function applyPlacement(db: Db, userId: string, a: ApplyInput): ApplyResu
       if (hit !== undefined) {
         pool.set(k, ids.filter((id) => id !== hit));
         kept.add(hit);
-        if (replaceableIds.has(hit) && refresh.run(b.items?.length ? JSON.stringify(b.items) : null, b.blockKey ?? null, hit, userId).changes) {
+        if (replaceableIds.has(hit) && refresh.run(b.items?.length ? JSON.stringify(b.items) : null, b.blockKey ?? null, hit, userId, stamp.get(hit)).changes) {
           const refs = new Set((b.items ?? []).map((i) => i.ref));
           const stale = (db.prepare("SELECT id FROM todos WHERE user_id = ? AND session_id = ?").all(userId, hit) as { id: string }[]).filter((t) => !refs.has(t.id));
           for (const t of stale) unlink.run(t.id, userId, hit);
