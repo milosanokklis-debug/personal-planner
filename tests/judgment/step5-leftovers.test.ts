@@ -9,6 +9,10 @@ import { addUser, loadEvents, seedWeek } from "../fixtures/judgment/week";
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
 afterEach(() => { vi.useRealTimers(); });
 
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
+
 const A = "u-a";
 type Db = ReturnType<typeof openDb>;
 function fresh(): Db {

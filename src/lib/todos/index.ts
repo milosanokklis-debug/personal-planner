@@ -40,7 +40,7 @@ const validDay = (iso: string | null | undefined): string | null => {
 };
 
 /** True when an unscheduled to-do belongs to ET day `day`: due_at, else due (noon-ish), else creation. Never throws. */
-function unscheduledBelongsToDay(t: { due_at: string | null; due: string | null; created_at: string }, day: string): boolean {
+export function unscheduledBelongsToDay(t: { due_at: string | null; due: string | null; created_at: string }, day: string): boolean {
   return unscheduledDay(t) === day;
 }
 

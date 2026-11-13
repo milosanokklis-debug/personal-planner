@@ -5,7 +5,7 @@ process.env.APP_URL = "https://planner.example.com";
 process.env.ALLOWED_EMAILS = "u1@x.test";
 
 import { createHash } from "node:crypto";
-import { cleanup } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyActions } from "@/lib/agent/assistant/actions";
 import { getDb, migrate } from "@/lib/db";

@@ -33,6 +33,7 @@ const U = "u1";
 const Chat = AssistantChat as unknown as React.ComponentType<Record<string, unknown>>;
 const info = (o: Record<string, unknown> = {}) => ({ backend: "api", cliAsks: 0, monthSpendUsd: 0, model: "haiku", ...o });
 const future = (hrs: number) => new Date(Date.now() + hrs * 3_600_000).toISOString();
+const PLAN = [{ id: "s1", title: "Deep work", start: future(24), end: future(26), status: "planned" }];
 
 type Handler = (url: string, init?: RequestInit) => { status: number; body: unknown } | Promise<Response>;
 function mockFetch(handler: Handler = () => ({ status: 200, body: {} })) {
@@ -277,17 +278,20 @@ describe("R6 answer_question text creates a preference memory", () => {
       }),
     );
 
-  it("R6 event-ref skip_all: action and REST paths leave the same triage state and rules", async () => {
+  it("R6 event-ref skip_all: model path rejects and writes nothing; REST button path still applies", async () => {
     addEventQuestion("qe1", "e1", "Standup");
     const { applyActions } = await import("@/lib/agent/assistant/actions");
-    expect(applyActions(getDb(), U, [{ type: "answer_question", id: "qe1", answer: "skip_all" }]).rejected).toEqual([]);
-    const a = { t: triage("e1"), r: rules(), q: qState("qe1") };
-    expect(a.t).toEqual([{ class: "noise" }]);
-    expect(a.r.length).toBe(1);
+    const before = qState("qe1");
+    const r = applyActions(getDb(), U, [{ type: "answer_question", id: "qe1", answer: "skip_all" }]);
+    expect(r.rejected).toEqual([{ type: "answer_question", reason: "skip_all is only available from the question buttons" }]);
+    expect(triage("e1")).toEqual([]);
+    expect(rules()).toEqual([]);
+    expect(qState("qe1")).toEqual(before);
     for (const t of ["event_triage", "triage_rules", "events", "questions"]) getDb().prepare(`DELETE FROM ${t}`).run();
     addEventQuestion("qe2", "e2", "Standup");
     expect((await viaRest("qe2", { answer: "skip_all" })).status).toBeLessThan(300);
-    expect({ t: triage("e2"), r: rules(), q: qState("qe2") }).toEqual(a);
+    expect(triage("e2")).toEqual([{ class: "noise" }]);
+    expect(rules().length).toBe(1);
   });
 
   it("R6 blank and whitespace text creates no memory on either path", async () => {
