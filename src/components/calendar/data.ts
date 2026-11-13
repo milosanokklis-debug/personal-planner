@@ -3,7 +3,7 @@ import type { SlottedItem } from "@/components/calendar/format";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
 import { eventLink } from "@/lib/planner/links";
 
-type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string };
+type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string; category?: string | null };
 type EventRow = Row & {
   kind: string | null; source: string; calendar_id: string | null; calendar_name: string | null;
   location: string | null; raw: string | null;
@@ -24,7 +24,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
     )
     .all(userId, toISO, fromISO) as EventRow[];
   const sessions = db
-    .prepare(`SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
+    .prepare(`SELECT id, title, "start", "end", status, category FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
     .all(userId, toISO, fromISO) as Row[];
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
@@ -55,7 +55,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const out: SlottedItem[] = [
     ...evItems,
     ...sessions.map((r): SlottedItem => ({
-      id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status,
+      id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status, category: r.category,
     })),
   ];
   return out.sort((a, b) => a.start.localeCompare(b.start));
