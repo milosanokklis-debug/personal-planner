@@ -52,7 +52,8 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding/engine.test.ts && npx tsc --noEmit
 Deps: 1
 Owns: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, tests/onboarding/engine.test.ts
-Status: doing (batch 2)
+Status: done (batch 2; branch: ow-s2; RED 7f59c2a, GREEN 7ef876b, fix a064153; TESTS-LOCKED checked)
+Gaps for step 2b: no per-day exercise option (brief says per day or per week); the null-calendar-name fix has no test; a stored invalid job mode counts as answered.
 
 ### 3. Apply answers: planner profile, goals rows and AI estimates
 Goal: finishing the wizard writes the planner profile and goals rows, idempotent on redo; AI estimates prep time and fills gaps.
@@ -73,7 +74,8 @@ Verifier: independent
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit
 Deps: 1
 Owns: src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, src/lib/agent/instructions/onboarding-*.md, tests/onboarding/apply.test.ts, tests/fixtures/onboarding-*
-Status: doing (batch 2)
+Status: done (batch 2; branch: ow-s3; RED d9474b3, GREEN d0e85f7, fix d41caf3; TESTS-LOCKED checked; VERDICT PASS)
+Minor items, for step 2b or Finish: syncGoals forces active=1 (a goal the user turned off comes back on); answers with the same title share a key; no test for a CLI that exits non-zero or returns bad JSON.
 
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
@@ -142,4 +144,6 @@ Status: todo
 - 2026-11-12 Batches: 1 → (2 ∥ 3) → 4 → 5 → 6.
 - inbox 2026-11-13T02:13Z: A1 yes, storage design as planned.
 - 2026-11-12 Step 1 contract: answers are stored at dotted paths shaped like UserProfile (saveAnswer(db,u,"sleep.wake",v,next)). Days are "mon".."sun" strings in the profile; goals use 0-6 Mon..Sun, so apply maps them. Simplicity nits (Day alias, strftime constant) are left as they are.
+- inbox A2: add one onboarding_profile seed INSERT to tests/core/auth-migration.test.ts AC-1.4 and touch nothing else in that file. The batch 2 merge orchestrator does it before the full checks.
+- 2026-11-12 tests/planner/step5-fixes.test.ts AC-D2 is flaky: a 5 s timeout failed 1 of 3 solo runs. It was already there and is outside Owns, so it goes to the controller as a follow-up.
 - 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
