@@ -43,7 +43,7 @@ Verifier: standard
 Deps: none
 Owns: src/lib/documents/sheet.ts, src/lib/agent/instructions/doc-extractor.md, tests/documents/sheet.test.ts, tests/documents/fixtures/sheet-*
 
-### 2. Migration and Google Sheets support — status: doing
+### 2. Migration and Google Sheets support — status: done (RED a8f8156 locked, GREEN 6672ac1, VERDICT PASS; sheet link parse 395405e)
 Goal: D4 and the schema change of D5/D6: documents.kind, nullable grant_id, export mime per kind, Picker and add route accept sheets, poll handles sheets (and skips upload/autofill).
 Files: src/lib/db/migrations/goals-import-0001-document-kinds.sql, src/lib/documents/{store,types,poll}.ts, src/lib/integrations/google/docs.ts, src/app/api/documents/route.ts, src/components/documents/{picker.ts,documents-view.tsx}, tests/documents/sheets.test.ts, tests/core/auth-migration.test.ts (only if seeds need it).
 Accept:
@@ -59,7 +59,7 @@ Verifier: independent (migration)
 Deps: 1
 Owns: src/lib/db/migrations/goals-import-0001-*, src/lib/documents/store.ts, src/lib/documents/types.ts, src/lib/documents/poll.ts, src/lib/integrations/google/docs.ts, src/app/api/documents/route.ts, src/components/documents/picker.ts, src/components/documents/documents-view.tsx, tests/documents/sheets.test.ts, tests/core/auth-migration.test.ts
 
-### 3. Spreadsheet upload — status: todo
+### 3. Spreadsheet upload — status: doing
 Goal: D5 upload route and UI button.
 Files: src/app/api/documents/upload/route.ts, src/lib/documents/upload.ts, src/components/documents/upload-button.tsx, src/components/documents/documents-view.tsx, tests/documents/upload.test.ts.
 Accept:
@@ -114,4 +114,7 @@ Owns: src/app/(app)/goals/**, src/components/goals/**, tests/goals/suggestions.t
 
 ## Decisions
 - Nested/parallel: steps run one at a time unless stated; batch 3 is the only parallel batch.
-- Q1 (xlsx dependency) asked to the controller; step 1 does CSV first.
+- A1 (controller): no xlsx dependency; zlib reader, 5 MB input cap, decompressed-size cap, real xlsx fixture. Done in step 1.
+- Batch 3 changed to sequential: step 3 then step 4 (no worktree isolation, less merge overhead).
+- Minors from step 2 verifier: store.addDocument ON CONFLICT does not update kind; export mimeType not URL-encoded (literal values only). Drive CSV export is first sheet only (documented).
+- Step 3 must cap the request body before buffering (xlsx 5 MB cap exists only in readXlsx).
