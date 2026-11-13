@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { migrate, openDb } from "@/lib/db";
+import { createMemory } from "@/lib/memory";
 import { AssumptionsView } from "@/components/memory/assumptions-view";
 import type { UserProfile } from "@/lib/profile/types";
 
@@ -17,6 +19,14 @@ const profile: UserProfile = {
   school: { enrolled: true, classes: [{ name: "Organic Chemistry", days: ["wed"], start: "10:00", end: "11:30" }] },
   status: "completed",
 };
+
+const state: { db: ReturnType<typeof openDb> | null } = { db: null };
+const getUserProfileMock = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("@/lib/auth/session", () => ({ requireUser: async () => ({ id: "u-1" }) }));
+vi.mock("@/lib/db", async (orig) => ({ ...((await orig()) as object), getDb: () => state.db }));
+vi.mock("@/lib/profile", () => ({ getUserProfile: (...a: unknown[]) => getUserProfileMock(...a) }));
+vi.mock("@/app/onboarding/actions", () => ({ redoSetup: vi.fn() }));
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -47,7 +57,7 @@ describe("assumptions page", () => {
     expect(text).toContain("06:45");
     expect(text).toContain("22:30");
     expect(text).toContain("Cafe Barista");
-    expect(text).toContain("35");
+    expect(text).toMatch(/35\s*min/);
     expect(text).toContain("Organic Chemistry");
     expect(text).toContain("18:30");
     for (const name of [/wake|sleep/i, /meals/i, /jobs?/i, /commute/i, /classes/i, /routines/i]) {
@@ -55,10 +65,17 @@ describe("assumptions page", () => {
     }
   });
 
-  it("AC-2.2 with no profile renders defaults, a setup-not-done note and a Start setup button", () => {
-    setup(null);
+  it("AC-2.2 with no profile renders defaults, a setup-not-done note and a Start setup button", async () => {
+    const redo = vi.fn();
+    setup(null, redo);
     expect(screen.getByText(/setup (is )?not (been )?(done|completed)|not (done|completed) setup|setup.*not done/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /start setup/i }) ?? screen.getByRole("link", { name: /start setup/i })).toBeTruthy();
+    const start = screen.queryByRole("button", { name: /start setup/i }) ?? screen.queryByRole("link", { name: /start setup/i });
+    expect(start).toBeTruthy();
+    if (start!.tagName === "A") expect(start!.getAttribute("href")).toMatch(/onboarding/);
+    else fireEvent.click(start!);
+    if (start!.tagName !== "A") await waitFor(() => expect(redo).toHaveBeenCalled());
+    expect((screen.getByLabelText("Buffer (minutes)") as HTMLInputElement).value).toBe("10");
+    expect((screen.getByLabelText("Breakfast start") as HTMLInputElement).value).toMatch(/\d\d:\d\d/);
     expect(screen.getAllByRole("heading", { name: /routines/i }).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Buffer (minutes)")).toBeTruthy();
   });
@@ -67,6 +84,9 @@ describe("assumptions page", () => {
     setup();
     const labels = screen.getAllByText(/^Preferred$/);
     expect(labels.length).toBeGreaterThanOrEqual(5);
+    const groups = Array.from(document.querySelectorAll("section")).filter((sec) => sec.querySelector("h3"));
+    expect(groups.length).toBeGreaterThanOrEqual(5);
+    for (const g of groups) expect(within(g as HTMLElement).getAllByText(/^Preferred$/)).toHaveLength(1);
     expect(screen.queryByRole("checkbox", { name: /fixed|forced|force|must/i })).toBeNull();
     expect(screen.queryByLabelText(/fixed|forced|force/i)).toBeNull();
     expect(screen.queryByText(/\b(fixed|forced)\b/i)).toBeNull();
@@ -82,17 +102,17 @@ describe("assumptions page", () => {
     expect(screen.queryByLabelText("What should the planner remember?")).toBeNull();
   });
 
-  it("AC-2.5 About you section has a Change in setup button posting the redoSetup action", async () => {
+  it("AC-2.5 About you has several Change in setup buttons, each in a form posting redoSetup", async () => {
     const redo = vi.fn();
     setup(profile, redo);
-    const about = screen.getByRole("heading", { name: /about you/i }).closest("section, fieldset, div") as HTMLElement;
+    const about = screen.getByRole("heading", { name: /about you/i }).closest("[data-slot=card]") as HTMLElement;
     expect(about).toBeTruthy();
-    const btn = screen.getAllByRole("button", { name: "Change in setup" })[0];
-    expect(btn.closest("form")).toBeTruthy();
-    fireEvent.click(btn);
-    await waitFor(() => expect(redo).toHaveBeenCalled());
+    const btns = within(about).getAllByRole("button", { name: "Change in setup" });
+    expect(btns.length).toBeGreaterThan(1);
+    for (const b of btns) expect(b.closest("form")).toBeTruthy();
+    fireEvent.click(btns[0]);
+    await waitFor(() => expect(redo).toHaveBeenCalledTimes(1));
     expect(fetchMock).not.toHaveBeenCalled();
-    void within;
   });
 
   it("AC-2.6 editing a routine window PUTs /api/planner/profile and boundaries still save", async () => {
@@ -112,5 +132,25 @@ describe("assumptions page", () => {
     expect(bUrl).toBe("/api/planner/boundaries");
     expect(bInit.method).toBe("PUT");
     expect(JSON.parse(bInit.body)).toEqual({ ...boundaries, bufferMin: 15 });
+  });
+});
+
+describe("memory page (server component)", () => {
+  it("AC-2.4/AC-2.5 hides memories even when rows exist and passes getUserProfile result to the view", async () => {
+    const db = openDb(":memory:");
+    migrate(db);
+    db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run("u-1", "sub", "u@x.test");
+    createMemory(db, "u-1", { kind: "preference", content: "Likes deep work before noon" });
+    state.db = db;
+    getUserProfileMock.mockReturnValue(profile);
+    const { default: Page } = await import("@/app/(app)/memory/page");
+    render(await Page());
+    const text = document.body.textContent ?? "";
+    for (const t of ["Memories", "Add memory", "Proposed by the planner", "Learned preferences", "Likes deep work"]) {
+      expect(text).not.toContain(t);
+    }
+    expect(getUserProfileMock).toHaveBeenCalledWith(db, "u-1");
+    expect(text).toContain("Cafe Barista");
+    expect(text).toContain("Organic Chemistry");
   });
 });
