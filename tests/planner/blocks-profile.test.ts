@@ -4,6 +4,7 @@ import { migrate, openDb } from "@/lib/db";
 import { createGoal } from "@/lib/goals";
 import { applyOnboarding } from "@/lib/onboarding/apply";
 import { saveAnswer } from "@/lib/profile";
+import { setProfile } from "@/lib/memory/profile";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 import { buildPlanFrame } from "@/lib/planner/inputs";
 import { place } from "@/lib/planner/place";
@@ -37,8 +38,8 @@ function setup() {
 }
 const frame = (db: ReturnType<typeof setup>, days = 7) =>
   buildPlanFrame(db, A, { now: NOW, boundaries: parseBoundaries({}), windowEnd: NOW.getTime() + days * 86400000 }).input;
-const goalRows = (db: ReturnType<typeof setup>) => db.prepare("SELECT id, kind FROM goals WHERE user_id=?").all(A) as { id: string; kind: string }[];
 const answer = (path: string, value: unknown, db: ReturnType<typeof setup>) => saveAnswer(db, A, path, value, "next");
+const JOB = { kind: "job" as const, title: "Office", constraints: [{ type: "shift" as const, days: [1, 2, 3, 4, 5], from: "08:40", to: "17:20" }] };
 
 describe("AC-4.1 wizard long-term goal", () => {
   it("AC-4.1 a personal weekly 90 min wizard goal is a Project with weeklyMinMin 90, not a routine", async () => {
@@ -83,11 +84,9 @@ describe("goal weekly minutes", () => {
 });
 
 describe("AC-4.3 exercise and shower from the profile", () => {
-  it("AC-4.3 exercise 3x/week 45 min and a 12 min shower are placed with that length and frequency", async () => {
+  it("AC-4.3 exercise 3x/week 45 min and a 12 min shower are placed with that length and frequency", () => {
     const db = setup();
-    answer("exercise", { perWeek: 3, unit: "week", minutes: 45, kind: "running" }, db);
-    answer("shower", { minutes: 12 }, db);
-    await applyOnboarding(db, A);
+    setProfile(db, A, { routines: { workout: { start: "06:00", end: "21:00", minMin: 45, perWeek: 3 }, shower: { start: "06:00", end: "22:00", minMin: 12 } } });
     const r = place(frame(db));
     const ex = r.blocks.filter((b) => b.ref === "routine:workout");
     expect(ex).toHaveLength(3);
@@ -99,11 +98,9 @@ describe("AC-4.3 exercise and shower from the profile", () => {
 });
 
 describe("AC-4.4 job commute", () => {
-  it("AC-4.4 a 09:00-17:00 job with a 20 min commute keeps 08:40-09:00 and 17:00-17:20 clear of other blocks", async () => {
+  it("AC-4.4 a 09:00-17:00 job with a 20 min commute keeps 08:40-09:00 and 17:00-17:20 clear of other blocks", () => {
     const db = setup();
-    answer("jobs", [{ name: "Office", mode: "in_person", days: ["mon", "tue", "wed", "thu", "fri"], start: "09:00", end: "17:00", commuteMin: 20 }], db);
-    await applyOnboarding(db, A);
-    const job = goalRows(db).find((g) => g.kind === "job")!;
+    const job = createGoal(db, A, JOB as never);
     const r = place(frame(db));
     for (const d of ["2026-02-02", "2026-02-03"]) {
       const lo = L(d, "08:40");
@@ -118,9 +115,8 @@ describe("AC-4.4 job commute", () => {
 describe("AC-4.5 block keys", () => {
   it("AC-4.5 every placed block has a blockKey from the allowed set", async () => {
     const db = setup();
-    answer("jobs", [{ name: "Office", mode: "in_person", days: ["mon", "tue", "wed"], start: "09:00", end: "17:00", commuteMin: 20 }], db);
-    answer("exercise", { perWeek: 3, unit: "week", minutes: 45 }, db);
-    answer("shower", { minutes: 12 }, db);
+    createGoal(db, A, { ...JOB, constraints: [{ ...JOB.constraints[0], days: [1, 2, 3] }] } as never);
+    setProfile(db, A, { routines: { workout: { start: "06:00", end: "21:00", minMin: 45, perWeek: 3 }, shower: { start: "06:00", end: "22:00", minMin: 12 } } });
     answer("goals", [{ title: "Learn piano", kind: "long_term", estimateHours: 1.5, estimatedBy: "user" }], db);
     await applyOnboarding(db, A);
     storeDefaultRoutines(db, A); // sleep is placed only when stored (this also restores default meal windows)

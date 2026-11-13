@@ -1,10 +1,8 @@
 import type { Db } from "@/lib/db";
 import { createGoal, updateGoal } from "@/lib/goals";
 import { validateGoalInput, type GoalInput } from "@/lib/goals/schema";
-import { DEFAULT_PROFILE, setProfile } from "@/lib/memory/profile";
 import { getOnboardingState, getUserProfile, getWizardGoalIds, saveAnswer, setWizardGoalIds } from "@/lib/profile";
-import type { MealAnswer, UserProfile } from "@/lib/profile/types";
-import { DAYS } from "./questions";
+import type { UserProfile } from "@/lib/profile/types";
 import { estimateGoals, fallbackEstimate, isUserEstimate, type Estimate, type GoalAnswer } from "./estimate";
 
 export type ApplyOnboardingResult = {
@@ -12,44 +10,6 @@ export type ApplyOnboardingResult = {
   goalIds: Record<string, string>;
   estimates: Record<string, unknown>;
 };
-
-const dayNums = (days: string[]) => days.map((d) => DAYS.indexOf(d)).filter((n) => n >= 0);
-const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-const toTime = (m: number) => {
-  const c = Math.max(0, Math.min(1439, m));
-  return `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`;
-};
-/** Flexible window from an hour before the stated time to an hour after its end. */
-const around = (time: string, minutes: number) => ({
-  start: toTime(toMin(time) - 60),
-  end: toTime(toMin(time) + minutes + 60),
-  minMin: minutes,
-});
-
-function profilePatch(p: UserProfile): Record<string, unknown> {
-  const routines: Record<string, unknown> = {};
-  const meal = (key: "breakfast" | "lunch" | "dinner", a?: MealAnswer) => {
-    if (a === "dont_care") routines[key] = { ...DEFAULT_PROFILE.routines[key] };
-    else if (a && typeof a === "object" && typeof a.time === "string" && typeof a.minutes === "number") routines[key] = around(a.time, a.minutes);
-  };
-  meal("breakfast", p.meals?.breakfast);
-  meal("lunch", p.meals?.lunch);
-  meal("dinner", p.meals?.dinner);
-  if (p.shower?.minutes) routines.shower = { start: "06:00", end: "22:00", minMin: p.shower.minutes };
-  else if (p.shower) routines.shower = { ...DEFAULT_PROFILE.routines.shower };
-  const ex = p.exercise;
-  if (ex?.minutes) {
-    const perWeek =
-      ex.unit === "day" ? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined)
-      : ex.unit === "week" ? ex.perWeek ?? undefined
-      : (ex.perWeek ?? (ex.perDay ? Math.min(14, ex.perDay * 7) : undefined));
-    routines.workout = { start: "06:00", end: "21:00", minMin: ex.minutes, ...(perWeek ? { perWeek } : {}) };
-  } else if (ex) routines.workout = { ...DEFAULT_PROFILE.routines.workout };
-  const patch: Record<string, unknown> = {};
-  if (Object.keys(routines).length) patch.routines = routines;
-  if (p.sleep?.bed && p.sleep.wake) patch.sleep = { start: p.sleep.bed, end: p.sleep.wake };
-  return patch;
-}
 
 /** Sessions per week and minutes per session so the sessions before the deadline cover the estimate. */
 function schedule(e: Estimate, deadline?: string): { frequency: string; duration: number } {
@@ -61,11 +21,8 @@ function schedule(e: Estimate, deadline?: string): { frequency: string; duration
   return { frequency: `${perWeek}x/week`, duration };
 }
 
-const isTime = (t: unknown): t is string => typeof t === "string" && /^\d\d:\d\d$/.test(t);
-const isDays = (d: unknown): d is string[] => Array.isArray(d) && d.length > 0 && d.every((x) => typeof x === "string");
 const isName = (n: unknown): n is string => typeof n === "string" && n.trim() !== "";
 const isDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d);
-const num = (n: unknown, d: number) => (typeof n === "number" && n > 0 ? n : d);
 const list = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x.filter((i) => i && typeof i === "object") as T[]) : []);
 
 /** The wizard's list editor stores plain `{name}` rows: read them as recurring goals titled by that name. */
@@ -80,53 +37,6 @@ const validGoals = (x: unknown): GoalAnswer[] =>
 
 function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<string, Partial<GoalInput>> {
   const out: Record<string, Partial<GoalInput>> = {};
-  // only answer branches the wizard would still ask: stale subtrees are ignored
-  const raw = p as Record<string, unknown>;
-  const jobs: UserProfile["jobs"] = [];
-  if (raw.has_job === true || (raw.has_job === undefined && Array.isArray(raw.jobs))) {
-    const all = Array.isArray(raw.jobs) ? raw.jobs : [];
-    for (const j of all) {
-      jobs.push(j as never);
-      if (!j || (j as { another?: unknown }).another !== true) break;
-    }
-  }
-  const classes = p.school?.enrolled === true || p.school?.enrolled === undefined ? p.school?.classes : [];
-  list<NonNullable<UserProfile["jobs"]>[number]>(jobs).forEach((j, i) => {
-    if (!isName(j.name) || !isDays(j.days) || !isTime(j.start) || !isTime(j.end)) return;
-    const days = dayNums(j.days);
-    const commute = j.mode === "remote" ? 0 : (j.commuteMin ?? 0);
-    const widen = (ds: number[], m: number) => ({ type: "shift" as const, days: ds, from: toTime(toMin(j.start) - m), to: toTime(toMin(j.end) + m) });
-    const inPerson = j.mode === "hybrid" && j.inPersonDays ? dayNums(j.inPersonDays) : days;
-    const far = days.filter((d) => inPerson.includes(d));
-    const near = days.filter((d) => !inPerson.includes(d));
-    // same gate as engine.ts: shifts only for in_person/hybrid, or remote with fixed hours; null mode has none
-    const hasShift = j.mode === "in_person" || j.mode === "hybrid" || (j.mode === "remote" && j.schedule === "rigid");
-    const constraints = [];
-    if (hasShift && far.length) constraints.push(widen(far, commute));
-    if (hasShift && near.length) constraints.push(widen(near, 0));
-    const async = j.mode === "remote" && j.schedule === "async";
-    out[`job:${i}`] = {
-      kind: "job",
-      title: j.name,
-      notes: async ? `Flexible hours, about ${(toMin(j.end) - toMin(j.start)) / 60} h on ${j.days.join(", ")}.` : commute ? `Shift widened by a ${commute} min commute each way.` : null,
-      constraints: async ? [] : constraints,
-    };
-  });
-  list<NonNullable<NonNullable<UserProfile["school"]>["classes"]>[number]>(classes).forEach((c, i) => {
-    // fields explicitly skipped (null) mean no class goal (AC-E1); absent fields mean "times not set" (AC-I3)
-    if (!isName(c.name) || c.days === null || c.start === null || c.end === null) return;
-    out[`class:${i}:${c.name}`] = {
-      kind: "other",
-      title: `Class: ${c.name}`,
-      ...(isDays(c.days) && isTime(c.start) && isTime(c.end) ? { constraints: [{ type: "shift" as const, days: dayNums(c.days), from: c.start, to: c.end }] } : { constraints: [], notes: "times not set" }),
-    };
-  });
-  for (const h of list<NonNullable<UserProfile["hobbies"]>[number]>(p.hobbies)) {
-    if (!isName(h.name)) continue;
-    out[`hobby:${h.name}`] = { kind: "personal", title: h.name, frequency: `${num(h.perWeek, 2)}x/week`, duration_min: num(h.minutes, 60) };
-  }
-  for (const o of list<NonNullable<UserProfile["obligations"]>[number]>(p.obligations))
-    if (isName(o.name)) out[`obligation:${o.name}`] = { kind: "work", title: o.name, frequency: `${num(o.perWeek, 1)}x/week`, duration_min: num(o.minutes, 120) };
   for (const g of validGoals(p.goals)) {
     const e = est[g.title] ?? fallbackEstimate(g);
     if (g.kind === "long_term") {
@@ -167,7 +77,7 @@ function syncGoals(db: Db, userId: string, inputs: Record<string, Partial<GoalIn
 /** Writes the saved onboarding answers into the planner profile, goals and calendars. Idempotent. */
 export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnboardingResult> {
   const before = getUserProfile(db, userId) ?? { version: 1 as const };
-  const estimates = await estimateGoals(validGoals(before.goals), before);
+  const estimates = await estimateGoals(validGoals(before.goals), { calendars: before.calendars });
 
   if (validGoals(before.goals).length) {
     const step = getOnboardingState(db, userId).currentStep ?? "apply";
@@ -180,9 +90,6 @@ export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnbo
   }
   const profile = getUserProfile(db, userId) ?? before;
 
-  const patch = profilePatch(profile);
-  if (Object.keys(patch).length) setProfile(db, userId, patch);
-
   // a user-supplied estimate keeps its hours; session shape comes from the fallback
   const sched: Record<string, Estimate> = {};
   for (const g of validGoals(profile.goals)) {
@@ -190,9 +97,6 @@ export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnbo
     sched[g.title] = estimates[g.title] ?? { ...fb, estimateHours: g.estimateHours ?? fb.estimateHours };
   }
   const goalIds = syncGoals(db, userId, goalInputs(profile, sched));
-
-  for (const c of profile.calendars ?? [])
-    if (c.purpose === "ignore") db.prepare("UPDATE calendars SET included=0, sync_token=NULL WHERE id=? AND user_id=?").run(c.calendarId, userId);
 
   return { profile, goalIds, estimates };
 }

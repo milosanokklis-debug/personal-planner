@@ -171,21 +171,7 @@ function RowField({ field, row, first, onSet, inputRef, invalid, describedBy }: 
   const aria = first ? { "aria-invalid": invalid || undefined, "aria-describedby": describedBy } : {};
   const box = cn("h-11 min-w-0", EDGE);
   let control: React.ReactNode;
-  if (field.type === "days") {
-    const sel = Array.isArray(v) ? (v as string[]) : [];
-    control = (
-      <div role="group" aria-label={field.label} className="flex flex-wrap gap-1">
-        {DAYS.map((d) => {
-          const on = sel.includes(d);
-          return (
-            <button key={d} type="button" aria-pressed={on} className={chip(on)} onClick={() => onSet(field.key, DAYS.filter((x) => (x === d ? !on : sel.includes(x))))}>
-              {cap(d)}
-            </button>
-          );
-        })}
-      </div>
-    );
-  } else if (field.type === "choice") {
+  if (field.type === "choice") {
     control = (
       <RadioChips
         label={field.label}
@@ -206,7 +192,7 @@ function RowField({ field, row, first, onSet, inputRef, invalid, describedBy }: 
       <Input id={id} {...aria} ref={first ? inputRef : undefined} className={box} type={field.type} value={typeof v === "string" ? v : ""} onChange={(e) => onSet(field.key, e.target.value)} />
     );
   }
-  const labelled = field.type === "days" || field.type === "choice";
+  const labelled = field.type === "choice";
   return (
     <div className={cn("flex flex-col gap-1", field.type === "text" && "min-w-40 flex-1", labelled && "basis-full")}>
       {labelled ? <span className="text-sm text-muted-foreground">{field.label}</span> : <label htmlFor={id} className="text-sm text-muted-foreground">{field.label}</label>}
