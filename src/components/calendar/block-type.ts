@@ -2,6 +2,9 @@ import type { CalItem } from "@/components/calendar/layout";
 
 export type BlockType = { id: string; label: string };
 
+/** Free and sleep blocks render faint. */
+export const isQuiet = (typeId: string): boolean => typeId === "free" || typeId === "sleep";
+
 /** Classify an item into a block type; first match wins. */
 export function blockTypeOf(item: CalItem): BlockType {
   const title = item.title ?? "";

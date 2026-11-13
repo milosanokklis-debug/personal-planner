@@ -1,5 +1,5 @@
 import type { SlottedItem } from "@/components/calendar/format";
-import { blockTypeOf } from "@/components/calendar/block-type";
+import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
 import { isSession, sourceColorIndex } from "@/components/calendar/format";
 
 /** Eight muted, solid dark fills with light text (contrast >= 4.5). Class strings are literal so Tailwind sees them. */
@@ -24,9 +24,12 @@ const QUIET = {
   className: "border border-dashed border-[#9ca3af] bg-transparent text-[#6b7280]",
 };
 
+/** Solid swatch colour for a block type; quiet types get a faint grey. */
+export const swatchFill = (typeId: string): string => (isQuiet(typeId) ? "#cbd0d8" : typeTone(typeId).fill);
+
 /** Tone for a block type id: fill, text and class string. */
 export const typeTone = (typeId: string): { fill: string; text: string; className: string } => {
-  if (typeId === "free" || typeId === "sleep") return QUIET;
+  if (isQuiet(typeId)) return QUIET;
   const slot = FIXED_SLOT[typeId] ?? sourceColorIndex(typeId, CAL_PALETTE.length);
   return CAL_PALETTE[slot];
 };
@@ -36,7 +39,7 @@ export const itemTone = (item: SlottedItem): string => {
   const type = blockTypeOf(item);
   if (type.id === "session") return "border-l-4 border-accent border-l-[#6f5ce6] bg-[#ddd6ff] text-[#1b1540]";
   const t = typeTone(type.id).className;
-  return isSession(item) && type.id !== "free" && type.id !== "sleep" ? `border-l-4 border-accent ${t}` : t;
+  return isSession(item) && !isQuiet(type.id) ? `border-l-4 border-accent ${t}` : t;
 };
 
 type Triage = { triageClass?: string; kept?: boolean };

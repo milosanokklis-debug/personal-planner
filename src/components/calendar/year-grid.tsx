@@ -1,6 +1,8 @@
 import Link from "next/link";
 
-import { calHref, dayLabel, dayNumber, groupByDay, isSession, monthName } from "@/components/calendar/format";
+import { calHref, dayLabel, dayNumber, groupByDay, monthName } from "@/components/calendar/format";
+import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
+import { swatchFill } from "@/components/calendar/tone";
 import { monthGrid } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
 import { cn } from "@/lib/utils";
@@ -31,7 +33,8 @@ export function YearGrid({ items, date, today, layer }: { items: CalItem[]; date
                 {row.days.map((cell) => {
                   const isToday = cell.date === today;
                   const dayItems = byDay.get(cell.date) ?? [];
-                  const sessionsOnly = dayItems.length > 0 && dayItems.every(isSession);
+                  const lead = dayItems.find((i) => !isQuiet(blockTypeOf(i).id)) ?? dayItems[0];
+                  const dot = lead ? swatchFill(blockTypeOf(lead).id) : "";
                   return (
                     <Link
                       key={cell.date}
@@ -47,10 +50,8 @@ export function YearGrid({ items, date, today, layer }: { items: CalItem[]; date
                       {dayNumber(cell.date)}
                       {dayItems.length > 0 && !cell.muted && (
                         <span
-                          className={cn(
-                            "absolute bottom-0.5 size-1 rounded-full",
-                            sessionsOnly ? "border border-accent" : "bg-accent",
-                          )}
+                          className="absolute bottom-0.5 size-1 rounded-full"
+                          style={{ backgroundColor: dot }}
                           aria-hidden="true"
                         />
                       )}
