@@ -33,7 +33,8 @@ function planWindow() {
 export default async function Page() {
   const user = await requireUser();
   const db = getDb();
-  const questions = listQuestions(db, user.id, "open").map((q) => ({
+  const openQs = listQuestions(db, user.id, "open");
+  const questions = openQs.map((q) => ({
     id: q.id,
     prompt: q.prompt,
     options: parseOptions((q as unknown as { options?: unknown }).options),
@@ -50,7 +51,7 @@ export default async function Page() {
             </CardHeader>
           </Card>
           <QuestionStack
-            questions={listQuestions(db, user.id, "open").map((q) => ({ id: q.id, kind: q.kind, prompt: q.prompt, ref_type: q.ref_type, ref_id: q.ref_id }))}
+            questions={openQs.map((q) => ({ id: q.id, kind: q.kind, prompt: q.prompt, ref_type: q.ref_type, ref_id: q.ref_id }))}
           />
         </PageBody>
       </>

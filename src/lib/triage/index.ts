@@ -1,4 +1,4 @@
-import { seriesEvents } from "./actions";
+import { seriesEvents, setEventClass } from "./actions";
 import type { Db } from "@/lib/db";
 import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
@@ -83,7 +83,14 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
 function confirm(db: Db, userId: string, e: EventRow, now: Date): void {
   const affectedDates = questionDates(db, userId, "event", e.id);
   if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates }, now.getTime())) return;
-  const ids = seriesEvents(db, userId, e).map((m) => m.id);
+  const series = seriesEvents(db, userId, e);
+  let doneRow: ReturnType<typeof getTriage>;
+  for (const m of series) {
+    const row = m.id !== e.id ? getTriage(db, userId, m.id) : undefined;
+    if (row?.answered) { doneRow = row; break; }
+  }
+  if (doneRow) { setEventClass(db, userId, e, doneRow.class); return; }
+  const ids = series.map((m) => m.id);
   const open = db.prepare("SELECT ref_id FROM questions WHERE user_id=? AND status='open' AND kind='event' AND ref_type='event' AND prompt LIKE 'Please confirm:%'").all(userId) as { ref_id: string }[];
   if (open.some((q) => ids.includes(q.ref_id))) return;
   createQuestion(db, userId, {

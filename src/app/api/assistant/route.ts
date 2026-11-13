@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { assistantEnabled, backend, cliAsks, getModel, history, loadHistory, monthSpend, reserveSlot, MAX_MESSAGE } from "@/lib/agent/assistant";
+import { assistantEnabled, backend, cliAsks, getModel, loadHistory, monthSpend, reserveSlot, MAX_MESSAGE } from "@/lib/agent/assistant";
 import { applyActions, etDate, parseModelText } from "@/lib/agent/assistant/actions";
 import { callAssistantModel } from "@/lib/agent/assistant/chat";
-import { runPlanner } from "@/lib/planner";
-import { scheduleReplan } from "@/lib/triage/replan";
+import { runReplan, scheduleReplan } from "@/lib/triage/replan";
 import { json, originOk } from "@/lib/auth/origin";
 import { readCappedBody } from "@/lib/planner/body";
 import { requireApiUser } from "@/lib/auth/session";
@@ -19,7 +18,7 @@ export async function GET(_req: Request) {
     cliAsks: cliAsks(db, user.id),
     model: getModel(db, user.id),
     monthSpendUsd: monthSpend(db, user.id),
-    history: history(db, user.id),
+    history: loadHistory(db, user.id, 50),
   });
 }
 
@@ -81,24 +80,8 @@ export async function POST(req: Request) {
 
 /** Replans just these dates now (awaited, so the response carries the new sessions); queues when a scheduler run is active. */
 async function replan(user: { id: string; email: string }, days: string[]): Promise<void> {
-  const db = getDb();
-  const busy = db
+  const busy = getDb()
     .prepare("SELECT 1 FROM agent_runs WHERE user_id=? AND status='running' AND started_at > ?")
     .get(user.id, new Date(Date.now() - 30 * 60_000).toISOString());
-  if (busy) return scheduleReplan(user, days);
-  const id = randomUUID();
-  const now = new Date();
-  db.prepare(`INSERT INTO agent_runs(id,user_id,kind,"trigger",status,started_at) VALUES(?,?,'scheduled','manual','running',?)`).run(id, user.id, now.toISOString());
-  let status = "error";
-  let summary: unknown = {};
-  try {
-    const r = await runPlanner(user, { runId: id, trigger: "manual", now, db }, { days });
-    status = r.status === "error" ? "error" : "ok";
-    summary = { planner: r };
-  } catch (e) {
-    summary = { error: e instanceof Error ? e.message : String(e) };
-  } finally {
-    const end = new Date().toISOString();
-    db.prepare("UPDATE agent_runs SET status=?, finished_at=?, summary=?, updated_at=? WHERE id=?").run(status, end, JSON.stringify(summary), end, id);
-  }
+  return busy ? scheduleReplan(user, days) : runReplan(user, days);
 }

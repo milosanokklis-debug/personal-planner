@@ -3,17 +3,20 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { MoreButton } from "@/components/calendar/event-detail";
+import { EventChipButton, MoreButton } from "@/components/calendar/event-detail";
 import { calHref, dayLabel, dayNumber, weekdayShort } from "@/components/calendar/format";
 import { ItemChip } from "@/components/calendar/item-chip";
 import { dayLayout } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
+import { itemTone } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => (h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`);
 const COL_MIN = 96;
 const COMPACT_PX = 40;
+/** Free blocks shorter than this render as plain fill; the title stays in the aria-label. */
+const FREE_TEXT_MIN_MS = 25 * 60_000;
 /** Narrowest lane that still shows a few characters of the title. */
 const LANE_MIN_PX = 52;
 /** Right gutter kept clear of chips in a day column that has "+N more" pills. */
@@ -184,24 +187,42 @@ export function TimeGrid({
                   backgroundSize: `100% ${hourPx}px`,
                 }}
               >
-                {d.timed.map((p) => (
-                  <ItemChip
-                    key={p.item.id}
-                    item={p.item}
-                    compact={p.heightPx < COMPACT_PX}
-                    className={cn(
-                      "absolute",
-                      p.continuesBefore && "rounded-t-none border-t-0",
-                      p.continuesAfter && "rounded-b-none border-b-0",
-                    )}
-                    style={{
-                      top: p.topPx,
-                      height: p.heightPx,
-                      left: `calc(${span(p.left)} + 1px)`,
-                      width: `calc(${span(p.width)} - 2px)`,
-                    }}
-                  />
-                ))}
+                {d.timed.map((p) => {
+                  const isFree = p.item.category === "free";
+                  const geom = {
+                    top: p.topPx,
+                    height: p.heightPx,
+                    left: `calc(${span(p.left)} + 1px)`,
+                    width: `calc(${span(p.width)} - 2px)`,
+                  };
+                  const edges = cn(
+                    p.continuesBefore && "rounded-t-none border-t-0",
+                    p.continuesAfter && "rounded-b-none border-b-0",
+                  );
+                  const durMs = Date.parse(p.item.end) - Date.parse(p.item.start);
+                  if (isFree && durMs < FREE_TEXT_MIN_MS) {
+                    return (
+                      <EventChipButton
+                        key={p.item.id}
+                        item={p.item}
+                        compact
+                        className={cn("absolute z-0 min-h-0 overflow-hidden px-0 py-0", itemTone(p.item), edges)}
+                        style={geom}
+                      >
+                        <span className="sr-only">{p.item.title}</span>
+                      </EventChipButton>
+                    );
+                  }
+                  return (
+                    <ItemChip
+                      key={p.item.id}
+                      item={p.item}
+                      compact={p.heightPx < COMPACT_PX}
+                      className={cn("absolute", isFree ? "z-0" : "z-[1]", edges)}
+                      style={geom}
+                    />
+                  );
+                })}
                 {d.more.map((m) => {
                   const hidden = m.ids.flatMap((id) => byId.get(id) ?? []);
                   return (

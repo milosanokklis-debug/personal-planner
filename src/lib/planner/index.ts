@@ -170,10 +170,11 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
 
   const stale = sourceHash(db, uid) !== sourceAtStart; // synced data arrived mid-run: make the next run look again
   // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
-  if (opts.days && !stale && prevBase !== changeHash(db, uid, false, w.planEnd)) {
+  const baseNow = changeHash(db, uid, false, w.planEnd);
+  if (opts.days && !stale && prevBase !== baseNow) {
     db.prepare("UPDATE planner_state SET last_run_at = ? WHERE user_id = ?").run(now.toISOString(), uid);
   } else {
-    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid, true, w.planEnd), stale ? "stale-during-run" : changeHash(db, uid, false, w.planEnd), weeklyDue ? w.targetMonday : null);
+    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid, true, w.planEnd), stale ? "stale-during-run" : baseNow, weeklyDue ? w.targetMonday : null);
   }
   return {
     status: "ok",

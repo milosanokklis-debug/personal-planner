@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { DEFAULT_TZ } from "@/lib/memory";
 import { setProfile } from "@/lib/memory/profile";
+import { localDate, zonedToUtc } from "@/lib/planner/slots";
 import { ANSWER_CLASS } from "@/lib/triage/actions";
 import { applyQuestionAnswer } from "@/lib/triage/answer";
 
@@ -41,21 +42,13 @@ const intIn = (v: unknown, lo: number, hi: number, what: string): number =>
   typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : no(`invalid ${what}`);
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 
-const etParts = (d: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
-export function etDate(d: Date): string {
-  const p = Object.fromEntries(etParts(d).map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}`;
-}
+export const etDate = (d: Date): string => localDate(d.getTime(), TZ);
+const etHhmm = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
 function etToUtc(date: string, time: string): string | undefined {
   if (!DATE.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return undefined;
-  for (const off of [4, 5]) {
-    const t = new Date(`${date}T${time}:00Z`);
-    t.setUTCHours(t.getUTCHours() + off);
-    const p = Object.fromEntries(etParts(t).map((x) => [x.type, x.value]));
-    if (`${p.hour}:${p.minute}` === time && `${p.year}-${p.month}-${p.day}` === date) return t.toISOString();
-  }
-  return undefined;
+  const ms = zonedToUtc(date, time, TZ);
+  // Round-trip check: a wall-clock time inside a DST gap maps to a different local time, so reject it.
+  return localDate(ms, TZ) === date && etHhmm.format(new Date(ms)) === time ? new Date(ms).toISOString() : undefined;
 }
 /** ET dates touched by [start, end], capped. */
 function datesOf(start: string, end: string): string[] {
@@ -143,7 +136,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       const vals: unknown[] = [];
       const old = (db.prepare("SELECT COALESCE(due_at, due) d FROM todos WHERE id=? AND user_id=?").get(id, userId) as { d: string | null }).d;
       const days: string[] = [];
-      if (a.title !== undefined) (sets.push("title=?"), vals.push(str(a.title, 200, "title")));
+      if (a.title !== undefined) { sets.push("title=?"); vals.push(str(a.title, 200, "title")); }
       if (a.due_at !== undefined) {
         const due = a.due_at === null ? null : iso(a.due_at, "due_at");
         sets.push("due_at=?", "due=?");
@@ -151,7 +144,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
         if (old) days.push(etDate(new Date(old)));
         if (due) days.push(etDate(new Date(due)));
       }
-      if (a.estimate_min !== undefined) (sets.push("estimate_min=?"), vals.push(intIn(a.estimate_min, 5, 1440, "estimate_min")));
+      if (a.estimate_min !== undefined) { sets.push("estimate_min=?"); vals.push(intIn(a.estimate_min, 5, 1440, "estimate_min")); }
       if (!sets.length) no("nothing to update");
       db.prepare(`UPDATE todos SET ${sets.join(",")}, updated_at=? WHERE id=? AND user_id=?`).run(...vals, now, id, userId);
       if (!days.length && old) days.push(etDate(new Date(old)));

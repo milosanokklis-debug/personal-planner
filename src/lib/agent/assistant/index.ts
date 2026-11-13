@@ -66,20 +66,13 @@ export function monthSpend(db: Db, userId: string): number {
   return r.s;
 }
 
-export function history(db: Db, userId: string): { role: string; content: string }[] {
-  const rows = db
-    .prepare("SELECT role, content FROM assistant_messages WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 50")
-    .all(userId) as { role: string; content: string }[];
-  return rows.reverse();
-}
-
 export type HistoryMessage = { id: string; role: "user" | "assistant"; content: string; actions?: unknown; created_at: string };
 
-/** Last 100 chat messages, oldest first. */
-export function loadHistory(db: Db, userId: string): HistoryMessage[] {
+/** Last chat messages (default 100), oldest first. */
+export function loadHistory(db: Db, userId: string, limit = 100): HistoryMessage[] {
   const rows = db
-    .prepare("SELECT id, role, content, actions, created_at FROM assistant_messages WHERE user_id=? ORDER BY rowid DESC LIMIT 100")
-    .all(userId) as { id: string; role: "user" | "assistant"; content: string; actions: string | null; created_at: string }[];
+    .prepare("SELECT id, role, content, actions, created_at FROM assistant_messages WHERE user_id=? ORDER BY rowid DESC LIMIT ?")
+    .all(userId, limit) as { id: string; role: "user" | "assistant"; content: string; actions: string | null; created_at: string }[];
   return rows.reverse().map(({ actions, ...m }) => {
     let a: unknown;
     try {
