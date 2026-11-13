@@ -113,7 +113,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit
 Deps: 2b
 Owns: tests/onboarding/engine.test.ts, tests/onboarding/apply-2b.test.ts, src/lib/profile/types.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/engine.ts
-Status: doing (batch 4; branch: ow-s2c)
+Status: done (batch 4; branch: ow-s2c; test fix ec1e8a6, RED 948c8fa, GREEN 1916159; TESTS-LOCKED checked; the simplicity review is left to Finish)
 
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
@@ -148,7 +148,8 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding tests/core/shell.test.tsx && npx tsc --noEmit
 Deps: 4
 Owns: src/app/(app)/layout.tsx, src/app/(app)/settings/page.tsx, src/lib/onboarding/gate.ts, tests/onboarding/gate.test.ts
-Status: doing (batch 4; branch: ow-s5)
+Status: done (batch 4; branch: ow-s5; RED 8bf0877, HEAD 2681a1b; TESTS-LOCKED checked)
+Note: it also changed tests/core/gate.test.tsx (outside Owns, 2 lines). GATE-1 now seeds a completed onboarding first, which the redirect needs, and the supervisor accepted that. For Finish: resetForRedo keeps current_step, so a redo opens on review; it should start at the first question.
 
 ### 6. Screenshots and profile contract doc
 Goal: desktop and 390x844 screenshots of the wizard and a doc of the exported type for the PR.
