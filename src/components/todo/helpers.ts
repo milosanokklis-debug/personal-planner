@@ -1,4 +1,3 @@
-import { dueGroupFor } from "@/lib/todos/due-group";
 import type { TodayGroup, TodayView, TodoRow } from "@/lib/todos";
 
 export type TodoGroup = {
@@ -21,11 +20,6 @@ export function formatTimeRange(start: string, end: string): string {
 }
 
 const KIND_ORDER = { session: 0, due: 1, "no-due": 2 } as const;
-
-/** Group key/kind/title for a loose to-do: its due date group, else "No due date". */
-export function looseGroupFor(t: Pick<TodoRow, "due" | "due_at" | "carried_from">): Pick<TodoGroup, "key" | "kind" | "title"> {
-  return dueGroupFor(t);
-}
 
 /** Stable order: sessions, then due groups ascending, then No due date. */
 export function orderGroups(groups: TodoGroup[]): TodoGroup[] {

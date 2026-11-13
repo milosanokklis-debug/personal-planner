@@ -6,7 +6,8 @@ import { didStreakIncrease } from "@/components/streak/helpers";
 import { StreakWidget, type GoalStreak } from "@/components/streak/streak-widget";
 import type { TodoRow } from "@/lib/todos";
 import { GroupHeader } from "./group-header";
-import { applyOptimisticDone, doneCount, looseGroupFor, orderGroups, remainingCount, type TodoGroup } from "./helpers";
+import { dueGroupFor } from "@/lib/todos/due-group";
+import { applyOptimisticDone, doneCount, orderGroups, remainingCount, type TodoGroup } from "./helpers";
 import { Button } from "@/components/ui/button";
 import { PlannerRunButton } from "./planner-run-button";
 import { QuickAdd } from "./quick-add";
@@ -20,7 +21,7 @@ function setDoneAt(groups: TodoGroup[], id: string, doneAt: string | null): Todo
 
 function addLoose(groups: TodoGroup[], todo: TodoRow): TodoGroup[] {
   if (groups.some((g) => g.todos.some((t) => t.id === todo.id))) return groups;
-  const lg = looseGroupFor(todo);
+  const lg = dueGroupFor(todo);
   if (groups.some((g) => g.key === lg.key)) return groups.map((g) => (g.key === lg.key ? { ...g, todos: [...g.todos, todo] } : g));
   return orderGroups([...groups, { ...lg, timeRange: null, todos: [todo] }]);
 }
