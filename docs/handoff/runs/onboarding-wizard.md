@@ -182,7 +182,7 @@ Verifier: standard
 Verify: ls docs/screenshots/onboarding-wizard && npx tsc --noEmit
 Deps: 5
 Owns: docs/screenshots/onboarding-wizard/**, docs/profile.md
-Status: doing (batch 6)
+Status: done (ada7033; 8 PNGs and profile.md). Audit findings go to Finish: the focus ring is about 2.2:1; the review shows calendar UUIDs, the "Has_job" label and no job, hobby or goal details; the heading has no focus style; the calendars error uses role=status. Apply ignores school.classes, hybrid inPersonDays and the remote schedule. Skip is not shown on time questions such as sleep.wake, and the brief wants back and skip.
 
 ## Limits (from the brief)
 - Owns: src/app/onboarding/**, src/components/onboarding/**, src/lib/onboarding/**, src/lib/profile/** (new), a new migration onboarding-*.sql, src/lib/agent/instructions/onboarding-*.md.
