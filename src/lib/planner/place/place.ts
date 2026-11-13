@@ -410,6 +410,31 @@ export function fillGaps(input: PlaceInput, blocks: PlacedBlock[]): PlacedBlock[
   return board.blocks;
 }
 
+/** Merge free blocks that touch into one, unless the result would be longer than 4 h (a task's recovery tail takes all the free time after it; short gaps thus join the free block next to them). */
+function mergeFree(blocks: PlacedBlock[]): PlacedBlock[] {
+  const out: PlacedBlock[] = [];
+  for (const b of [...blocks].sort((x, y) => Date.parse(x.start) - Date.parse(y.start))) {
+    const last = out[out.length - 1];
+    if (last && last.category === "free" && b.category === "free" && last.end === b.start && (last.label === "recovery" || Date.parse(b.end) - Date.parse(last.start) <= MAX_FREE)) out[out.length - 1] = { ...last, end: b.end };
+    else out.push(b);
+  }
+  return out;
+}
+
+/** Free blocks for gaps under 15 min that touch a free block, so mergeFree joins them to it. */
+function absorbableGaps(ctx: Ctx, blocks: PlacedBlock[]): PlacedBlock[] {
+  const iv = (b: PlacedBlock): Interval => [Date.parse(b.start), Date.parse(b.end)];
+  const frees = blocks.filter((b) => b.category === "free").map(iv);
+  const out: PlacedBlock[] = [];
+  // A gap next to an item with a known location is a travel buffer: it stays empty.
+  const located = ctx.input.fixed.filter((f) => f.location).map((f) => [instant(ctx.input, f.start), instant(ctx.input, f.end)]);
+  for (const [s, e] of freeIn(blocks.map(iv), ctx.from, ctx.end)) {
+    if (e - s >= 15 * MIN || e - s < STEP || !frees.some(([fs, fe]) => fe === s || fs === e) || located.some(([ls, le]) => le === s || ls === e)) continue;
+    out.push({ category: "free", title: "Free time", start: iso(s), end: iso(e), label: s >= at(ctx, localDate(s, ctx.tz), "17:00") ? "social" : "wellbeing" });
+  }
+  return out;
+}
+
 function floorWarnings(ctx: Ctx, blocks: PlacedBlock[]): PlaceWarning[] {
   const floor = ctx.input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
   return lowFreeDays(blocks, ctx.days, ctx.tz, floor, ctx.from, ctx.end)
@@ -453,9 +478,10 @@ export function place(input: PlaceInput): PlaceResult {
   }
 
   fillFree(ctx, run.board);
+  run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];
-  const blocks = [...run.board.blocks].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const blocks = [...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }

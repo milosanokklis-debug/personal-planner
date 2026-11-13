@@ -44,3 +44,15 @@ export function skipAllLikeSender(db: Db, userId: string, emailId: string): void
     if (same.class !== "noise") db.prepare("UPDATE triage_rules SET class='noise', origin='answer' WHERE id=? AND user_id=?").run(same.id, userId);
   } else addRule(db, userId, { sender, class: "noise", origin: "answer" });
 }
+
+const recurId = (raw: string | null): string | null => {
+  try { const v = (JSON.parse(raw ?? "null") as { recurringEventId?: unknown } | null)?.recurringEventId; return typeof v === "string" && v ? v : null; } catch { return null; }
+};
+
+/** Every event of the user in the same recurring series as e (same recurringEventId, or same calendar + normalized title), e included. */
+export function seriesEvents(db: Db, userId: string, e: Ev): Ev[] {
+  const rid = recurId((db.prepare("SELECT raw FROM events WHERE id=? AND user_id=?").get(e.id, userId) as { raw: string | null } | undefined)?.raw ?? null);
+  const title = normalizeTitle(e.title ?? "");
+  const all = db.prepare("SELECT id, title, \"start\", \"end\", calendar_id, raw FROM events WHERE user_id=?").all(userId) as (Ev & { raw: string | null })[];
+  return all.filter((m) => m.id === e.id || (rid && recurId(m.raw) === rid) || (title && (m.calendar_id || null) === (e.calendar_id || null) && normalizeTitle(m.title ?? "") === title));
+}

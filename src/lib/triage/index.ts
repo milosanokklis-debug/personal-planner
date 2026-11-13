@@ -1,3 +1,4 @@
+import { seriesEvents } from "./actions";
 import type { Db } from "@/lib/db";
 import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
@@ -82,6 +83,9 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
 function confirm(db: Db, userId: string, e: EventRow, now: Date): void {
   const affectedDates = questionDates(db, userId, "event", e.id);
   if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates }, now.getTime())) return;
+  const ids = seriesEvents(db, userId, e).map((m) => m.id);
+  const open = db.prepare("SELECT ref_id FROM questions WHERE user_id=? AND status='open' AND kind='event' AND ref_type='event' AND prompt LIKE 'Please confirm:%'").all(userId) as { ref_id: string }[];
+  if (open.some((q) => ids.includes(q.ref_id))) return;
   createQuestion(db, userId, {
     kind: "event", refType: "event", refId: e.id, affectedDates,
     prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
