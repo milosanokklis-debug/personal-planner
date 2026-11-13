@@ -134,20 +134,20 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       const title = str(a.title, 200, "title");
       const due = a.due_at === undefined || a.due_at === null ? null : iso(a.due_at, "due_at");
       const est = a.estimate_min === undefined ? null : intIn(a.estimate_min, 5, 1440, "estimate_min");
-      db.prepare("INSERT INTO todos(id,user_id,title,due_at,estimate_min) VALUES(?,?,?,?,?)").run(randomUUID(), userId, title, due, est);
+      db.prepare("INSERT INTO todos(id,user_id,title,due,due_at,estimate_min) VALUES(?,?,?,?,?,?)").run(randomUUID(), userId, title, due, due, est);
       return { summary: `Added task "${title}"`, days: due ? [etDate(new Date(due))] : nextDays(1) };
     }
     case "update_task": {
       const id = owned(db, "todos", userId, a.id);
       const sets: string[] = [];
       const vals: unknown[] = [];
-      const old = (db.prepare("SELECT due FROM todos WHERE id=? AND user_id=?").get(id, userId) as { due: string | null }).due;
+      const old = (db.prepare("SELECT COALESCE(due_at, due) d FROM todos WHERE id=? AND user_id=?").get(id, userId) as { d: string | null }).d;
       const days: string[] = [];
       if (a.title !== undefined) (sets.push("title=?"), vals.push(str(a.title, 200, "title")));
       if (a.due_at !== undefined) {
         const due = a.due_at === null ? null : iso(a.due_at, "due_at");
-        sets.push("due=?");
-        vals.push(due);
+        sets.push("due_at=?", "due=?");
+        vals.push(due, due);
         if (old) days.push(etDate(new Date(old)));
         if (due) days.push(etDate(new Date(due)));
       }

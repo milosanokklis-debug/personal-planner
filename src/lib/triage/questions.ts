@@ -24,7 +24,7 @@ export function createQuestion(db: Db, userId: string, q: QuestionInput, nowMs =
   return db.prepare("SELECT * FROM questions WHERE user_id=? AND kind=? AND ref_type=? AND ref_id=? AND status='open'")
     .get(userId, q.kind, q.refType, q.refId) as Question | undefined;
 }
-/** True when the question is about something already over: the event ended, the task/todo is past due, or all affected dates are before today (local). */
+/** True when the question is about something already over: the event ended, the task/todo is done and its due date has passed, or all affected dates are before today (local). */
 export function isStaleQuestion(
   db: Db, userId: string, q: { refType: string; refId: string; affectedDates?: string[] | null }, nowMs = Date.now(),
 ): boolean {
