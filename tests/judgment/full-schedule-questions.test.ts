@@ -22,7 +22,8 @@ beforeEach(() => {
 describe("full-schedule questions", () => {
   it("AC-2.1 expired open question on a past event is not listed and is dismissed in DB", () => {
     const id = addEvent(db(), U, { key: "past", title: "Old social", start: iso(-DAY - HOUR), end: iso(-DAY) });
-    const q = createQuestion(db(), U, { kind: "event", refType: "event", refId: id, prompt: "Need this?" })!;
+    const q = { id: "q-old" };
+    db().prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt) VALUES('q-old',?,'event','event',?,'Need this?')").run(U, id);
     const futId = addEvent(db(), U, { key: "fut", title: "Upcoming", start: iso(DAY), end: iso(DAY + HOUR) });
     const fq = createQuestion(db(), U, { kind: "event", refType: "event", refId: futId, prompt: "Going?" })!;
     const open = listQuestions(db(), U, "open");
