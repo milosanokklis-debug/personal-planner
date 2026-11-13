@@ -11,6 +11,7 @@ const MAX_INFLATED = 20 * 1024 * 1024;
 const MAX_ENTRIES = 1000;
 const MAX_COLS = 16384;
 const MAX_SHEET_ROWS = 10_000;
+const MAX_CELLS = 1_000_000; // padded cells across one sheet
 
 export function parseCsv(input: string): string[][] {
   const text = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
@@ -239,6 +240,7 @@ function serialToDate(serial: number, offsetDays = 0): string | null {
 
 function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>, offsetDays: number): string[][] {
   const rows: string[][] = [];
+  let cells = 0;
   for (const rm of elements(xml, "row")) {
     if (rows.length >= MAX_SHEET_ROWS) break;
     const row: string[] = [];
@@ -261,6 +263,10 @@ function readSheetXml(xml: string, shared: string[], dateStyles: Set<number>, of
       }
       const idx = ref ? colIndex(ref) : row.length;
       if (!(idx >= 0 && idx < MAX_COLS)) continue;
+      if (idx >= row.length) {
+        cells += idx + 1 - row.length;
+        if (cells > MAX_CELLS) throw new Error("sheet too large (too many cells)");
+      }
       while (row.length < idx) row.push("");
       row[idx] = clean(val);
     }

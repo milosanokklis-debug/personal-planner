@@ -98,12 +98,24 @@ describe("readXlsx hardening", () => {
       const t = Date.now();
       const r = readXlsx(buf);
       expect(Date.now() - t).toBeLessThan(2000);
-      expect(typeof r.ok).toBe("boolean");
+      expect(r.ok).toBe(true); // sheet is found; unclosed elements simply yield no rows
+      if (r.ok) expect(r.sheets[0].rows).toEqual([]);
     }
   });
 
+  it("bounds total padded cells for many wide rows", () => {
+    const row = `<row><c r="XFD1"><v>1</v></c></row>`;
+    const buf = build(sheetWith(row.repeat(10_000)));
+    expect(buf.length).toBeLessThan(5 * 1024 * 1024);
+    const t = Date.now();
+    const r = readXlsx(buf);
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/too many cells/i);
+  });
+
   it("bounds rows for huge column references", () => {
-    const r = readXlsx(build(sheetWith(`<row r="1048576"><c r="XFD1048576"><v>1</v></c><c r="Z99999999"><v>2</v></c></row>`)));
+    const r = readXlsx(build(sheetWith(`<row r="1048576"><c r="XFD1048576"><v>1</v></c><c r="ZZZZZZZZ1"><v>2</v></c></row>`)));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.sheets[0].rows[0].length).toBeLessThanOrEqual(16384);
