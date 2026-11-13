@@ -126,6 +126,7 @@ describe("mid-run user sessions", () => {
     expect(stale, "precondition: a replaceable block exists").toBeDefined();
     // The next run plans the same block elsewhere (a task due earlier), so it would delete this one; the user edits it first.
     db.prepare("UPDATE todos SET due_at='2026-02-02T20:00:00.000Z', estimate_min=60, updated_at='2026-02-02T09:00:30.000Z' WHERE user_id=?").run(A);
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-q", title: "Quiz prep", dueAt: "2026-02-02T20:00:00.000Z", estimateMin: 60, area: "school" });
     h.rev.mockImplementation(async () => {
       db.prepare("UPDATE planned_sessions SET title='Edited by user', updated_at='2099-01-01T00:00:00.000Z' WHERE id=?").run(stale.id);
       return { ok: true, data: { warnings: [], questions: [] } };
