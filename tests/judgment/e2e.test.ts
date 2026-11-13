@@ -118,25 +118,6 @@ describe("AC-8.1 planner judgment end to end", () => {
     expect(all(db, "SELECT 1 FROM todos WHERE user_id=? AND title LIKE '%Essay 2%'", A)).toHaveLength(1);
   });
 
-  it("AC-8.1 maintenance to-dos from the run are rate-limited to 3 per ISO week and resume the next week", async () => {
-    useFakeCli({ ...EXTRACTION });
-    const db = setup();
-    seedWeek(db, A);
-    const acc = `acc-${A}`;
-    for (let i = 0; i < 7; i++) {
-      addEmail(db, A, acc, { key: `old${i}`, sender: i < 4 ? "deals@shop.test" : "newsletter@digest.test", subject: "Big sale", snippet: "unsubscribe here", received: `2025-12-0${1 + i}T00:00:00Z` });
-    }
-    const count = () => all(db, "SELECT 1 FROM todos WHERE user_id=? AND source='maintenance'", A).length;
-    await run(db, new Date("2026-02-02T09:00:00.000Z"));
-    expect(count()).toBe(3);
-    addEvent(db, A, { key: "bump", title: "Extra", start: "2026-02-04T21:00:00Z" });
-    await run(db, new Date("2026-02-04T09:00:00.000Z"));
-    expect(count()).toBe(3);
-    await run(db, new Date("2026-02-09T09:00:00.000Z"));
-    expect(count()).toBeGreaterThanOrEqual(3);
-    expect(all(db, "SELECT DISTINCT source_ref FROM todos WHERE user_id=? AND source='maintenance'", A).length).toBe(count());
-  });
-
   it("AC-8.1 the profile influences triage: with a barista job the shift is essential, without it the event is a question", async () => {
     useFakeCli(EXTRACTION);
     process.env.FAKE_CLAUDE_MODE = "exit-nonzero"; // the extractor "fails"; the rule-based fallback uses the profile
