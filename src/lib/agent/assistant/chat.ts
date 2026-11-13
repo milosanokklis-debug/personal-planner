@@ -14,7 +14,7 @@ Respond ONLY with a JSON object: {"reply": string, "actions": Action[]} (max 10 
 - {"type":"clear_range","date":"YYYY-MM-DD","from":"HH:MM","to":"HH:MM","reason"}  (${TZ} wall time)
 - {"type":"add_task","title","due_at"?,"estimate_min"?} and {"type":"update_task","id","title"?,"due_at"?,"estimate_min"?}
 - {"type":"lock_session","id"} and {"type":"unlock_session","id"}
-- {"type":"answer_question","id","answer":"required|optional|skip|skip_all","text"?}
+- {"type":"answer_question","id","answer":"required|optional|skip","text"?}
 Change only what the user asked. Do not create memories or unrelated edits. Never ask a question an earlier answer already settles; answered_questions shows earlier answers. Use ids exactly as shown.`;
 
 const etNow = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, dateStyle: "full", timeStyle: "short" }).format(d);

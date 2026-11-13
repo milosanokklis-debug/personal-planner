@@ -159,6 +159,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
     case "answer_question": {
       const id = str(a.id, 80, "id");
       const answer = typeof a.answer === "string" && Object.hasOwn(ANSWER_CLASS, a.answer) ? (a.answer as keyof typeof ANSWER_CLASS) : no("invalid answer");
+      if (answer === "skip_all") return no("skip_all is only available from the question buttons");
       const text = a.text === undefined ? undefined : str(a.text, MAX_TEXT, "text");
       const q = db.prepare("SELECT ref_type, ref_id, affected_dates FROM questions WHERE id=? AND user_id=? AND status='open'").get(id, userId) as
         | { ref_type: string; ref_id: string; affected_dates: string | null }
