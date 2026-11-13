@@ -4,7 +4,7 @@ process.env.APP_URL = "https://planner.example.com";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import * as autofill from "@/lib/documents/autofill";
-import { buildAutofillContext, proposeAutofill, runAutofillIfDue } from "@/lib/documents/autofill";
+import { AUTOFILL_THROTTLE_MS, buildAutofillContext, proposeAutofill, runAutofillIfDue } from "@/lib/documents/autofill";
 import { getReview } from "@/lib/documents/review";
 import { addDocument, createExtraction, listDocuments, setItemDecision } from "@/lib/documents/store";
 import type { DocAgent, DocAgentRequest } from "@/lib/documents/extract";
@@ -63,13 +63,28 @@ describe("autofill follow-ups", () => {
     expect(shown.every((i) => i.status === "pending" && i.change !== "same")).toBe(true);
   });
 
-  it("(b) the throttle looks at the last ready extraction, so a failed run retries", async () => {
+  it("(b) the throttle uses the latest extraction of any status: a failed run is not retried inside the window", async () => {
     const real = new Date();
     await proposeAutofill(getDb(), "u1", { agent: async () => ({ ok: false, error: "down" }), now: real });
     expect(autofillDoc()).toBeDefined();
-    const r = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + 60_000), { agent: mk(proposal) });
+    const early = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + 60_000), { agent: mk(proposal) });
+    expect(calls).toHaveLength(0);
+    expect(early.ran).toBe(false);
+    const late = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + AUTOFILL_THROTTLE_MS + 60_000), { agent: mk(proposal) });
     expect(calls).toHaveLength(1);
-    expect(r.ran).toBe(true);
+    expect(late.ran).toBe(true);
+  });
+
+  it("(b2) an accepted autofill item the agent omits next run is not marked removed", async () => {
+    const now = new Date("2026-03-10T12:00:00Z");
+    await proposeAutofill(getDb(), "u1", { agent: mk(proposal), now });
+    const doc = autofillDoc()!;
+    const row = getDb().prepare("SELECT id FROM doc_items WHERE document_id=? AND key='g1'").get(doc.id) as { id: string };
+    setItemDecision(getDb(), "u1", row.id, { status: "accepted" });
+    await proposeAutofill(getDb(), "u1", { agent: mk({ items: [proposal.items[1]] }), now: new Date(now.getTime() + 7 * 3600_000) });
+    const items = getReview(getDb(), "u1", doc.id).items;
+    expect(items.filter((i) => i.change === "removed").map((i) => i.key)).not.toContain("g1");
+    expect(getDb().prepare("SELECT status FROM doc_items WHERE document_id=? AND key='g1' ORDER BY rowid DESC LIMIT 1").get(doc.id)).not.toMatchObject({ status: "removed" });
   });
 
   it("(c) an all-day event (YYYY-MM-DD) today and inside the window is in the context", () => {

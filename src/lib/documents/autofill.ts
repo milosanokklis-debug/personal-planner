@@ -80,7 +80,10 @@ export async function proposeAutofill(
          WHERE d.user_id=? AND d.kind='autofill' AND i.status='rejected'`).all(userId) as { key: string }[]).map((r) => r.key),
     );
     const proposed = v.items.filter((i) => !rejected.has(i.key));
-    const ex = createExtraction(db, userId, docId, { content_hash: hash, status: "ready", items: diffItems(prev.filter((p) => !rejected.has(p.key)), proposed) });
+    const accepted = new Set(prior.filter((i) => i.status === "accepted").map((i) => i.key));
+    // An accepted goal the agent no longer repeats must never turn into a "removed" suggestion.
+    const items = diffItems(prev.filter((p) => !rejected.has(p.key)), proposed).filter((i) => !(i.change === "removed" && accepted.has(i.key)));
+    const ex = createExtraction(db, userId, docId, { content_hash: hash, status: "ready", items });
     return { ok: true, extractionId: ex.id };
   } catch {
     return fail("autofill failed");
@@ -96,10 +99,10 @@ export async function runAutofillIfDue(
   try {
     if (!opts.force) {
       const doc = listDocuments(db, userId).find((d) => d.kind === "autofill");
-      const last = doc && latestExtraction(db, userId, doc.id, "ready");
+      const last = doc && latestExtraction(db, userId, doc.id);
       if (last) {
         if (now.getTime() - Date.parse(last.created_at) < AUTOFILL_THROTTLE_MS) return { ran: false };
-        if (last.content_hash === buildAutofillContext(db, userId, now).hash) return { ran: false };
+        if (last.status === "ready" && last.content_hash === buildAutofillContext(db, userId, now).hash) return { ran: false };
       }
     }
     const r = await proposeAutofill(db, userId, { agent: opts.agent, now });

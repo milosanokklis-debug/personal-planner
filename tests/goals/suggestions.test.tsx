@@ -146,4 +146,13 @@ describe("Suggestions", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("a 429 response shows the just-refreshed message", async () => {
+    const Suggestions = await load();
+    fetchMock.mockResolvedValue({ ok: false, status: 429, json: async () => ({}) });
+    render(<Suggestions items={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /Refresh/ }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Just refreshed/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

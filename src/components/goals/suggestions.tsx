@@ -111,7 +111,15 @@ export function Suggestions({ items }: { items: SuggestionItem[] }) {
     setRefreshing(true);
     setError(null);
     try {
-      const res = await fetch("/api/documents/autofill", { method: "POST" });
+      const res = await fetch("/api/documents/autofill", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ force: true }),
+      });
+      if (res.status === 429) {
+        setError("Just refreshed, try again in a moment.");
+        return;
+      }
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
         setError(data?.error ?? `Could not refresh (HTTP ${res.status}).`);
@@ -213,7 +221,7 @@ export function Suggestions({ items }: { items: SuggestionItem[] }) {
               notes: built.notes,
               deadline: built.deadline,
               ...(built.duration_min != null ? { duration_min: built.duration_min } : {}),
-              ...(built.frequency != null ? { frequency: built.frequency } : {}),
+              frequency: built.frequency,
             };
             return decide([target], () => ({ itemId: target.id, action: "edit", payload }));
           }}
