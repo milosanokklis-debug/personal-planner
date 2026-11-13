@@ -341,6 +341,21 @@ describe("calendar merge: follow-ups", () => {
     expect(noteFor(db, `event:${s1}`)?.note ?? "").not.toMatch(/^Dropped/);
   }, 30000);
 
+  it("AC-2.8i prune: a late small soft drop that the earlier large one makes unnecessary is put back", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    // B starts earlier and frees 2h alone; A starts latest and frees only 30 min, not enough alone.
+    const b = addSoft(db, "sb", "2026-02-04T00:45:00Z", "2026-02-04T02:45:00Z");
+    const a = addSoft(db, "sa", "2026-02-05T00:45:00Z", "2026-02-05T01:15:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 150, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db)).toEqual([`event:${b}`]);
+    expect(String(noteFor(db, `event:${b}`)?.note)).toMatch(/^Dropped: /);
+    expect(noteFor(db, `event:${a}`)?.note ?? "").not.toMatch(/^Dropped/);
+    expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
+  }, 30000);
+
   it("AC-2.9b a partial replan (opts.days) keeps existing overflow notes", async () => {
     const db = setup();
     addAccount(db, A);
