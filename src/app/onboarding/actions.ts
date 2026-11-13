@@ -51,6 +51,8 @@ function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, 
     id = "calendars";
     stored = list;
   }
+  // The calendars step submits [] when continued without per-calendar answers; keep the stored list (e.g. purposes from before a Redo).
+  if (question.kind === "calendars" && Array.isArray(value) && value.length === 0) stored = answers.calendars ?? [];
   const meal = /^meals\.(breakfast|lunch|dinner)\.minutes$/.exec(id);
   if (meal) {
     // apply.ts reads each meal as {time, minutes}; the time answer is stored as a bare string until minutes arrive.
