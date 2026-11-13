@@ -15,3 +15,11 @@ export function listNotes(db: Db, userId: string, refs?: string[]): PlanNote[] {
   const rows = db.prepare("SELECT * FROM plan_notes WHERE user_id=? ORDER BY ref").all(userId) as PlanNote[];
   return refs ? rows.filter((r) => refs.includes(r.ref)) : rows;
 }
+
+/** Known limit: plan_notes holds one note per ref, so an overflow note on an event: ref replaces any "Assumed fixed" note there and is deleted here; it returns on the next triage. Removes overflow notes ("Dropped:" / "Deadline at risk:") on event/todo/goal refs the current run did not re-write; other notes stay. */
+export function clearStaleOverflowNotes(db: Db, userId: string, keepRefs: Set<string>): void {
+  const del = db.prepare("DELETE FROM plan_notes WHERE user_id=? AND ref=?");
+  for (const n of listNotes(db, userId)) {
+    if (/^(event|todo|goal):/.test(n.ref) && /^(Dropped:|Kept:|Deadline at risk:)/.test(n.note) && !keepRefs.has(n.ref)) del.run(userId, n.ref);
+  }
+}

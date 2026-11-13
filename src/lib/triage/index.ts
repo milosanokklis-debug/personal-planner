@@ -3,6 +3,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
+import { seriesEvents, setEventClass } from "@/lib/triage/actions";
 import { upsertNote } from "@/lib/planner/notes";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
@@ -78,12 +79,23 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
   return { matched, remaining: events.filter((e) => !hits.has(e.id)) };
 }
 
+/** A decided (answered) member of e's series passes its class on to e; true when that happened. An event with its own answer keeps it. */
+function inheritSeries(db: Db, userId: string, e: EventRow): boolean {
+  if (getTriage(db, userId, e.id)?.answered) return false;
+  for (const m of seriesEvents(db, userId, e)) {
+    const row = m.id !== e.id ? getTriage(db, userId, m.id) : undefined;
+    if (row?.answered) { setEventClass(db, userId, e, row.class); return true; }
+  }
+  return false;
+}
+
 /** Writes event_triage (and passive notes) from extractor output (D5). */
 export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
   for (const o of output.events) {
     const e = byId.get(o.event_id);
     if (!e) continue;
+    if (inheritSeries(db, userId, e)) continue;
     const doubtful = o.class === "ask" || (o.class === "essential" && (o.confidence < CONFIDENCE_FLOOR || e.source === "email"));
     upsertTriage(db, userId, { eventId: e.id, class: o.class === "ask" ? "essential" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e) });
     if (doubtful) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${o.reason || "unclear whether this is fixed"}`);
@@ -103,8 +115,11 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
+  // Inherit first: an answered row is never rewritten below, so this pass reads the decisions as they were before this run.
+  const inherited = new Set(events.filter((e) => inheritSeries(db, userId, e)).map((e) => e.id));
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const e of sorted) {
+    if (inherited.has(e.id)) continue;
     if (hits.has(e.id)) { writeRule(db, userId, e, hits.get(e.id)!); continue; }
     const r = parseRaw(e);
     const title = normalizeTitle(e.title ?? "");
@@ -112,16 +127,17 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
     const dup = seen.has(key);
     seen.add(key);
     const theirs = r.organizer?.self === false;
-    let c: Cls = "essential", reason = "unclear whether this matters", conf = 0.3;
-    if (r.status === "cancelled") [c, reason, conf] = ["noise", "cancelled", 0.8];
-    else if (myResponse(r) === "declined") [c, reason, conf] = ["noise", "you declined", 0.8];
-    else if (dup) [c, reason, conf] = ["noise", "duplicate of an event on another calendar", 0.8];
-    else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) [c, reason, conf] = ["noise", "someone else's out-of-office or hold", 0.8];
-    else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) [c, reason, conf] = ["essential", "matches your job (profile) shift", 0.7];
-    else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) [c, reason, conf] = ["essential", "class, work or exam", 0.7];
-    else if (r.organizer?.self === true || myResponse(r) === "accepted") [c, reason, conf] = ["essential", "you organise or accepted it", 0.7];
+    let c: Cls = "essential", reason = "unclear whether this matters", conf = 0.3, assumed = true;
+    const pick = (cc: Cls, rr: string, ff: number) => { [c, reason, conf, assumed] = [cc, rr, ff, false]; };
+    if (r.status === "cancelled") pick("noise", "cancelled", 0.8);
+    else if (myResponse(r) === "declined") pick("noise", "you declined", 0.8);
+    else if (dup) pick("noise", "duplicate of an event on another calendar", 0.8);
+    else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) pick("noise", "someone else's out-of-office or hold", 0.8);
+    else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) pick("essential", "matches your job (profile) shift", 0.7);
+    else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) pick("essential", "class, work or exam", 0.7);
+    else if (r.organizer?.self === true || myResponse(r) === "accepted") pick("essential", "you organise or accepted it", 0.7);
     upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
-    if (conf === 0.3) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
+    if (assumed) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
   }
 }
 

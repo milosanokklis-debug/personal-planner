@@ -7,7 +7,7 @@ import { listContextMemories } from "@/lib/memory";
 import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/contracts";
 import { createEmailTodos } from "@/lib/todos/email";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
-import { upsertNote } from "./notes";
+import { clearStaleOverflowNotes, upsertNote } from "./notes";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
@@ -129,9 +129,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (ex.warning) warnings.push(ex.warning);
 
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
-  let pv = placeAndValidate(frame.input);
-  const dropped = pv.result.softNeedsAnswer;
-  if (dropped.length) pv = placeAndValidate({ ...frame.input, soft: frame.input.soft.filter((s) => !dropped.includes(s.ref)) });
+  const { pv, dropped } = chooseSoftDrops(frame.input);
   const { result, errors, notes, widened } = pv;
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
@@ -147,7 +145,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   let removed = 0;
   let review: "ok" | "failed" | "skipped" = "skipped";
   warnings.push(...result.warnings.map((x) => x.text));
-  noteOverflow(db, uid, result, dropped);
+  noteOverflow(db, uid, result, dropped, !!opts.days);
   const rv = await runReviewer({
     now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
     at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
@@ -263,12 +261,44 @@ function placeAndValidate(input: PlaceInput) {
 }
 
 /** Passive notes for an overflow decision: no question is ever created. */
-function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped: string[]) {
+function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped: string[], partial: boolean) {
+  const keep = new Set<string>();
+  const write = (ref: string, text: string) => { keep.add(ref); upsertNote(db, uid, ref, text); };
   for (const a of r.atRisk) {
     const kind = db.prepare("SELECT 1 FROM todos WHERE id = ? AND user_id = ?").get(a.ref, uid) ? "todo" : "goal";
-    upsertNote(db, uid, `${kind}:${a.ref}`, `Deadline at risk: may not fit before ${a.deadline.slice(0, 10)}.`);
+    write(`${kind}:${a.ref}`, `Deadline at risk: may not fit before ${a.deadline.slice(0, 10)}.`);
   }
-  for (const ref of dropped) upsertNote(db, uid, `event:${ref}`, "Dropped: the week is full, so this optional commitment is left off the plan.");
+  // Soft commitments left on the plan although a deadline is at risk (dropping them would not have helped).
+  if (r.atRisk.length) {
+    for (const b of r.blocks) if (b.category === "soft" && b.ref && !dropped.includes(b.ref)) write(`event:${b.ref}`, "Kept: a deadline is at risk, but dropping this commitment would not help.");
+  }
+  for (const ref of dropped) write(`event:${ref}`, "Dropped: the week is full, so this optional commitment is left off the plan.");
+  // Partial (days) replans only see part of the horizon, so their atRisk is incomplete: keep older notes.
+  if (!partial) clearStaleOverflowNotes(db, uid, keep);
+}
+
+/**
+ * Which soft commitments to leave off the plan (spec cut order: soft commitments, last).
+ * Unplaceable ones are always dropped; placed ones only while a deadline is still at risk,
+ * fewest needed, latest-starting first, re-placing after each drop.
+ */
+function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndValidate>; dropped: string[] } {
+  let pv = placeAndValidate(input);
+  const placed = new Set(pv.result.blocks.filter((b) => b.category === "soft" && b.ref).map((b) => b.ref as string));
+  const dropped = pv.result.softNeedsAnswer.filter((ref) => !placed.has(ref));
+  const start = new Map(input.soft.map((s) => [s.ref, Date.parse(s.start)]));
+  const t = (r: string) => start.get(r) ?? 0;
+  const candidates = [...placed].sort((a, b) => t(b) - t(a) || (a < b ? -1 : a > b ? 1 : 0));
+  const replace = () => placeAndValidate({ ...input, soft: input.soft.filter((s) => !dropped.includes(s.ref)) });
+  if (dropped.length) pv = replace();
+  for (const ref of candidates) {
+    if (pv.result.atRisk.length === 0) break;
+    dropped.push(ref);
+    const next = replace();
+    if (next.result.atRisk.length < pv.result.atRisk.length) pv = next;
+    else { dropped.pop(); break; }
+  }
+  return { pv, dropped };
 }
 
 async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {

@@ -183,8 +183,14 @@ const addFixed = (db: Db, key: string, start: string, end: string) => {
 const packWeek = (db: Db) => {
   for (const d of ["02", "03", "04", "05", "06", "07", "08"]) addFixed(db, `f${d}`, `2026-02-${d}T12:00:00Z`, `2026-02-${String(Number(d) + 1).padStart(2, "0")}T00:30:00Z`);
 };
-const sessionsOverlapping = (db: Db, s: string, e: string) =>
-  all(db, `SELECT title FROM planned_sessions WHERE user_id=? AND status!='skipped' AND "start" < ? AND "end" > ?`, A, e, s);
+/** Compares epoch ms, so "03:45:00Z" and "03:45:00.000Z" are the same instant; touching sessions do not overlap. */
+const sessionsOverlapping = (db: Db, s: string, e: string) => {
+  const from = Date.parse(s);
+  const to = Date.parse(e);
+  return all(db, `SELECT title, "start", "end" FROM planned_sessions WHERE user_id=? AND status!='skipped'`, A)
+    .filter((r) => Date.parse(String(r.start)) < to && Date.parse(String(r.end)) > from)
+    .map((r) => ({ title: r.title }));
+};
 const droppedNotes = (db: Db) => listNotes(db, A).filter((n) => /^Dropped/.test(n.note)).map((n) => n.ref);
 
 describe("calendar merge: follow-ups", () => {
