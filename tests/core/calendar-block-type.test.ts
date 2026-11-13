@@ -114,6 +114,15 @@ describe("AC-4.1 events are never soft by triage", () => {
   });
 });
 
+describe("job regex matches whole words only", () => {
+  it.each(["Workout", "Workshop", "Workday"])("%s is a plain event", (t) => {
+    expect(blockTypeOf(evt(t)).id).toBe("event");
+  });
+  it.each(["Job", "Work shift", "Work2", "Jobs", "Shifts"])("%s is an obligation", (t) => {
+    expect(blockTypeOf(evt(t)).id).toBe(`ob:${t.toLowerCase()}`);
+  });
+});
+
 describe("AC-4.2 event and obligation tones", () => {
   it("AC-4.2 Job1 and Job2 tones differ; same title same tone", () => {
     expect(toneOf("ob:job1").fill).not.toBe(toneOf("ob:job2").fill);

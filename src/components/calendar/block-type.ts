@@ -22,7 +22,7 @@ export function blockTypeOf(item: CalItem): BlockType {
     return { id: "session", label: "Session" };
   }
   if (/\b(class|lecture|lab|course|seminar|exam)\b/i.test(title)) return { id: "class", label: "Class" };
-  if (!/\b(job|work|shift|internship)\w*/i.test(title)) return { id: "event", label: "Event" };
+  if (!/\b(job|work|shift|internship)(s|\d+)?\b/i.test(title)) return { id: "event", label: "Event" };
   return { id: `ob:${title.trim().toLowerCase()}`, label: title };
 }
 export { typeTone } from "@/components/calendar/tone";
