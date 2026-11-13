@@ -127,7 +127,7 @@ export async function pollDocuments(
 }
 
 /** Polls the user's documents with the production agent; never throws and never touches sync status. */
-export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}): Promise<void> {
+export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}, _autofill?: { agent?: DocAgent }): Promise<void> {
   try {
     await pollDocuments(db, userId, { agent: createDocAgent(), now, ...budget });
   } catch {
