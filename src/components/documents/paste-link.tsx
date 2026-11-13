@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { parseDocId } from "./parse-doc-id";
 
-const PREFIX = "https://docs.google.com/document/d/";
+const PREFIXES = ["https://docs.google.com/document/d/", "https://docs.google.com/spreadsheets/d/"];
 
 export function PasteLink({ onPick }: { onPick: (fileId: string) => void }) {
   const [error, setError] = useState(false);
@@ -25,7 +25,7 @@ export function PasteLink({ onPick }: { onPick: (fileId: string) => void }) {
       return;
     }
     // While typing, don't flag a link that is still being typed out.
-    setError(final || !(PREFIX.startsWith(t) || t.startsWith(PREFIX)));
+    setError(final || !PREFIXES.some((p) => p.startsWith(t) || t.startsWith(p)));
   }
 
   return (
@@ -48,14 +48,14 @@ export function PasteLink({ onPick }: { onPick: (fileId: string) => void }) {
             validate(e.currentTarget.value, true);
           }
         }}
-        placeholder="https://docs.google.com/document/d/…"
+        placeholder="https://docs.google.com/…"
         aria-invalid={error}
         aria-describedby={error ? "paste-doc-link-error" : undefined}
         className="min-h-11 md:min-h-9"
       />
       {error && (
         <p id="paste-doc-link-error" role="alert" className="text-sm text-danger">
-          That does not look like a Google Docs link.
+          That does not look like a Google Docs or Sheets link.
         </p>
       )}
     </div>

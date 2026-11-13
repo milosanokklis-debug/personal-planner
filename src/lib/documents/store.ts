@@ -9,6 +9,7 @@ import type {
   DocItemInput,
   DocItemStatus,
   DocumentRow,
+  DocumentKind,
 } from "./types";
 
 const now = () => new Date().toISOString();
@@ -58,6 +59,7 @@ export function updateGrantTokens(
 
 export interface DocumentInput {
   grantId?: string;
+  kind?: DocumentKind;
   fileId: string;
   title: string;
   webUrl?: string | null;
@@ -76,15 +78,17 @@ export function safeWebUrl(u: unknown): string | null {
 }
 
 export function addDocument(db: Db, userId: string, d: DocumentInput): DocumentRow {
-  if (!d.grantId) throw new Error("grantId required");
-  if (!db.prepare("SELECT 1 FROM doc_grants WHERE id=? AND user_id=?").get(d.grantId, userId)) {
+  const kind = d.kind ?? "doc";
+  const grantOptional = kind === "upload" || kind === "autofill";
+  if (!d.grantId && !grantOptional) throw new Error("grantId required");
+  if (d.grantId && !db.prepare("SELECT 1 FROM doc_grants WHERE id=? AND user_id=?").get(d.grantId, userId)) {
     throw new Error("grant not found");
   }
   db.prepare(
-    `INSERT INTO documents(id,user_id,grant_id,file_id,title,web_url,modified_time,created_at)
-     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,file_id) DO UPDATE SET status='active', last_error=NULL, modified_time=NULL, grant_id=excluded.grant_id
+    `INSERT INTO documents(id,user_id,grant_id,file_id,title,web_url,modified_time,created_at,kind)
+     VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,file_id) DO UPDATE SET status='active', last_error=NULL, modified_time=NULL, grant_id=excluded.grant_id
        WHERE documents.status='lost'`,
-  ).run(randomUUID(), userId, d.grantId, d.fileId, d.title, safeWebUrl(d.webUrl), d.modifiedTime ?? null, now());
+  ).run(randomUUID(), userId, d.grantId ?? null, d.fileId, d.title, safeWebUrl(d.webUrl), d.modifiedTime ?? null, now(), kind);
   const row = db.prepare("SELECT * FROM documents WHERE user_id=? AND file_id=?").get(userId, d.fileId) as DocumentRow | undefined;
   if (!row) throw new Error("document insert failed");
   return row;

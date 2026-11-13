@@ -7,6 +7,7 @@ import { ID_RE } from "@/components/documents/parse-doc-id";
 import { getFileMeta } from "@/lib/integrations/google/docs";
 
 const DOC_MIME = "application/vnd.google-apps.document";
+const SHEET_MIME = "application/vnd.google-apps.spreadsheet";
 
 export async function POST(req: Request) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
@@ -31,11 +32,11 @@ export async function POST(req: Request) {
   for (const fileId of fileIds as string[]) {
     try {
       const meta = await getFileMeta(db, user.id, accountId, fileId);
-      if (meta.mimeType !== DOC_MIME) {
-        rejected.push({ fileId, reason: "not a Google Doc" });
+      if (meta.mimeType !== DOC_MIME && meta.mimeType !== SHEET_MIME) {
+        rejected.push({ fileId, reason: "not a Google Doc or Sheet" });
         continue;
       }
-      added.push(addDocument(db, user.id, { grantId: grant.id, fileId, title: meta.name, webUrl: meta.webViewLink ?? null }));
+      added.push(addDocument(db, user.id, { grantId: grant.id, kind: meta.mimeType === SHEET_MIME ? "sheet" : "doc", fileId, title: meta.name, webUrl: meta.webViewLink ?? null }));
     } catch (e) {
       if (e instanceof TokenFailureError) {
         if (added.length === 0) return json({ error: "no grant", needsConnect: true }, 404);

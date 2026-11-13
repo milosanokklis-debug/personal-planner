@@ -133,6 +133,8 @@ The Documents page lets you pick Google Docs with the Google Picker. The app ext
 
 Each linked Google account gets its own grant. The app asks for `drive.file` the first time you add a document for that account. It gives access only to the files you pick.
 
+Google Sheets you pick work with the same `drive.file` grant, so no extra scope or consent is needed.
+
 ### Set up
 
 1. Open your Cloud project at https://console.cloud.google.com.
