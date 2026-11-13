@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   const db = getDb();
   const now = new Date();
   const force = body.force === true;
+  for (const [id, t] of lastForced) if (now.getTime() - t >= FORCE_GAP_MS) lastForced.delete(id);
   if (force) {
     const last = lastForced.get(user.id);
     if (last !== undefined && now.getTime() - last < FORCE_GAP_MS) return json({ error: "too many requests" }, 429);

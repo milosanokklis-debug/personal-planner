@@ -46,6 +46,19 @@ export function buildAutofillContext(db: Db, userId: string, now: Date): { json:
   return { json, hash: createHash("sha256").update(json).digest("hex") };
 }
 
+/**
+ * Due unless the last *ready* extraction is inside the 6h window or has the same context hash.
+ * Failed extractions are ignored on purpose (spec follow-up b): a failed run retries on the next sync.
+ */
+function isDue(db: Db, userId: string, now: Date): boolean {
+  const doc = listDocuments(db, userId).find((d) => d.kind === "autofill");
+  if (!doc) return true;
+  const last = latestExtraction(db, userId, doc.id, "ready");
+  if (!last) return true;
+  if (now.getTime() - Date.parse(last.created_at) < AUTOFILL_THROTTLE_MS) return false;
+  return last.content_hash !== buildAutofillContext(db, userId, now).hash;
+}
+
 type Proposed = { ok: boolean; skipped?: boolean; extractionId?: string; error?: string };
 
 export async function proposeAutofill(
@@ -53,6 +66,7 @@ export async function proposeAutofill(
   userId: string,
   opts: { agent: DocAgent; now: Date; force?: boolean },
 ): Promise<Proposed> {
+  if (!opts.force && !isDue(db, userId, opts.now)) return { ok: true, skipped: true };
   let docId: string | undefined;
   let hash: string | null = null;
   const fail = (error: string): Proposed => {
@@ -97,16 +111,8 @@ export async function runAutofillIfDue(
   opts: { agent: DocAgent; force?: boolean },
 ): Promise<{ ran: boolean; ok?: boolean }> {
   try {
-    if (!opts.force) {
-      const doc = listDocuments(db, userId).find((d) => d.kind === "autofill");
-      const last = doc && latestExtraction(db, userId, doc.id);
-      if (last) {
-        if (now.getTime() - Date.parse(last.created_at) < AUTOFILL_THROTTLE_MS) return { ran: false };
-        if (last.status === "ready" && last.content_hash === buildAutofillContext(db, userId, now).hash) return { ran: false };
-      }
-    }
-    const r = await proposeAutofill(db, userId, { agent: opts.agent, now });
-    return { ran: true, ok: r.ok };
+    const r = await proposeAutofill(db, userId, opts.force ? { agent: opts.agent, now, force: true } : { agent: opts.agent, now });
+    return r.skipped ? { ran: false } : { ran: true, ok: r.ok };
   } catch {
     return { ran: false };
   }

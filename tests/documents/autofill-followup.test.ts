@@ -4,7 +4,7 @@ process.env.APP_URL = "https://planner.example.com";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import * as autofill from "@/lib/documents/autofill";
-import { AUTOFILL_THROTTLE_MS, buildAutofillContext, proposeAutofill, runAutofillIfDue } from "@/lib/documents/autofill";
+import { buildAutofillContext, proposeAutofill, runAutofillIfDue } from "@/lib/documents/autofill";
 import { getReview } from "@/lib/documents/review";
 import { addDocument, createExtraction, listDocuments, setItemDecision } from "@/lib/documents/store";
 import type { DocAgent, DocAgentRequest } from "@/lib/documents/extract";
@@ -63,16 +63,13 @@ describe("autofill follow-ups", () => {
     expect(shown.every((i) => i.status === "pending" && i.change !== "same")).toBe(true);
   });
 
-  it("(b) the throttle uses the latest extraction of any status: a failed run is not retried inside the window", async () => {
+  it("(b) the throttle looks at the last ready extraction, so a failed run retries", async () => {
     const real = new Date();
     await proposeAutofill(getDb(), "u1", { agent: async () => ({ ok: false, error: "down" }), now: real });
     expect(autofillDoc()).toBeDefined();
-    const early = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + 60_000), { agent: mk(proposal) });
-    expect(calls).toHaveLength(0);
-    expect(early.ran).toBe(false);
-    const late = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + AUTOFILL_THROTTLE_MS + 60_000), { agent: mk(proposal) });
+    const r = await runAutofillIfDue(getDb(), "u1", new Date(real.getTime() + 60_000), { agent: mk(proposal) });
     expect(calls).toHaveLength(1);
-    expect(late.ran).toBe(true);
+    expect(r.ran).toBe(true);
   });
 
   it("(b2) an accepted autofill item the agent omits next run is not marked removed", async () => {
