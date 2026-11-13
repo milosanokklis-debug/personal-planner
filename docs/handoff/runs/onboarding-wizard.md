@@ -167,7 +167,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit
 Deps: 5
 Owns: src/lib/profile/index.ts, src/app/onboarding/actions.ts, tests/onboarding/e2e.test.ts
-Status: doing (batch 5)
+Status: done (batch 5; RED 5eafa87, GREEN e75d4b5, hardening 2240a88; TESTS-LOCKED checked; verify 1656/1656). Also fixed: a meal's minutes overwrote its time; redoSetup now stores the first question id (page.tsx resumes there); the profile.test call site changed from resetForRedo(db,U) to resetForRedo(db,U,null) because of the new argument (accepted).
 
 ### 6. Screenshots and profile contract doc
 Goal: desktop and 390x844 screenshots of the wizard and a doc of the exported type for the PR.
@@ -182,7 +182,7 @@ Verifier: standard
 Verify: ls docs/screenshots/onboarding-wizard && npx tsc --noEmit
 Deps: 5
 Owns: docs/screenshots/onboarding-wizard/**, docs/profile.md
-Status: todo
+Status: doing (batch 6)
 
 ## Limits (from the brief)
 - Owns: src/app/onboarding/**, src/components/onboarding/**, src/lib/onboarding/**, src/lib/profile/** (new), a new migration onboarding-*.sql, src/lib/agent/instructions/onboarding-*.md.
