@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DAYS, type Question } from "@/lib/onboarding/questions";
@@ -15,16 +15,19 @@ type Props = {
   describedBy?: string;
 };
 
+// border-border-strong (#2a3145) is ~1.3:1 on the card; text-subtle (#7b8296) gives ~4.5:1 (WCAG 1.4.11 needs 3:1).
+const EDGE = "border-subtle";
+
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const chip = (on: boolean) =>
   cn(
     "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-4 text-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-    on ? "border-accent bg-accent text-primary-foreground" : "border-border-strong bg-transparent text-foreground hover:bg-surface-2",
+    on ? "border-accent bg-accent text-primary-foreground" : cn(EDGE, "bg-transparent text-foreground hover:bg-surface-2"),
   );
 
 export function QuestionInput({ question, value, onChange, invalid, describedBy }: Props) {
   const id = useId();
-  const common = { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy, className: "h-11" };
+  const common = { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy, className: cn("h-11", EDGE) };
 
   switch (question.kind) {
     case "time":
@@ -44,18 +47,20 @@ export function QuestionInput({ question, value, onChange, invalid, describedBy 
       );
     case "choice":
       return (
-        <div role="radiogroup" aria-label={question.prompt} aria-describedby={describedBy} className="flex flex-wrap gap-2">
-          {(question.options ?? []).map((o) => (
-            <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={chip(value === o.value)} onClick={() => onChange(o.value)}>
-              {cap(o.label)}
-            </button>
-          ))}
-        </div>
+        <RadioChips
+          label={question.prompt}
+          options={(question.options ?? []).map((o) => ({ value: o.value as unknown, label: cap(o.label) }))}
+          value={value}
+          onChange={onChange}
+          invalid={invalid}
+          describedBy={describedBy}
+          className="flex flex-wrap gap-2"
+        />
       );
     case "multi-day": {
       const sel = Array.isArray(value) ? (value as string[]) : [];
       return (
-        <div role="group" aria-label={question.prompt} aria-describedby={describedBy} className="flex flex-wrap gap-2">
+        <div role="group" aria-label={question.prompt} aria-describedby={describedBy} data-invalid={invalid || undefined} className="flex flex-wrap gap-2">
           {DAYS.map((d) => {
             const on = sel.includes(d);
             return (
@@ -75,42 +80,136 @@ export function QuestionInput({ question, value, onChange, invalid, describedBy 
     }
     case "confirm":
       return (
-        <div role="radiogroup" aria-label={question.prompt} aria-describedby={describedBy} className="flex gap-2">
-          {[
-            { v: true, label: "Yes" },
-            { v: false, label: "No" },
-          ].map(({ v, label }) => (
-            <button key={label} type="button" role="radio" aria-checked={value === v} className={cn(chip(value === v), "flex-1")} onClick={() => onChange(v)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <RadioChips
+          label={question.prompt}
+          options={[
+            { value: true, label: "Yes" },
+            { value: false, label: "No" },
+          ]}
+          value={value}
+          onChange={onChange}
+          invalid={invalid}
+          describedBy={describedBy}
+          className="flex gap-2"
+          chipClassName="flex-1"
+        />
       );
     case "list":
-      return <ListEditor question={question} value={value} onChange={onChange} />;
+      return <ListEditor question={question} value={value} onChange={onChange} invalid={invalid} describedBy={describedBy} />;
     default:
       return <Input {...common} type="text" aria-label={question.prompt} value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
-function ListEditor({ question, value, onChange }: Pick<Props, "question" | "value" | "onChange">) {
+/** Radio group with roving tabindex: one tab stop, arrow keys move and select. */
+function RadioChips({
+  label,
+  options,
+  value,
+  onChange,
+  invalid,
+  describedBy,
+  className,
+  chipClassName,
+}: {
+  label: string;
+  options: { value: unknown; label: string }[];
+  value: unknown;
+  onChange: (v: unknown) => void;
+  invalid: boolean;
+  describedBy?: string;
+  className?: string;
+  chipClassName?: string;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const checked = options.findIndex((o) => o.value === value);
+  const tabStop = checked >= 0 ? checked : 0;
+
+  function onKeyDown(e: React.KeyboardEvent, i: number) {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (i + step + options.length) % options.length;
+    refs.current[next]?.focus();
+    onChange(options[next].value);
+  }
+
+  return (
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={className}>
+      {options.map((o, i) => (
+        <button
+          key={String(o.value)}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          type="button"
+          role="radio"
+          aria-checked={i === checked}
+          tabIndex={i === tabStop ? 0 : -1}
+          className={cn(chip(i === checked), chipClassName)}
+          onClick={() => onChange(o.value)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ListEditor({ question, value, onChange, invalid, describedBy }: Props) {
   const rows = Array.isArray(value) ? (value as { name?: string }[]) : [];
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<number | "add" | null>(null);
+
+  // Runs after the row count changes: move focus to the new row, the previous row, or Add.
+  useEffect(() => {
+    const t = focusNext.current;
+    focusNext.current = null;
+    if (t === "add") addBtn.current?.focus();
+    else if (t !== null) inputs.current[t]?.focus();
+  }, [rows.length]);
+
   return (
     <div className="flex flex-col gap-2">
       {rows.map((r, i) => (
         <div key={i} className="flex items-center gap-2">
           <Input
-            className="h-11"
+            ref={(el) => {
+              inputs.current[i] = el;
+            }}
+            className={cn("h-11", EDGE)}
             aria-label={`${question.prompt} item ${i + 1}`}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
             value={r.name ?? ""}
             onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
           />
-          <Button type="button" variant="outline" className="size-11 px-0" aria-label={`Remove item ${i + 1}`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn("size-11 px-0", EDGE)}
+            aria-label={`Remove item ${i + 1}`}
+            onClick={() => {
+              focusNext.current = i > 0 ? i - 1 : "add";
+              onChange(rows.filter((_, j) => j !== i));
+            }}
+          >
             <X />
           </Button>
         </div>
       ))}
-      <Button type="button" variant="outline" className="h-11 self-start" onClick={() => onChange([...rows, { name: "" }])}>
+      <Button
+        ref={addBtn}
+        type="button"
+        variant="outline"
+        className={cn("h-11 self-start", EDGE)}
+        onClick={() => {
+          focusNext.current = rows.length;
+          onChange([...rows, { name: "" }]);
+        }}
+      >
         <Plus /> Add
       </Button>
     </div>

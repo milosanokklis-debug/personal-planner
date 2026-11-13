@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,22 +40,28 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
   const heading = useRef<HTMLHeadingElement>(null);
   const id = question?.id;
 
-  // Reset the input whenever the question changes (adjust state during render).
-  const [lastId, setLastId] = useState(id);
-  if (lastId !== id) {
-    setLastId(id);
-    setValue(initial(question, prefill));
-    setError(null);
-  }
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusInvalid = useRef(false);
+
+  // The page keys this component by question id, so state resets per question.
   // Move focus to the heading on question change.
   useEffect(() => {
     heading.current?.focus();
   }, [id]);
+  // After an invalid submit, move focus to the invalid control once aria-invalid is rendered.
+  useEffect(() => {
+    if (!error || !focusInvalid.current) return;
+    focusInvalid.current = false;
+    formRef.current?.querySelector<HTMLElement>('input[aria-invalid="true"], [aria-invalid="true"] [tabindex="0"], [aria-invalid="true"] button, [data-invalid] button')?.focus();
+  }, [error]);
 
   if (!question) return null;
   const q = question;
   const pct = Math.round(Math.min(1, Math.max(0, progress)) * 100);
   const errId = "wizard-error";
+  const hintId = "wizard-hint";
+  const formId = "wizard-form";
+  const describedBy = [prefill?.guessed ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined;
   const review = q.kind === "review";
   const calendars = q.kind === "calendars";
 
@@ -73,14 +80,17 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
     if (review) return run(actions.finish);
     const v = calendars ? [] : value;
     const msg = validate(q, v);
-    if (msg) return setError(msg);
+    if (msg) {
+      focusInvalid.current = true;
+      return setError(msg);
+    }
     run(() => actions.answer(q.id, v));
   }
 
   const body = review ? (
     <ul className="flex flex-col gap-2">
       {summary.map((s, i) => (
-        <li key={i} className="flex justify-between gap-4 border-b border-border pb-2 text-md">
+        <li key={i} className="flex justify-between gap-4 border-b border-border pb-2 text-body">
           <span className="text-muted">{s.label}</span>
           <span className="text-right">{s.value}</span>
         </li>
@@ -97,26 +107,15 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
         setError(null);
       }}
       invalid={!!error}
-      describedBy={error ? errId : undefined}
+      describedBy={describedBy}
     />
   );
 
-  // The calendars step has its own forms, so it must not sit inside another <form>.
-  const Wrap = calendars ? "div" : "form";
+  const continueLabel = review ? "Finish" : "Continue";
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-4">
-      <Wrap
-        className="w-full max-w-md"
-        {...(calendars
-          ? {}
-          : {
-              onSubmit: (e: React.FormEvent) => {
-                e.preventDefault();
-                proceed();
-              },
-            })}
-      >
+      <div className="w-full max-w-md">
         <Card className="flex flex-col gap-5 p-5 sm:p-8">
           <div
             role="progressbar"
@@ -126,18 +125,36 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
             aria-valuenow={pct}
             className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
           >
-            <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
+            <div className="h-full origin-left bg-accent transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
+          <p className="-mt-3 text-body text-muted">{pct}% done</p>
           <CardHeader>
             <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
               {q.prompt}
             </h1>
-            {prefill?.guessed && <p className="text-md text-muted">We guessed this — confirm or change</p>}
+            {prefill?.guessed && (
+              <p id={hintId} className="text-body text-muted">We guessed this — confirm or change
+              </p>
+            )}
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {body}
+            {calendars ? (
+              body
+            ) : (
+              <form
+                id={formId}
+                ref={formRef}
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  proceed();
+                }}
+              >
+                {body}
+              </form>
+            )}
             {error && (
-              <p id={errId} role="alert" className="text-md text-danger">
+              <p id={errId} role="alert" className="text-body text-danger">
                 {error}
               </p>
             )}
@@ -158,8 +175,16 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
                 Don&apos;t care
               </Button>
             )}
-            <Button type={calendars ? "button" : "submit"} className="ml-auto h-11 px-6" disabled={pending} onClick={calendars ? proceed : undefined}>
-              {review ? "Finish" : "Continue"}
+            <Button
+              type={calendars ? "button" : "submit"}
+              form={calendars ? undefined : formId}
+              className="ml-auto h-11 px-6"
+              disabled={pending}
+              aria-busy={pending || undefined}
+              onClick={calendars ? proceed : undefined}
+            >
+              {pending && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden />}
+              {continueLabel}
             </Button>
           </CardFooter>
           {!review && (
@@ -168,7 +193,7 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
             </Button>
           )}
         </Card>
-      </Wrap>
+      </div>
     </main>
   );
 }

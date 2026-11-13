@@ -7,6 +7,7 @@ import { loadOnboardingContext, type OnboardingContext } from "@/lib/onboarding/
 import { applyOnboarding } from "@/lib/onboarding/apply";
 import { nextQuestion, prevQuestion, validate } from "@/lib/onboarding/engine";
 import { getUserProfile, saveAnswer, setOnboardingStatus } from "@/lib/profile";
+import type { Question } from "@/lib/onboarding/questions";
 import { findQuestion } from "./find-question";
 
 type Db = ReturnType<typeof getDb>;
@@ -18,18 +19,44 @@ async function setup(questionId: string) {
   return { db, uid: user.id, ctx, question: findQuestion(questionId, ctx) };
 }
 
-function store(db: Db, uid: string, ctx: OnboardingContext, id: string, value: unknown) {
-  saveAnswer(db, uid, id, value, id);
-  const next = nextQuestion(getUserProfile(db, uid) ?? {}, ctx);
-  if (next && next.id !== id) saveAnswer(db, uid, id, value, next.id);
+type Answers = Record<string, unknown>;
+
+/** Copy of `answers` with a dotted path set (mirrors saveAnswer's object nesting). */
+function withPath(answers: Answers, id: string, value: unknown): Answers {
+  const out = structuredClone(answers);
+  const keys = id.split(".");
+  let node = out;
+  for (const k of keys.slice(0, -1)) {
+    const next = node[k];
+    if (!next || typeof next !== "object" || Array.isArray(next)) node[k] = {};
+    node = node[k] as Answers;
+  }
+  node[keys[keys.length - 1]] = value;
+  return out;
+}
+
+function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, value: unknown) {
+  const answers = (getUserProfile(db, uid) ?? {}) as Answers;
+  let id = question.id;
+  let stored = value;
+  const purpose = /^calendars\.(\d+)\.purpose$/.exec(id);
+  if (purpose) {
+    // The engine and apply.ts read `calendars` as an array of {calendarId, purpose}.
+    const list = Array.isArray(answers.calendars) ? [...(answers.calendars as Answers[])] : [];
+    list[Number(purpose[1])] = { ...list[Number(purpose[1])], calendarId: question.meta?.calendarId, purpose: value };
+    id = "calendars";
+    stored = list;
+  }
+  const next = nextQuestion(withPath(answers, id, stored), ctx);
+  saveAnswer(db, uid, id, stored, next ? next.id : id);
 }
 
 export async function answer(questionId: string, value: unknown): Promise<{ error?: string }> {
   const { db, uid, ctx, question } = await setup(questionId);
-  if (!question) return { error: "Unknown question" };
+  if (!question || question.kind === "review") return { error: "Unknown question" };
   const error = validate(question, value);
   if (error) return { error };
-  store(db, uid, ctx, questionId, value);
+  store(db, uid, ctx, question, value);
   return {};
 }
 
@@ -45,8 +72,9 @@ export async function back(questionId: string): Promise<void> {
 
 export async function skip(questionId: string): Promise<{ error?: string }> {
   const { db, uid, ctx, question } = await setup(questionId);
-  if (!question?.skippable) return { error: "This question can't be skipped" };
-  store(db, uid, ctx, questionId, null);
+  if (!question?.skippable || question.kind === "review") return { error: "This question can't be skipped" };
+  // calendars/list kinds count as answered only when an array
+  store(db, uid, ctx, question, question.kind === "calendars" || question.kind === "list" ? [] : null);
   return {};
 }
 
@@ -59,6 +87,9 @@ export async function skipAll(): Promise<void> {
 export async function finish(): Promise<void> {
   const user = await requireUser();
   const db = getDb();
+  const ctx = loadOnboardingContext(db, user.id);
+  const next = nextQuestion((getUserProfile(db, user.id) ?? {}) as Answers, ctx);
+  if (next && next.id !== "review") redirect("/onboarding");
   await applyOnboarding(db, user.id);
   setOnboardingStatus(db, user.id, "completed");
   redirect("/calendar");
