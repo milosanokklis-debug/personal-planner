@@ -22,7 +22,7 @@ Brief: docs/handoff/calendar-visuals.md (issue #31). Branch: sup-calendar-visual
 - Must NOT: touch src/lib/planner/**, add DB columns or deps, commit secrets or real data, force-push, push to main, skip gates, change plugins/.
 
 ## Steps
-### 1. Block-type mapping and tone — status: todo
+### 1. Block-type mapping and tone — status: done (commit 7a7095d, RED 8ee2657 locked)
 Goal: D1–D3. New block-type module; `itemTone` colours by block type; free/sleep faint; update old per-calendar tests.
 Files: src/components/calendar/block-type.ts (new), tone.ts, format.ts (replace colorKeyOf), tests/core/calendar-block-type.test.ts (new), tests/core/calendar-tone.test.ts and tests/core/calendar-finish.test.tsx (AC-F2 block rewritten to the new rule).
 Accept:
@@ -66,3 +66,4 @@ Owns: docs/screenshots/calendar-visuals/**
 
 ## Decisions
 - No questions to the controller: brief and code settle everything.
+- Step 1 left calendar-colors.test.ts (AC-C1) and calendar-rail.test.ts (AC-4.2) red: they assert per-calendar tones; step 2 rewrites/retires them (inside tests/core/calendar-*). Obligation colours may collide with fixed-type slots; accepted. package-lock.json has an unrelated local modification: never commit it. `scripts/verify.sh --list` runs the suite; use `scripts/verify.sh` full or targeted vitest.
