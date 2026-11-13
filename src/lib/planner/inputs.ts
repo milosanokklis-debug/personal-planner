@@ -236,6 +236,10 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
        WHERE s.user_id = ? AND s.status != 'skipped' AND s."end" > ? AND s."start" < ? ORDER BY s."start", s.id`,
     )
     .all(userId, startIso, endIso) as SessionRow[]);
+  // Tombstones (skipped + locked) are busy obstacles for their slot, never credit and never replaced.
+  const tombstones = db
+    .prepare(`SELECT id, title, "start", "end" FROM planned_sessions WHERE user_id = ? AND status = 'skipped' AND locked = 1 AND "end" > ? AND "start" < ? ORDER BY "start", id`)
+    .all(userId, startIso, endIso) as { id: string; title: string; start: string; end: string }[];
   const freezeUntil = nowMs + FREEZE_MS;
   const replaceable = existing.filter(
     (s) =>
@@ -267,6 +271,8 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
     return { category, title: s.title, start: s.start, end: s.end, ref, ...(s.goal_id && isAnchorKind(s.goal_kind) ? { goalId: s.goal_id } : {}), ...(credits ? { credits } : {}), ...(same?.location ? { location: same.location } : {}) };
   });
+
+  for (const t of tombstones) frozen.push({ category: "fixed", title: t.title, start: t.start, end: t.end, ref: `session:${t.id}` });
 
   // Job shifts (already widened by the commute at onboarding) are fixed, so nothing else lands in them.
   const jobRows = db.prepare(`SELECT id, title, constraints FROM goals WHERE user_id = ? AND active = 1 AND kind = 'job' AND constraints IS NOT NULL`).all(userId) as { id: string; title: string; constraints: string }[];
