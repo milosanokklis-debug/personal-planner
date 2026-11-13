@@ -10,13 +10,19 @@ import { parseRange } from "../../_time";
 type Ctx = { params: Promise<{ id: string }> };
 
 /** After a successful edit: replan the affected days and refresh the Planner calendar (never a source calendar). */
-async function after(user: { id: string; email: string }, r: Edited) {
+async function after(user: { id: string; email: string }, r: Edited): Promise<boolean> {
   scheduleReplan(user, r.days);
   try {
-    await writePlannedSessions(user, [r.row], { db: getDb() });
+    const res = await writePlannedSessions(user, [r.row], { db: getDb() });
+    if (res?.status === "error") {
+      console.error("planner calendar write failed after session edit", res.errors);
+      return false;
+    }
+    return true;
   } catch (err) {
     // the edit is saved; the next planner run retries the calendar write
     console.error("planner calendar write failed after session edit", err);
+    return false;
   }
 }
 
@@ -52,10 +58,8 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const r = applyDelete(db, user.id, id);
   if (r === "conflict") return json({ error: "not-deletable" }, 409);
   if (!r) return json({ error: "not-found" }, 404);
-  try {
-    await after(user, r); // logs (not throws) a failed calendar write
-  } finally {
-    if (wasUser) purgeUserBlock(db, user.id, id); // after the write: a skipped row is what makes it delete the Google event
-  }
+  const ok = await after(user, r); // logs (not throws) a failed calendar write
+  // purge only after a successful write: a failed one keeps the skipped tombstone so a later write retries the Google delete
+  if (wasUser && ok) purgeUserBlock(db, user.id, id);
   return json({ ok: true });
 }
