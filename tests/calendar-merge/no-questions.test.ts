@@ -262,9 +262,9 @@ describe("calendar merge: follow-ups", () => {
     addAccount(db, A);
     const keep = addFixed(db, "keep", "2026-02-04T15:00:00Z", "2026-02-04T16:00:00Z");
     const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Small", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 30, area: "school" });
-    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.");
-    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.");
-    upsertNote(db, A, "goal:g-gone", "Deadline at risk: may not fit before 2026-02-06.");
+    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.", "overflow");
+    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.", "overflow");
+    upsertNote(db, A, "goal:g-gone", "Deadline at risk: may not fit before 2026-02-06.", "overflow");
     upsertNote(db, A, `event:${keep}`, "Assumed fixed: unclear whether this is fixed");
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(listNotes(db, A).map((n) => n.ref)).toEqual([`event:${keep}`]);
@@ -360,8 +360,8 @@ describe("calendar merge: follow-ups", () => {
     const db = setup();
     addAccount(db, A);
     const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Small", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 30, area: "school" });
-    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.");
-    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.");
+    upsertNote(db, A, "event:ev-gone", "Dropped: the week is full, so this optional commitment is left off the plan.", "overflow");
+    upsertNote(db, A, `todo:${todo}`, "Deadline at risk: may not fit before 2026-02-06.", "overflow");
     expect((await runPlanner(USER, ctx(db), { days: ["2026-02-03"] })).status).toBe("ok");
     expect(listNotes(db, A).map((n) => n.ref).sort()).toEqual(["event:ev-gone", `todo:${todo}`]);
   }, 30000);

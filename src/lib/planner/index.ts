@@ -7,7 +7,8 @@ import { listContextMemories } from "@/lib/memory";
 import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/contracts";
 import { createEmailTodos } from "@/lib/todos/email";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
-import { clearStaleOverflowNotes, upsertNote } from "./notes";
+import { clearStaleNotes, upsertNote } from "./notes";
+import { type ConflictRun, decide, hideConflictingEvents, newConflictRun, clean } from "./conflicts";
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
@@ -128,8 +129,10 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const ex = await extract(db, uid, now);
   if (ex.warning) warnings.push(ex.warning);
 
-  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
-  const { pv, dropped } = chooseSoftDrops(frame.input);
+  const run = newConflictRun();
+  const hidden = await hideConflictingEvents(db, uid, now, w.planEnd, run);
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days, hiddenEventIds: hidden });
+  const { pv, dropped } = await chooseDrops(db, uid, now, frame.input, run);
   const { result, errors, notes, widened } = pv;
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
@@ -179,7 +182,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
           } catch {
             /* unreadable items: credit the whole block to its first to-do */
           }
-          return { category: (s.category ?? "task") as SessionCategory, title: s.title, start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}`, ...(credits ? { credits } : {}) };
+          return { category: (s.category ?? "task") as SessionCategory, title: clean(s.title), start: s.start, end: s.end, ref: s.todo_id ?? `session:${s.id}`, ...(credits ? { credits } : {}) };
         }),
       ],
     });
@@ -193,7 +196,8 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
 
-  const stale = sourceHash(db, uid) !== sourceAtStart; // synced data arrived mid-run: make the next run look again
+  // Synced data arrived mid-run, or a new conflict decision was made: make the next run look again (it reuses the stored decision).
+  const stale = sourceHash(db, uid) !== sourceAtStart || run.decided;
   // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
   const baseNow = changeHash(db, uid, false, w.planEnd);
   if (opts.days && !stale && prevBase !== baseNow) {
@@ -263,7 +267,7 @@ function placeAndValidate(input: PlaceInput) {
 /** Passive notes for an overflow decision: no question is ever created. */
 function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped: string[], partial: boolean) {
   const keep = new Set<string>();
-  const write = (ref: string, text: string) => { keep.add(ref); upsertNote(db, uid, ref, text); };
+  const write = (ref: string, text: string) => { keep.add(ref); upsertNote(db, uid, ref, text, "overflow"); };
   for (const a of r.atRisk) {
     const kind = db.prepare("SELECT 1 FROM todos WHERE id = ? AND user_id = ?").get(a.ref, uid) ? "todo" : "goal";
     write(`${kind}:${a.ref}`, `Deadline at risk: may not fit before ${a.deadline.slice(0, 10)}.`);
@@ -274,7 +278,27 @@ function noteOverflow(db: Db, uid: string, r: ReturnType<typeof place>, dropped:
   }
   for (const ref of dropped) write(`event:${ref}`, "Dropped: the week is full, so this optional commitment is left off the plan.");
   // Partial (days) replans only see part of the horizon, so their atRisk is incomplete: keep older notes.
-  if (!partial) clearStaleOverflowNotes(db, uid, keep);
+  if (!partial) clearStaleNotes(db, uid, "overflow", keep);
+}
+
+/** The model may pick the soft commitment to drop; the pick stands only if dropping it lowers the at-risk count (and does at least as well as the rule). */
+async function chooseDrops(db: Db, uid: string, now: Date, input: PlaceInput, run: ConflictRun): Promise<ReturnType<typeof chooseSoftDrops>> {
+  const rule = chooseSoftDrops(input);
+  const base = placeAndValidate(input).result;
+  if (!base.atRisk.length) return rule;
+  const placed = new Set(base.blocks.filter((b) => b.category === "soft" && b.ref).map((b) => b.ref as string));
+  const without = (ref: string) => {
+    const dropped = [...base.softNeedsAnswer.filter((r) => !placed.has(r)), ref];
+    return { dropped, pv: placeAndValidate({ ...input, soft: input.soft.filter((s) => !dropped.includes(s.ref)) }) };
+  };
+  const options = input.soft.filter((s) => placed.has(s.ref)).map((s) => ({ id: `event:${s.ref}`, title: clean(s.title), start: s.start, end: s.end }));
+  if (options.length < 2) return rule;
+  const key = `overflow:${options.map((o) => o.id).sort().join("|")}`;
+  const pick = (await decide(db, uid, now, key, "overflow", options, run, (id) => {
+    const n = without(id.slice("event:".length)).pv.result.atRisk.length;
+    return n < base.atRisk.length && n <= rule.pv.result.atRisk.length;
+  }))?.choice;
+  return pick ? without(pick.slice("event:".length)) : rule;
 }
 
 /**

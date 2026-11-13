@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export type InstructionName = "extractor" | "reviewer" | "doc-extractor" | "doc-reconciler" | "goals-autofill";
+export type InstructionName = "extractor" | "reviewer" | "doc-extractor" | "doc-reconciler" | "goals-autofill" | "conflict-resolver";
 
 export type InstructionResult = { ok: true; text: string } | { ok: false; error: string };
 

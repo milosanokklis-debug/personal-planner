@@ -97,7 +97,7 @@ function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; en
     : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
 }
 
-export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
+export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string> };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
 export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {
@@ -214,6 +214,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const fixed: TimedItem[] = [];
   const soft: TimedItem[] = [];
   for (const e of events) {
+    if (o.hiddenEventIds?.has(e.id)) continue;
     if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
