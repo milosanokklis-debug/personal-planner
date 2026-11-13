@@ -4,6 +4,7 @@ import { exportText, getFileMeta } from "@/lib/integrations/google/docs";
 import { HttpError } from "@/lib/integrations/http";
 import { extractDocument, type DocAgent } from "./extract";
 import { createDocAgent } from "./agent";
+import { runAutofillIfDue } from "./autofill";
 import { csvToText } from "./sheet";
 import { createExtraction, listDocuments, updateDocument } from "./store";
 
@@ -127,10 +128,15 @@ export async function pollDocuments(
 }
 
 /** Polls the user's documents with the production agent; never throws and never touches sync status. */
-export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}, _autofill?: { agent?: DocAgent }): Promise<void> {
+export async function pollDocumentsSafe(db: Db, userId: string, now: Date, budget: PollBudget = {}, autofill?: { agent?: DocAgent }): Promise<void> {
   try {
     await pollDocuments(db, userId, { agent: createDocAgent(), now, ...budget });
   } catch {
     /* documents must never break a sync */
+  }
+  try {
+    await runAutofillIfDue(db, userId, now, { agent: autofill?.agent ?? createDocAgent() });
+  } catch {
+    /* autofill must never break a sync */
   }
 }
