@@ -58,6 +58,13 @@ describe("AC-F2 event tones follow block type and never grey", () => {
       expect(itemTone(ev(t)), t).not.toContain("text-muted");
     }
   });
+  it("AC-4.2 generic events share one slate tone that no obligation uses", async () => {
+    const { itemTone } = await load("src/components/calendar/tone.ts");
+    const e = (t: string) => ({ ...ev(t), triageClass: "ask" });
+    expect(itemTone(e("Dentist"))).toBe(itemTone(e("Haircut")));
+    expect(itemTone(e("Dentist"))).toContain("bg-[#3b4256]");
+    for (const t of ["Job1", "Job2", "Shift"]) expect(itemTone(e(t)), t).not.toBe(itemTone(e("Dentist")));
+  });
   it("AC-F2 sessions keep the accent tone", async () => {
     const { itemTone } = await load("src/components/calendar/tone.ts");
     const s = { id: "s", kind: "session", category: "task", title: "x", start: "2026-11-12T14:00:00.000Z", end: "2026-11-12T15:00:00.000Z", allDay: false };

@@ -73,3 +73,12 @@ describe("AC-2.3 tone mapping", () => {
     expect(itemTone({ ...ev("cal-1"), title: b })).toContain(p?.[ib].className);
   });
 });
+
+describe("AC-4.2 neutral event tone", () => {
+  it("AC-4.2 plain event is slate and not a palette fill; Job1 and Job2 differ", () => {
+    const plain = itemTone({ ...ev("cal-1"), title: "Dentist", triageClass: "ask" });
+    expect(plain).toContain("bg-[#3b4256]");
+    for (const e of palette() ?? []) expect(plain).not.toContain(e.className);
+    expect(itemTone({ ...ev("cal-1"), title: "Job1" })).not.toBe(itemTone({ ...ev("cal-1"), title: "Job2" }));
+  });
+});

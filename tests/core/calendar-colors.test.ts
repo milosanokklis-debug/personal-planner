@@ -1,3 +1,4 @@
+import { blockTypeOf } from "@/components/calendar/block-type";
 import { describe, expect, it } from "vitest";
 
 import type { SlottedItem } from "@/components/calendar/format";
@@ -73,5 +74,16 @@ describe("AC-D dedupe", () => {
     const out = load(db, hour(10, 0), hour(11, 0));
     expect(out).toHaveLength(1);
     expect(out[0].calendars!.map((c) => c.id).sort()).toEqual(["cal-a", "cal-b"]);
+  });
+});
+
+describe("AC-4.1 loaded events default to ask but are never soft", () => {
+  it("AC-4.1 Dentist loads as event, Job1 as ob:job1", () => {
+    const db = setup(["cal-1"]);
+    upsertEvent(db, { id: "d", user_id: "u-1", source: "google:a", external_id: "xd", calendar_id: "cal-1", title: "Dentist", start: hour(10, 8), end: hour(10, 9) });
+    upsertEvent(db, { id: "j", user_id: "u-1", source: "google:a", external_id: "xj", calendar_id: "cal-1", title: "Job1", start: hour(10, 10), end: hour(10, 11) });
+    const items = load(db, hour(10, 0), hour(11, 0));
+    const ids = items.map((i) => blockTypeOf(i).id).sort();
+    expect(ids).toEqual(["event", "ob:job1"]);
   });
 });

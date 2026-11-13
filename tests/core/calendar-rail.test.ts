@@ -139,3 +139,13 @@ describe("AC-2 block-type legend rail", () => {
     expect(hp(short)).toBe(hp(free));
   });
 });
+
+describe("AC-4.1 legend for generic events", () => {
+  it("AC-4.1 plain ask events list one Event entry with the slate swatch, no Soft commitment", () => {
+    const evs = [item({ id: "d1", title: "Dentist", triageClass: "ask" }), item({ id: "d2", title: "Lunch with Sam", triageClass: "ask" })];
+    const types = rf.railTypes(evs);
+    expect(types.map((t) => t.id)).toEqual(["event"]);
+    expect(types[0].label).toBe("Event");
+    expect(types[0].fill).toBe("#3b4256");
+  });
+});
