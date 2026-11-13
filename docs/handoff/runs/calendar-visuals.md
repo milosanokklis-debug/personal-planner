@@ -52,7 +52,7 @@ Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: 1
 Owns: src/components/calendar/layout.ts, src/components/calendar/time-grid.tsx, src/components/calendar/item-chip.tsx, src/components/calendar/month-grid.tsx, src/components/calendar/year-grid.tsx, src/components/calendar/rail-filter.ts, src/components/calendar/left-rail.tsx, src/components/calendar/calendar-shell.tsx, tests/core/calendar-rail.test.ts
 
-### 3. Screenshots — status: todo
+### 3. Screenshots — status: done (commit de09ce1; superseded by 4–5)
 Goal: D6. Week view screenshots desktop and phone showing coloured types, legend and faint free/sleep.
 Files: docs/screenshots/calendar-visuals/week-desktop.png, week-phone.png.
 Accept:
@@ -62,6 +62,29 @@ TDD: exempt (screenshots)
 Verifier: standard
 Verify: ls docs/screenshots/calendar-visuals/
 Deps: 2
+Owns: docs/screenshots/calendar-visuals/**
+
+### 4. Fix: most events were "Soft commitment" brown — status: todo
+Goal: step 3's screenshot showed nearly every event brown because loadCalendarItems defaults triageClass to "ask", so the D1 `soft` rule caught them (Job1/Job2 included). New rule: events are never `soft` by triage; session category `soft` (if ever present) → `soft`; event title /\b(job|work|shift|internship)\w*/i → `ob:<title>` with its own colour; other events → `event` (label "Event") with one neutral solid slate tone (fill #3b4256, text #f4f7fb); class rule unchanged. Obligation colours hash into a pool that never equals the neutral tone, and "Job1" and "Job2" must get different colours (pick a hash that makes them differ, e.g. add trailing-number offset). Legend shows only types present.
+Accept:
+- AC-4.1 Given events "Job1", "Job2", "Dentist", "Chem class" with triageClass "ask", then ids are ob:job1, ob:job2, event, class and none is `soft`.
+- AC-4.2 Given Job1 and Job2, then their tones differ; the `event` tone is not any CAL_PALETTE fill; contrast >= 4.5.
+Tests: tests/core/calendar-block-type.test.ts (a new red commit is allowed to change earlier assertions that contradict AC-4.1; state which)
+TDD: required
+Verifier: standard
+Verify: scripts/verify.sh
+Deps: 3
+Owns: src/components/calendar/block-type.ts, src/components/calendar/tone.ts, src/components/calendar/rail-filter.ts, tests/core/calendar-block-type.test.ts, tests/core/calendar-tone.test.ts, tests/core/calendar-rail.test.ts, tests/core/calendar-colors.test.ts, tests/core/calendar-finish.test.tsx
+
+### 5. Re-take screenshots — status: todo
+Goal: replace the week screenshots after step 4 (same recipe: next build + next start on a throwaway DB, extra rows incl. Job1/Job2, Dentist, class). Scroll the phone shot to the morning so free/sleep and a job block show.
+Accept:
+- AC-5.1 Given the new build, then week-desktop.png and week-phone.png show Job1 and Job2 in different colours, generic events in neutral slate, and no brown wall.
+Tests: none
+TDD: exempt (screenshots)
+Verifier: standard
+Verify: ls docs/screenshots/calendar-visuals/
+Deps: 4
 Owns: docs/screenshots/calendar-visuals/**
 
 ## Decisions
