@@ -8,7 +8,7 @@ import {
 import type { Level } from "./overflow";
 import { mergeTaskBlocks } from "./merge";
 import type {
-  Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
+  BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
 } from "./types";
 
 type Ctx = { input: PlaceInput; tz: string; now: number; start: number; end: number; from: number; days: string[] };
@@ -456,6 +456,30 @@ function floorWarnings(ctx: Ctx, blocks: PlacedBlock[]): PlaceWarning[] {
     .map(({ date, free }) => ({ code: "below-free-floor", text: `${date}: ${free} min of free time, below the ${floor} min floor`, date }));
 }
 
+const ROUTINE_KEY: Record<string, BlockKey> = { sleep: "sleep", meal: "meal", shower: "shower", workout: "exercise" };
+
+/** Every block gets a blockKey; merged task blocks keep the homework/task key they already carry. */
+function withBlockKeys(ctx: Ctx, blocks: PlacedBlock[]): PlacedBlock[] {
+  const routines = new Map(ctx.input.routines.map((r) => [r.ref, r]));
+  const owner = new Map(ctx.input.frozen.filter((f) => f.goalId).map((f) => [f.ref, f.goalId as string]));
+  const key = (b: PlacedBlock): BlockKey => {
+    if (b.blockKey) return b.blockKey;
+    const r = b.ref ? routines.get(b.ref) : undefined;
+    if (b.category === "routine") {
+      if (r?.kind === "work") return `job:${b.ref!.slice(5)}`;
+      return (r && ROUTINE_KEY[r.kind]) || "routine";
+    }
+    if (b.category === "fixed" && b.ref?.startsWith("goal:")) return `job:${b.ref.slice(5)}`;
+    if (b.category === "fixed" && b.ref?.startsWith("shift:")) return `job:${b.ref.split(":")[1]}`;
+    if (b.category === "fixed" && b.ref && owner.has(b.ref)) return `job:${owner.get(b.ref)}`;
+    if (b.category === "task") return "task";
+    if (b.category === "project") return "project";
+    if (b.category === "free") return "free";
+    return "soft";
+  };
+  return blocks.map((b) => ({ ...b, blockKey: key(b) }));
+}
+
 /** Place everything in spec order. Pure and deterministic; the validator checks the result. */
 export function place(input: PlaceInput): PlaceResult {
   const ctx = makeCtx(input);
@@ -501,6 +525,6 @@ export function place(input: PlaceInput): PlaceResult {
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];
-  const blocks = [...run.board.blocks].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const blocks = withBlockKeys(ctx, run.board.blocks).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }

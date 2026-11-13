@@ -4,7 +4,7 @@ export type { Period };
 
 export type SessionCategory = "fixed" | "soft" | "routine" | "task" | "project" | "free";
 
-export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; location?: string; /** Merged task block: minutes credited to each carried to-do. */ credits?: { ref: string; minutes: number }[] };
+export type FrozenSession = { category: SessionCategory; title: string; start: string; end: string; ref: string; /** Work goal that owns this session (keys the block `job:<id>`). */ goalId?: string; location?: string; /** Merged task block: minutes credited to each carried to-do. */ credits?: { ref: string; minutes: number }[] };
 export type TimedItem = { ref: string; title: string; start: string; end: string; location?: string };
 export type RoutineKind = "sleep" | "meal" | "shower" | "workout" | (string & {});
 
@@ -55,7 +55,7 @@ export type PlaceInput = {
 };
 
 export type PlacedItem = { ref: string; title: string; minutes: number };
-export type BlockKey = "homework" | "task";
+export type BlockKey = "homework" | "task" | "meal" | "sleep" | "shower" | "exercise" | "routine" | "project" | "free" | "soft" | `job:${string}`;
 
 export type PlacedBlock = {
   category: SessionCategory;
