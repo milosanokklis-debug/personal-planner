@@ -39,34 +39,28 @@ describe("AC-F1 skipped planned sessions are omitted from calendar items", () =>
   });
 });
 
-describe("AC-F2 event tones are distinct per calendar and never grey", () => {
-  const ev = (calendarId: string) => ({
-    id: `e-${calendarId}`, kind: "event", title: "x", start: "2026-11-12T14:00:00.000Z",
+describe("AC-F2 event tones follow block type and never grey", () => {
+  const ev = (title: string, calendarId = "cal-a") => ({
+    id: `e-${title}-${calendarId}`, kind: "event", title, start: "2026-11-12T14:00:00.000Z",
     end: "2026-11-12T15:00:00.000Z", allDay: false, source: "google", calendarId,
   });
-  it("AC-F2 three different calendars give three different tones", async () => {
+  it("AC-F2 different obligations give different tones", async () => {
     const { itemTone } = await load("src/components/calendar/tone.ts");
-    const tones = ["cal-a", "cal-b", "cal-c"].map((c) => itemTone(ev(c)));
-    expect(new Set(tones).size).toBe(3);
+    expect(new Set(["Job1", "Job2", "Chem class"].map((t) => itemTone(ev(t)))).size).toBe(3);
   });
-  it("AC-F2 same calendar gives the same tone", async () => {
+  it("AC-F2 same title gives the same tone regardless of calendar", async () => {
     const { itemTone } = await load("src/components/calendar/tone.ts");
-    expect(itemTone(ev("cal-a"))).toBe(itemTone({ ...ev("cal-a"), id: "other" }));
+    expect(itemTone(ev("Job1", "cal-a"))).toBe(itemTone(ev("Job1", "cal-b")));
   });
-  it("AC-F2 no calendar tone is the grey text-muted one (cal-a..cal-h cover all 8 palette slots)", async () => {
+  it("AC-F2 no event tone is the grey text-muted one", async () => {
     const { itemTone } = await load("src/components/calendar/tone.ts");
-    for (const c of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-      expect(itemTone(ev(`cal-${c}`)), `cal-${c}`).not.toContain("text-muted");
+    for (const t of ["Job1", "Job2", "Chem class", "Shift", "Dentist"]) {
+      expect(itemTone(ev(t)), t).not.toContain("text-muted");
     }
-  });
-  it("AC-F2 the eight calendars map to eight distinct tones", async () => {
-    const { itemTone } = await load("src/components/calendar/tone.ts");
-    const tones = ["a", "b", "c", "d", "e", "f", "g", "h"].map((c) => itemTone(ev(`cal-${c}`)));
-    expect(new Set(tones).size).toBe(8);
   });
   it("AC-F2 sessions keep the accent tone", async () => {
     const { itemTone } = await load("src/components/calendar/tone.ts");
-    const s = { id: "s", kind: "session", title: "x", start: "2026-11-12T14:00:00.000Z", end: "2026-11-12T15:00:00.000Z", allDay: false };
+    const s = { id: "s", kind: "session", category: "task", title: "x", start: "2026-11-12T14:00:00.000Z", end: "2026-11-12T15:00:00.000Z", allDay: false };
     expect(itemTone(s)).toContain("border-accent");
   });
 });

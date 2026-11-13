@@ -63,13 +63,13 @@ describe("AC-2.3 tone mapping", () => {
     expect(c).toContain("border-l-4");
     expect(c).toContain(`bg-[${sessionTone()?.fill}]`);
   });
-  it("AC-2.3 calendar ids map to their palette slot className", () => {
+  it("AC-2.3 obligation events map to their title-hashed palette slot className", () => {
     const p = palette();
     expect(p).toBeDefined();
-    const [a, b] = ["cal-1", "cal-2"];
-    const [ia, ib] = [sourceColorIndex(a, p?.length ?? 8), sourceColorIndex(b, p?.length ?? 8)];
+    const [a, b] = ["Job1", "Job2"];
+    const [ia, ib] = [sourceColorIndex(`ob:${a.toLowerCase()}`, 8), sourceColorIndex(`ob:${b.toLowerCase()}`, 8)];
     expect(ia).not.toBe(ib);
-    expect(itemTone(ev(a))).toContain(p?.[ia].className);
-    expect(itemTone(ev(b))).toContain(p?.[ib].className);
+    expect(itemTone({ ...ev("cal-1"), title: a })).toContain(p?.[ia].className);
+    expect(itemTone({ ...ev("cal-1"), title: b })).toContain(p?.[ib].className);
   });
 });
