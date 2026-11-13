@@ -1,7 +1,7 @@
 import type { Db } from "@/lib/db";
-import { createGoal, getGoal, updateGoal } from "@/lib/goals";
+import { createGoal, updateGoal } from "@/lib/goals";
 import { validateGoalInput, type GoalInput } from "@/lib/goals/schema";
-import { setProfile } from "@/lib/memory/profile";
+import { DEFAULT_PROFILE, setProfile } from "@/lib/memory/profile";
 import { getOnboardingState, getUserProfile, getWizardGoalIds, saveAnswer, setWizardGoalIds } from "@/lib/profile";
 import type { MealAnswer, UserProfile } from "@/lib/profile/types";
 import { estimateGoals, fallbackEstimate, type Estimate, type GoalAnswer } from "./estimate";
@@ -22,24 +22,26 @@ const toTime = (m: number) => {
 /** Flexible window from an hour before the stated time to an hour after its end. */
 const around = (time: string, minutes: number) => ({
   start: toTime(toMin(time) - 60),
-  end: toTime(Math.max(toMin(time) + minutes + 60, toMin(time) - 59)),
+  end: toTime(toMin(time) + minutes + 60),
   minMin: minutes,
 });
 
 function profilePatch(p: UserProfile): Record<string, unknown> {
   const routines: Record<string, unknown> = {};
   const meal = (key: "breakfast" | "lunch" | "dinner", a?: MealAnswer) => {
-    if (a && a !== "dont_care") routines[key] = around(a.time, a.minutes);
+    if (a === "dont_care") routines[key] = { ...DEFAULT_PROFILE.routines[key] };
+    else if (a) routines[key] = around(a.time, a.minutes);
   };
   meal("breakfast", p.meals?.breakfast);
   meal("lunch", p.meals?.lunch);
   meal("dinner", p.meals?.dinner);
   if (p.shower?.minutes) routines.shower = { start: "06:00", end: "22:00", minMin: p.shower.minutes };
+  else if (p.shower) routines.shower = { ...DEFAULT_PROFILE.routines.shower };
   const ex = p.exercise;
   if (ex?.minutes) {
     const perWeek = ex.perWeek ?? (ex.perDay ? ex.perDay * 7 : undefined);
     routines.workout = { start: "06:00", end: "21:00", minMin: ex.minutes, ...(perWeek ? { perWeek } : {}) };
-  }
+  } else if (ex) routines.workout = { ...DEFAULT_PROFILE.routines.workout };
   const patch: Record<string, unknown> = {};
   if (Object.keys(routines).length) patch.routines = routines;
   if (p.sleep?.bed && p.sleep.wake) patch.sleep = { start: p.sleep.bed, end: p.sleep.wake };
@@ -90,9 +92,11 @@ function syncGoals(db: Db, userId: string, inputs: Record<string, Partial<GoalIn
   const next: Record<string, string> = {};
   for (const [key, input] of Object.entries(inputs)) {
     const v = validateGoalInput({ ...input, active: 1 });
-    if (!v.ok) continue;
-    const existing = ids[key] ? getGoal(db, userId, ids[key]) : null;
-    next[key] = existing && updateGoal(db, userId, existing.id, v.value) ? existing.id : createGoal(db, userId, v.value).id;
+    if (!v.ok) {
+      if (ids[key]) next[key] = ids[key]; // invalid now, but still wanted: stay active
+      continue;
+    }
+    next[key] = ids[key] && updateGoal(db, userId, ids[key], v.value) ? ids[key] : createGoal(db, userId, v.value).id;
   }
   for (const [key, id] of Object.entries(ids)) if (!(key in next)) updateGoal(db, userId, id, { active: 0 });
   setWizardGoalIds(db, userId, next);

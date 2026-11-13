@@ -5,7 +5,10 @@ import type { UserProfile } from "@/lib/profile/types";
 
 export type GoalAnswer = NonNullable<UserProfile["goals"]>[number];
 export type Estimate = { estimateHours: number; sessionsPerWeek: number; sessionMinutes: number; rationale: string };
-export type EstimateResult = Estimate & { estimatedBy: "ai" | "default" };
+type EstimateResult = Estimate & { estimatedBy: "ai" | "default" };
+
+const SESSION_MIN = 15;
+const SESSION_MAX = 180;
 
 const SCHEMA = {
   type: "object",
@@ -19,7 +22,7 @@ const SCHEMA = {
           title: { type: "string", maxLength: 200 },
           estimateHours: { type: "number", minimum: 0.5, maximum: 1000 },
           sessionsPerWeek: { type: "integer", minimum: 1, maximum: 14 },
-          sessionMinutes: { type: "integer", minimum: 15, maximum: 180 },
+          sessionMinutes: { type: "integer", minimum: SESSION_MIN, maximum: SESSION_MAX },
           rationale: { type: "string", maxLength: 500 },
         },
         required: ["title", "estimateHours", "sessionsPerWeek", "sessionMinutes", "rationale"],
@@ -44,7 +47,7 @@ function parse(value: unknown): Map<string, Estimate> {
   if (!Array.isArray(list)) return out;
   for (const e of list) {
     const o = (e ?? {}) as Record<string, unknown>;
-    if (typeof o.title !== "string" || !isNum(o.estimateHours, 0.5, 1000) || !isNum(o.sessionsPerWeek, 1, 14) || !isNum(o.sessionMinutes, 5, 720)) continue;
+    if (typeof o.title !== "string" || !isNum(o.estimateHours, 0.5, 1000) || !isNum(o.sessionsPerWeek, 1, 14) || !isNum(o.sessionMinutes, SESSION_MIN, SESSION_MAX)) continue;
     out.set(o.title, {
       estimateHours: o.estimateHours,
       sessionsPerWeek: Math.round(o.sessionsPerWeek),
@@ -60,7 +63,7 @@ async function askClaude(goals: GoalAnswer[], profile: UserProfile): Promise<Map
   const text = await readFile(join(dir, "onboarding-estimator.md"), "utf8");
   const args = ["-p", text, "--model", "sonnet", "--output-format", "json", "--tools", "", ...isolationArgs(), "--json-schema", JSON.stringify(SCHEMA)];
   const input = JSON.stringify({ now: new Date().toISOString(), goals, profile: { ...profile, goals: undefined } });
-  const r = await spawnClaude(claudeBin(), args, input, 120000);
+  const r = await spawnClaude(claudeBin(), args, input, 60000);
   if (!r.ok) return new Map();
   const v = envelopeValue(r.stdout);
   return v.ok ? parse(v.value) : new Map();
