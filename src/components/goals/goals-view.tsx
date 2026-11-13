@@ -11,6 +11,7 @@ import { TAB_KINDS } from "@/lib/goals/schema";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog";
 import { DAY_SHORT } from "./fields";
 import { GoalFormDialog, KIND_LABEL, PRIORITY_LABEL } from "./goal-form-dialog";
+import { Suggestions, type SuggestionItem } from "./suggestions";
 import type { GoalItem } from "./types";
 
 const TABS = Object.keys(TAB_KINDS);
@@ -49,7 +50,7 @@ function boundaryText(c: NonNullable<GoalItem["constraints"]>[number]): string {
   return `${c.type === "not_before" ? "Not before" : "Not after"} ${c.time}${d}`;
 }
 
-export function GoalsView({ goals }: { goals: GoalItem[] }) {
+export function GoalsView({ goals, suggestions = [] }: { goals: GoalItem[]; suggestions?: SuggestionItem[] }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<string>("Goals");
   const [form, setForm] = React.useState<{ goal: GoalItem | null; kind: string } | null>(null);
@@ -79,6 +80,7 @@ export function GoalsView({ goals }: { goals: GoalItem[] }) {
 
   return (
     <>
+      <Suggestions items={suggestions} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="w-full md:w-fit">
           {TABS.map((t) => (

@@ -3,6 +3,8 @@ import type { Db } from "@/lib/db";
 import { loadInstruction } from "@/lib/agent/instructions";
 import { diffItems } from "./diff";
 import { ITEMS_SCHEMA, type DocAgent } from "./extract";
+import type { ReviewItem } from "./review";
+import { getReview } from "./review";
 import { addDocument, createExtraction, latestExtraction, listDocuments, listReview } from "./store";
 import { validateItems } from "./validate";
 
@@ -22,7 +24,7 @@ export function buildAutofillContext(db: Db, userId: string, now: Date): { json:
       .map((r) => ({ kind: r.kind, content: cut(r.content, 300) })),
     goals: rows("SELECT kind, title FROM goals WHERE user_id=? AND active=1 ORDER BY created_at LIMIT 50", userId)
       .map((r) => ({ kind: r.kind, title: cut(r.title, 120) })),
-    events: rows(`SELECT title, "start", "end" FROM events WHERE user_id=? AND "start">=? AND "start"<=? ORDER BY "start" LIMIT 60`, userId, now.toISOString(), until)
+    events: rows(`SELECT title, "start", "end" FROM events WHERE user_id=? AND "start">=? AND "start"<=? ORDER BY "start" LIMIT 60`, userId, now.toISOString().slice(0, 10), until)
       .map((r) => ({ title: cut(r.title, 120), start: r.start, end: r.end })),
     todos: rows("SELECT title, source, COALESCE(due_at, due) AS due FROM todos WHERE user_id=? AND done_at IS NULL ORDER BY COALESCE(due_at, due) IS NULL, COALESCE(due_at, due) LIMIT 80", userId)
       .map((r) => ({ title: cut(r.title, 120), source: r.source, due: r.due })),
@@ -70,7 +72,8 @@ export async function proposeAutofill(
     if (!r.ok) return fail("agent failed");
     const v = validateItems(r.value);
     if (!v.ok) return fail("invalid agent output");
-    const prev = listReview(db, userId, docId).filter((i) => i.change !== "removed").map((i) => ({ key: i.key, kind: i.kind, payload: i.payload }));
+    const prior = listReview(db, userId, docId);
+    const prev = prior.filter((i) => i.change !== "removed").map((i) => ({ key: i.key, kind: i.kind, payload: i.payload }));
     const rejected = new Set(
       (db.prepare(
         `SELECT DISTINCT i.key FROM doc_items i JOIN documents d ON d.id=i.document_id
@@ -89,19 +92,26 @@ export async function runAutofillIfDue(
   userId: string,
   now: Date,
   opts: { agent: DocAgent; force?: boolean },
-): Promise<{ ran: boolean }> {
+): Promise<{ ran: boolean; ok?: boolean }> {
   try {
     if (!opts.force) {
       const doc = listDocuments(db, userId).find((d) => d.kind === "autofill");
-      const last = doc && latestExtraction(db, userId, doc.id);
+      const last = doc && latestExtraction(db, userId, doc.id, "ready");
       if (last) {
         if (now.getTime() - Date.parse(last.created_at) < AUTOFILL_THROTTLE_MS) return { ran: false };
         if (last.content_hash === buildAutofillContext(db, userId, now).hash) return { ran: false };
       }
     }
-    await proposeAutofill(db, userId, { agent: opts.agent, now, force: opts.force });
-    return { ran: true };
+    const r = await proposeAutofill(db, userId, { agent: opts.agent, now });
+    return { ran: true, ok: r.ok };
   } catch {
     return { ran: false };
   }
+}
+
+/** Pending, still-actionable suggestions of the user's autofill document. */
+export function getPendingSuggestions(db: Db, userId: string): ReviewItem[] {
+  const doc = listDocuments(db, userId).find((d) => d.kind === "autofill");
+  if (!doc) return [];
+  return getReview(db, userId, doc.id).items.filter((i) => i.status === "pending" && i.change !== "removed");
 }

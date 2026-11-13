@@ -29,6 +29,18 @@ function priorRow(db: Db, docId: string, i: DocItem): { status: string; payload:
   ).get(docId, i.key, i.id, i.id) as { status: string; payload: string } | undefined;
 }
 
+function carriedChange(db: Db, docId: string, i: DocItem): "new" | "changed" | undefined {
+  const rows = db.prepare(
+    `SELECT status, change FROM doc_items WHERE document_id=? AND key=? AND id<>?
+     AND rowid < (SELECT rowid FROM doc_items WHERE id=?) ORDER BY rowid DESC`,
+  ).all(docId, i.key, i.id, i.id) as { status: string; change: string }[];
+  for (const r of rows) {
+    if (r.status !== "pending") return undefined;
+    if (r.change === "new" || r.change === "changed") return r.change;
+  }
+  return undefined;
+}
+
 export function getReview(
   db: Db,
   userId: string,
@@ -51,7 +63,16 @@ export function getReview(
       ? { ...i, status: "rejected" as const }
       : i;
   });
-  if (!opts.includeSame) items = items.filter((i) => i.change !== "same");
+  if (!opts.includeSame) {
+    // Display only: a never-reviewed pending item that a later run found unchanged keeps its earlier label.
+    items = items
+      .map((i): ReviewItem => {
+        if (i.change !== "same" || i.status !== "pending") return i;
+        const c = carriedChange(db, docId, i);
+        return c ? { ...i, change: c } : i;
+      })
+      .filter((i) => i.change !== "same");
+  }
   return { document, extraction, items };
 }
 
