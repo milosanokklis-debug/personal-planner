@@ -106,7 +106,7 @@ export function prefill(
       return ctx.linkedProviders.includes("canvas") || ctx.hasAcademicPeriods ? guess(true) : null;
   }
   if (/^calendars\.\d+\.purpose$/.test(question.id)) {
-    const name = ctx.calendars.find((c) => c.id === question.meta?.calendarId)?.name.toLowerCase() ?? "";
+    const name = (ctx.calendars.find((c) => c.id === question.meta?.calendarId)?.name ?? "").toLowerCase();
     const jobs = (get(answers, "jobs") as { name?: string }[] | undefined) ?? [];
     if (jobs.some((j) => j.name && name.includes(j.name.toLowerCase()))) return guess("work");
     if (/school|university|college|class|course/.test(name)) return guess("school");
