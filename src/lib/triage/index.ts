@@ -3,7 +3,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { seriesEvents, setEventClass } from "@/lib/triage/actions";
+import { loadUserEvents, seriesEvents, setEventClass, type UserEvent } from "@/lib/triage/actions";
 import { upsertNote } from "@/lib/planner/notes";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
@@ -80,9 +80,9 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
 }
 
 /** A decided (answered) member of e's series passes its class on to e; true when that happened. An event with its own answer keeps it. */
-function inheritSeries(db: Db, userId: string, e: EventRow): boolean {
+function inheritSeries(db: Db, userId: string, e: EventRow, all: UserEvent[]): boolean {
   if (getTriage(db, userId, e.id)?.answered) return false;
-  for (const m of seriesEvents(db, userId, e)) {
+  for (const m of seriesEvents(db, userId, e, all)) {
     const row = m.id !== e.id ? getTriage(db, userId, m.id) : undefined;
     if (row?.answered) { setEventClass(db, userId, e, row.class); return true; }
   }
@@ -92,11 +92,13 @@ function inheritSeries(db: Db, userId: string, e: EventRow): boolean {
 /** Writes event_triage (and passive notes) from extractor output (D5). */
 export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
+  let all: UserEvent[] | undefined;
   for (const o of output.events) {
     const e = byId.get(o.event_id);
     if (!e) continue;
-    if (inheritSeries(db, userId, e)) continue;
     const doubtful = o.class === "ask" || (o.class === "essential" && (o.confidence < CONFIDENCE_FLOOR || e.source === "email"));
+    // Only a doubtful (assumed) event takes its series' answer; a confident one stands.
+    if (doubtful && inheritSeries(db, userId, e, (all ??= loadUserEvents(db, userId)))) continue;
     upsertTriage(db, userId, { eventId: e.id, class: o.class === "ask" ? "essential" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e) });
     if (doubtful) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${o.reason || "unclear whether this is fixed"}`);
   }
@@ -115,8 +117,9 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
-  // Inherit first: an answered row is never rewritten below, so this pass reads the decisions as they were before this run.
-  const inherited = new Set(events.filter((e) => inheritSeries(db, userId, e)).map((e) => e.id));
+  // Inherit first, but never over an explicit rule hit: an answered row is never rewritten below, so this pass reads the decisions as they were before this run.
+  const all = loadUserEvents(db, userId);
+  const inherited = new Set(events.filter((e) => !hits.has(e.id) && inheritSeries(db, userId, e, all)).map((e) => e.id));
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const e of sorted) {
     if (inherited.has(e.id)) continue;

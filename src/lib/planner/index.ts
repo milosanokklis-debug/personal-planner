@@ -145,7 +145,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   let removed = 0;
   let review: "ok" | "failed" | "skipped" = "skipped";
   warnings.push(...result.warnings.map((x) => x.text));
-  noteOverflow(db, uid, result, dropped, !!opts.days);
+  noteOverflow(db, uid, result, dropped, replan);
   const rv = await runReviewer({
     now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
     at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
@@ -288,7 +288,9 @@ function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndVal
   const dropped = pv.result.softNeedsAnswer.filter((ref) => !placed.has(ref));
   const start = new Map(input.soft.map((s) => [s.ref, Date.parse(s.start)]));
   const t = (r: string) => start.get(r) ?? 0;
-  const candidates = [...placed].sort((a, b) => t(b) - t(a) || (a < b ? -1 : a > b ? 1 : 0));
+  // Only a commitment starting before the latest at-risk deadline can free time that matters.
+  const latest = Math.max(...pv.result.atRisk.map((a) => Date.parse(a.deadline)));
+  const candidates = [...placed].filter((r) => t(r) < latest).sort((a, b) => t(b) - t(a) || (a < b ? -1 : a > b ? 1 : 0));
   const replace = () => placeAndValidate({ ...input, soft: input.soft.filter((s) => !dropped.includes(s.ref)) });
   if (dropped.length) pv = replace();
   for (const ref of candidates) {
@@ -296,7 +298,7 @@ function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndVal
     dropped.push(ref);
     const next = replace();
     if (next.result.atRisk.length < pv.result.atRisk.length) pv = next;
-    else { dropped.pop(); break; }
+    else dropped.pop();
   }
   return { pv, dropped };
 }
