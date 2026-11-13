@@ -49,10 +49,14 @@ const recurId = (raw: string | null): string | null => {
   try { const v = (JSON.parse(raw ?? "null") as { recurringEventId?: unknown } | null)?.recurringEventId; return typeof v === "string" && v ? v : null; } catch { return null; }
 };
 
-/** Every event of the user in the same recurring series as e (same recurringEventId, or same calendar + normalized title), e included. */
+/** UTC "HH:MM" of an event start. */
+const startHhmm = (iso: string): string => new Date(iso).toISOString().slice(11, 16);
+
+/** Every event of the user in the same recurring series as e (same recurringEventId, or same calendar + normalized title + same HH:MM start), e included. */
 export function seriesEvents(db: Db, userId: string, e: Ev): Ev[] {
   const rid = recurId((db.prepare("SELECT raw FROM events WHERE id=? AND user_id=?").get(e.id, userId) as { raw: string | null } | undefined)?.raw ?? null);
   const title = normalizeTitle(e.title ?? "");
+  const time = startHhmm(e.start);
   const all = db.prepare("SELECT id, title, \"start\", \"end\", calendar_id, raw FROM events WHERE user_id=?").all(userId) as (Ev & { raw: string | null })[];
-  return all.filter((m) => m.id === e.id || (rid && recurId(m.raw) === rid) || (title && (m.calendar_id || null) === (e.calendar_id || null) && normalizeTitle(m.title ?? "") === title));
+  return all.filter((m) => m.id === e.id || (rid && recurId(m.raw) === rid) || (title && (m.calendar_id || null) === (e.calendar_id || null) && normalizeTitle(m.title ?? "") === title && startHhmm(m.start) === time));
 }

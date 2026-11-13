@@ -482,6 +482,6 @@ export function place(input: PlaceInput): PlaceResult {
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];
-  const blocks = [...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  const blocks = [...run.board.blocks].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }
