@@ -109,7 +109,7 @@ export function TodoView({
   const total = doneCount(groups) + remainingCount(groups);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+    <div className="flex w-full flex-col gap-5">
       <StreakWidget count={count} best={best} freezeUsed={streak.freezeUsed} goalStreaks={goalStreaks} celebrate={celebrate} />
       <QuickAdd
         inputRef={addRef}
@@ -138,7 +138,8 @@ export function TodoView({
           </div>
         </div>
       ) : (
-        groups.map((g) => (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+        {groups.map((g) => (
           <section key={g.key} className="flex flex-col gap-2" aria-label={g.title}>
             <GroupHeader group={g} actions={g.kind === "session" ? renderSessionActions?.(g) : undefined} />
             <ul className="flex flex-col gap-2">
@@ -156,7 +157,8 @@ export function TodoView({
               />
             ) : null}
           </section>
-        ))
+        ))}
+        </div>
       )}
     </div>
   );

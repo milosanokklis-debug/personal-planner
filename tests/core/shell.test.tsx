@@ -17,7 +17,7 @@ afterEach(cleanup);
 
 const sections: [string, string][] = [
   ["Calendar", "/calendar"], ["To-do", "/todo"], ["Goals", "/goals"], ["Accounts", "/accounts"],
-  ["Assistant", "/assistant"], ["Memory", "/memory"], ["Settings", "/settings"],
+  ["Assistant", "/questions"], ["Memory", "/memory"], ["Settings", "/settings"],
 ];
 
 describe("SidebarNav (AC-8.3)", () => {

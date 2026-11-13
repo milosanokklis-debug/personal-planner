@@ -10,6 +10,10 @@ import { getTriage } from "@/lib/triage/store";
 import { CANVAS_DUP_TASK, EMAILS, EMAIL_TASKS, EXTRACTION, addEmail, addEvent, addUser, seedWeek } from "../fixtures/judgment/week";
 import { useFakeCli } from "../fixtures/judgment/fake-run";
 
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
+
 // End-to-end through the real runPlanner and the real extractor/reviewer runners, talking to the fake CLI
 // (tests/fixtures/planner/fake-claude.mjs, per-agent fixtures). Only the Google writer is mocked.
 const h = vi.hoisted(() => ({ write: vi.fn() }));

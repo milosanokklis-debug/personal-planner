@@ -8,6 +8,11 @@ export type RunDeps = { runSync: RunSync; runPlanner: RunPlanner; db: Db; now: (
 
 const STALE_MS = 30 * 60 * 1000;
 
+/** Users whose trigger arrived while a run was in flight: exactly one follow-up run is queued. */
+const pending = new Set<string>();
+/** Users with a run in flight in this process; stale DB rows alone never queue a follow-up. */
+const inflight = new Set<string>();
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function runForUser(
@@ -30,7 +35,11 @@ export async function runForUser(
     `INSERT INTO agent_runs(id,user_id,kind,"trigger",status,started_at,finished_at,summary) VALUES(?,?,'scheduled',?,?,?,?,?)`,
   ).run(id, user.id, trigger, busy ? "skipped" : "running", started.toISOString(),
     busy ? started.toISOString() : null, busy ? JSON.stringify({ reason: "already running" }) : null);
-  if (busy) return id;
+  if (busy) {
+    if (inflight.has(user.id)) pending.add(user.id);
+    return id;
+  }
+  inflight.add(user.id);
 
   const ctx = { runId: id, trigger, now: started, db };
   const errors: string[] = [];
@@ -57,6 +66,10 @@ export async function runForUser(
     const end = now().toISOString();
     db.prepare("UPDATE agent_runs SET status=?, finished_at=?, error=?, summary=?, updated_at=? WHERE id=?")
       .run(status, end, errors.length ? errors.join("; ") : null, JSON.stringify({ sync: s, planner: p }), end, id);
+    inflight.delete(user.id);
+    if (pending.delete(user.id)) {
+      void runForUser(user, trigger, deps).catch((e) => console.error(`follow-up run failed for ${user.id}:`, msg(e)));
+    }
   }
   return id;
 }

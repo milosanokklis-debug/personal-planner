@@ -13,7 +13,7 @@ function Group({ title, actions, children }: { title: string; actions?: React.Re
         <h2 className="text-xl font-semibold">{title}</h2>
         <div className="flex flex-wrap gap-2">{actions}</div>
       </div>
-      {children}
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3 [&>:is(p,ul,fieldset)]:col-span-full">{children}</div>
     </section>
   );
 }

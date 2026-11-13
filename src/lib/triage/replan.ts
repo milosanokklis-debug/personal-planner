@@ -18,6 +18,26 @@ export function scheduleReplan(user: SchedulerUser, days: string[]): void {
   drain(user, s, 0);
 }
 
+/** Replans these dates now, recording an agent_runs row. */
+export async function runReplan(user: SchedulerUser, days: string[], now: Date = new Date()): Promise<void> {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare(`INSERT INTO agent_runs(id,user_id,kind,"trigger",status,started_at) VALUES(?,?,'scheduled','manual','running',?)`)
+    .run(id, user.id, now.toISOString());
+  let status = "error";
+  let summary: unknown = {};
+  try {
+    const r = await runPlanner(user, { runId: id, trigger: "manual", now, db }, { days });
+    status = r.status === "error" ? "error" : "ok";
+    summary = { planner: r };
+  } catch (e) {
+    summary = { error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    const end = new Date().toISOString();
+    db.prepare("UPDATE agent_runs SET status=?, finished_at=?, summary=?, updated_at=? WHERE id=?").run(status, end, JSON.stringify(summary), end, id);
+  }
+}
+
 const RETRY_MS = 30_000;
 const MAX_RETRIES = 6;
 
@@ -40,21 +60,7 @@ function drain(user: SchedulerUser, s: { running: boolean; days: Set<string> }, 
           else console.error("replan: scheduler run still busy, days left queued for the next replan", batch);
           break;
         }
-        const id = randomUUID();
-        db.prepare(`INSERT INTO agent_runs(id,user_id,kind,"trigger",status,started_at) VALUES(?,?,'scheduled','manual','running',?)`)
-          .run(id, user.id, now.toISOString());
-        let status = "error";
-        let summary: unknown = {};
-        try {
-          const r = await runPlanner(user, { runId: id, trigger: "manual", now, db }, { days: batch });
-          status = r.status === "error" ? "error" : "ok";
-          summary = { planner: r };
-        } catch (e) {
-          summary = { error: e instanceof Error ? e.message : String(e) };
-        } finally {
-          const end = new Date().toISOString();
-          db.prepare("UPDATE agent_runs SET status=?, finished_at=?, summary=?, updated_at=? WHERE id=?").run(status, end, JSON.stringify(summary), end, id);
-        }
+        await runReplan(user, batch, now);
       }
     } catch (e) {
       console.error("replan failed", e);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { setProfile } from "@/lib/memory/profile";
 import { addPriority } from "@/lib/memory/priorities";
@@ -8,6 +8,10 @@ import { listQuestions } from "@/lib/triage/questions";
 import { addRule, getTriage, markAnswered } from "@/lib/triage/store";
 import { logTask, upsertSourceTodo } from "@/lib/todos/store";
 import { EXTRACTION, NOW, addAccount, addEmail, addEvent, addUser, loadEvents, seedWeek } from "../fixtures/judgment/week";
+
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
 
 const A = "u-a";
 const B = "u-b";

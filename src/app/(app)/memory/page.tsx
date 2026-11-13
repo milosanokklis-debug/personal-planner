@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -32,8 +33,8 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Memory" />
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 md:p-8">
-        <Link href="/priorities" className="w-fit text-accent underline-offset-4 hover:underline">
+      <PageBody className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        <Link href="/priorities" className="w-fit text-accent xl:col-span-full underline-offset-4 hover:underline">
           Set your priorities
         </Link>
         <ProfileEditor
@@ -44,7 +45,7 @@ export default async function Page() {
           initialMemories={memories.filter((m) => m.status !== "rejected")}
           initialBoundaries={{ sleepStart, sleepEnd, noWork, bufferMin }}
         />
-      </div>
+      </PageBody>
     </>
   );
 }

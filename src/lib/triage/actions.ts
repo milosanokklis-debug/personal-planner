@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/db";
+import { loadSettings } from "@/lib/planner/context";
 import type { TriageClass } from "./store";
 import { contentHash, getTriage, listRules, markAnswered, normalizeTitle, addRule, upsertTriage } from "./store";
 
@@ -43,4 +44,20 @@ export function skipAllLikeSender(db: Db, userId: string, emailId: string): void
   if (same) {
     if (same.class !== "noise") db.prepare("UPDATE triage_rules SET class='noise', origin='answer' WHERE id=? AND user_id=?").run(same.id, userId);
   } else addRule(db, userId, { sender, class: "noise", origin: "answer" });
+}
+
+const recurId = (raw: string | null): string | null => {
+  try { const v = (JSON.parse(raw ?? "null") as { recurringEventId?: unknown } | null)?.recurringEventId; return typeof v === "string" && v ? v : null; } catch { return null; }
+};
+
+/** Every event of the user in the same recurring series as e (same recurringEventId, or same calendar + normalized title + same local HH:MM start), e included. */
+export function seriesEvents(db: Db, userId: string, e: Ev): Ev[] {
+  const rid = recurId((db.prepare("SELECT raw FROM events WHERE id=? AND user_id=?").get(e.id, userId) as { raw: string | null } | undefined)?.raw ?? null);
+  const title = normalizeTitle(e.title ?? "");
+  const tz = loadSettings(db, userId).tz;
+  // Local "HH:MM" in tz (DST-stable, unlike UTC); one formatter per call, reused for every event.
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" });
+  const time = fmt.format(new Date(e.start));
+  const all = db.prepare("SELECT id, title, \"start\", \"end\", calendar_id, raw FROM events WHERE user_id=?").all(userId) as (Ev & { raw: string | null })[];
+  return all.filter((m) => m.id === e.id || (rid && recurId(m.raw) === rid) || (title && (m.calendar_id || null) === (e.calendar_id || null) && normalizeTitle(m.title ?? "") === title && fmt.format(new Date(m.start)) === time));
 }

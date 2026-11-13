@@ -20,6 +20,7 @@ type Run = { board: Board; warnings: PlaceWarning[]; routineMin: Record<string, 
 type Pred = (start: number) => boolean;
 
 const STEP = 5 * MIN;
+const MAX_FREE = 4 * 60 * MIN;
 const ceil5 = (t: number) => Math.ceil(t / STEP) * STEP;
 const iso = (t: number) => new Date(t).toISOString();
 const overlaps = (a: Interval, b: Interval) => a[0] < b[1] && b[0] < a[1];
@@ -389,10 +390,49 @@ function fillFree(ctx: Ctx, board: Board) {
     for (let cur = s; cur < e; ) {
       const date = localDate(cur, ctx.tz);
       const next = Math.min(e, at(ctx, addDays(date, 1), "00:00"));
-      if (next - cur >= STEP) addBlock(board, "free", "Free time", cur, next, undefined, cur >= at(ctx, date, "17:00") ? "social" : "wellbeing");
+      // Split long stretches evenly so no free block is longer than 4 h.
+      const parts = Math.ceil((next - cur) / MAX_FREE);
+      for (let i = 0, from = cur; i < parts; i++) {
+        const to = i === parts - 1 ? next : Math.round((cur + ((next - cur) * (i + 1)) / parts) / STEP) * STEP;
+        if (to - from >= STEP) addBlock(board, "free", "Free time", from, to, undefined, from >= at(ctx, date, "17:00") ? "social" : "wellbeing");
+        from = to;
+      }
       cur = next;
     }
   }
+}
+
+/** Free blocks for every gap of 5 min or more the blocks leave (such as the margins around fixed items), so the plan has no unlabelled time. */
+export function fillGaps(input: PlaceInput, blocks: PlacedBlock[]): PlacedBlock[] {
+  const ctx = makeCtx(input);
+  const board: Board = { busy: blocks.map((b) => [Date.parse(b.start), Date.parse(b.end)]), blocks: [] };
+  fillFree(ctx, board);
+  return board.blocks;
+}
+
+/** Merge free blocks that touch into one, unless the result would be longer than 4 h (a task's recovery tail takes all the free time after it; short gaps thus join the free block next to them). */
+function mergeFree(blocks: PlacedBlock[]): PlacedBlock[] {
+  const out: PlacedBlock[] = [];
+  for (const b of [...blocks].sort((x, y) => Date.parse(x.start) - Date.parse(y.start))) {
+    const last = out[out.length - 1];
+    if (last && last.category === "free" && b.category === "free" && last.end === b.start && (last.label === "recovery" || Date.parse(b.end) - Date.parse(last.start) <= MAX_FREE)) out[out.length - 1] = { ...last, end: b.end };
+    else out.push(b);
+  }
+  return out;
+}
+
+/** Free blocks for gaps under 15 min that touch a free block, so mergeFree joins them to it. */
+function absorbableGaps(ctx: Ctx, blocks: PlacedBlock[]): PlacedBlock[] {
+  const iv = (b: PlacedBlock): Interval => [Date.parse(b.start), Date.parse(b.end)];
+  const frees = blocks.filter((b) => b.category === "free").map(iv);
+  const out: PlacedBlock[] = [];
+  // A gap next to an item with a known location is a travel buffer: it stays empty.
+  const located = ctx.input.fixed.filter((f) => f.location).map((f) => [instant(ctx.input, f.start), instant(ctx.input, f.end)]);
+  for (const [s, e] of freeIn(blocks.map(iv), ctx.from, ctx.end)) {
+    if (e - s >= 15 * MIN || e - s < STEP || !frees.some(([fs, fe]) => fe === s || fs === e) || located.some(([ls, le]) => le === s || ls === e)) continue;
+    out.push({ category: "free", title: "Free time", start: iso(s), end: iso(e), label: s >= at(ctx, localDate(s, ctx.tz), "17:00") ? "social" : "wellbeing" });
+  }
+  return out;
 }
 
 function floorWarnings(ctx: Ctx, blocks: PlacedBlock[]): PlaceWarning[] {
@@ -438,6 +478,7 @@ export function place(input: PlaceInput): PlaceResult {
   }
 
   fillFree(ctx, run.board);
+  run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(needsSoftQuestion(sorted, atRisk.length) ? base.softPlaced : [])];

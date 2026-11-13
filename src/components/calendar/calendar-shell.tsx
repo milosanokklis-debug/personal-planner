@@ -1,6 +1,7 @@
 "use client";
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { DayView } from "@/components/calendar/day-view";
@@ -31,6 +32,25 @@ export function CalendarShell({ view, date, today, layer, items, sessions = [], 
   const [collapsed, setCollapsed] = useState(false);
   // null until matchMedia is read, so the rail filter never applies on a guess.
   const [wide, setWide] = useState<boolean | null>(null);
+  const router = useRouter();
+
+  // Refresh server data when the tab regains focus (debounced, at most once per 2s).
+  useEffect(() => {
+    let last = 0;
+    const refresh = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
+      router.refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router]);
 
   // Persisted state loads after mount so server and first client render match.
   /* eslint-disable react-hooks/set-state-in-effect */

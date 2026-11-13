@@ -48,6 +48,10 @@ export function unscheduledBelongsToDay(t: { due_at: string | null; due: string 
   return d === day;
 }
 
+/** Deadline instant for a date-only due: the last minute of that ET day, so the planner treats it as end of day. */
+const dueAtOf = (day: string | null): string | null =>
+  day ? new Date(Date.parse(etMidnightISO(new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10))) - 60_000).toISOString() : null;
+
 /** Copy each unfinished, uncopied to-do from before today onto today. Returns copies made. */
 export function carryOver(db: Db, userId: string, today: string): number {
   const rows = db
@@ -66,7 +70,7 @@ export function carryOver(db: Db, userId: string, today: string): number {
      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
   );
   db.transaction(() => {
-    for (const t of old) ins.run(randomUUID(), userId, t.goal_id, t.title, today, t.id, t.explainer, t.link_url, t.priority, t.source, t.due_at);
+    for (const t of old) ins.run(randomUUID(), userId, t.goal_id, t.title, today, t.id, t.explainer, t.link_url, t.priority, t.source, t.due_at ?? dueAtOf(t.due));
   })();
   return old.length;
 }
@@ -106,7 +110,7 @@ export function getTodayView(db: Db, userId: string, now: Date): TodayView {
   return { today, groups };
 }
 
-export type DaySession = { id: string; title: string; start: string; end: string; status: string; todos: TodoRow[] };
+export type DaySession = { id: string; title: string; start: string; end: string; status: string; /** Planner kind: task, project, routine or free (absent on the "Anytime" group). */ category?: string | null; todos: TodoRow[] };
 
 /** UTC ISO instant of ET midnight starting dayISO (DST-correct; midnight is 04:00Z in EDT, 05:00Z in EST). */
 function etMidnightISO(dayISO: string): string {
@@ -120,7 +124,7 @@ export function getSessionsWithTodos(db: Db, userId: string, dayISO: string): Da
   const hi = etMidnightISO(new Date(Date.parse(`${dayISO}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10));
   const sessions = db
     .prepare(
-      `SELECT id,title,"start","end",status FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? AND (category IS NULL OR category IN ('task','project')) ORDER BY "start"`,
+      `SELECT id,title,"start","end",status,category FROM planned_sessions WHERE user_id=? AND status <> 'skipped' AND "start" >= ? AND "start" < ? AND (category IS NULL OR category IN ('task','project','routine','free')) ORDER BY "start"`,
     )
     .all(userId, lo, hi) as Omit<DaySession, "todos">[];
   const anytime = (
@@ -206,8 +210,8 @@ export function createTodo(db: Db, userId: string, v: TodoInput): TodoRow | null
     return null;
   const id = randomUUID();
   db.prepare(
-    "INSERT INTO todos(id,user_id,session_id,goal_id,title,due,explainer,link_url,priority) VALUES(?,?,?,?,?,?,?,?,?)",
-  ).run(id, userId, v.session_id, v.goal_id, v.title, v.due, v.explainer, v.link_url, v.priority);
+    "INSERT INTO todos(id,user_id,session_id,goal_id,title,due,explainer,link_url,priority,due_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+  ).run(id, userId, v.session_id, v.goal_id, v.title, v.due, v.explainer, v.link_url, v.priority, dueAtOf(v.due));
   return db.prepare("SELECT * FROM todos WHERE id=? AND user_id=?").get(id, userId) as TodoRow;
 }
 
