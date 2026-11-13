@@ -51,19 +51,20 @@ const join = (parts: unknown[]) => parts.filter((x) => typeof x === "string" && 
 /** One readable string for an item of a list answer, or null to fall back to its name. */
 const detail = (path: string, it: Record<string, unknown>, names: Record<string, string>): string | null => {
   const name = scalar(it.name) ?? scalar(it.title) ?? "";
-  const per = (n: unknown, m: unknown) => join([`${n}x per week`, `${m} min`]);
+  const per = (n: unknown, m: unknown) => join([n ? `${n}x per week` : null, m ? `${m} min` : null]);
+  const paren = (s: string) => (s ? `${name} (${s})` : name);
   switch (path) {
     case "calendars":
       return `${names[String(it.calendarId)] ?? "Calendar"}: ${scalar(it.purpose) ?? ""}`;
     case "jobs":
-      return `${name} (${join([String(it.mode ?? "").replace(/_/g, " "), list(it.days), times(it), it.commuteMin ? `${it.commuteMin} min commute` : null])})`;
+      return paren(join([String(it.mode ?? "").replace(/_/g, " "), list(it.days), times(it), it.commuteMin ? `${it.commuteMin} min commute` : null]));
     case "school.classes":
-      return `${name} (${join([list(it.days), times(it)])})`;
+      return paren(join([list(it.days), times(it)]));
     case "hobbies":
     case "obligations":
-      return `${name} (${per(it.perWeek, it.minutes)})`;
+      return paren(per(it.perWeek, it.minutes));
     case "goals":
-      return `${name} (${join([String(it.kind ?? "").replace(/_/g, " "), it.deadline ? `by ${it.deadline}` : null, it.estimateHours ? `${it.estimateHours} h` : null])})`;
+      return paren(join([String(it.kind ?? "").replace(/_/g, " "), it.deadline ? `by ${it.deadline}` : null, it.estimateHours ? `${it.estimateHours} h` : null]));
   }
   return null;
 };

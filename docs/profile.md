@@ -64,17 +64,17 @@ Top level:
 |---|---|---|
 | `enrolled` | `boolean` | Whether the user is currently enrolled. |
 | `classes[].name` | `string` | Class name. |
-| `classes[].days` | `Day[]` | Meeting days. |
-| `classes[].start` | `"HH:MM"` | Class start. |
-| `classes[].end` | `"HH:MM"` | Class end. |
+| `classes[].days` | `Day[]` | Meeting days (optional). |
+| `classes[].start` | `"HH:MM"` | Class start (optional). |
+| `classes[].end` | `"HH:MM"` | Class end (optional). |
 
 ### hobbies (array)
 
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | `string` | Hobby name. |
-| `perWeek` | `number` | Times per week. |
-| `minutes` | `number` | Minutes per time. |
+| `perWeek` | `number` | Times per week (optional; default 2 for hobbies, 1 for obligations). |
+| `minutes` | `number` | Minutes per time (optional; default 60 for hobbies, 120 for obligations). |
 
 ### obligations (array)
 
@@ -83,10 +83,12 @@ Weekly obligations such as freelance or other work. Same fields as hobbies.
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | `string` | Obligation name. |
-| `perWeek` | `number` | Times per week. |
-| `minutes` | `number` | Minutes per time. |
+| `perWeek` | `number` | Times per week (optional; default 2 for hobbies, 1 for obligations). |
+| `minutes` | `number` | Minutes per time (optional; default 60 for hobbies, 120 for obligations). |
 
 ### goals (array)
+
+A goal with a `deadline` and no `kind` is treated as `one_off`; a goal with no deadline is `long_term`, even if `kind` says `one_off`. Legacy `{name}` rows are read as `title`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -149,9 +151,9 @@ Each wizard answer maps to one goal row, keyed `job:<index>`, `hobby:<name>`, `o
 | Answer | Goal kind | Details |
 |---|---|---|
 | job | `job` | One `shift` constraint. `days` map to numbers Mon=0 .. Sun=6 (unknown names dropped). `from`/`to` are `start`/`end` widened by the one-way `commuteMin` on each side (clamped to 00:00-23:59). Remote jobs get no commute. A hybrid job widens the shift by the commute only on `inPersonDays` (other days keep the plain shift as a second `shift` constraint). A remote job with `schedule: "async"` gets no shift; its weekly hours go in `notes`. A rigid remote job keeps its shift. A note records the commute when it is non-zero. |
-| school class | `other` | Title `Class: <name>`, one `shift` constraint on the class `days`, `start`, `end`. Keyed `class:<index>:<name>`; idempotent like jobs. |
-| hobby | `personal` | `frequency` `"<perWeek>x/week"`, `duration_min` = minutes. |
-| obligation | `work` | Same as hobby. |
+| school class | `other` | Title `Class: <name>`, one `shift` constraint on the class `days`, `start`, `end`. A class missing days or times still becomes a goal, with no shift and notes "times not set". Keyed `class:<index>:<name>`; idempotent like jobs. |
+| hobby | `personal` | `frequency` `"<perWeek>x/week"`, `duration_min` = minutes; missing values default to 2x/week, 60 min. |
+| obligation | `work` | Same as hobby; defaults 1x/week, 120 min. |
 | goal, `long_term` | `personal` | Sessions per week from the estimate (1-14); `"weekly"` for 1, else `"Nx/week"`; `duration_min` = session minutes. |
 | goal, `one_off` | `homework` | `deadline` as given; sessions per week and minutes sized so the sessions before the deadline cover the estimated hours (14 days assumed with no deadline; at most 14 per week, 5-720 minutes); the estimate rationale goes in `notes`. |
 

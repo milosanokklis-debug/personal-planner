@@ -72,30 +72,30 @@ export type UserProfile = {
       /** Class name. */
       name: string;
       /** Meeting days. */
-      days: Day[];
+      days?: Day[];
       /** Class start, "HH:MM". */
-      start: string;
+      start?: string;
       /** Class end, "HH:MM". */
-      end: string;
+      end?: string;
     }>;
   };
   /** Recurring hobbies. */
   hobbies?: Array<{
     /** Hobby name. */
     name: string;
-    /** Times per week. */
-    perWeek: number;
-    /** Minutes per time. */
-    minutes: number;
+    /** Times per week; optional, apply defaults it. */
+    perWeek?: number;
+    /** Minutes per time; optional, apply defaults it. */
+    minutes?: number;
   }>;
   /** Weekly obligations such as freelance or other work. */
   obligations?: Array<{
     /** Obligation name. */
     name: string;
-    /** Times per week. */
-    perWeek: number;
-    /** Minutes per time. */
-    minutes: number;
+    /** Times per week; optional, apply defaults it. */
+    perWeek?: number;
+    /** Minutes per time; optional, apply defaults it. */
+    minutes?: number;
   }>;
   /** Goals stated in the wizard. */
   goals?: Array<{
@@ -108,7 +108,7 @@ export type UserProfile = {
     /** Estimated effort in hours. */
     estimateHours?: number;
     /** Who produced the estimate. */
-    estimatedBy: "ai" | "user" | "default";
+    estimatedBy?: "ai" | "user" | "default";
   }>;
   /** How each linked calendar should be used. */
   calendars?: Array<{

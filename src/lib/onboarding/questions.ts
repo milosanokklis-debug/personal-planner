@@ -11,7 +11,17 @@ export type QuestionKind =
 
 export type QuestionOption = { value: string; label: string };
 
+export type ListField = {
+  key: string;
+  label: string;
+  type: "text" | "number" | "days" | "time" | "date" | "choice";
+  options?: QuestionOption[];
+  /** Show this field only while the row's `key` equals `value`. */
+  showWhen?: { key: string; value: string };
+};
+
 export type Question = {
+  fields?: ListField[];
   id: string;
   prompt: string;
   kind: QuestionKind;
@@ -25,6 +35,18 @@ export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 const opts = (...v: string[]): QuestionOption[] => v.map((value) => ({ value, label: value.replace(/_/g, " ") }));
 const q = (id: string, kind: QuestionKind, prompt: string, extra: Partial<Question> = {}): Question => ({ id, kind, prompt, skippable: kind !== "review", ...extra });
+
+const REC_FIELDS: ListField[] = [
+  { key: "name", label: "Name", type: "text" },
+  { key: "perWeek", label: "Times per week", type: "number" },
+  { key: "minutes", label: "Minutes", type: "number" },
+];
+const GOAL_FIELDS: ListField[] = [
+  { key: "title", label: "Title", type: "text" },
+  { key: "kind", label: "Kind", type: "choice", options: opts("long_term", "one_off") },
+  { key: "deadline", label: "Deadline", type: "date", showWhen: { key: "kind", value: "one_off" } },
+  { key: "estimateHours", label: "Hours (if known)", type: "number" },
+];
 
 /** Static questions by id. */
 export const QUESTIONS: Record<string, Question> = Object.fromEntries(
@@ -44,10 +66,10 @@ export const QUESTIONS: Record<string, Question> = Object.fromEntries(
     q("exercise.minutes", "minutes", "How many minutes is a session?"),
     q("has_job", "confirm", "Do you have a job?"),
     q("school.enrolled", "confirm", "Are you currently in school?"),
-    q("school.classes", "list", "What classes do you take?"),
-    q("hobbies", "list", "Any recurring hobbies?"),
-    q("obligations", "list", "Any weekly obligations (freelance, other work)?"),
-    q("goals", "list", "Any goals you want time for?"),
+    q("school.classes", "list", "What classes do you take?", { fields: [{ key: "name", label: "Name", type: "text" }, { key: "days", label: "Days", type: "days" }, { key: "start", label: "Start", type: "time" }, { key: "end", label: "End", type: "time" }] }),
+    q("hobbies", "list", "Any recurring hobbies?", { fields: REC_FIELDS }),
+    q("obligations", "list", "Any weekly obligations (freelance, other work)?", { fields: REC_FIELDS }),
+    q("goals", "list", "Any goals you want time for?", { fields: GOAL_FIELDS }),
     q("calendars", "calendars", "How should your linked calendars be used?"),
     q("review", "review", "Review your answers"),
   ].map((x) => [x.id, x]),
