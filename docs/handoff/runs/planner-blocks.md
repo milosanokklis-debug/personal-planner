@@ -21,7 +21,7 @@ Brief: docs/handoff/planner-blocks.md (canonical: issue #34). Branch: sup-planne
 - No new deps, no secrets, no real model calls, no force-push, no push to main, no skipped gates.
 
 ## Steps
-### 1. Merge adjacent task chunks into "Homework time" blocks — status: todo
+### 1. Merge adjacent task chunks into "Homework time" blocks — status: done
 Goal: place() output has one block per run of task chunks, with `items`, `blockKey`, titled "Homework time"/"Task time".
 Files: src/lib/planner/place/merge.ts (new), place.ts, types.ts, index.ts, tests/planner/blocks-homework.test.ts.
 Accept:
@@ -37,9 +37,9 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/planner
 Deps: none
 Owns: src/lib/planner/place/**, tests/planner/blocks-homework.test.ts
-Status: todo
+Status: done
 
-### 2. Persist items and block key, link to-dos, frozen credits — status: todo
+### 2. Persist items and block key, link to-dos, frozen credits — status: doing
 Goal: merged blocks survive apply, replans and weekly copies; each to-do links to its block.
 Files: migration planner-blocks-0001.sql, src/lib/planner/apply.ts, inputs.ts (frozen mapping), place/types.ts (FrozenSession.credits), place/place.ts (buildJobs credit), tests/planner/blocks-persist.test.ts.
 Accept:
@@ -54,7 +54,7 @@ Verifier: independent (migration, data persistence)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/planner tests/core
 Deps: 1
 Owns: src/lib/db/migrations/planner-blocks-0001.sql, src/lib/planner/apply.ts, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/planner/place/types.ts, src/lib/planner/place/place.ts, tests/planner/blocks-persist.test.ts
-Status: todo
+Status: doing
 
 ### 3. Realistic, flexible meals and routines — status: todo
 Goal: meals land near preferred times; routines are preferences that can move.
@@ -95,3 +95,5 @@ Status: todo
 ## Decisions log
 - 2026-11-12: sequential steps (all touch place.ts/inputs.ts), tier sonnet. No get_usage tool; continuing.
 - No planner*.md prompt exists; step skipped, logged above.
+- Step 1 done at df2a9ea. MR-4 resolved per controller: index.ts re-places around edited survivors (occupied time), merged blocks get fresh ids, only MR-4 precondition edited; `existing` field removed. Open for step 2: merged block stores only first item's todo until items persist (do not merge to main before step 2); simplicity review runs at Finish.
+- (superseded) Step 1 (supervisor, resume): tests/planner/step5-midrun.test.ts MR-4 failed because merge could span a user-edited replaceable session. Chose option A: new `PlaceInput.replaceable?: Interval-like` field (existing user-edited session intervals), filled in inputs.ts/index.ts; merge skips any group overlapping them. Step 1 Owns widened to inputs.ts and index.ts (still inside the part's Owns). No existing test edited.
