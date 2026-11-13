@@ -61,7 +61,7 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: 2
 Owns: src/lib/todos/index.ts, src/components/todo/**, src/app/(app)/todo/**, tests/goals/**, docs/screenshots/todo-cleanup/**
-Status: doing
+Status: done (cf0f171)
 
 ## Limits
 - Owns (brief): src/components/todo/**, todo page, plan-review UI/API/lib, to-do generation prompts in src/lib/agent/instructions/, src/lib/todos/**.
