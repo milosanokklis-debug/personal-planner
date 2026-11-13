@@ -49,7 +49,7 @@ Verifier: independent (LLM output → DB writes is a trust boundary)
 Verify: npx vitest run tests/planner tests/judgment && npx tsc --noEmit
 Deps: none
 Owns: src/lib/agent/assistant/**, tests/judgment/assistant-everywhere-actions.test.ts
-Status: doing
+Status: done (RED a2fc6b5, GREEN 0cb5137; independent verifier VERDICT PASS; tests/planner/assistant.test.ts AC-6.3 deliberately rewritten: memories gone from context)
 
 ### 3. Floating assistant button and drawer on every screen
 Goal: a bottom-right button on every signed-in screen opens the chat as a drawer; one question at a time; applied changes refresh the visible page live.
@@ -70,7 +70,7 @@ Verifier: standard
 Verify: npx vitest run tests/core tests/judgment && npx tsc --noEmit && npm run lint
 Deps: 1, 2
 Owns: src/components/assistant/**, src/app/(app)/layout.tsx, src/components/shell/**, src/app/(app)/questions/page.tsx, tests/core/assistant-launcher.test.tsx
-Status: todo
+Status: doing
 
 ### 4. Screenshots and end-to-end check
 Goal: run the app with seeded data and capture screenshots: launcher button on the calendar, drawer open over the calendar (desktop 1440 and 390x844), a single question shown, an applied change visible.
