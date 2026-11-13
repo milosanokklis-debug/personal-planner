@@ -84,7 +84,7 @@ Verifier: standard
 Verify: scripts/verify.sh && ls docs/screenshots/assistant-everywhere
 Deps: 3
 Owns: docs/screenshots/assistant-everywhere/**
-Status: doing
+Status: done (82e8d2b screenshots; polish 739a256 from design audit: touch heights, main pb-20, aria)
 
 ## Batches
 - Batch 1: steps 1, 2 (disjoint Owns; run one at a time, simpler merges).
