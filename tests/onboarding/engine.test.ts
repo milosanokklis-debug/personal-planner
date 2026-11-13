@@ -44,7 +44,7 @@ async function walk(over: Record<string, unknown> = {}, ctx: Ctx = ctx0, start: 
   const ids: string[] = [];
   const snaps: Answers[] = [];
   for (let i = 0; i < 200; i++) {
-    const q = nextQuestion(a, ctx) as Q | null;
+    const q = nextQuestion(a) as Q | null;
     if (!q) return { ids, answers: a, snaps, done: true };
     ids.push(q.id);
     a = setPath(a, q.id, defaultValue(q, over));
@@ -55,7 +55,7 @@ async function walk(over: Record<string, unknown> = {}, ctx: Ctx = ctx0, start: 
 
 async function nextId(a: Answers, ctx: Ctx = ctx0) {
   const { nextQuestion } = await import("@/lib/onboarding/engine");
-  return (nextQuestion(a, ctx) as Q | null)?.id ?? null;
+  return (nextQuestion(a) as Q | null)?.id ?? null;
 }
 
 const cal2 = { ...ctx0, calendars: [{ id: "c1", name: "Work", provider: "google" }, { id: "c2", name: "Fam", provider: "google" }] };

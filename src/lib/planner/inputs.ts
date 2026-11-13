@@ -97,7 +97,7 @@ function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; en
     : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
 }
 
-export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string> };
+type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string> };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
 export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 
-export type NoteKind = "triage" | "overflow" | "conflict";
-export type PlanNote = { id: string; user_id: string; ref: string; kind: NoteKind; note: string; created_at: string; updated_at: string };
+type NoteKind = "triage" | "overflow" | "conflict";
+type PlanNote = { id: string; user_id: string; ref: string; kind: NoteKind; note: string; created_at: string; updated_at: string };
 
 /** One passive note per stable ref and kind (`event:<id>`, `goal:<id>`, `todo:<id>`); never a planned_sessions id. */
 export function upsertNote(db: Db, userId: string, ref: string, note: string, kind: NoteKind = "triage"): void {

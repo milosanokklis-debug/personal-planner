@@ -51,7 +51,7 @@ async function driveToReview() {
   let last = "";
   for (let i = 0; i < 80; i++) {
     const ctx = loadOnboardingContext(db, U);
-    const q = nextQuestion((getUserProfile(db, U) ?? {}) as Record<string, unknown>, ctx);
+    const q = nextQuestion((getUserProfile(db, U) ?? {}) as Record<string, unknown>);
     if (!q || q.kind === "review") return { reached: true, errors, last };
     last = q.id;
     const r = await answer(q.id, valueFor(q));

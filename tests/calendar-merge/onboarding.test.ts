@@ -34,7 +34,7 @@ describe("AC-7.1 engine asks only calendars, goals, review", () => {
     const answers: Record<string, unknown> = {};
     const seen: string[] = [];
     for (let i = 0; i < 40; i++) {
-      const q = nextQuestion(answers, ctx);
+      const q = nextQuestion(answers);
       if (!q) break;
       seen.push(q.id);
       if (q.id === "goals") answers.goals = [{ title: "Learn piano", kind: "long_term" }];
@@ -113,7 +113,7 @@ describe("AC-7.3 wizard shows only calendars, goals, review", () => {
     const a = actions();
     const shown: string[] = [];
 
-    const q1 = nextQuestion(answers, ctx);
+    const q1 = nextQuestion(answers);
     shown.push(q1?.id ?? "null");
     const first = render(ui(q1, a));
     expect(screen.getByText(/connect google/i)).toBeTruthy();
@@ -122,7 +122,7 @@ describe("AC-7.3 wizard shows only calendars, goals, review", () => {
     first.unmount();
     answers.calendars = [];
 
-    const q2 = nextQuestion(answers, ctx);
+    const q2 = nextQuestion(answers);
     shown.push(q2?.id ?? "null");
     const second = render(ui(q2, a));
     expect(q2?.kind).toBe("list");
@@ -130,7 +130,7 @@ describe("AC-7.3 wizard shows only calendars, goals, review", () => {
     second.unmount();
     answers.goals = [{ title: "Learn piano", kind: "long_term" }];
 
-    const q3 = nextQuestion(answers, ctx);
+    const q3 = nextQuestion(answers);
     expect(q3).not.toBeNull();
     shown.push(q3?.id ?? "null");
     render(ui(q3, a));

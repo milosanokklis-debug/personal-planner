@@ -10,7 +10,7 @@ import { isMuted, isTentative, itemTone } from "@/components/calendar/tone";
 import { cn } from "@/lib/utils";
 
 /** Non-colour cue marking a planner-generated block (imported events have none). */
-export function PlannedMark({ item }: { item: CalItem }) {
+function PlannedMark({ item }: { item: CalItem }) {
   if (!isSession(item)) return null;
   return <Sparkles role="img" aria-label="Planned" className="mr-1 inline size-3 align-[-2px]" />;
 }

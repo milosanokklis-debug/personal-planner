@@ -1,4 +1,3 @@
-import type { OnboardingContext } from "./context";
 import { QUESTIONS, type Question } from "./questions";
 
 type Answers = Record<string, unknown>;
@@ -30,8 +29,7 @@ function path(a: Answers): Question[] {
   return out;
 }
 
-/** `_ctx` is accepted for callers that still pass it; the question path no longer depends on it. */
-export function nextQuestion(answers: Answers, _ctx?: OnboardingContext): Question | null {
+export function nextQuestion(answers: Answers): Question | null {
   const p = path(answers);
   const last = p[p.length - 1];
   return last && !isAnswered(last, answers) ? last : null;
