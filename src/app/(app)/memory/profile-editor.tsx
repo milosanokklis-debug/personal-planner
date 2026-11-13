@@ -44,7 +44,7 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile: Record<string, unknown>; learned?: string[] }) {
+export function ProfileEditor({ initialProfile }: { initialProfile: Record<string, unknown> }) {
   const d = DEFAULT_PROFILE as unknown as { sleep: Obj; routines: Record<string, Obj>; bestHours: Obj } & Obj;
   const p = initialProfile;
   const sleep = isObj(p.sleep) ? p.sleep : {};
@@ -159,8 +159,8 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
   return (
     <Card>
       <CardHeader>
-        <h2 className="text-lg font-semibold">Profile</h2>
-        <CardDescription>What the planner assumes about your days. Changes apply to new plans.</CardDescription>
+        <h2 className="text-lg font-semibold">Edit planner profile</h2>
+        <CardDescription>Routine times are preferred windows the planner aims for, not hard rules. Changes apply to new plans.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} aria-label="Profile" className="flex flex-col gap-5">
@@ -195,7 +195,7 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
           </fieldset>
 
           <fieldset className="flex min-w-0 flex-col gap-3">
-            <legend className={legend}>About you</legend>
+            <legend className={legend}>Other details</legend>
             {TEXT_FIELDS.map((f) => (
               <Field key={f.key} id={`profile-${f.key}`} label={f.label}>
                 {f.multi ? (
@@ -206,21 +206,6 @@ export function ProfileEditor({ initialProfile, learned = [] }: { initialProfile
               </Field>
             ))}
           </fieldset>
-
-          {learned.length > 0 && (
-            <section aria-labelledby="profile-learned" className="flex flex-col gap-2">
-              <h3 id="profile-learned" className="text-md font-medium text-subtle">
-                Learned preferences
-              </h3>
-              <ul className="flex list-disc flex-col gap-1 pl-5 text-md text-muted">
-                {learned.map((l, i) => (
-                  <li key={i} className="break-words">
-                    {l}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" className="h-10" disabled={busy}>
