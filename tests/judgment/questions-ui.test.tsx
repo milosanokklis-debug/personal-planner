@@ -14,6 +14,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => h.pathname,
   useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: h.refresh }),
   useSearchParams: () => new URLSearchParams(h.search),
+  redirect: vi.fn(),
 }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u1", email: "u1@x.test", name: "U1", picture: null }),
