@@ -96,7 +96,13 @@ export async function skip(questionId: string): Promise<{ error?: string }> {
   const { db, uid, ctx, question } = await setup(questionId);
   if (!question?.skippable || question.kind === "review") return { error: "This question can't be skipped" };
   // calendars count as answered only when an array
-  store(db, uid, ctx, question, question.kind === "calendars" ? [] : null);
+  try {
+    store(db, uid, ctx, question, question.kind === "calendars" ? [] : null);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg.startsWith("invalid questionId:")) return { error: "Unknown question" };
+    throw e;
+  }
   return {};
 }
 

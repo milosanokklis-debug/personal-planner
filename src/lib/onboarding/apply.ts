@@ -130,6 +130,11 @@ function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<strin
   for (const g of validGoals(p.goals)) {
     const e = est[g.title] ?? fallbackEstimate(g);
     if (g.kind === "long_term") {
+      const fromHours = g.estimatedBy === "user" && typeof g.estimateHours === "number" && g.estimateHours > 0;
+      if (fromHours) {
+        out[`goal:${g.title}`] = { kind: "personal", title: g.title, frequency: "weekly", duration_min: Math.max(60, Math.min(120, Math.round(g.estimateHours! * 60))) };
+        continue;
+      }
       const perWeek = Math.max(1, Math.min(14, e.sessionsPerWeek));
       out[`goal:${g.title}`] = { kind: "personal", title: g.title, frequency: perWeek === 1 ? "weekly" : `${perWeek}x/week`, duration_min: e.sessionMinutes };
     } else {

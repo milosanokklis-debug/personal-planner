@@ -237,6 +237,10 @@ function ListEditor({ question, value, onChange, invalid, describedBy }: Props) 
         if (j !== i) return x;
         const n: Row = { ...x, [key]: v };
         if (v === undefined) delete n[key];
+        if (key === "estimateHours") {
+          if (v === undefined) delete n.estimatedBy;
+          else n.estimatedBy = "user";
+        }
         return n;
       }),
     );
