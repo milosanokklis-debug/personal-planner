@@ -311,6 +311,36 @@ describe("calendar merge: follow-ups", () => {
     expect(noteFor(db, `event:${night}`)?.note ?? "").not.toMatch(/^Dropped/);
   }, 30000);
 
+  it("AC-2.8g a deadline that needs two soft drops: both are dropped with Dropped notes, the deadline is no longer at risk, no Kept note on them", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 190, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db).sort()).toEqual([`event:${s1}`, `event:${s2}`].sort());
+    for (const s of [s1, s2]) {
+      expect(String(noteFor(db, `event:${s}`)?.note)).toMatch(/^Dropped: /);
+      expect(String(noteFor(db, `event:${s}`)?.note)).not.toMatch(/^Kept/);
+    }
+    expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
+  }, 30000);
+
+  it("AC-2.8h three soft candidates, two needed: the latest-starting two are dropped, the unneeded earliest one is not", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    const s1 = addSoft(db, "s1", "2026-02-03T00:45:00Z", "2026-02-03T01:45:00Z");
+    const s2 = addSoft(db, "s2", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    const s3 = addSoft(db, "s3", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 190, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db).sort()).toEqual([`event:${s2}`, `event:${s3}`].sort());
+    expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
+    expect(noteFor(db, `event:${s1}`)?.note ?? "").not.toMatch(/^Dropped/);
+  }, 30000);
+
   it("AC-2.9b a partial replan (opts.days) keeps existing overflow notes", async () => {
     const db = setup();
     addAccount(db, A);
