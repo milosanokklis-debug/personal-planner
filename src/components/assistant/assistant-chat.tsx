@@ -236,7 +236,7 @@ export function AssistantChat({
           aria-label="Conversation"
           className="flex min-w-0 flex-col gap-3"
         >
-          {messages.length === 0 && open.length === 0 && (
+          {messages.length === 0 && (
             <p className="text-md text-muted">
               Ask about your schedule or tell the assistant about a commitment.
             </p>

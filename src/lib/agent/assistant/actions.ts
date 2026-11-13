@@ -88,7 +88,6 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
           `SELECT title FROM planned_sessions WHERE user_id=? AND locked=1 AND id<>? AND "start"<? AND "end">? UNION ALL SELECT title FROM events WHERE user_id=? AND "start"<? AND "end">? LIMIT 5`,
         )
         .all(userId, id, end, start, userId, end, start) as { title: string }[];
-      // clearStaleNotes may wipe a conflict note right away, so overlaps are reported in the summary only.
       const overlap = clash.length ? ` (overlaps: ${clash.map((c) => c.title).join(", ")})` : "";
       return { summary: `Added "${title}"${overlap}`, days: datesOf(start, end) };
     }
