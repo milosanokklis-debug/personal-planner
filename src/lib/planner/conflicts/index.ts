@@ -10,8 +10,9 @@ const MODEL_TIMEOUT_MS = 25000;
 const MAX_MODEL_CALLS = 3;
 
 /** Per-run model budget: after the first failure or timeout, or MAX_MODEL_CALLS calls, the rule decides for the rest of the run. */
-export type ConflictRun = { calls: number; off: boolean; decided: boolean };
-export const newConflictRun = (): ConflictRun => ({ calls: 0, off: false, decided: false });
+export type Decision = { choice: string; reason: string };
+export type ConflictRun = { calls: number; off: boolean; defer: boolean; pending: Map<string, Decision & { at: string }> };
+export const newConflictRun = (): ConflictRun => ({ calls: 0, off: false, defer: false, pending: new Map() });
 
 /** One line, no control characters: safe to store in a note or decision. */
 export const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
@@ -24,7 +25,7 @@ export async function decide(
   db: Db, uid: string, now: Date, key: string, kind: "overlap" | "overflow", options: Option[], run: ConflictRun, accept: (id: string) => boolean = () => true,
 ): Promise<{ choice: string; reason: string } | null> {
   const ids = options.map((o) => o.id);
-  const stored = db.prepare("SELECT choice, reason FROM conflict_decisions WHERE user_id=? AND key=?").get(uid, key) as { choice: string; reason: string } | undefined;
+  const stored = run.pending.get(key) ?? db.prepare("SELECT choice, reason FROM conflict_decisions WHERE user_id=? AND key=?").get(uid, key) as Decision | undefined;
   if (stored && ids.includes(stored.choice) && accept(stored.choice)) return stored;
   if (run.off || run.calls >= MAX_MODEL_CALLS) return null;
   run.calls++;
@@ -41,17 +42,20 @@ export async function decide(
     }, MODEL_TIMEOUT_MS);
     if (!r.ok) { run.off = true; return null; }
     if (!accept(r.data.choice)) return null;
-    db.prepare(
-      `INSERT INTO conflict_decisions(user_id,key,choice,reason,decided_at) VALUES(?,?,?,?,?)
-       ON CONFLICT(user_id,key) DO UPDATE SET choice=excluded.choice, reason=excluded.reason, decided_at=excluded.decided_at`,
-    ).run(uid, key, r.data.choice, r.data.reason, now.toISOString());
-    run.decided = true;
+    if (run.defer) run.pending.set(key, { ...r.data, at: now.toISOString() });
+    else saveDecision(db, uid, key, r.data, now.toISOString());
     return r.data;
   } catch {
     run.off = true;
     return null;
   }
 }
+
+const saveDecision = (db: Db, uid: string, key: string, d: Decision, at: string) =>
+  db.prepare(
+    `INSERT INTO conflict_decisions(user_id,key,choice,reason,decided_at) VALUES(?,?,?,?,?)
+     ON CONFLICT(user_id,key) DO UPDATE SET choice=excluded.choice, reason=excluded.reason, decided_at=excluded.decided_at`,
+  ).run(uid, key, d.choice, d.reason, at);
 
 const ms = (s: string) => Date.parse(s);
 
@@ -62,6 +66,8 @@ const ms = (s: string) => Date.parse(s);
  */
 export async function hideConflictingEvents(db: Db, uid: string, now: Date, windowEnd: number, run: ConflictRun): Promise<Set<string>> {
   const hidden = new Set<string>();
+  const notes: [string, string][] = [];
+  run.defer = true;
   try {
     const events = db.prepare(
       `SELECT e.id, e.title, e."start", e."end", e.calendar_id, e.created_at FROM events e
@@ -71,7 +77,7 @@ export async function hideConflictingEvents(db: Db, uid: string, now: Date, wind
     const label = (e: Event) => `"${clean(e.title ?? "Event")}"`;
     const hide = (loser: Event, winner: Event, why: string) => {
       hidden.add(loser.id);
-      upsertNote(db, uid, `event:${loser.id}`, `Hidden from planning: ${why}. Kept ${label(winner)}.`, "conflict");
+      notes.push([`event:${loser.id}`, `Hidden from planning: ${why}. Kept ${label(winner)}.`]);
     };
     for (let i = 0; i < events.length; i++) {
       for (let j = i + 1; j < events.length; j++) {
@@ -92,9 +98,17 @@ export async function hideConflictingEvents(db: Db, uid: string, now: Date, wind
         hide(loser, winner, `overlaps ${label(winner)} (${pick ? pick.reason : "the earlier-created event is kept"})`);
       }
     }
-    clearStaleNotes(db, uid, "conflict", new Set([...hidden].map((id) => `event:${id}`)));
+    // Written only once the whole loop succeeded, in one transaction: a failure leaves no notes or decisions behind.
+    db.transaction(() => {
+      for (const [ref, text] of notes) upsertNote(db, uid, ref, text, "conflict");
+      for (const [key, d] of run.pending) saveDecision(db, uid, key, d, d.at);
+      clearStaleNotes(db, uid, "conflict", new Set([...hidden].map((id) => `event:${id}`)));
+    })();
   } catch {
     hidden.clear();
+  } finally {
+    run.defer = false;
+    run.pending.clear();
   }
   return hidden;
 }

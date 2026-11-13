@@ -196,8 +196,8 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
 
-  // Synced data arrived mid-run, or a new conflict decision was made: make the next run look again (it reuses the stored decision).
-  const stale = sourceHash(db, uid) !== sourceAtStart || run.decided;
+  // Synced data arrived mid-run: make the next run look again.
+  const stale = sourceHash(db, uid) !== sourceAtStart;
   // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
   const baseNow = changeHash(db, uid, false, w.planEnd);
   if (opts.days && !stale && prevBase !== baseNow) {
