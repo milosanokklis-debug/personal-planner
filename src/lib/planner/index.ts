@@ -136,7 +136,9 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const { result, errors, notes, widened } = pv;
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
-    // Nothing was written and no state is saved, so the next run looks again (and answered-question replans are kept).
+    // No plan is written and planner_state is not saved, so the next run looks again (answered-question replans are kept).
+    // Already saved before this point: extraction results, conflict notes and decisions (hideConflictingEvents, in one
+    // transaction), and overflow decisions (chooseDrops saves each at once; a stored one is only reused). The weekly copy is undone above.
     return {
       status: "error",
       summary: { error: `plan failed validation; nothing new was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },

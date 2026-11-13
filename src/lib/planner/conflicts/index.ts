@@ -11,8 +11,8 @@ const MAX_MODEL_CALLS = 3;
 
 /** Per-run model budget: after the first failure or timeout, or MAX_MODEL_CALLS calls, the rule decides for the rest of the run. */
 export type Decision = { choice: string; reason: string };
-export type ConflictRun = { calls: number; off: boolean; defer: boolean; pending: Map<string, Decision & { at: string }> };
-export const newConflictRun = (): ConflictRun => ({ calls: 0, off: false, defer: false, pending: new Map() });
+export type ConflictRun = { calls: number; off: boolean };
+export const newConflictRun = (): ConflictRun => ({ calls: 0, off: false });
 
 /** One line, no control characters: safe to store in a note or decision. */
 export const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
@@ -20,12 +20,14 @@ export const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028
 /**
  * Ask the model to pick one option id. A stored decision for the same key is reused (no model call) while it is still
  * offered and `accept`s. Returns null when the model fails, picks something not offered or `accept` refuses: the caller's rule decides.
+ * A new decision is saved at once, unless `defer` is given: then it is pushed there for the caller to save.
  */
 export async function decide(
-  db: Db, uid: string, now: Date, key: string, kind: "overlap" | "overflow", options: Option[], run: ConflictRun, accept: (id: string) => boolean = () => true,
+  db: Db, uid: string, now: Date, key: string, kind: "overlap" | "overflow", options: Option[], run: ConflictRun, accept: (id: string) => boolean,
+  defer?: [string, Decision & { at: string }][],
 ): Promise<{ choice: string; reason: string } | null> {
   const ids = options.map((o) => o.id);
-  const stored = run.pending.get(key) ?? db.prepare("SELECT choice, reason FROM conflict_decisions WHERE user_id=? AND key=?").get(uid, key) as Decision | undefined;
+  const stored = db.prepare("SELECT choice, reason FROM conflict_decisions WHERE user_id=? AND key=?").get(uid, key) as Decision | undefined;
   if (stored && ids.includes(stored.choice) && accept(stored.choice)) return stored;
   if (run.off || run.calls >= MAX_MODEL_CALLS) return null;
   run.calls++;
@@ -42,7 +44,7 @@ export async function decide(
     }, MODEL_TIMEOUT_MS);
     if (!r.ok) { run.off = true; return null; }
     if (!accept(r.data.choice)) return null;
-    if (run.defer) run.pending.set(key, { ...r.data, at: now.toISOString() });
+    if (defer) defer.push([key, { ...r.data, at: now.toISOString() }]);
     else saveDecision(db, uid, key, r.data, now.toISOString());
     return r.data;
   } catch {
@@ -67,7 +69,7 @@ const ms = (s: string) => Date.parse(s);
 export async function hideConflictingEvents(db: Db, uid: string, now: Date, windowEnd: number, run: ConflictRun): Promise<Set<string>> {
   const hidden = new Set<string>();
   const notes: [string, string][] = [];
-  run.defer = true;
+  const pending: [string, Decision & { at: string }][] = [];
   try {
     const events = db.prepare(
       `SELECT e.id, e.title, e."start", e."end", e.calendar_id, e.created_at FROM events e
@@ -92,7 +94,7 @@ export async function hideConflictingEvents(db: Db, uid: string, now: Date, wind
         }
         const options = [a, b].map((e) => ({ id: `event:${e.id}`, title: clean(e.title ?? "Event"), start: e.start, end: e.end }));
         const key = `overlap:${options.map((o) => o.id).sort().join("|")}`;
-        const pick = await decide(db, uid, now, key, "overlap", options, run);
+        const pick = await decide(db, uid, now, key, "overlap", options, run, () => true, pending);
         const winner = pick ? (pick.choice === `event:${a.id}` ? a : b) : first;
         const loser = winner === a ? b : a;
         hide(loser, winner, `overlaps ${label(winner)} (${pick ? pick.reason : "the earlier-created event is kept"})`);
@@ -101,14 +103,11 @@ export async function hideConflictingEvents(db: Db, uid: string, now: Date, wind
     // Written only once the whole loop succeeded, in one transaction: a failure leaves no notes or decisions behind.
     db.transaction(() => {
       for (const [ref, text] of notes) upsertNote(db, uid, ref, text, "conflict");
-      for (const [key, d] of run.pending) saveDecision(db, uid, key, d, d.at);
+      for (const [key, d] of pending) saveDecision(db, uid, key, d, d.at);
       clearStaleNotes(db, uid, "conflict", new Set([...hidden].map((id) => `event:${id}`)));
     })();
   } catch {
     hidden.clear();
-  } finally {
-    run.defer = false;
-    run.pending.clear();
   }
   return hidden;
 }
