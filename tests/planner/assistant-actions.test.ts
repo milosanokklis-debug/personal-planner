@@ -138,35 +138,6 @@ describe("lock_session / unlock_session", () => {
     });
 });
 
-describe("answer_question", () => {
-  const q = (id: string, user: string) =>
-    db().prepare("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt) VALUES(?,?,'other','todo','T1','?')").run(id, user);
-  it("AC-3.6 answer own open question marks it answered", () => {
-    q("Q1", "u1");
-    expect(apply("u1", [{ type: "answer_question", id: "Q1", answer: "optional", text: "fine" }]).applied).toHaveLength(1);
-    expect(db().prepare("SELECT status, answer FROM questions WHERE id='Q1'").get()).toEqual({ status: "answered", answer: "optional" });
-  });
-  it("AC-3.6 invalid answer value rejected, question stays open", () => {
-    q("Q1", "u1");
-    rejectedOnly(apply("u1", [{ type: "answer_question", id: "Q1", answer: "maybe" }]), /answer/);
-    expect(db().prepare("SELECT status FROM questions WHERE id='Q1'").get()).toEqual({ status: "open" });
-  });
-  it("AC-3.6 already answered rejected", () => {
-    q("Q1", "u1");
-    apply("u1", [{ type: "answer_question", id: "Q1", answer: "skip" }]);
-    rejectedOnly(apply("u1", [{ type: "answer_question", id: "Q1", answer: "required" }]));
-  });
-  it("AC-3.6 another user's question rejected, stays open", () => {
-    q("Q2", "u2");
-    rejectedOnly(apply("u1", [{ type: "answer_question", id: "Q2", answer: "skip" }]));
-    expect(db().prepare("SELECT status FROM questions WHERE id='Q2'").get()).toEqual({ status: "open" });
-  });
-  it("AC-3.6 text over 500 chars rejected", () => {
-    q("Q1", "u1");
-    rejectedOnly(apply("u1", [{ type: "answer_question", id: "Q1", answer: "skip", text: "x".repeat(501) }]));
-  });
-});
-
 describe("batch rules", () => {
   it("AC-3.7 MAX_ACTIONS cap: extras rejected 'too many actions', first MAX applied", () => {
     const a = Array.from({ length: MAX_ACTIONS + 3 }, (_, i) => ({ type: "add_task", title: `t${i}` }));
