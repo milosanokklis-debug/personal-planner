@@ -134,7 +134,7 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
       const title = str(a.title, 200, "title");
       const due = a.due_at === undefined || a.due_at === null ? null : iso(a.due_at, "due_at");
       const est = a.estimate_min === undefined ? null : intIn(a.estimate_min, 5, 1440, "estimate_min");
-      db.prepare("INSERT INTO todos(id,user_id,title,due,estimate_min) VALUES(?,?,?,?,?)").run(randomUUID(), userId, title, due, est);
+      db.prepare("INSERT INTO todos(id,user_id,title,due_at,estimate_min) VALUES(?,?,?,?,?)").run(randomUUID(), userId, title, due, est);
       return { summary: `Added task "${title}"`, days: due ? [etDate(new Date(due))] : nextDays(1) };
     }
     case "update_task": {

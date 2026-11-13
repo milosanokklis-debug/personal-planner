@@ -61,7 +61,7 @@ export default async function Page() {
   const { from, to } = planWindow();
   const plan = db
     .prepare(
-      `SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id=? AND "end">=? AND "start"<=? AND status NOT IN ('accepted','locked') AND locked=0 ORDER BY "start"`,
+      `SELECT id, title, "start", "end", status FROM planned_sessions WHERE user_id=? AND "end">=? AND "start"<=? AND status IN ('planned','moved') AND COALESCE(source,'')<>'user' AND locked=0 ORDER BY "start"`,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string; status: string }[];
   return (

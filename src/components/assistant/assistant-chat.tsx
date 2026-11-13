@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { zonedToUtc } from "@/lib/planner/slots";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,8 +104,9 @@ function PlanReview({ sessions }: { sessions: PlanSession[] }) {
 
   function move(e: React.SubmitEvent, s: PlanSession) {
     e.preventDefault();
-    const a = Date.parse(from);
-    const z = Date.parse(to);
+    const et = (v: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? zonedToUtc(v.slice(0, 10), v.slice(11), "America/New_York") : NaN);
+    const a = et(from);
+    const z = et(to);
     if (Number.isNaN(a) || Number.isNaN(z) || z <= a) return setError("Pick a start and a later end.");
     if (z - a > MAX_MOVE_MS) return setError("A session can be at most 24 hours.");
     void act(s, { action: "move", start: new Date(a).toISOString(), end: new Date(z).toISOString() });
@@ -314,6 +316,8 @@ export function AssistantChat({
       ]);
       if (Array.isArray(data.sessions)) setSessions(data.sessions);
     } catch (err) {
+      setMessages((m) => m.filter((x) => x.id !== `u-${stamp}`));
+      setText(message);
       setError(err instanceof Error ? err.message : "The assistant could not answer.");
     }
     setBusy(false);

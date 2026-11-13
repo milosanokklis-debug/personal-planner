@@ -35,6 +35,7 @@ export function isStaleQuestion(
   } else if (q.refType === "task" || q.refType === "todo") {
     // Only a finished todo is over; an open one stays relevant even past its due date.
     const t = db.prepare("SELECT due_at d, done_at x FROM todos WHERE id=? AND user_id=?").get(q.refId, userId) as { d: string | null; x: string | null } | undefined;
+    if (t && !t.x) return false;
     const d = ms(t?.d);
     if (t?.x && d !== null && d < nowMs) return true;
   }
