@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { zonedToUtc } from "@/lib/planner/slots";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +9,6 @@ import { Label } from "@/components/ui/label";
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string };
 export type ChatQuestion = { id: string; prompt: string; options?: string[] | null };
 export type AssistantInfo = { backend: "api" | "cli"; cliAsks: number; monthSpendUsd: number; model: "haiku" | "sonnet" };
-export type PlanSession = { id: string; title: string; start: string; end: string; status: string };
 type PreviewSession = { id?: string; title: string; start: string; end: string };
 type Status = { id: string; text: string; tone: "ok" | "warn" };
 
@@ -20,7 +18,6 @@ const answerFor = (option: string) => {
   if (o === "skip all like this" || o === "skip all") return "skip_all";
   return o === "required" || o === "optional" || o === "skip" ? o : option;
 };
-const MAX_MOVE_MS = 24 * 3_600_000;
 const touch = "pointer-coarse:h-11";
 const describe = (x: unknown): string => {
   const o = (x ?? {}) as { summary?: unknown; reason?: unknown };
@@ -71,114 +68,6 @@ function SchedulePreview({ sessions }: { sessions: PreviewSession[] }) {
   );
 }
 
-function PlanReview({ sessions }: { sessions: PlanSession[] }) {
-  const [gone, setGone] = React.useState<ReadonlySet<string>>(() => new Set());
-  const [moving, setMoving] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [from, setFrom] = React.useState("");
-  const [to, setTo] = React.useState("");
-  const list = sessions.filter((s) => !gone.has(s.id));
-
-  async function act(s: PlanSession, body: Record<string, unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/planner/sessions/${encodeURIComponent(s.id)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (res.ok) {
-        setGone((g) => new Set(g).add(s.id));
-        setMoving(null);
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setError(typeof data?.error === "string" ? data.error : "Could not update that session.");
-      }
-    } catch {
-      setError("Could not update that session.");
-    }
-    setBusy(false);
-  }
-
-  function move(e: React.SubmitEvent, s: PlanSession) {
-    e.preventDefault();
-    const et = (v: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? zonedToUtc(v.slice(0, 10), v.slice(11), "America/New_York") : NaN);
-    const a = et(from);
-    const z = et(to);
-    if (Number.isNaN(a) || Number.isNaN(z) || z <= a) return setError("Pick a start and a later end.");
-    if (z - a > MAX_MOVE_MS) return setError("A session can be at most 24 hours.");
-    void act(s, { action: "move", start: new Date(a).toISOString(), end: new Date(z).toISOString() });
-  }
-
-  return (
-    <section aria-labelledby="plan-review-h" className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-surface p-3">
-      <h2 id="plan-review-h" className="text-md font-semibold">
-        Plan review
-      </h2>
-      {list.length === 0 ? (
-        <p className="text-sm text-muted">Nothing left to review.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {list.map((s) => (
-            <li key={s.id} className="flex flex-col gap-2">
-              <div className="flex flex-wrap gap-x-2 text-sm">
-                <span className="text-muted tabular-nums">
-                  {dayKey(s.start)}, {timeOf(s.start)} to {timeOf(s.end)}
-                </span>
-                <span className="min-w-0 break-words">{s.title}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" className={touch} disabled={busy} aria-label={`Accept ${s.title}`} onClick={() => void act(s, { action: "accept" })}>
-                  Accept
-                </Button>
-                <Button size="sm" variant="outline" className={touch} disabled={busy} aria-label={`Skip ${s.title}`} onClick={() => void act(s, { action: "reject" })}>
-                  Skip
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={touch}
-                  disabled={busy}
-                  aria-expanded={moving === s.id}
-                  aria-label={`Move ${s.title}`}
-                  onClick={() => setMoving((m) => (m === s.id ? null : s.id))}
-                >
-                  Move
-                </Button>
-              </div>
-              {moving === s.id && (
-                <form onSubmit={(e) => move(e, s)} className="flex flex-wrap items-end gap-2">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`mv-from-${s.id}`} className="text-xs text-muted">
-                      New start
-                    </Label>
-                    <Input id={`mv-from-${s.id}`} type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`mv-to-${s.id}`} className="text-xs text-muted">
-                      New end
-                    </Label>
-                    <Input id={`mv-to-${s.id}`} type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
-                  </div>
-                  <Button type="submit" size="sm" className={touch} disabled={busy}>
-                    Save move
-                  </Button>
-                </form>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-    </section>
-  );
-}
 
 function QuestionMessage({ question, onDone }: { question: ChatQuestion; onDone: (id: string) => void }) {
   const [busy, setBusy] = React.useState(false);
@@ -246,12 +135,10 @@ export function AssistantChat({
   history,
   questions,
   info,
-  plan,
 }: {
   history: ChatMessage[];
   questions: ChatQuestion[];
   info?: AssistantInfo;
-  plan?: PlanSession[];
 }) {
   const [messages, setMessages] = React.useState<(ChatMessage & { statuses?: Status[] })[]>(history);
   const [done, setDone] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -396,7 +283,6 @@ export function AssistantChat({
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <SchedulePreview sessions={sessions} />
-        {plan && <PlanReview sessions={plan} />}
       </div>
     </div>
   );

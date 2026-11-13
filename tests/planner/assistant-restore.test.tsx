@@ -33,7 +33,6 @@ const U = "u1";
 const Chat = AssistantChat as unknown as React.ComponentType<Record<string, unknown>>;
 const info = (o: Record<string, unknown> = {}) => ({ backend: "api", cliAsks: 0, monthSpendUsd: 0, model: "haiku", ...o });
 const future = (hrs: number) => new Date(Date.now() + hrs * 3_600_000).toISOString();
-const PLAN = [{ id: "s1", title: "Deep work", start: future(24), end: future(26), status: "planned" }];
 
 type Handler = (url: string, init?: RequestInit) => { status: number; body: unknown } | Promise<Response>;
 function mockFetch(handler: Handler = () => ({ status: 200, body: {} })) {
@@ -130,76 +129,6 @@ describe("R1 extras", () => {
   });
 });
 
-describe("R2 plan review", () => {
-  it("R2 shows Accept, Skip and Move per plan session", () => {
-    mockFetch();
-    render(<Chat history={[]} questions={[]} plan={PLAN} />);
-    expect(screen.getByText("Deep work")).toBeTruthy();
-    for (const n of ["Accept Deep work", "Skip Deep work", "Move Deep work"]) expect(screen.getByRole("button", { name: n })).toBeTruthy();
-  });
-
-  it("R2 Accept POSTs action:accept to /api/planner/sessions/s1 and updates the UI", async () => {
-    const fn = mockFetch(() => ({ status: 200, body: {} }));
-    render(<Chat history={[]} questions={[]} plan={PLAN} />);
-    fireEvent.click(screen.getByRole("button", { name: "Accept Deep work" }));
-    await waitFor(() => expect(calls(fn, "/api/planner/sessions/s1", "POST")).toHaveLength(1));
-    expect(bodyOf(calls(fn, "/api/planner/sessions/s1", "POST")[0])).toMatchObject({ action: "accept" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Accept Deep work" })).toBeNull());
-  });
-
-  it("R2 Skip POSTs action:reject (the only server-accepted skip action)", async () => {
-    const fn = mockFetch();
-    render(<Chat history={[]} questions={[]} plan={PLAN} />);
-    fireEvent.click(screen.getByRole("button", { name: "Skip Deep work" }));
-    await waitFor(() => expect(calls(fn, "/api/planner/sessions/s1", "POST")).toHaveLength(1));
-    expect(bodyOf(calls(fn, "/api/planner/sessions/s1", "POST")[0])).toEqual({ action: "reject" });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Skip Deep work" })).toBeNull());
-  });
-
-  it("R2 Move POSTs {action:move,start,end} with valid future ISO times the route accepts", async () => {
-    const fn = mockFetch();
-    render(<Chat history={[]} questions={[]} plan={PLAN} />);
-    fireEvent.click(screen.getByRole("button", { name: "Move Deep work" }));
-    const local = (hrs: number) => {
-      const d = new Date(Date.now() + hrs * 3_600_000);
-      const p = (n: number) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-    };
-    fireEvent.change(screen.getByLabelText("New start"), { target: { value: local(48) } });
-    fireEvent.change(screen.getByLabelText("New end"), { target: { value: local(49) } });
-    fireEvent.click(screen.getByRole("button", { name: "Save move" }));
-    await waitFor(() => expect(calls(fn, "/api/planner/sessions/s1", "POST")).toHaveLength(1));
-    const b = bodyOf(calls(fn, "/api/planner/sessions/s1", "POST")[0]);
-    expect(Object.keys(b).sort()).toEqual(["action", "end", "start"]);
-    expect(b.action).toBe("move");
-    expect(Date.parse(b.start)).toBeGreaterThan(Date.now());
-    expect(Date.parse(b.end)).toBeGreaterThan(Date.parse(b.start));
-
-    // The real route accepts exactly this body.
-    getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,\"start\",\"end\") VALUES('s1',?,'Deep work',?,?)").run(U, PLAN[0].start, PLAN[0].end);
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    const res = await POST(
-      new Request(`${ORIGIN}/api/planner/sessions/s1`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(b) }),
-      { params: Promise.resolve({ id: "s1" }) },
-    );
-    expect(res.status).toBe(200);
-  });
-
-  it("R2 the UI Skip body is accepted by the real route", async () => {
-    getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,\"start\",\"end\") VALUES('s1',?,'Deep work',?,?)").run(U, PLAN[0].start, PLAN[0].end);
-    const fn = mockFetch();
-    render(<Chat history={[]} questions={[]} plan={PLAN} />);
-    fireEvent.click(screen.getByRole("button", { name: "Skip Deep work" }));
-    await waitFor(() => expect(calls(fn, "/api/planner/sessions/s1", "POST")).toHaveLength(1));
-    const { POST } = await import("@/app/api/planner/sessions/[id]/route");
-    const res = await POST(
-      new Request(`${ORIGIN}/api/planner/sessions/s1`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(bodyOf(calls(fn, "/api/planner/sessions/s1", "POST")[0])) }),
-      { params: Promise.resolve({ id: "s1" }) },
-    );
-    expect(res.status).toBe(200);
-  });
-});
-
 describe("R3 backend info", () => {
   it("R3 api backend shows API badge and monthly spend", () => {
     mockFetch();
@@ -252,18 +181,15 @@ describe("R4 disabled page", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
   });
 
-  it("R4 page passes info and plan to the chat (saved model, badge, plan row)", async () => {
+  it("R4 page passes info to the chat (saved model, badge)", async () => {
     process.env.ANTHROPIC_API_KEY = "sk-test";
     h.cli = false;
     mockFetch();
     setModel(getDb(), U, "haiku");
-    getDb().prepare("INSERT INTO planned_sessions(id,user_id,title,\"start\",\"end\",status,source) VALUES('s1',?,'Deep work',?,?,'planned','deterministic')").run(U, PLAN[0].start, PLAN[0].end);
     const { default: Page } = await import("@/app/(app)/questions/page");
     render(await Page());
     expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("haiku");
     expect(screen.getByText("API")).toBeTruthy();
-    expect(screen.getByText("Deep work")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Accept Deep work" })).toBeTruthy();
   });
 });
 
