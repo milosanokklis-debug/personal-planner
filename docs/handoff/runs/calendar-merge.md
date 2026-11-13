@@ -14,6 +14,7 @@ Baseline: `scripts/verify.sh` green at base (172 files, 1883 tests).
 - **Onboarding.** Questions: connect calendars and goals only (plus the final review if the engine needs it). Apply no longer writes routine fields. Finishing onboarding leads to a calendar with a plan and no further input: the calendar page runs the first plan when none exists.
 - **Goals on screen.** The calendar screen has an "Add goal" control that creates a goal and triggers a re-plan.
 - After step 1 lands, re-read its "Ideas we adopt" list and amend this section before dispatching step 2.
+- From research (docs/research/calendar-methodology.md, "Ideas we adopt"): AI output is always enum-checked and clamped before use (steps 3, 6). The assistant's user id comes from the server session, never from model output (step 6). When an assistant write overlaps a locked block or imported event, it still acts (it never refuses with a question): it creates the item, the planner re-plans movable blocks, and the reply plus a plan note say what overlaps (step 6). Generated blocks and imported events look different on the calendar (step 8).
 
 ## Limits
 - Owns (brief): src/lib/planner/, src/lib/onboarding/, src/lib/triage/, src/lib/agent/assistant/, src/components/calendar/, src/components/onboarding/, src/components/assistant/, src/app/(app)/, src/app/api/planner/, src/lib/db/migrations/, tests/, docs/scheduling-spec.md, docs/research/.
@@ -24,7 +25,7 @@ Baseline: `scripts/verify.sh` green at base (172 files, 1883 tests).
 
 ## Steps
 
-### 1. Research zero-calendar and pace-ai — status: todo
+### 1. Research zero-calendar and pace-ai — status: done (9be6564)
 Goal: docs/research/calendar-methodology.md describes how each project builds and updates its calendar and lists which ideas we adopt.
 Files: docs/research/calendar-methodology.md (new).
 Accept:
@@ -38,9 +39,9 @@ Verifier: standard
 Verify: test -s docs/research/calendar-methodology.md && git diff --quiet c9c600e -- package.json
 Deps: none
 Owns: docs/research/**
-Status: todo
+Status: done
 
-### 2. Remove every question path; notes table — status: todo
+### 2. Remove every question path; notes table — status: doing
 Goal: the planner and triage never create a question; doubtful and overflow cases are decided by rule and leave a note.
 Files: src/lib/planner/index.ts, src/lib/planner/place/overflow.ts, src/lib/planner/place/place.ts (soft-ask handling), src/lib/triage/**, src/lib/planner/notes.ts (new), migration src/lib/db/migrations/calendar-merge-0001-notes.sql (plan_notes, close open questions, `ask` → essential), docs/scheduling-spec.md, src/app/(app)/questions/** (remove page or make it a redirect to /calendar), tests.
 Accept:
@@ -57,7 +58,7 @@ TDD: required
 Verifier: independent (migration, data change)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment tests/memory tests/core
 Deps: 1
-Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
+Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, src/app/api/questions/**, src/components/questions/**, src/lib/agent/instructions/reviewer.md, src/lib/agent/instructions/extractor.md, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
 Status: todo
 
 ### 3. AI conflict resolver for imported overlaps and overflow — status: todo
@@ -93,7 +94,7 @@ TDD: required
 Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
 Deps: 3
-Owns: src/lib/planner/inputs.ts, src/lib/planner/context.ts, tests/calendar-merge/no-routines.test.ts, tests/planner/**, tests/judgment/**
+Owns: src/lib/planner/inputs.ts, src/lib/planner/context.ts, src/lib/memory/profile.ts, tests/calendar-merge/no-routines.test.ts, tests/planner/**, tests/judgment/**
 Status: todo
 
 ### 5. Session edit API: move, resize, delete, lock, re-plan — status: todo
@@ -130,7 +131,7 @@ TDD: required
 Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment
 Deps: 4
-Owns: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/**, tests/calendar-merge/assistant.test.ts, tests/planner/assistant-*, tests/judgment/assistant-everywhere-*
+Owns: src/lib/agent/assistant/**, src/components/assistant/**, src/app/(app)/assistant/**, src/app/api/assistant/route.ts, tests/calendar-merge/assistant.test.ts, tests/planner/assistant-*, tests/judgment/assistant-everywhere-*
 Status: todo
 
 ### 7. Onboarding: calendars and goals only — status: todo
@@ -147,7 +148,7 @@ TDD: required
 Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/onboarding
 Deps: 4
-Owns: src/lib/onboarding/**, src/components/onboarding/**, tests/calendar-merge/onboarding.test.ts, tests/onboarding/**
+Owns: src/lib/onboarding/**, src/components/onboarding/**, src/app/onboarding/actions.ts, tests/calendar-merge/onboarding.test.ts, tests/onboarding/**
 Status: todo
 
 ### 8. Editable calendar UI, notes, add goal, first plan — status: todo
@@ -175,4 +176,5 @@ Status: todo
 
 ## Decisions
 - 2026-11-13 pre-flight: Basic Memory reachable; orchestrator spawned coder and reviewer OK; baseline verify green.
+- 2026-11-13 A 1 (controller): minimal edits allowed outside Owns to src/lib/memory/profile.ts, src/app/onboarding/actions.ts, src/lib/agent/instructions/{reviewer,extractor}.md, src/app/api/questions/**, src/components/questions/**, src/app/api/assistant/route.ts. Each step that needs one adds it to its Owns.
 - Steps 2 and 3 are split (no-questions first, resolver second) so a failure in the AI part does not block removing questions.
