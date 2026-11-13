@@ -37,7 +37,7 @@ Verify: scripts/verify.sh --only syntax,typecheck,lint,test
 Deps: none
 Owns: src/components/calendar/block-type.ts, src/components/calendar/tone.ts, src/components/calendar/format.ts, tests/core/calendar-block-type.test.ts, tests/core/calendar-tone.test.ts, tests/core/calendar-finish.test.tsx
 
-### 2. Views and legend — status: todo
+### 2. Views and legend — status: done (commit 4001454, RED 1c47897 locked)
 Goal: D3–D4. Time grid/month/year render with block-type tones; sleep as backdrop; rail legend by block type replaces calendar list.
 Files: layout.ts (backdrop for sleep), time-grid.tsx, item-chip.tsx, month-grid.tsx, year-grid.tsx, rail-filter.ts, left-rail.tsx, calendar-shell.tsx, tests/core/calendar-rail.test.ts.
 Accept:
