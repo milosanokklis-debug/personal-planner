@@ -37,31 +37,12 @@ function withPath(answers: Answers, id: string, value: unknown): Answers {
   return out;
 }
 
-const TIME_FIRST = "Answer the time first";
-
 function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, value: unknown) {
   const answers = (getUserProfile(db, uid) ?? {}) as Answers;
-  let id = question.id;
+  const id = question.id;
   let stored = value;
-  const purpose = /^calendars\.(\d+)\.purpose$/.exec(id);
-  if (purpose) {
-    // The engine and apply.ts read `calendars` as an array of {calendarId, purpose}.
-    const list = Array.isArray(answers.calendars) ? [...(answers.calendars as Answers[])] : [];
-    list[Number(purpose[1])] = { ...list[Number(purpose[1])], calendarId: question.meta?.calendarId, purpose: value };
-    id = "calendars";
-    stored = list;
-  }
   // The calendars step submits [] when continued without per-calendar answers; keep the stored list (e.g. purposes from before a Redo).
   if (question.kind === "calendars" && Array.isArray(value) && value.length === 0) stored = answers.calendars ?? [];
-  const meal = /^meals\.(breakfast|lunch|dinner)\.minutes$/.exec(id);
-  if (meal) {
-    // apply.ts reads each meal as {time, minutes}; the time answer is stored as a bare string until minutes arrive.
-    const cur = (answers.meals as Answers | undefined)?.[meal[1]];
-    const time = typeof cur === "string" ? cur : (cur as Answers | undefined)?.time;
-    if (!time && value !== null) throw new Error(TIME_FIRST);
-    id = `meals.${meal[1]}`;
-    stored = { time: time ?? null, minutes: value };
-  }
   const next = nextQuestion(withPath(answers, id, stored), ctx);
   saveAnswer(db, uid, id, stored, next ? next.id : id);
 }
@@ -76,7 +57,6 @@ export async function answer(questionId: string, value: unknown): Promise<{ erro
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
     if (msg.startsWith("invalid questionId:")) return { error: "Unknown question" };
-    if (msg === TIME_FIRST) return { error: msg };
     throw e;
   }
   return {};

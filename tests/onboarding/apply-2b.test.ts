@@ -13,7 +13,6 @@ const answer = async (path: string, value: unknown) => {
 const apply = async () => (await import("@/lib/onboarding/apply")).applyOnboarding(getDb(), U);
 const goals = async () => (await import("@/lib/goals")).listGoals(getDb(), U);
 const weeksOut = (w: number) => new Date(Date.now() + w * 7 * 864e5).toISOString().slice(0, 10);
-const routines = async () => (await import("@/lib/memory/profile")).getProfile(getDb(), U).routines;
 
 beforeEach(() => {
   const db = getDb();
@@ -29,33 +28,9 @@ afterEach(() => {
 });
 
 describe("onboarding apply 2b", () => {
-  it("AC-2b.1 unit day, perDay 1, 30 minutes gives workout perWeek 7 and minMin 30", async () => {
-    await answer("exercise.unit", "day");
-    await answer("exercise.perDay", 1);
-    await answer("exercise.minutes", 30);
-    await apply();
-    expect((await routines()).workout).toMatchObject({ perWeek: 7, minMin: 30 });
-  });
-
-  it("AC-2b.1 perDay 3 is capped at 14 per week", async () => {
-    await answer("exercise.unit", "day");
-    await answer("exercise.perDay", 3);
-    await answer("exercise.minutes", 30);
-    await apply();
-    expect((await routines()).workout).toMatchObject({ perWeek: 14 });
-  });
-
-  it("AC-2b.7 perWeek 3 saved earlier then unit day with perDay 1 gives workout perWeek 7", async () => {
-    await answer("exercise.perWeek", 3);
-    await answer("exercise.unit", "day");
-    await answer("exercise.perDay", 1);
-    await answer("exercise.minutes", 30);
-    await apply();
-    expect((await routines()).workout).toMatchObject({ perWeek: 7 });
-  });
 
   it("AC-2b.3 a wizard goal the user set active=0 stays 0 when apply runs again with the same answers", async () => {
-    await answer("hobbies", [{ name: "Guitar", perWeek: 3, minutes: 30 }]);
+    await answer("goals", [{ title: "Guitar", kind: "long_term" }]);
     await apply();
     const { updateGoal, getGoal } = await import("@/lib/goals");
     const g = (await goals()).find((x) => x.title.includes("Guitar"));
@@ -80,13 +55,4 @@ describe("onboarding apply 2b", () => {
     });
   }
 
-  it("AC-2b.6 lunch had a time and is changed to dont_care on redo: lunch routine equals the default", async () => {
-    await answer("meals.lunch", { time: "13:00", minutes: 45 });
-    await apply();
-    const { DEFAULT_PROFILE } = await import("@/lib/memory/profile");
-    expect((await routines()).lunch).not.toEqual(DEFAULT_PROFILE.routines.lunch);
-    await answer("meals.lunch", "dont_care");
-    await apply();
-    expect((await routines()).lunch).toEqual(DEFAULT_PROFILE.routines.lunch);
-  });
 });

@@ -81,12 +81,12 @@ describe("onboarding answer server action", () => {
   it("AC-4.2 answer persists the value and advances current_step", async () => {
     const { answer } = await import("@/app/onboarding/actions");
     const { getUserProfile, getOnboardingState } = await import("@/lib/profile");
-    const res = await answer("sleep.wake", "07:00");
+    const res = await answer("goals", [{ title: "Piano", kind: "long_term" }]);
     expect(res?.error).toBeUndefined();
     const db = getDb();
-    expect(getUserProfile(db, "u1")?.sleep?.wake).toBe("07:00");
+    expect(getUserProfile(db, "u1")?.goals?.[0]).toMatchObject({ title: "Piano" });
     const step = getOnboardingState(db, "u1").currentStep;
     expect(step).not.toBeNull();
-    expect(step).not.toBe("sleep.wake");
+    expect(step).not.toBe("goals");
   });
 });

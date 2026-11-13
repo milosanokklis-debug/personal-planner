@@ -14,14 +14,6 @@ function Harness({ id, initial, spy }: { id: string; initial: unknown; spy: (v: 
 const last = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.at(-1)?.[0];
 
 describe("list row fields", () => {
-  it("AC-I1 hobby row saves name, times per week and minutes", () => {
-    const spy = vi.fn();
-    render(<Harness id="hobbies" initial={[{ name: "" }]} spy={spy} />);
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: "Run" } });
-    fireEvent.change(screen.getByLabelText(/times per week/i), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText(/minutes/i), { target: { value: "45" } });
-    expect(last(spy)).toEqual([{ name: "Run", perWeek: 3, minutes: 45 }]);
-  });
 
   it("AC-I1 one-off goal row shows a deadline field and saves kind and deadline", () => {
     const spy = vi.fn();

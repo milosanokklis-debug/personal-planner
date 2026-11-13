@@ -47,12 +47,4 @@ describe("onboarding guards", () => {
     expect(jobs?.[1]).toMatchObject({ name: "Gym" });
   });
 
-  it("answer meals.lunch.minutes with no lunch time stored returns an error", async () => {
-    const { answer } = await import("@/app/onboarding/actions");
-    const { getUserProfile } = await import("@/lib/profile");
-    const db = getDb();
-    const r = await answer("meals.lunch.minutes", 20);
-    expect(r).toEqual({ error: "Answer the time first" });
-    expect(getUserProfile(db, U)?.meals?.lunch).toBeUndefined();
-  });
 });
