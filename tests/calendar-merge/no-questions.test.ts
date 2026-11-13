@@ -296,6 +296,21 @@ describe("calendar merge: follow-ups", () => {
     expect(String(noteFor(db, `event:${s1}`)?.note)).toMatch(/^Kept: .*dropping this commitment would not help/);
   }, 30000);
 
+  it("AC-2.8f a latest-starting soft commitment whose drop frees only night time is kept; an earlier helpful one is still dropped", async () => {
+    const db = setup();
+    addAccount(db, A);
+    packWeek(db);
+    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    addFixed(db, "fx", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
+    // 02:00-03:00 ET (inside the night bound): dropping it frees nothing usable, and it starts before the deadline.
+    const night = addSoft(db, "s2", "2026-02-05T07:00:00Z", "2026-02-05T08:00:00Z");
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
+    expect(droppedNotes(db)).toEqual([`event:${s1}`]);
+    expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
+    expect(noteFor(db, `event:${night}`)?.note ?? "").not.toMatch(/^Dropped/);
+  }, 30000);
+
   it("AC-2.9b a partial replan (opts.days) keeps existing overflow notes", async () => {
     const db = setup();
     addAccount(db, A);
@@ -315,5 +330,38 @@ describe("calendar merge: follow-ups", () => {
     addRule(db, A, { titleNorm: "Stats Lab", class: "essential", origin: "user" } as never);
     fallbackClassify(db, A, loadEvents(db, A), NOW);
     expect(getTriage(db, A, fresh)?.class).toBe("essential");
+  });
+  it("AC-6.2d fallback: a cancelled instance of an answered series is noise (confident rule), not the series class, and leaves no Assumed note", () => {
+    const db = setup();
+    addAccount(db, A);
+    const first = addEvent(db, A, { key: "a", title: "Book club", start: "2026-02-04T19:00:00Z" });
+    setEventClass(db, A, getEvent(db, A, first)!, "essential");
+    const gone = addEvent(db, A, { key: "c", title: "Book club", start: "2026-02-11T19:00:00Z", raw: { status: "cancelled" } });
+    fallbackClassify(db, A, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, gone)?.class).toBe("noise");
+    expect(noteFor(db, `event:${gone}`)).toBeUndefined();
+  });
+
+  it("AC-6.2e fallback: a declined instance of an answered series is noise, not the series class, and leaves no Assumed note", () => {
+    const db = setup();
+    addAccount(db, A);
+    const first = addEvent(db, A, { key: "a", title: "Book club", start: "2026-02-04T19:00:00Z" });
+    setEventClass(db, A, getEvent(db, A, first)!, "essential");
+    const no = addEvent(db, A, { key: "d", title: "Book club", start: "2026-02-11T19:00:00Z", raw: { status: "confirmed", attendees: [{ self: true, responseStatus: "declined" }] } });
+    fallbackClassify(db, A, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, no)?.class).toBe("noise");
+    expect(noteFor(db, `event:${no}`)).toBeUndefined();
+  });
+
+  it("AC-6.2f fallback: an unclear instance (no confident rule) of an answered series still inherits the series class, with no Assumed note", () => {
+    const db = setup();
+    addAccount(db, A);
+    const first = addEvent(db, A, { key: "a", title: "Book club", start: "2026-02-04T19:00:00Z" });
+    setEventClass(db, A, getEvent(db, A, first)!, "noise");
+    const fresh = addEvent(db, A, { key: "n", title: "Book club", start: "2026-02-11T19:00:00Z" });
+    fallbackClassify(db, A, loadEvents(db, A), NOW);
+    expect(getTriage(db, A, fresh)?.class).toBe("noise");
+    expect(getTriage(db, A, fresh)?.answered).toBeTruthy();
+    expect(noteFor(db, `event:${fresh}`)).toBeUndefined();
   });
 });
