@@ -80,7 +80,7 @@ function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<strin
       if (!j || (j as { another?: unknown }).another !== true) break;
     }
   }
-  const classes = p.school?.enrolled === false ? [] : p.school?.classes;
+  const classes = p.school?.enrolled === true ? p.school?.classes : [];
   list<NonNullable<UserProfile["jobs"]>[number]>(jobs).forEach((j, i) => {
     if (!isName(j.name) || !isDays(j.days) || !isTime(j.start) || !isTime(j.end)) return;
     const days = dayNums(j.days);
@@ -89,9 +89,11 @@ function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<strin
     const inPerson = j.mode === "hybrid" && j.inPersonDays ? dayNums(j.inPersonDays) : days;
     const far = days.filter((d) => inPerson.includes(d));
     const near = days.filter((d) => !inPerson.includes(d));
+    // same gate as engine.ts: shifts only for in_person/hybrid, or remote with fixed hours; null mode has none
+    const hasShift = j.mode === "in_person" || j.mode === "hybrid" || (j.mode === "remote" && j.schedule === "rigid");
     const constraints = [];
-    if (far.length) constraints.push(widen(far, commute));
-    if (near.length) constraints.push(widen(near, 0));
+    if (hasShift && far.length) constraints.push(widen(far, commute));
+    if (hasShift && near.length) constraints.push(widen(near, 0));
     const async = j.mode === "remote" && j.schedule === "async";
     out[`job:${i}`] = {
       kind: "job",
