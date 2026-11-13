@@ -168,7 +168,7 @@ function RowField({ field, row, first, onSet, inputRef, invalid, describedBy }: 
 }) {
   const id = useId();
   const v = row[field.key];
-  const aria = { "aria-invalid": invalid || undefined, "aria-describedby": describedBy };
+  const aria = first ? { "aria-invalid": invalid || undefined, "aria-describedby": describedBy } : {};
   const box = cn("h-11 min-w-0", EDGE);
   let control: React.ReactNode;
   if (field.type === "days") {
@@ -192,14 +192,14 @@ function RowField({ field, row, first, onSet, inputRef, invalid, describedBy }: 
         options={(field.options ?? []).map((o) => ({ value: o.value as unknown, label: cap(o.label) }))}
         value={v}
         onChange={(x) => onSet(field.key, x)}
-        invalid={!!invalid}
-        describedBy={describedBy}
+        invalid={first && !!invalid}
+        describedBy={first ? describedBy : undefined}
         className="flex flex-wrap gap-2"
       />
     );
   } else if (field.type === "number") {
     control = (
-      <Input id={id} {...aria} ref={first ? inputRef : undefined} className={box} type="number" inputMode="numeric" min={0} step={1} value={typeof v === "number" && !Number.isNaN(v) ? String(v) : ""} onChange={(e) => onSet(field.key, e.target.value === "" ? undefined : Number(e.target.value))} />
+      <Input id={id} {...aria} ref={first ? inputRef : undefined} className={box} type="number" inputMode="decimal" min={0} step="any" value={typeof v === "number" && !Number.isNaN(v) ? String(v) : ""} onChange={(e) => onSet(field.key, e.target.value === "" ? undefined : Number(e.target.value))} />
     );
   } else {
     control = (
@@ -208,7 +208,7 @@ function RowField({ field, row, first, onSet, inputRef, invalid, describedBy }: 
   }
   const labelled = field.type === "days" || field.type === "choice";
   return (
-    <div className={cn("flex flex-col gap-1", field.type === "text" && "min-w-40 flex-1", (field.type === "days" || field.type === "choice") && "basis-full")}>
+    <div className={cn("flex flex-col gap-1", field.type === "text" && "min-w-40 flex-1", labelled && "basis-full")}>
       {labelled ? <span className="text-sm text-muted-foreground">{field.label}</span> : <label htmlFor={id} className="text-sm text-muted-foreground">{field.label}</label>}
       {control}
     </div>
@@ -244,7 +244,7 @@ function ListEditor({ question, value, onChange, invalid, describedBy }: Props) 
   return (
     <div className="flex flex-col gap-3">
       {rows.map((r, i) => (
-        <div key={i} className="flex items-start gap-2">
+        <div key={i} role="group" aria-label={`${question.prompt} item ${i + 1}`} className="flex items-start gap-2">
           {fields ? (
             <div className="flex min-w-0 flex-1 flex-wrap gap-2">
               {fields

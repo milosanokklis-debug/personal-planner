@@ -71,9 +71,11 @@ const list = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x.filter((i) => i && 
 /** The wizard's list editor stores plain `{name}` rows: read them as recurring goals titled by that name. */
 const validGoals = (x: unknown): GoalAnswer[] =>
   list<GoalAnswer & { name?: unknown }>(x)
-    .map((g) => (isName(g.title) ? g : isName(g.name) ? { ...g, title: g.name.trim() } : g))
-    .map((g) => ({ ...g, deadline: isDate(g.deadline) ? g.deadline : undefined }))
-    .map((g) => ({ ...g, kind: g.kind === "long_term" || !g.deadline ? ("long_term" as const) : ("one_off" as const) }))
+    .map((g) => {
+      const title = isName(g.title) ? g.title : isName(g.name) ? g.name.trim() : g.title;
+      const deadline = isDate(g.deadline) ? g.deadline : undefined;
+      return { ...g, title, deadline, kind: g.kind === "long_term" || !deadline ? ("long_term" as const) : ("one_off" as const) };
+    })
     .filter((g) => isName(g.title));
 
 function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<string, Partial<GoalInput>> {
@@ -113,11 +115,10 @@ function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<strin
   list<NonNullable<NonNullable<UserProfile["school"]>["classes"]>[number]>(classes).forEach((c, i) => {
     // fields explicitly skipped (null) mean no class goal (AC-E1); absent fields mean "times not set" (AC-I3)
     if (!isName(c.name) || c.days === null || c.start === null || c.end === null) return;
-    const full = isDays(c.days) && isTime(c.start) && isTime(c.end);
     out[`class:${i}:${c.name}`] = {
       kind: "other",
       title: `Class: ${c.name}`,
-      ...(full ? { constraints: [{ type: "shift" as const, days: dayNums(c.days!), from: c.start!, to: c.end! }] } : { constraints: [], notes: "times not set" }),
+      ...(isDays(c.days) && isTime(c.start) && isTime(c.end) ? { constraints: [{ type: "shift" as const, days: dayNums(c.days), from: c.start, to: c.end }] } : { constraints: [], notes: "times not set" }),
     };
   });
   for (const h of list<NonNullable<UserProfile["hobbies"]>[number]>(p.hobbies)) {
