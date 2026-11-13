@@ -205,6 +205,8 @@ Status: done
 - Steps 5, 6, 7 done. Step 8 dispatched (base 4aeda48 + run commit).
 - Step 8 done: red de16a68, green 21967f7, verify pass (1837). Question-stack tests removed from tests/judgment/finish-day-questions and questions-ui (outside step Owns, question-only) — accepted. "Weekly minutes" maps to goal duration_min + frequency weekly; re-plan after goal save via POST /api/runs. First plan via ensureFirstPlan (once, agent_runs check). Not done (Finish candidates): DST unit test for edit-time.ts, rendered 390/1280 check, delete undo (out of scope), hex colours in tone.ts (pinned by tests, out of scope).
 
+- Finish review 918479d (red c1205c4): F1, F2, F3, F5 fixed, F4 not a miscount (tests document it), DST tests added; reviewer 0 blockers, simplicity 3 blockers fixed; verify + tsc pass. Follow-up fix dispatched: POST must schedule a replan (Decided: every mutation re-plans); DELETE of a user block purges only after a successful Planner write. Overlap decision keyed by event ids only — accepted (event times changing makes a new overlap only if ids differ; acceptable for now).
+
 ## Handoff
 - Next: Finish (whole-branch review + full checks + fixes from the "For Finish" lines above), then kit-code:verifier over c9c600e..HEAD, then report state=done and send `sup calendar-merge DONE`.
 - Branch sup-calendar-merge in worktree gallant-villani-c2cb23. Merged-but-undeleted branches: worktree-agent-af8d6deba6314fe48, cm-step6, cm-step7 (owner-only deletion).
