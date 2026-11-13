@@ -63,7 +63,7 @@ Deps: 1
 Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, src/app/api/questions/**, src/components/questions/**, src/lib/agent/instructions/reviewer.md, src/lib/agent/instructions/extractor.md, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
 Status: done
 
-### 3. AI conflict resolver for imported overlaps and overflow — status: doing
+### 3. AI conflict resolver for imported overlaps and overflow — status: done (b76b3b5, VERDICT PASS)
 Goal: conflicts the rules cannot settle are decided by the model from enumerated options, stored, reused, and applied by plain code.
 Files: src/lib/planner/conflicts/** (new), src/lib/planner/inputs.ts (detect overlaps among fixed imported events), src/lib/planner/index.ts (call the resolver; replace step 2's rule-only overflow choice with resolver-then-rule), migration calendar-merge-0002-conflicts.sql (conflict_decisions), tests.
 Accept:
@@ -79,9 +79,9 @@ Verifier: independent (new migration, AI boundary)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner
 Deps: 2
 Owns: src/lib/planner/conflicts/**, src/lib/planner/inputs.ts, src/lib/planner/index.ts, src/lib/db/migrations/calendar-merge-0002-conflicts.sql, tests/calendar-merge/conflicts.test.ts, tests/planner/**
-Status: todo
+Status: done
 
-### 4. No default routines — status: todo
+### 4. No default routines — status: doing
 Goal: only imported events, goals, to-dos and user-set routines are placed.
 Files: src/lib/planner/inputs.ts, src/lib/planner/context.ts, (src/lib/memory/profile.ts only if Q 1 allows), tests.
 Accept:
@@ -190,3 +190,5 @@ Status: todo
 - Opus restart: branch moved from the escalated session's worktree (gallant-villani-c2cb23, clean, now detached) to the sup-calendar-merge worktree. Fix round 4 (c7daba4 red, 94b0cdf green): fallbackClassify inherits a series only when there is no rule hit and no hard-fact pick (cancelled, declined, duplicate, someone else's OOO/hold). Keyword picks yield to inheritance (AC-2.7b). AC-2.8f guards the soft-drop loop's continue path (mutation-checked). No get_usage tool.
 - Step 2 verifier FAIL 4 (82fa44a), new defects, not a repeat: a deadline that needs two soft drops gets none and a false "Kept:" note; base series tests AC-5.1/5.2 (finish-3) and AC-1.3/1.4 (finish) were deleted instead of rewritten. Decided: accumulate drops, then prune unneeded ones; restore those tests as inheritance tests. Fix round 5 dispatched.
 - Resumed by the original supervisor session (restart died); its clean worktree removed, branch back in gallant-villani-c2cb23. Step 2 independent verifier VERDICT PASS at cc9a6ad (verify.sh 1872 tests, defects a–d closed). Step 3 dispatched.
+- Step 3 (red 440e893, green 867325f): verifier FAIL 1 — `run.decided` forced needless replans (test-driven); 0002 migration on existing DB untested; failed hide loop leaves stray conflict notes/decisions; timeout/budget/off paths untested. Decided: remove `run.decided`; AC-3.3 test is wrong and is rewritten (new red) to change source data; out-of-FILES edits (conflict-resolver.md prompt, instructions/index.ts, auth-migration seed, no-questions seeds) accepted by verifier. Fix round dispatched.
+- Step 3 fix 6818ed3 + cleanup b76b3b5: verifier VERDICT PASS at b76b3b5 (1887 tests). For Finish: chooseDrops `accept` should also require no validation errors (index.ts:301); duplicate rule should require non-null titles (conflicts/index.ts:89); wording nits in index.ts:139 comment and "nothing new was written" error. `scripts/verify.sh --only` ignores its argument (runs full chain).
