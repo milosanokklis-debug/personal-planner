@@ -67,7 +67,12 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
 
   function run(fn: () => Promise<Result>) {
     start(async () => {
-      const res = await fn();
+      let res: Result;
+      try {
+        res = await fn();
+      } catch {
+        return setError("Something went wrong. Please try again.");
+      }
       if (res && res.error) setError(res.error);
       else {
         setError(null);

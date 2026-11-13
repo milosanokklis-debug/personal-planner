@@ -4,10 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EDGE } from "./edge";
 
 // Visible control boundary (~4.5:1 on the card); border-border-strong is only ~1.3:1.
-const EDGE = "border-subtle";
-
 async function post(path: string, body: Record<string, string>): Promise<string | null> {
   try {
     const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

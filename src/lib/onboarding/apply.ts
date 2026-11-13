@@ -4,6 +4,7 @@ import { validateGoalInput, type GoalInput } from "@/lib/goals/schema";
 import { DEFAULT_PROFILE, setProfile } from "@/lib/memory/profile";
 import { getOnboardingState, getUserProfile, getWizardGoalIds, saveAnswer, setWizardGoalIds } from "@/lib/profile";
 import type { MealAnswer, UserProfile } from "@/lib/profile/types";
+import { DAYS } from "./questions";
 import { estimateGoals, fallbackEstimate, type Estimate, type GoalAnswer } from "./estimate";
 
 export type ApplyOnboardingResult = {
@@ -12,7 +13,6 @@ export type ApplyOnboardingResult = {
   estimates: Record<string, unknown>;
 };
 
-const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const dayNums = (days: string[]) => days.map((d) => DAYS.indexOf(d)).filter((n) => n >= 0);
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 const toTime = (m: number) => {
@@ -30,7 +30,7 @@ function profilePatch(p: UserProfile): Record<string, unknown> {
   const routines: Record<string, unknown> = {};
   const meal = (key: "breakfast" | "lunch" | "dinner", a?: MealAnswer) => {
     if (a === "dont_care") routines[key] = { ...DEFAULT_PROFILE.routines[key] };
-    else if (a) routines[key] = around(a.time, a.minutes);
+    else if (a && typeof a === "object" && typeof a.time === "string" && typeof a.minutes === "number") routines[key] = around(a.time, a.minutes);
   };
   meal("breakfast", p.meals?.breakfast);
   meal("lunch", p.meals?.lunch);
@@ -61,9 +61,28 @@ function schedule(e: Estimate, deadline?: string): { frequency: string; duration
   return { frequency: `${perWeek}x/week`, duration };
 }
 
+const isTime = (t: unknown): t is string => typeof t === "string" && /^\d\d:\d\d$/.test(t);
+const isDays = (d: unknown): d is string[] => Array.isArray(d) && d.length > 0 && d.every((x) => typeof x === "string");
+const isName = (n: unknown): n is string => typeof n === "string" && n.trim() !== "";
+const list = <T,>(x: unknown): T[] => (Array.isArray(x) ? (x.filter((i) => i && typeof i === "object") as T[]) : []);
+
+const validGoals = (x: unknown) => list<GoalAnswer>(x).filter((g) => isName(g.title) && !!g.kind);
+
 function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<string, Partial<GoalInput>> {
   const out: Record<string, Partial<GoalInput>> = {};
-  (p.jobs ?? []).forEach((j, i) => {
+  // only answer branches the wizard would still ask: stale subtrees are ignored
+  const raw = p as Record<string, unknown>;
+  const jobs: UserProfile["jobs"] = [];
+  if (raw.has_job === true || (raw.has_job === undefined && Array.isArray(raw.jobs))) {
+    const all = Array.isArray(raw.jobs) ? raw.jobs : [];
+    for (const j of all) {
+      jobs.push(j as never);
+      if (!j || (j as { another?: unknown }).another !== true) break;
+    }
+  }
+  const classes = p.school?.enrolled === false ? [] : p.school?.classes;
+  list<NonNullable<UserProfile["jobs"]>[number]>(jobs).forEach((j, i) => {
+    if (!isName(j.name) || !isDays(j.days) || !isTime(j.start) || !isTime(j.end)) return;
     const days = dayNums(j.days);
     const commute = j.mode === "remote" ? 0 : (j.commuteMin ?? 0);
     const widen = (ds: number[], m: number) => ({ type: "shift" as const, days: ds, from: toTime(toMin(j.start) - m), to: toTime(toMin(j.end) + m) });
@@ -81,18 +100,21 @@ function goalInputs(p: UserProfile, est: Record<string, Estimate>): Record<strin
       constraints: async ? [] : constraints,
     };
   });
-  (p.school?.classes ?? []).forEach((c, i) => {
+  list<NonNullable<NonNullable<UserProfile["school"]>["classes"]>[number]>(classes).forEach((c, i) => {
+    if (!isName(c.name) || !isDays(c.days) || !isTime(c.start) || !isTime(c.end)) return;
     out[`class:${i}:${c.name}`] = {
       kind: "other",
       title: `Class: ${c.name}`,
       constraints: [{ type: "shift", days: dayNums(c.days), from: c.start, to: c.end }],
     };
   });
-  for (const h of p.hobbies ?? [])
+  for (const h of list<NonNullable<UserProfile["hobbies"]>[number]>(p.hobbies)) {
+    if (!isName(h.name)) continue;
     out[`hobby:${h.name}`] = { kind: "personal", title: h.name, frequency: `${h.perWeek}x/week`, duration_min: h.minutes };
-  for (const o of p.obligations ?? [])
-    out[`obligation:${o.name}`] = { kind: "work", title: o.name, frequency: `${o.perWeek}x/week`, duration_min: o.minutes };
-  for (const g of p.goals ?? []) {
+  }
+  for (const o of list<NonNullable<UserProfile["obligations"]>[number]>(p.obligations))
+    if (isName(o.name)) out[`obligation:${o.name}`] = { kind: "work", title: o.name, frequency: `${o.perWeek}x/week`, duration_min: o.minutes };
+  for (const g of validGoals(p.goals)) {
     const e = est[g.title] ?? fallbackEstimate(g);
     if (g.kind === "long_term") {
       const perWeek = Math.max(1, Math.min(14, e.sessionsPerWeek));
@@ -127,11 +149,11 @@ function syncGoals(db: Db, userId: string, inputs: Record<string, Partial<GoalIn
 /** Writes the saved onboarding answers into the planner profile, goals and calendars. Idempotent. */
 export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnboardingResult> {
   const before = getUserProfile(db, userId) ?? { version: 1 as const };
-  const estimates = await estimateGoals(before.goals ?? [], before);
+  const estimates = await estimateGoals(validGoals(before.goals), before);
 
-  if (before.goals?.length) {
+  if (validGoals(before.goals).length) {
     const step = getOnboardingState(db, userId).currentStep ?? "apply";
-    const goals: GoalAnswer[] = before.goals.map((g) => {
+    const goals: GoalAnswer[] = validGoals(before.goals).map((g) => {
       const e = estimates[g.title];
       return e ? { ...g, estimateHours: e.estimateHours, estimatedBy: e.estimatedBy } : g;
     });
@@ -144,7 +166,7 @@ export async function applyOnboarding(db: Db, userId: string): Promise<ApplyOnbo
 
   // a user-supplied estimate keeps its hours; session shape comes from the fallback
   const sched: Record<string, Estimate> = {};
-  for (const g of profile.goals ?? []) {
+  for (const g of validGoals(profile.goals)) {
     const fb = fallbackEstimate(g);
     sched[g.title] = estimates[g.title] ?? { ...fb, estimateHours: g.estimateHours ?? fb.estimateHours };
   }

@@ -31,29 +31,29 @@ export const QUESTIONS: Record<string, Question> = Object.fromEntries(
   [
     q("sleep.wake", "time", "What time do you usually wake up?"),
     q("sleep.bed", "time", "What time do you usually go to bed?"),
-    q("shower.minutes", "minutes", "How many minutes does a shower take?", { skippable: true }),
+    q("shower.minutes", "minutes", "How many minutes does a shower take?"),
     q("meals.breakfast", "time", "When do you have breakfast?", { allowDontCare: true }),
     q("meals.breakfast.minutes", "minutes", "How many minutes does breakfast take?"),
     q("meals.lunch", "time", "When do you have lunch?", { allowDontCare: true }),
     q("meals.lunch.minutes", "minutes", "How many minutes does lunch take?"),
     q("meals.dinner", "time", "When do you have dinner?", { allowDontCare: true }),
     q("meals.dinner.minutes", "minutes", "How many minutes does dinner take?"),
-    q("exercise.unit", "choice", "Do you plan exercise per day or per week?", { skippable: true, options: opts("day", "week") }),
-    q("exercise.perDay", "minutes", "How many times a day do you exercise?", { skippable: true }),
-    q("exercise.perWeek", "minutes", "How many times a week do you exercise?", { skippable: true }),
-    q("exercise.minutes", "minutes", "How many minutes is a session?", { skippable: true }),
+    q("exercise.unit", "choice", "Do you plan exercise per day or per week?", { options: opts("day", "week") }),
+    q("exercise.perDay", "minutes", "How many times a day do you exercise?"),
+    q("exercise.perWeek", "minutes", "How many times a week do you exercise?"),
+    q("exercise.minutes", "minutes", "How many minutes is a session?"),
     q("has_job", "confirm", "Do you have a job?"),
     q("school.enrolled", "confirm", "Are you currently in school?"),
     q("school.classes", "list", "What classes do you take?"),
-    q("hobbies", "list", "Any recurring hobbies?", { skippable: true }),
-    q("obligations", "list", "Any weekly obligations (freelance, other work)?", { skippable: true }),
-    q("goals", "list", "Any goals you want time for?", { skippable: true }),
-    q("calendars", "calendars", "How should your linked calendars be used?", { skippable: true }),
+    q("hobbies", "list", "Any recurring hobbies?"),
+    q("obligations", "list", "Any weekly obligations (freelance, other work)?"),
+    q("goals", "list", "Any goals you want time for?"),
+    q("calendars", "calendars", "How should your linked calendars be used?"),
     q("review", "review", "Review your answers"),
   ].map((x) => [x.id, x]),
 );
 
-const JOB_FIELDS: Record<string, [QuestionKind, string, QuestionOption[]?]> = {
+export const JOB_FIELDS: Record<string, [QuestionKind, string, QuestionOption[]?]> = {
   name: ["text", "What is this job called?"],
   mode: ["choice", "Where do you work?", opts("in_person", "remote", "hybrid")],
   schedule: ["choice", "Are the hours fixed?", [{ value: "rigid", label: "fixed hours" }, { value: "async", label: "flexible" }]],
@@ -66,6 +66,7 @@ const JOB_FIELDS: Record<string, [QuestionKind, string, QuestionOption[]?]> = {
 };
 
 export function jobQuestion(i: number, field: string): Question {
+  if (!Object.hasOwn(JOB_FIELDS, field)) throw new Error(`invalid questionId: jobs.${i}.${field}`);
   const [kind, prompt, options] = JOB_FIELDS[field];
   return q(`jobs.${i}.${field}`, kind, prompt, options ? { options } : {});
 }

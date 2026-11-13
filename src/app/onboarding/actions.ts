@@ -56,9 +56,9 @@ function store(db: Db, uid: string, ctx: OnboardingContext, question: Question, 
     // apply.ts reads each meal as {time, minutes}; the time answer is stored as a bare string until minutes arrive.
     const cur = (answers.meals as Answers | undefined)?.[meal[1]];
     const time = typeof cur === "string" ? cur : (cur as Answers | undefined)?.time;
-    if (!time) throw new Error(TIME_FIRST);
+    if (!time && value !== null) throw new Error(TIME_FIRST);
     id = `meals.${meal[1]}`;
-    stored = { time, minutes: value };
+    stored = { time: time ?? null, minutes: value };
   }
   const next = nextQuestion(withPath(answers, id, stored), ctx);
   saveAnswer(db, uid, id, stored, next ? next.id : id);

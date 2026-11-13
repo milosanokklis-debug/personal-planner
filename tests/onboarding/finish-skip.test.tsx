@@ -52,6 +52,9 @@ describe("finish after skip", () => {
   it("AC-E2 skipping meals.X.minutes after skipping meals.X does not throw and the wizard moves on", async () => {
     const { skip } = await import("@/app/onboarding/actions");
     const { getUserProfile } = await import("@/lib/profile");
+    await answer("sleep.wake", "07:00");
+    await answer("sleep.bed", "23:00");
+    await answer("shower.minutes", 10);
     expect((await skip("meals.breakfast")).error).toBeUndefined();
     let r: { error?: string } = {};
     await expect((async () => { r = await skip("meals.breakfast.minutes"); })()).resolves.toBeUndefined();
@@ -88,7 +91,7 @@ describe("redo with stale subtrees", () => {
 
   it("AC-E3 jobs.0.another=false ignores stale second job", async () => {
     await answer("has_job", true);
-    await answer("jobs", [job, { ...job, name: "Second" }]);
+    await answer("jobs", [{ ...job, another: true }, { ...job, name: "Second" }]);
     await apply();
     expect((await active()).map((g) => g.title)).toContain("Second");
     await answer("jobs.0.another", false);
