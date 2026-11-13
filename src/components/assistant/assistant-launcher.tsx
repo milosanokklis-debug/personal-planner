@@ -90,6 +90,7 @@ export function AssistantLauncher() {
 
   const close = React.useCallback(() => {
     setFailed(false);
+    setData(null);
     setOpen(false);
   }, []);
 
