@@ -154,7 +154,7 @@ export function DocumentsView({ accounts, documents }: { accounts: AccountView[]
   }
 
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-8">
+    <div className="flex w-full flex-col gap-8">
       {connected && <p role="status" className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm text-success">Google Docs connected.</p>}
       {errMsg && (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
@@ -171,7 +171,7 @@ export function DocumentsView({ accounts, documents }: { accounts: AccountView[]
         {accounts.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-muted"><Link href="/accounts" className="underline">Link a Google account on the Accounts page</Link> first.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {accounts.map((a) => (
               <AccountRow key={a.id} accountId={a.id} email={a.email} hasGrant={a.hasGrant} onAdded={() => router.refresh()} />
             ))}
@@ -187,7 +187,7 @@ export function DocumentsView({ accounts, documents }: { accounts: AccountView[]
             <p className="text-sm text-muted">Add a Google Doc above and the planner will read it for goals and deadlines.</p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
             {documents.map((d) => (
               <li key={d.id} className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
                 <div className="flex items-start gap-3">

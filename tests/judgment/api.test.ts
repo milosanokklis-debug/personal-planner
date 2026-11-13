@@ -1,13 +1,17 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import { createQuestion } from "@/lib/triage/questions";
 import { getTriage, upsertTriage, listRules } from "@/lib/triage/store";
 import { addPriority } from "@/lib/memory/priorities";
 import { getProfile, setProfile } from "@/lib/memory/profile";
 import { addAccount, addEmail, addEvent, addUser } from "../fixtures/judgment/week";
+
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
 
 type U = { id: string; email: string; name: string | null; picture: string | null };
 const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string; name: string | null; picture: string | null }, plan: vi.fn() }));

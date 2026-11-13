@@ -18,6 +18,8 @@ export type WeekInfo = {
   sourceStart: number;
   targetStart: number;
   targetEnd: number;
+  /** End of the planned span: the later of the target week's end and the end of today + 7 days (rolling). */
+  planEnd: number;
   /** True when the target is the current week (Sunday 18:00 has not been reached). */
   catchUp: boolean;
   isMonday: boolean;
@@ -34,6 +36,7 @@ export function weekInfo(now: Date, tz: string): WeekInfo {
     sourceStart: zonedToUtc(addDays(targetMonday, -7), "00:00", tz),
     targetStart: zonedToUtc(targetMonday, "00:00", tz),
     targetEnd: zonedToUtc(addDays(targetMonday, 7), "00:00", tz),
+    planEnd: Math.max(zonedToUtc(addDays(targetMonday, 7), "00:00", tz), zonedToUtc(addDays(today, 8), "00:00", tz)),
     catchUp: !nextWeek,
     isMonday: weekday(today) === 1,
   };

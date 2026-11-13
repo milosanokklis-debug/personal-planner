@@ -6,6 +6,7 @@ import { appRedirect } from "@/lib/auth/google";
 import { getCurrentUser } from "@/lib/auth/session";
 import { encrypt } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { startPlanRun } from "../../start-run";
 import { GOOGLE_REQUIRED_SCOPES, LINK_STATE_COOKIE, LINK_VERIFIER_COOKIE, linkClient } from "@/lib/integrations/google/oauth";
 
 const safeEq = (a: string, b: string) => {
@@ -56,5 +57,6 @@ export async function GET(req: NextRequest) {
          expires_at=excluded.expires_at, status='active', last_error=NULL, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
     )
     .run(randomUUID(), user.id, sub, email, scopes, encrypt(access), refresh ? encrypt(refresh) : null, expires);
+  startPlanRun(user);
   return back("linked=google");
 }

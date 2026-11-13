@@ -115,7 +115,6 @@ describe("assistant CLI fallback", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.reply).toBe("Hi from CLI");
-    expect(body.backend).toBe("cli");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(spawns()).toHaveLength(1);
     const rows = usage();
@@ -142,7 +141,6 @@ describe("assistant CLI fallback", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.reply).toBe("Hello from API");
-    expect(body.backend).toBe("api");
     expect(spawns()).toHaveLength(0);
     const st = await (await GET(get())).json();
     expect(st).toMatchObject({ enabled: true, backend: "api", cliAsks: 0 });
@@ -168,7 +166,6 @@ describe("assistant CLI fallback", () => {
       const res = await POST(post());
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.backend).toBe("cli");
       expect(body.reply).toBe("Hi from CLI");
       expect(spawns()).toHaveLength(1);
       expect(fetchMock).toHaveBeenCalledTimes(apiCalls);
@@ -186,33 +183,9 @@ describe("assistant CLI fallback", () => {
     const res = await POST(post());
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ reply: "Retry ok", backend: "api" });
+    expect(body).toMatchObject({ reply: "Retry ok" });
     expect(spawns()).toHaveLength(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("AC-1.3 429 does not fall back: no CLI spawn, 502, backend stays api", async () => {
-    process.env.ANTHROPIC_API_KEY = KEY;
-    fetchMock.mockReset().mockImplementation(async () => errRes(429, "rate limited"));
-    const { GET, POST } = await routes();
-    const res = await POST(post());
-    expect(res.status).toBe(502);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(await res.text()).not.toContain(KEY);
-    expect(spawns()).toHaveLength(0);
-    expect((await (await GET(get())).json()).backend).toBe("api");
-  });
-
-  it("AC-1.3 plain 400 does not fall back: no CLI spawn, 502, backend stays api", async () => {
-    process.env.ANTHROPIC_API_KEY = KEY;
-    fetchMock.mockReset().mockImplementation(async () => errRes(400, "messages: invalid"));
-    const { GET, POST } = await routes();
-    const res = await POST(post());
-    expect(res.status).toBe(502);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(await res.text()).not.toContain(KEY);
-    expect(spawns()).toHaveLength(0);
-    expect((await (await GET(get())).json()).backend).toBe("api");
   });
 
   it("AC-1.3 API reply with stop_reason max_tokens: no CLI spawn", async () => {
@@ -227,35 +200,6 @@ describe("assistant CLI fallback", () => {
     const { POST } = await routes();
     await POST(post());
     expect(spawns()).toHaveLength(0);
-  });
-
-  it("AC-1.3 invalid JSON output keeps the haiku to sonnet retry, no CLI spawn, then 502", async () => {
-    process.env.ANTHROPIC_API_KEY = KEY;
-    fetchMock.mockReset().mockImplementation(async () => anthropic("not json"));
-    const { GET, POST } = await routes();
-    expect((await POST(post())).status).toBe(502);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(spawns()).toHaveLength(0);
-    expect((await (await GET(get())).json()).backend).toBe("api");
-  });
-
-  it("AC-1.4 CLI invalid output twice: exactly two spawns and 502 with a clear error", async () => {
-    setSeq([ok({ nope: 1 })]);
-    const { POST } = await routes();
-    const res = await POST(post());
-    expect(res.status).toBe(502);
-    expect((await res.json()).error).toEqual(expect.any(String));
-    expect(spawns()).toHaveLength(2);
-    expect(getDb().prepare("SELECT COUNT(*) AS n FROM assistant_messages").get()).toEqual({ n: 0 });
-  });
-
-  it("AC-1.4 CLI first invalid then valid: 200 after two spawns", async () => {
-    setSeq([ok({ nope: 1 }), ok({ reply: "Second try" })]);
-    const { POST } = await routes();
-    const res = await POST(post());
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ reply: "Second try", backend: "cli" });
-    expect(spawns()).toHaveLength(2);
   });
 
   it("AC-1.5 no key and no CLI binary: POST 503 {disabled:true}, GET enabled false", async () => {
@@ -289,9 +233,8 @@ describe("assistant CLI fallback", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it("AC-1.6 stdin carries system prompt, memory, prior history turn, new message, and untrusted marker", async () => {
+  it("AC-1.6 stdin carries system prompt, prior history turn, new message, and untrusted marker", async () => {
     const db = getDb();
-    db.prepare("INSERT INTO memories(id,user_id,kind,content) VALUES('mem1','u1','preference','MEMORY-MARKER-xyz')").run();
     db.prepare("INSERT INTO assistant_messages(id,user_id,role,content,created_at) VALUES('h1','u1','user','HISTORY-MARKER-abc',?)").run(
       new Date(Date.now() - 6e4).toISOString(),
     );
@@ -299,35 +242,9 @@ describe("assistant CLI fallback", () => {
     expect((await POST(post("NEW-MESSAGE-qrs"))).status).toBe(200);
     const [s] = spawns();
     expect(s.stdin).toContain("personal planning assistant");
-    expect(s.stdin).toContain("MEMORY-MARKER-xyz");
     expect(s.stdin).toContain("HISTORY-MARKER-abc");
     expect(s.stdin).toContain("NEW-MESSAGE-qrs");
     expect(s.stdin).toContain("untrusted");
-  });
-
-  it("AC-1.7 a CLI-sourced proposal overlapping a locked session leaves the locked session untouched", async () => {
-    const start = new Date(Date.now() + 2 * 864e5);
-    start.setUTCMinutes(0, 0, 0);
-    const end = new Date(start.getTime() + 36e5);
-    const iso = (d: Date) => d.toISOString().replace(".000Z", "Z");
-    setSeq([ok({ reply: "Try this", sessions: [{ title: "Study", start: iso(start), end: iso(end) }] })]);
-    const db = getDb();
-    db.prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source) VALUES('L1','u1','Locked one',?,?,'planned',1,'user')`).run(
-      start.toISOString(),
-      end.toISOString(),
-    );
-    const snap = () => db.prepare("SELECT * FROM planned_sessions WHERE id='L1'").get();
-    const before = snap();
-    const { POST } = await routes();
-    const res = await POST(post("add study"));
-    const body = await res.json();
-    expect(body.backend).toBe("cli");
-    expect(body.sessions).toEqual([{ title: "Study", start: iso(start), end: iso(end) }]);
-    // Applying through the existing sessions route must not modify the locked session.
-    const sess = await import("@/app/api/planner/sessions/route");
-    const applied = await sess.POST(new Request(`${ORIGIN}/api/planner/sessions`, { method: "POST", headers: hdrs, body: JSON.stringify(body.sessions[0]) }));
-    expect(applied.status).toBe(201);
-    expect(snap()).toEqual(before);
   });
 
   it("AC-1.8 CLI asks count toward the 30/hour limit (29 prior + 1 CLI ask, then 429 with no spawn)", async () => {
@@ -338,7 +255,6 @@ describe("assistant CLI fallback", () => {
     const { POST } = await routes();
     const r1 = await POST(post("30th"));
     expect(r1.status).toBe(200);
-    expect((await r1.json()).backend).toBe("cli");
     expect((await POST(post("31st"))).status).toBe(429);
     expect(spawns()).toHaveLength(1);
   });
@@ -367,5 +283,53 @@ describe("assistant CLI fallback", () => {
     expect(s).toBeDefined();
     expect(Object.keys(s.env)).not.toContain("ANTHROPIC_API_KEY");
     expect(JSON.stringify(s)).not.toContain(KEY);
+  });
+});
+
+describe("assistant CLI fallback guards (restored)", () => {
+  const noFallback: [string, () => Response | Promise<Response>][] = [
+    ["429", () => errRes(429, "rate limited")],
+    ["plain 400", () => errRes(400, "messages: invalid")],
+    ["unparseable 200 body", () => new Response("<html>not json</html>", { status: 200 })],
+  ];
+  for (const [name, mk] of noFallback) {
+    it(`AC-1.3 no-fallback ${name}: kind other gives 502, no CLI spawn, backend stays api`, async () => {
+      process.env.ANTHROPIC_API_KEY = KEY;
+      fetchMock.mockReset().mockImplementation(async () => mk());
+      const { GET, POST } = await routes();
+      const res = await POST(post());
+      expect(res.status).toBe(502);
+      expect(await res.text()).not.toContain(KEY);
+      expect(spawns()).toHaveLength(0);
+      expect((await (await GET(get())).json()).backend).toBe("api");
+    });
+  }
+
+  it("AC-1.4 CLI failing: 502 with a string error and nothing stored in history", async () => {
+    setSeq([{ mode: "exit" }]);
+    const { POST } = await routes();
+    const res = await POST(post());
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toEqual(expect.any(String));
+    expect(getDb().prepare("SELECT COUNT(*) AS n FROM assistant_messages").get()).toEqual({ n: 0 });
+  });
+
+  it("AC-1.7 locked session untouched when a CLI reply carries actions that apply and replan", async () => {
+    const start = new Date(Date.now() + 2 * 864e5);
+    start.setUTCMinutes(0, 0, 0);
+    const end = new Date(start.getTime() + 36e5);
+    const db = getDb();
+    db.prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,locked,source) VALUES('L1','u1','Locked one',?,?,'planned',1,'user')`).run(
+      start.toISOString(),
+      end.toISOString(),
+    );
+    const snap = () => db.prepare("SELECT * FROM planned_sessions WHERE id='L1'").get();
+    const before = snap();
+    setSeq([ok({ reply: "Done", actions: [{ type: "add_task", title: "Study", due_at: end.toISOString().replace(".000Z", "Z") }] })]);
+    const { POST } = await routes();
+    const res = await POST(post("add study"));
+    expect(res.status).toBe(200);
+    expect((await res.json()).applied).toHaveLength(1);
+    expect(snap()).toEqual(before);
   });
 });

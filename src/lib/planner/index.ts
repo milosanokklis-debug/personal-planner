@@ -13,7 +13,7 @@ import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/t
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { place, validate, type PlaceInput, type Violation } from "./place";
+import { fillGaps, place, validate, type PlaceInput, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -77,12 +77,12 @@ async function extract(db: Db, uid: string, now: Date): Promise<{ warning: strin
   const ectx = buildExtractorContext(db, uid, now.toISOString());
   const r = await runExtractor({ now: now.toISOString(), ...ectx });
   if (r.ok) {
-    applyExtraction(db, uid, r.data, ectx.events);
+    applyExtraction(db, uid, r.data, ectx.events, now);
     createEmailTodos(db, uid, r.data.tasks);
     markJudged(db, uid, ectx.emails);
     return { warning: null, agent: "ok" };
   }
-  fallbackClassify(db, uid, ectx.events);
+  fallbackClassify(db, uid, ectx.events, now);
   createEmailTodos(db, uid);
   createEmailTodos(db, uid, canvasTasks(ectx.assignments));
   markJudged(db, uid, ectx.emails);
@@ -110,9 +110,9 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const weeklyDue = !opts.days && (lastWeek === null ? !w.catchUp || w.isMonday : lastWeek < w.targetMonday);
   // Only triage answers changed since the last run: re-place just the dates of the questions answered meanwhile (D11).
   const days =
-    opts.days ?? (!weeklyDue && prevBase !== null && prevBase === changeHash(db, uid, false) ? answeredDates(db, uid, lastRunAt(db, uid)) : undefined);
+    opts.days ?? (!weeklyDue && prevBase !== null && prevBase === changeHash(db, uid, false, w.planEnd) ? answeredDates(db, uid, lastRunAt(db, uid)) : undefined);
   const replan = !!days;
-  if (!replan && !weeklyDue && prevHash !== null && prevHash === changeHash(db, uid)) {
+  if (!replan && !weeklyDue && prevHash !== null && prevHash === changeHash(db, uid, true, w.planEnd)) {
     return { status: "skipped", summary: { reason: "no changes" } };
   }
 
@@ -131,7 +131,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (ex.warning) warnings.push(ex.warning);
   createMaintenanceTodos(db, uid, now.toISOString());
 
-  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.targetEnd, frozenIds: copied, days });
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
   const { result, errors, notes, widened } = placeAndValidate(frame.input);
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
@@ -147,7 +147,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   let removed = 0;
   let review: "ok" | "failed" | "skipped" = "skipped";
   warnings.push(...result.warnings.map((x) => x.text));
-  openOverflowQuestions(db, uid, result);
+  openOverflowQuestions(db, uid, result, now.getTime());
   const rv = await runReviewer({
     now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
     at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
@@ -156,7 +156,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   if (rv.ok) {
     review = "ok";
     for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
-    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, uid, q.ref_type, q.ref_id), prompt: q.prompt });
+    for (const q of rv.data.questions) createQuestion(db, uid, { kind: QUESTION_KINDS.find((k) => k === q.kind) ?? "other", refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, uid, q.ref_type, q.ref_id), prompt: q.prompt }, now.getTime());
   } else {
     review = "failed";
     warnings.push(`reviewer unavailable (${rv.error.slice(0, 120)}); the plan was not reviewed`);
@@ -170,10 +170,11 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
 
   const stale = sourceHash(db, uid) !== sourceAtStart; // synced data arrived mid-run: make the next run look again
   // An explicit days replan only replanned those days: unless nothing but answers changed, leave the snapshot so events synced on other days are still planned.
-  if (opts.days && !stale && prevBase !== changeHash(db, uid, false)) {
+  const baseNow = changeHash(db, uid, false, w.planEnd);
+  if (opts.days && !stale && prevBase !== baseNow) {
     db.prepare("UPDATE planner_state SET last_run_at = ? WHERE user_id = ?").run(now.toISOString(), uid);
   } else {
-    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid), stale ? "stale-during-run" : changeHash(db, uid, false), weeklyDue ? w.targetMonday : null);
+    saveState(db, uid, now, stale ? "stale-during-run" : changeHash(db, uid, true, w.planEnd), stale ? "stale-during-run" : baseNow, weeklyDue ? w.targetMonday : null);
   }
   return {
     status: "ok",
@@ -218,25 +219,27 @@ function placeAndValidate(input: PlaceInput) {
     if (!changed) break;
     result = place(cur);
   }
+  result = { ...result, blocks: [...result.blocks, ...fillGaps(cur, result.blocks)].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)) };
   const all = validate(result, cur);
   // An error among only frozen, fixed or user-made blocks is not the planner's to fix: it must not block planning.
   const blocking = (v: Violation) => v.severity === "error" && (v.code !== "overlap" || v.placed === true);
   const errors = all.filter(blocking);
-  const notes = all.filter((v) => v.severity === "error" && !blocking(v));
+  // A routine that cannot fully fit is a warning (the longest feasible part is written), as are errors that are not the planner's to fix.
+  const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
   return { result, errors, notes, widened: [...widened], input: cur };
 }
 
 /** Deadlines at risk and soft commitments that need an answer become questions (D10); ask events already have one. */
-function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>) {
+function openOverflowQuestions(db: Db, uid: string, r: ReturnType<typeof place>, nowMs = Date.now()) {
   for (const a of r.atRisk) {
     if (settledAnswer(db, uid, "overflow", "task", a.ref)) continue;
-    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, affectedDates: questionDates(db, uid, "task", a.ref), itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` });
+    createQuestion(db, uid, { kind: "overflow", refType: "task", refId: a.ref, affectedDates: questionDates(db, uid, "task", a.ref), itemHash: itemHash(db, uid, "task", a.ref), prompt: `This may not fit before its deadline (${a.deadline.slice(0, 10)}). What can move or be dropped?` }, nowMs);
   }
   const asks = new Set(
     (db.prepare("SELECT event_id FROM event_triage WHERE user_id = ? AND class = 'ask'").all(uid) as { event_id: string }[]).map((x) => x.event_id),
   );
   for (const ref of r.softNeedsAnswer) {
-    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, affectedDates: questionDates(db, uid, "event", ref), itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" });
+    if (!asks.has(ref) && !settledAnswer(db, uid, "overflow", "event", ref)) createQuestion(db, uid, { kind: "overflow", refType: "event", refId: ref, affectedDates: questionDates(db, uid, "event", ref), itemHash: itemHash(db, uid, "event", ref), prompt: "Your week is full. Can this optional commitment be skipped?" }, nowMs);
   }
 }
 

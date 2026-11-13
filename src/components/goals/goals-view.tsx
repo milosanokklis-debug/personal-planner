@@ -107,7 +107,7 @@ export function GoalsView({ goals }: { goals: GoalItem[] }) {
                       <PlusIcon /> Add {TAB_NOUN[t]}
                     </Button>
                   </div>
-                  <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                     {list.map((g) => (
                       <li key={g.id} className="min-w-0">
                         <GoalCard goal={g} onEdit={() => setForm({ goal: g, kind: g.kind })} onDelete={() => { setDelError(null); setToDelete(g); }} />

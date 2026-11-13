@@ -18,7 +18,8 @@ describe("V2 the sessions-and-to-dos list shows only task/project sessions plus 
     const titles = getSessionsWithTodos(seed(), A, "2026-02-03").map((s) => s.title);
     expect(titles).toContain("Block task");
     expect(titles).toContain("Block project");
-    for (const c of ["routine", "free", "fixed", "soft"]) expect(titles, c).not.toContain(`Block ${c}`);
+    for (const c of ["routine", "free"]) expect(titles, c).toContain(`Block ${c}`); // labelled day blocks are listed too (app-only)
+    for (const c of ["fixed", "soft"]) expect(titles, c).not.toContain(`Block ${c}`);
   });
 
   it("V2 the /todo today view groups follow the same rule", () => {

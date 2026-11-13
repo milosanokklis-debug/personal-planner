@@ -53,14 +53,14 @@ describe("AC-7a.1 nav", () => {
   it("AC-7a.1 NAV_ITEMS has Questions and Priorities", async () => {
     const { NAV_ITEMS } = await load("src/components/shell/nav-items.ts");
     const items = NAV_ITEMS as { label: string; href: string }[];
-    expect(items.find((i) => i.label === "Questions")?.href).toBe("/questions");
+    expect(items.find((i) => i.label === "Assistant")?.href).toBe("/questions");
     expect(items.find((i) => i.label === "Priorities")?.href).toBe("/priorities");
   });
   it("AC-7a.1 SidebarNav links Questions and Priorities and shows the badge count", async () => {
     const { SidebarNav } = await load("src/components/shell/sidebar-nav.tsx");
     h.pathname = "/questions";
     render(<SidebarNav openQuestions={3} />);
-    const q = screen.getByRole("link", { name: /Questions/ });
+    const q = screen.getByRole("link", { name: /Assistant/ });
     expect(q.getAttribute("href")).toBe("/questions");
     expect(q.getAttribute("aria-current")).toBe("page");
     expect(within(q).getByTestId("questions-badge").textContent).toBe("3");
@@ -133,7 +133,7 @@ describe("AC-7a.2 question stack", () => {
     createQuestion(db, "u1", { kind: "event", refType: "event", refId: "e1", prompt: "Open one?" });
     const { default: Page } = await load("src/app/(app)/questions/page.tsx");
     render(await Page());
-    expect(screen.getByRole("article", { name: "Open one?" })).toBeTruthy();
+    expect(screen.getByText("Open one?")).toBeTruthy();
   });
   it("AC-7a.2 day view shows the stack only when there are questions", async () => {
     const { DayView } = await load("src/components/calendar/day-view.tsx");

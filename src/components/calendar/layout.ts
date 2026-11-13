@@ -6,6 +6,7 @@ export type CalItem = {
   end: string;
   allDay: boolean;
   status?: string;
+  category?: string | null;
   eventKind?: string;
   source?: string;
   calendarId?: string | null;
@@ -200,6 +201,8 @@ export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay 
   const wallBase = toMs(date);
   const sorted = [...items].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
   const placed: TimedPlacement[] = [];
+  // Free blocks are a backdrop: full width, drawn first, never a lane of their own.
+  const backdrop: TimedPlacement[] = [];
   for (const it of sorted) {
     const a = Date.parse(it.start);
     const b = Math.max(Date.parse(it.end), a);
@@ -219,9 +222,9 @@ export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay 
     const ce = Math.min(b, e);
     const topPx = ((etWall(cs) - wallBase) / HOUR_MS) * hourPx;
     const realPx = ((etWall(ce) - etWall(cs)) / HOUR_MS) * hourPx;
-    const heightPx = Math.max(realPx, MIN_PX);
+    const heightPx = it.category === "free" ? realPx : Math.max(realPx, MIN_PX);
     const dayPx = 24 * hourPx;
-    placed.push({
+    (it.category === "free" ? backdrop : placed).push({
       item: it, top: (topPx / dayPx) * 100, height: (heightPx / dayPx) * 100,
       lane: 0, lanes: 1, left: 0, width: 1, topPx, heightPx,
       continuesBefore: a < s, continuesAfter: b > e,
@@ -265,6 +268,7 @@ export function dayLayout(items: CalItem[], date: string, hourPx = 56): WeekDay 
     cluster.push(p);
   }
   flush();
+  out.timed.unshift(...backdrop);
   return out;
 }
 

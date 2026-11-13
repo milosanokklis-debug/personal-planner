@@ -1,4 +1,5 @@
 import { GoalsView } from "@/components/goals/goals-view";
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -10,9 +11,9 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Goals" />
-      <div className="p-4 md:p-8">
+      <PageBody>
         <GoalsView goals={goals} />
-      </div>
+      </PageBody>
     </>
   );
 }

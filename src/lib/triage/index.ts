@@ -1,9 +1,10 @@
+import { seriesEvents, setEventClass } from "./actions";
 import type { Db } from "@/lib/db";
 import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { createQuestion } from "@/lib/triage/questions";
+import { createQuestion, isStaleQuestion } from "@/lib/triage/questions";
 import { questionDates } from "@/lib/triage/dates";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
@@ -14,7 +15,7 @@ export type EventRow = {
 export type ExtractorContext = {
   events: EventRow[]; emails: Record<string, unknown>[]; assignments: EventRow[];
   profile: Record<string, unknown>; priorities: unknown[]; rules: unknown[]; memories: unknown[];
-  periods: unknown[]; ratios: Record<string, number>;
+  periods: unknown[]; ratios: Record<string, number>; goals: unknown[]; todos: unknown[];
 };
 type Cls = "essential" | "optional" | "noise" | "ask";
 type Raw = {
@@ -44,8 +45,10 @@ const userEvents = (db: Db, userId: string) =>
   db.prepare(`SELECT * FROM events WHERE user_id=? AND kind != 'assignment' ORDER BY "start", id`).all(userId) as EventRow[];
 
 /** Events new or materially changed since the last triage (D4), capped at maxEvents. */
-export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: number } = {}): EventRow[] {
+export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: number; now?: string } = {}): EventRow[] {
+  const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
   const out = userEvents(db, userId).filter((e) => {
+    if (!(Date.parse(e.end) > nowMs)) return false;
     const t = getTriage(db, userId, e.id);
     if (!t) return true;
     const [full, material] = hashOf(e).split(":");
@@ -77,16 +80,27 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
   return { matched, remaining: events.filter((e) => !hits.has(e.id)) };
 }
 
-function confirm(db: Db, userId: string, e: EventRow): void {
+function confirm(db: Db, userId: string, e: EventRow, now: Date): void {
+  const affectedDates = questionDates(db, userId, "event", e.id);
+  if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates }, now.getTime())) return;
+  const series = seriesEvents(db, userId, e);
+  let doneRow: ReturnType<typeof getTriage>;
+  for (const m of series) {
+    const row = m.id !== e.id ? getTriage(db, userId, m.id) : undefined;
+    if (row?.answered) { doneRow = row; break; }
+  }
+  if (doneRow) { setEventClass(db, userId, e, doneRow.class); return; }
+  const ids = series.map((m) => m.id);
+  const open = db.prepare("SELECT ref_id FROM questions WHERE user_id=? AND status='open' AND kind='event' AND ref_type='event' AND prompt LIKE 'Please confirm:%'").all(userId) as { ref_id: string }[];
+  if (open.some((q) => ids.includes(q.ref_id))) return;
   createQuestion(db, userId, {
-    kind: "event", refType: "event", refId: e.id,
-    affectedDates: questionDates(db, userId, "event", e.id),
+    kind: "event", refType: "event", refId: e.id, affectedDates,
     prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
   });
 }
 
 /** Writes event_triage and questions from extractor output (D5). */
-export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[]): void {
+export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
   for (const o of output.events) {
     const e = byId.get(o.event_id);
@@ -95,12 +109,14 @@ export function applyExtraction(db: Db, userId: string, output: Extraction, even
     upsertTriage(db, userId, {
       eventId: e.id, class: doubtful ? "ask" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e),
     });
-    if (doubtful && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e);
+    if (doubtful && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
   }
   const kinds = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
   for (const q of output.questions) {
     const kind = kinds.find((k) => k === q.kind) ?? "other";
-    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates: questionDates(db, userId, q.ref_type, q.ref_id), prompt: q.prompt });
+    const affectedDates = questionDates(db, userId, q.ref_type, q.ref_id);
+    if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates }, now.getTime())) continue;
+    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt }, now.getTime());
   }
 }
 
@@ -112,7 +128,7 @@ function jobOrg(profile: Record<string, unknown>): string | null {
 }
 
 /** Rule-based classification when the extractor failed (D6). */
-export function fallbackClassify(db: Db, userId: string, events: EventRow[]): void {
+export function fallbackClassify(db: Db, userId: string, events: EventRow[], now: Date = new Date()): void {
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
@@ -134,7 +150,7 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[]): vo
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) [c, reason, conf] = ["essential", "class, work or exam", 0.7];
     else if (r.organizer?.self === true || myResponse(r) === "accepted") [c, reason, conf] = ["essential", "you organise or accepted it", 0.7];
     upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
-    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e);
+    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
   }
 }
 
@@ -166,7 +182,9 @@ export function buildExtractorContext(db: Db, userId: string, now: string): Extr
      ORDER BY "start", id LIMIT ?`,
   ).all(userId, now.slice(0, 10), MAX_EVENTS) as EventRow[];
   return {
-    events: selectForExtraction(db, userId), emails, assignments,
+    events: selectForExtraction(db, userId, { now }), emails,
+    goals: db.prepare("SELECT id, title, kind AS type, deadline, frequency, preferred_times FROM goals WHERE user_id=? AND active=1 ORDER BY created_at, id").all(userId),
+    todos: db.prepare("SELECT id, title, due_at, estimate_min FROM todos WHERE user_id=? AND done_at IS NULL ORDER BY due_at IS NULL, due_at, id").all(userId), assignments,
     profile: getProfile(db, userId), priorities: listPriorities(db, userId), rules: listRules(db, userId),
     memories: listContextMemories(db, userId),
     periods: db.prepare(`SELECT id, kind, title, "start", "end" FROM academic_periods WHERE user_id=? ORDER BY "start"`).all(userId),

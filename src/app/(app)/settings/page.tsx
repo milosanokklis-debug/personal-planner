@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { RunNowButton } from "@/components/shell/run-now-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +27,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="flex max-w-4xl flex-col gap-6 p-4 md:p-8">
+      <PageBody className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Account</CardTitle>
@@ -78,7 +79,7 @@ export default async function SettingsPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+      </PageBody>
     </>
   );
 }

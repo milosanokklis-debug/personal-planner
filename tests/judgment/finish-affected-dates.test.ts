@@ -2,13 +2,17 @@ process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { applyExtraction } from "@/lib/triage";
 import { listQuestions } from "@/lib/triage/questions";
 import { POST } from "@/app/api/questions/[id]/route";
 import { EXTRACTION, addAccount, addEvent, addUser, loadEvents, seedWeek } from "../fixtures/judgment/week";
+
+// Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
+afterEach(() => { vi.useRealTimers(); });
 
 // Finish step: questions created by applyExtraction and by the reviewer path carry affected_dates (D11), so answering one
 // replans only those local dates. Model calls and the Google writer are faked; triage, stores and the route are real.

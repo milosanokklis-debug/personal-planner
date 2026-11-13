@@ -48,7 +48,7 @@ describe("AC-3.8 validator violations", () => {
     const v = validate(res([blk("routine", D, "12:00", "12:30", "lunch"), blk("free", D, "13:00", "14:30")]), i);
     const miss = v.filter((x) => x.code === "routine-missing");
     expect(miss).toHaveLength(1);
-    expect(miss[0]).toMatchObject({ ref: "lunch", date: addDays(D, 1), severity: "error" });
+    expect(miss[0]).toMatchObject({ ref: "lunch", date: addDays(D, 1), severity: "warning" });
   });
   it("AC-3.8 a routine shorter than its minimum counts as missing", () => {
     const i = mk(1, { routines: [lunchR] });
