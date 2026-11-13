@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Skip to content
       </a>
       <MobileNav user={u} openQuestions={openQuestions} />
-      <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto md:pl-64">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pb-20 md:pb-0 md:pl-64">{children}</main>
       <AssistantLauncher />
     </div>
   );

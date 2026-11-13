@@ -358,6 +358,7 @@ function QuestionMessage({
             onChange={(e) => setFree(e.target.value)}
             disabled={busy}
             autoComplete="off"
+            className={touch}
           />
         </div>
         <Button
@@ -600,6 +601,7 @@ export function AssistantChat({
                 onChange={(e) => setText(e.target.value)}
                 disabled={busy}
                 autoComplete="off"
+                className={touch}
               />
             </div>
             <div className="flex flex-col gap-1">

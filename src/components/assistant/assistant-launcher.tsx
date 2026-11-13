@@ -133,6 +133,8 @@ export function AssistantLauncher() {
         type="button"
         size="icon"
         aria-label="Open assistant"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => setOpen(true)}
         className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-12 rounded-full shadow-lg outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas motion-safe:active:scale-95 pointer-coarse:h-11 pointer-coarse:w-11"
       >
@@ -161,7 +163,7 @@ export function AssistantLauncher() {
             aria-labelledby={titleId}
             tabIndex={-1}
             onKeyDown={onKeyDown}
-            className="absolute inset-y-0 right-0 flex w-[calc(100%-1rem)] max-w-full flex-col gap-4 overflow-x-hidden overflow-y-auto border-l border-border bg-canvas px-4 pt-[env(safe-area-inset-top)] pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl outline-none motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:duration-200 motion-safe:ease-out md:w-[420px]"
+            className="absolute inset-y-0 right-0 flex w-[calc(100%-1rem)] max-w-full flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain border-l border-border bg-canvas px-4 pt-[env(safe-area-inset-top)] pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xl outline-none motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:duration-200 motion-safe:ease-out md:w-[420px]"
           >
             <div className="sticky top-0 z-10 -mx-4 flex items-center justify-between gap-2 border-b border-border bg-canvas px-4 py-3">
               <h2 id={titleId} className="text-lg font-semibold text-foreground">
@@ -183,7 +185,7 @@ export function AssistantLauncher() {
               </p>
             )}
             {!data && !failed && (
-              <p className="text-sm text-muted">Loading...</p>
+              <p role="status" className="text-sm text-muted">Loading...</p>
             )}
             {data && !data.enabled && (
               <>
