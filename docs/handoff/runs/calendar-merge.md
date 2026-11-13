@@ -1,6 +1,6 @@
 # Run: calendar-merge — editable calendar, algorithmic merge, goals-only onboarding
 
-> Restarted at Opus tier 2026-11-13; defects (a),(b) below addressed in c7daba4/94b0cdf/037e02e. History: step 2 verifier FAIL a third time (6f36bb0). Open: (a) src/lib/triage/index.ts:122 fallbackClassify runs series inheritance before the confident fallback checks, so a cancelled/declined instance of an answered series becomes `essential` — fix: compute fallback class first, inherit only when `assumed`; test a cancelled instance stays `noise`. (b) tests/calendar-merge/no-questions.test.ts:274 no test that an unhelpful pre-deadline drop is undone and the loop continues. Defects 1,2,3,5 closed; `noteOverflow(…, replan)` judged correct.
+> Step 2 PASSED independent verification at cc9a6ad; run continues at step 3. History: step 2 verifier FAIL a third time (6f36bb0). Open: (a) src/lib/triage/index.ts:122 fallbackClassify runs series inheritance before the confident fallback checks, so a cancelled/declined instance of an answered series becomes `essential` — fix: compute fallback class first, inherit only when `assumed`; test a cancelled instance stays `noise`. (b) tests/calendar-merge/no-questions.test.ts:274 no test that an unhelpful pre-deadline drop is undone and the loop continues. Defects 1,2,3,5 closed; `noteOverflow(…, replan)` judged correct.
 
 Brief: docs/handoff/calendar-merge.md (issue #45). Branch: sup-calendar-merge. Mode: local. Base: c9c600e.
 Baseline: `scripts/verify.sh` green at base (172 files, 1883 tests).
@@ -43,7 +43,7 @@ Deps: none
 Owns: docs/research/**
 Status: done
 
-### 2. Remove every question path; notes table — status: doing
+### 2. Remove every question path; notes table — status: done (cc9a6ad, VERDICT PASS)
 Goal: the planner and triage never create a question; doubtful and overflow cases are decided by rule and leave a note.
 Files: src/lib/planner/index.ts, src/lib/planner/place/overflow.ts, src/lib/planner/place/place.ts (soft-ask handling), src/lib/triage/**, src/lib/planner/notes.ts (new), migration src/lib/db/migrations/calendar-merge-0001-notes.sql (plan_notes, close open questions, `ask` → essential), docs/scheduling-spec.md, src/app/(app)/questions/** (remove page or make it a redirect to /calendar), tests.
 Accept:
@@ -61,9 +61,9 @@ Verifier: independent (migration, data change)
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/calendar-merge tests/planner tests/judgment tests/memory tests/core
 Deps: 1
 Owns: src/lib/planner/index.ts, src/lib/planner/notes.ts, src/lib/planner/place/**, src/lib/triage/**, src/lib/db/migrations/calendar-merge-0001-notes.sql, docs/scheduling-spec.md, src/app/(app)/questions/**, src/app/api/questions/**, src/components/questions/**, src/lib/agent/instructions/reviewer.md, src/lib/agent/instructions/extractor.md, tests/calendar-merge/no-questions.test.ts, tests/judgment/**, tests/planner/**, tests/memory/no-new-memories.test.ts, tests/core/calendar-*
-Status: doing
+Status: done
 
-### 3. AI conflict resolver for imported overlaps and overflow — status: todo
+### 3. AI conflict resolver for imported overlaps and overflow — status: doing
 Goal: conflicts the rules cannot settle are decided by the model from enumerated options, stored, reused, and applied by plain code.
 Files: src/lib/planner/conflicts/** (new), src/lib/planner/inputs.ts (detect overlaps among fixed imported events), src/lib/planner/index.ts (call the resolver; replace step 2's rule-only overflow choice with resolver-then-rule), migration calendar-merge-0002-conflicts.sql (conflict_decisions), tests.
 Accept:
@@ -189,3 +189,4 @@ Status: todo
 - Steps 2 and 3 are split (no-questions first, resolver second) so a failure in the AI part does not block removing questions.
 - Opus restart: branch moved from the escalated session's worktree (gallant-villani-c2cb23, clean, now detached) to the sup-calendar-merge worktree. Fix round 4 (c7daba4 red, 94b0cdf green): fallbackClassify inherits a series only when there is no rule hit and no hard-fact pick (cancelled, declined, duplicate, someone else's OOO/hold). Keyword picks yield to inheritance (AC-2.7b). AC-2.8f guards the soft-drop loop's continue path (mutation-checked). No get_usage tool.
 - Step 2 verifier FAIL 4 (82fa44a), new defects, not a repeat: a deadline that needs two soft drops gets none and a false "Kept:" note; base series tests AC-5.1/5.2 (finish-3) and AC-1.3/1.4 (finish) were deleted instead of rewritten. Decided: accumulate drops, then prune unneeded ones; restore those tests as inheritance tests. Fix round 5 dispatched.
+- Resumed by the original supervisor session (restart died); its clean worktree removed, branch back in gallant-villani-c2cb23. Step 2 independent verifier VERDICT PASS at cc9a6ad (verify.sh 1872 tests, defects a–d closed). Step 3 dispatched.
