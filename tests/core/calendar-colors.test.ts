@@ -27,15 +27,17 @@ const toneMap = (items: SlottedItem[]) => {
 describe.each([
   ["cal-N", ["cal-1", "cal-2", "cal-3", "cal-4", "cal-5", "cal-6", "cal-7", "cal-8"]],
   ["names", ["primary", "work", "home", "school", "gym", "fam", "x1", "x2"]],
-])("AC-C1 distinct tones for 8 calendars (%s)", (_n, ids) => {
-  it("AC-C1 eight calendars map to eight distinct tones", () => {
+])("AC-C1 tone follows block type, not calendar (%s)", (_n, ids) => {
+  it("AC-C1 same-title events on eight calendars share one tone; distinct titles differ", () => {
     const db = setup(ids);
     ids.forEach((id, i) =>
-      upsertEvent(db, { id: `e${i}`, user_id: "u-1", source: "google:a", external_id: `x${i}`, calendar_id: id, title: `T${i}`, start: hour(10, 8 + i), end: hour(10, 9 + i) }),
+      upsertEvent(db, { id: `e${i}`, user_id: "u-1", source: "google:a", external_id: `x${i}`, calendar_id: id, title: "Dentist", start: hour(10, 8 + i), end: hour(10, 9 + i) }),
     );
     const items = load(db, hour(10, 0), hour(11, 0));
     expect(items).toHaveLength(8);
-    expect(new Set(items.map((i) => itemTone(i))).size).toBe(8);
+    expect(new Set(items.map((i) => itemTone(i))).size).toBe(1);
+    const other = { ...items[0], title: "Physics class" };
+    expect(itemTone(other)).not.toBe(itemTone(items[0]));
   });
 });
 
