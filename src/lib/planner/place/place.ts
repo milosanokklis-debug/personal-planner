@@ -44,6 +44,13 @@ function addBlock(board: Board, category: SessionCategory, title: string, s: num
   board.busy.push([s, e]);
 }
 
+/** The night bound as busy intervals (not blocks), for every night touching the window. */
+function nightBusy(ctx: Ctx): Interval[] {
+  const n = ctx.input.night;
+  if (!n || ctx.days.length === 0) return [];
+  return [addDays(ctx.days[0], -1), ...ctx.days].map((d) => routineWindow({ ref: "night", kind: "sleep", title: "", windowStart: n.start, windowEnd: n.end, minMin: 0 }, d, ctx.tz));
+}
+
 function freeIn(busy: Interval[], from: number, to: number): Interval[] {
   if (!(to > from)) return [];
   return subtract([[from, to]], busy).filter(([s, e]) => e > s);
@@ -53,7 +60,7 @@ function freeIn(busy: Interval[], from: number, to: number): Interval[] {
 
 function buildBase(ctx: Ctx): Base {
   const { input } = ctx;
-  const board: Board = { busy: [], blocks: [] };
+  const board: Board = { busy: nightBusy(ctx), blocks: [] };
   const warnings: PlaceWarning[] = [];
   const softAsk: string[] = [];
   const softPlaced: string[] = [];
@@ -420,7 +427,7 @@ function fillFree(ctx: Ctx, board: Board) {
 /** Free blocks for every gap of 5 min or more the blocks leave (such as the margins around fixed items), so the plan has no unlabelled time. */
 export function fillGaps(input: PlaceInput, blocks: PlacedBlock[]): PlacedBlock[] {
   const ctx = makeCtx(input);
-  const board: Board = { busy: blocks.map((b) => [Date.parse(b.start), Date.parse(b.end)]), blocks: [] };
+  const board: Board = { busy: [...nightBusy(ctx), ...blocks.map((b): Interval => [Date.parse(b.start), Date.parse(b.end)])], blocks: [] };
   fillFree(ctx, board);
   return board.blocks;
 }

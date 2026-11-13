@@ -9,6 +9,7 @@ import { buildPlanFrame } from "@/lib/planner/inputs";
 import { place } from "@/lib/planner/place";
 import type { PlaceResult } from "@/lib/planner/place";
 import { zonedToUtc } from "@/lib/planner/slots";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { addAccount, addUser } from "../fixtures/judgment/week";
 
 // Red tests (step 4): profile feed, long-term goals as Projects, blockKey on every block.
@@ -122,6 +123,7 @@ describe("AC-4.5 block keys", () => {
     answer("shower", { minutes: 12 }, db);
     answer("goals", [{ title: "Learn piano", kind: "long_term", estimateHours: 1.5, estimatedBy: "user" }], db);
     await applyOnboarding(db, A);
+    storeDefaultRoutines(db, A); // sleep is placed only when stored (this also restores default meal windows)
     const r: PlaceResult = place(frame(db));
     expect(r.blocks.length).toBeGreaterThan(20);
     for (const b of r.blocks) expect(b.blockKey ?? "(none)", `${b.title} ${b.start}`).toMatch(KEYS);

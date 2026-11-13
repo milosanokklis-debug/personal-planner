@@ -7,6 +7,7 @@ import { upsertSourceTodo } from "@/lib/todos/store";
 import { applyExtraction } from "@/lib/triage";
 import { upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge, AI conflict resolver: the model is a fake (judge); placement, validation and rules are real.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
@@ -51,6 +52,7 @@ function setup(): Db {
   addUser(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   addAccount(db, A);
+  storeDefaultRoutines(db, A);
   return db;
 }
 const ctx = (db: Db) => ({ runId: randomUUID(), trigger: "manual" as const, now: NOW, db });

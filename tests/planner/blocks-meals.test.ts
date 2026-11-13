@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { applyOnboarding } from "@/lib/onboarding/apply";
 import { saveAnswer } from "@/lib/profile";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { setProfile } from "@/lib/memory/profile";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 import { buildPlanFrame } from "@/lib/planner/inputs";
@@ -42,6 +43,7 @@ function setup() {
   addUser(db, A);
   addAccount(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, TZ, "{}");
+  storeDefaultRoutines(db, A);
   return db;
 }
 const frame = (db: ReturnType<typeof setup>) =>

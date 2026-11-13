@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { runForUser } from "@/lib/scheduler/run";
@@ -43,6 +44,7 @@ const setup = () => {
   migrate(db);
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)").run(A, "g-a", "a@x.test", "a", "p");
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
+  storeDefaultRoutines(db, A);
   return db;
 };
 const event = (db: Db, start: string, end: string, title = "Event") =>

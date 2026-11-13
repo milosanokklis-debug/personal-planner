@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Extraction } from "@/lib/agent/extractor";
 import { migrate, openDb } from "@/lib/db";
@@ -101,6 +102,7 @@ const period = (db: Db, kind: string, title: string, start: string, end: string)
 describe("AC-5.1 extract -> place -> validate -> review -> apply", () => {
   it("AC-5.1 mixed week: only placement writes sessions (deterministic, category set); noise ignored; ask keeps tentative space; valid; reviewer output stored", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A);
     seedWeek(db, A);
     taskTodo(db);
     h.rev.mockResolvedValue({
@@ -225,6 +227,7 @@ describe("AC-5.4 frozen sessions", () => {
 describe("AC-5.5 weekly copy", () => {
   it("AC-5.5 copies fixed and work blocks first, preserving locked and source, then places the rest", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A);
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
     const g = randomUUID();
     db.prepare("INSERT INTO goals(id,user_id,kind,title,duration_min,frequency,priority) VALUES(?,?,?,?,?,?,?)").run(g, A, "job", "Barista", 240, "weekly", 1);
@@ -303,6 +306,7 @@ describe("AC-5.6 context, academic periods, timezone", () => {
   it("AC-5.6 timezone comes from boundaries: with America/Los_Angeles breakfast is in its 07:00-09:30 local window", async () => {
     const tz = "America/Los_Angeles";
     const db = setup(tz);
+    storeDefaultRoutines(db, A);
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
     await run(db);
     const hm = (v: unknown) =>

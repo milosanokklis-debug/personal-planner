@@ -12,6 +12,7 @@ import { getEvent, setEventClass } from "@/lib/triage/actions";
 import { listNotes, upsertNote } from "@/lib/planner/notes";
 import { addRule, getTriage, upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge, no questions: the planner and triage decide by rule and leave a plan note instead of asking.
 // Extractor, reviewer and Google writer are fakes (no model, no network); placement and validation are real.
@@ -50,6 +51,7 @@ function setup(): Db {
   migrate(db);
   addUser(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
+  storeDefaultRoutines(db, A);
   return db;
 }
 const ctx = (db: Db) => ({ runId: randomUUID(), trigger: "manual" as const, now: NOW, db });
