@@ -184,7 +184,7 @@ export function DocumentsView({ accounts, documents }: { accounts: AccountView[]
           <div className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-border px-4 py-10 text-center">
             <FileTextIcon className="size-6 text-muted" aria-hidden />
             <p className="font-medium">No documents yet</p>
-            <p className="text-sm text-muted">Add a Google Doc above and the planner will read it for goals and deadlines.</p>
+            <p className="text-sm text-muted">Add Google docs and sheets above and the planner will read them for goals and deadlines.</p>
           </div>
         ) : (
           <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">

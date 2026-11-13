@@ -4,6 +4,7 @@ import { exportText, getFileMeta } from "@/lib/integrations/google/docs";
 import { HttpError } from "@/lib/integrations/http";
 import { extractDocument, type DocAgent } from "./extract";
 import { createDocAgent } from "./agent";
+import { csvToText } from "./sheet";
 import { createExtraction, listDocuments, updateDocument } from "./store";
 
 export interface PollResult {
@@ -45,7 +46,7 @@ export async function pollDocuments(
   const checkedAt = opts.now.toISOString();
   let docs: ReturnType<typeof listDocuments> = [];
   try {
-    docs = listDocuments(db, userId).filter((d) => d.status !== "lost");
+    docs = listDocuments(db, userId).filter((d) => d.status !== "lost" && d.grant_id !== null && (d.kind === "doc" || d.kind === "sheet"));
     // Least recently changed first, so a budget cut-off leaves the freshest docs for the next poll.
     docs = [...docs].sort((a, b) => (a.modified_time ?? "").localeCompare(b.modified_time ?? ""));
   } catch {
@@ -72,7 +73,7 @@ export async function pollDocuments(
         r.skipped++;
         continue;
       }
-      const text = await exportText(db, userId, acc, d.file_id);
+      const text = await d.kind === "sheet" ? csvToText(await exportText(db, userId, acc, d.file_id, "text/csv")) : await exportText(db, userId, acc, d.file_id);
       const hash = createHash("sha256").update(text).digest("hex");
       if (hash === d.content_hash) {
         updateDocument(db, userId, d.id, { modified_time: meta.modifiedTime, last_checked_at: checkedAt });
