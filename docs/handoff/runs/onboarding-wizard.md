@@ -97,7 +97,7 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit
 Deps: 2, 3
 Owns: src/lib/onboarding/questions.ts, src/lib/onboarding/engine.ts, src/lib/onboarding/context.ts, src/lib/onboarding/apply.ts, src/lib/onboarding/estimate.ts, tests/onboarding/engine-2b.test.ts, tests/onboarding/apply-2b.test.ts, tests/fixtures/onboarding-*
-Status: doing (batch 3; branch: ow-s2b)
+Status: done (batch 3; branch: ow-s2b; RED 9556f5b, GREEN afd1486; the two stale engine.test expectations and AC-2b.7 move to step 2c)
 
 ### 4. Wizard UI (full screen, one question at a time)
 Goal: /onboarding shows one question at a time with back, skip and progress; calendar linking happens inside the wizard.
@@ -115,7 +115,8 @@ Verifier: standard
 Verify: npx vitest run tests/onboarding && npx tsc --noEmit && npx eslint src/app/onboarding src/components/onboarding
 Deps: 2, 3
 Owns: src/app/onboarding/**, src/components/onboarding/**, tests/onboarding/wizard-ui.test.tsx
-Status: doing (batch 3; branch: ow-s4)
+Status: done (batch 3; branch: ow-s4; RED 96398cd, GREEN eedfe41, HEAD 08f974f; TESTS-LOCKED checked)
+Open for later: Canvas form sends feedUrl only; calendar-purpose storage and buildSummary have no direct tests; layout not seen in a browser yet (step 6).
 
 ### 5. First sign-in redirect and Redo setup
 Goal: a signed-in user with no onboarding row is sent to /onboarding once; Settings has "Redo setup".
@@ -169,5 +170,8 @@ Status: todo
 - inbox A2: add one onboarding_profile seed INSERT to tests/core/auth-migration.test.ts AC-1.4 and touch nothing else in that file. The batch 2 merge orchestrator does it before the full checks.
 - 2026-11-12 tests/planner/step5-fixes.test.ts AC-D2 is flaky: a 5 s timeout failed 1 of 3 solo runs. It was already there and is outside Owns, so it goes to the controller as a follow-up.
 - 2026-11-12 Batch 2 merged (7eccab3, 2cca6f4) plus the A2 seed (9379eb1); verify passed 1629/1629. The hook blocks `git branch -d ow-s2 ow-s3` (the kit did not create them), so they stay as merged local branches. The pre-push flake on step5-fixes AC-D2 blocks pushes; Q3 asks to raise its timeout.
+- inbox A3: raise only the two AC-D2 tests in tests/planner/step5-fixes.test.ts to a 30 s timeout. No other test or hook changes; note it in the PR. The batch 3 merge orchestrator does it.
+- 2026-11-12 2b needs-decision. Two locked tests in engine.test.ts expect exercise.perWeek right after the meals, which AC-2b.1 changes. Decision: update those two expectations in their own test: commit. Also add exercise.unit to UserProfile, and apply chooses perDay or perWeek by unit (AC-2b.7, new red/green). A fresh orchestrator works on ow-s2b (RED 9556f5b, GREEN afd1486 so far).
+- 2026-11-12 The hook blocks edits in another agent's worktree, so the 2b follow-up never ran (it is not a failure). New plan: merge ow-s2b at afd1486 together with ow-s4 at the batch 3 merge. Then step 2c runs in this checkout: the two test expectations (engine.test.ts:138, :416, check :83) plus AC-2b.7 (exercise.unit).
 - 2026-11-12 Batch 3 = 2b ∥ 4 (disjoint Owns). The UI renders questions generically by input kind, so 2b's new exercise.unit question needs no UI change.
 - 2026-11-12 package-lock.json picked up a stray `hasInstallScript` line from npm install; step 1's orchestrator restores it.
