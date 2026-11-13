@@ -59,7 +59,7 @@ Verifier: independent (migration)
 Deps: 1
 Owns: src/lib/db/migrations/goals-import-0001-*, src/lib/documents/store.ts, src/lib/documents/types.ts, src/lib/documents/poll.ts, src/lib/integrations/google/docs.ts, src/app/api/documents/route.ts, src/components/documents/picker.ts, src/components/documents/documents-view.tsx, tests/documents/sheets.test.ts, tests/core/auth-migration.test.ts
 
-### 3. Spreadsheet upload — status: doing
+### 3. Spreadsheet upload — status: done (RED a56dfa7 locked, GREEN 88e5418; oversize returns 413)
 Goal: D5 upload route and UI button.
 Files: src/app/api/documents/upload/route.ts, src/lib/documents/upload.ts, src/components/documents/upload-button.tsx, src/components/documents/documents-view.tsx, tests/documents/upload.test.ts.
 Accept:
@@ -75,7 +75,7 @@ Verifier: standard
 Deps: 2
 Owns: src/app/api/documents/upload/**, src/lib/documents/upload.ts, src/components/documents/upload-button.tsx, tests/documents/upload.test.ts (documents-view.tsx edit coordinated: step 2 finished first)
 
-### 4. Autofill proposals — status: todo
+### 4. Autofill proposals — status: doing
 Goal: D6–D7: context builder, proposer, instruction file, throttled hook in pollDocumentsSafe, refresh route.
 Files: src/lib/documents/autofill.ts, src/lib/agent/instructions/goals-autofill.md, src/lib/agent/instructions/index.ts (only if registration is needed), src/lib/documents/poll.ts, src/app/api/documents/autofill/route.ts, tests/documents/autofill.test.ts.
 Accept:
