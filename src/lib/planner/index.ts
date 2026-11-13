@@ -6,7 +6,6 @@ import type { Db } from "@/lib/db";
 import { listContextMemories } from "@/lib/memory";
 import type { PlannerResult, RunContext, SchedulerUser } from "@/lib/scheduler/contracts";
 import { createEmailTodos } from "@/lib/todos/email";
-import { createMaintenanceTodos } from "@/lib/todos/maintenance";
 import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, selectForExtraction } from "@/lib/triage";
 import { questionDates } from "@/lib/triage/dates";
 import { QUESTION_KINDS, createQuestion, itemHash, settledAnswer } from "@/lib/triage/questions";
@@ -129,7 +128,6 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const sourceAtStart = sourceHash(db, uid);
   const ex = await extract(db, uid, now);
   if (ex.warning) warnings.push(ex.warning);
-  createMaintenanceTodos(db, uid, now.toISOString());
 
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days });
   const { result, errors, notes, widened } = placeAndValidate(frame.input);
