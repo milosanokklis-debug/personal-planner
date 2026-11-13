@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { PasteLink } from "./paste-link";
 import { openPicker, type PickerToken } from "./picker";
 import { ReviewPanel } from "./review-panel";
+import { UploadButton } from "./upload-button";
 
 export interface DocView {
   id: string;
@@ -177,6 +178,10 @@ export function DocumentsView({ accounts, documents }: { accounts: AccountView[]
             ))}
           </ul>
         )}
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Upload</h2>
+        <UploadButton />
       </section>
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Documents</h2>
