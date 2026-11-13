@@ -28,7 +28,7 @@ Pre-flight: gh auth ok; ls-remote ok; Basic Memory ok.
 - Version bump: if the change touches plugins/, bump the patch version above main (it should not).
 
 ## Steps
-### 1. Spreadsheet text reader (CSV + xlsx) — status: todo
+### 1. Spreadsheet text reader (CSV + xlsx) — status: done (RED 04d040a locked, GREEN 9c4ab71, hardening c9c0574; A1: no xlsx dep)
 Goal: pure functions that turn CSV text or xlsx bytes into the extractor text block (D1–D3). Parts that depend on Q1 (xlsx) wait for the answer; do CSV first.
 Files: src/lib/documents/sheet.ts, src/lib/agent/instructions/doc-extractor.md, tests/documents/sheet.test.ts, tests/documents/fixtures/sheet-*.csv.
 Accept:
@@ -43,7 +43,7 @@ Verifier: standard
 Deps: none
 Owns: src/lib/documents/sheet.ts, src/lib/agent/instructions/doc-extractor.md, tests/documents/sheet.test.ts, tests/documents/fixtures/sheet-*
 
-### 2. Migration and Google Sheets support — status: todo
+### 2. Migration and Google Sheets support — status: doing
 Goal: D4 and the schema change of D5/D6: documents.kind, nullable grant_id, export mime per kind, Picker and add route accept sheets, poll handles sheets (and skips upload/autofill).
 Files: src/lib/db/migrations/goals-import-0001-document-kinds.sql, src/lib/documents/{store,types,poll}.ts, src/lib/integrations/google/docs.ts, src/app/api/documents/route.ts, src/components/documents/{picker.ts,documents-view.tsx}, tests/documents/sheets.test.ts, tests/core/auth-migration.test.ts (only if seeds need it).
 Accept:
