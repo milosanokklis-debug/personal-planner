@@ -94,3 +94,7 @@ export async function finish(): Promise<void> {
   setOnboardingStatus(db, user.id, "completed");
   redirect("/calendar");
 }
+
+export async function redoSetup(): Promise<void> {
+  // stub: real implementation pending (AC-5.2)
+}
