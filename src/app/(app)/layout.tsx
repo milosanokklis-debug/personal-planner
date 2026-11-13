@@ -1,13 +1,16 @@
+import { redirect } from "next/navigation";
 import { Brand } from "@/components/shell/brand";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { SidebarNav } from "@/components/shell/sidebar-nav";
 import { UserMenu } from "@/components/shell/user-menu";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { needsOnboarding } from "@/lib/onboarding/gate";
 import { countOpenQuestions } from "@/lib/triage/questions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  if (needsOnboarding(getDb(), user.id)) redirect("/onboarding");
   const u = { email: user.email, name: user.name, picture: user.picture };
   const openQuestions = countOpenQuestions(getDb(), user.id);
   return (
