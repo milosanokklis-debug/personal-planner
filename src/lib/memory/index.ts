@@ -43,42 +43,10 @@ export function createMemory(db: Db, userId: string, input: MemoryInput): Memory
   return { ok: true, memory: getOne(db, userId, id)! };
 }
 
-export function listMemories(db: Db, userId: string): Memory[] {
-  return db.prepare("SELECT * FROM memories WHERE user_id = ? ORDER BY rowid").all(userId) as Memory[];
-}
-
 export function listContextMemories(db: Db, userId: string): Memory[] {
   return db
     .prepare("SELECT * FROM memories WHERE user_id = ? AND status = 'active' ORDER BY pinned DESC, rowid")
     .all(userId) as Memory[];
-}
-
-export function updateMemory(
-  db: Db,
-  userId: string,
-  id: string,
-  patch: { content?: string; kind?: MemoryKind },
-): Result {
-  const cur = getOne(db, userId, id);
-  if (!cur) return NOT_FOUND;
-  const next = { content: patch.content ?? cur.content, kind: patch.kind ?? cur.kind };
-  if (!validInput(next)) return INVALID;
-  db.prepare(`UPDATE memories SET content = ?, kind = ?, updated_at = ${NOW} WHERE id = ? AND user_id = ?`).run(
-    next.content, next.kind, id, userId,
-  );
-  return { ok: true };
-}
-
-export function pinMemory(db: Db, userId: string, id: string, pinned: boolean): Result {
-  const r = db
-    .prepare(`UPDATE memories SET pinned = ?, updated_at = ${NOW} WHERE id = ? AND user_id = ?`)
-    .run(pinned ? 1 : 0, id, userId);
-  return r.changes ? { ok: true } : NOT_FOUND;
-}
-
-export function deleteMemory(db: Db, userId: string, id: string): Result {
-  const r = db.prepare("DELETE FROM memories WHERE id = ? AND user_id = ?").run(id, userId);
-  return r.changes ? { ok: true } : NOT_FOUND;
 }
 
 /** Free-form memories are no longer created; kept so callers need no change. */
@@ -95,7 +63,6 @@ const setStatus = (db: Db, userId: string, id: string, status: string): Result =
   return r.changes ? { ok: true } : NOT_FOUND;
 };
 export const acceptProposal = (db: Db, userId: string, id: string): Result => setStatus(db, userId, id, "active");
-export const rejectProposal = (db: Db, userId: string, id: string): Result => setStatus(db, userId, id, "rejected");
 
 const ISO_Z = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/;
 const toIso = (s: unknown): string | null => {

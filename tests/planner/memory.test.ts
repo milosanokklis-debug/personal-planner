@@ -5,14 +5,9 @@ import { migrate, openDb } from "@/lib/db";
 import {
   acceptProposal,
   createMemory,
-  deleteMemory,
   listContextMemories,
-  listMemories,
-  pinMemory,
   proposeMemories,
   recordSessionDecision,
-  rejectProposal,
-  updateMemory,
 } from "@/lib/memory";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -58,8 +53,10 @@ const seedProposals = (db: Db, userId: string, items: { kind: string; content: s
     );
 };
 
-// Results are `{ ok: true, ... } | { ok: false, error }`; createMemory returns `{ ok: true, memory }`.
-const idOf = (r: unknown): string => (r as { memory: { id: string } }).memory.id;
+// Pin / reject rows directly: no production writer for these exists any more.
+const pinRow = (db: Db, content: string) => db.prepare("UPDATE memories SET pinned = 1 WHERE content = ?").run(content);
+const rejectRow = (db: Db, content: string) =>
+  db.prepare("UPDATE memories SET status = 'rejected' WHERE content = ?").run(content);
 
 describe("planner memory library", () => {
   it("AC-1.1 migrate() creates planner tables and leaves core-0001 unchanged", () => {
@@ -78,35 +75,12 @@ describe("planner memory library", () => {
     );
   });
 
-  it("AC-1.2 user A's list, edit, pin and delete never touch user B's rows", () => {
-    const db = setup();
-    const a = createMemory(db, A, { kind: "preference", content: "A likes mornings" });
-    const b = createMemory(db, B, { kind: "boundary", content: "B no weekends" });
-    expect(a).toMatchObject({ ok: true });
-    expect(listMemories(db, A).map((m) => m.content)).toEqual(["A likes mornings"]);
-    expect(listMemories(db, B).map((m) => m.content)).toEqual(["B no weekends"]);
-
-    expect(updateMemory(db, A, idOf(b), { content: "hacked" })).toMatchObject({ ok: false });
-    expect(pinMemory(db, A, idOf(b), true)).toMatchObject({ ok: false });
-    expect(deleteMemory(db, A, idOf(b))).toMatchObject({ ok: false });
-    expect(mem(db, B)).toMatchObject([{ content: "B no weekends", pinned: 0 }]);
-
-    expect(updateMemory(db, A, idOf(a), { content: "A likes evenings" })).toMatchObject({ ok: true });
-    expect(pinMemory(db, A, idOf(a), true)).toMatchObject({ ok: true });
-    expect(mem(db, A)).toMatchObject([{ content: "A likes evenings", pinned: 1 }]);
-    expect(mem(db, B)).toHaveLength(1);
-    expect(deleteMemory(db, A, idOf(a))).toMatchObject({ ok: true });
-    expect(mem(db, A)).toHaveLength(0);
-    expect(mem(db, B)).toHaveLength(1);
-  });
-
   it("AC-1.2 content over 500 chars is rejected, exactly 500 is accepted", () => {
     const db = setup();
     expect(createMemory(db, A, { kind: "decision", content: "x".repeat(501) })).toMatchObject({ ok: false });
     expect(mem(db, A)).toHaveLength(0);
     const ok = createMemory(db, A, { kind: "decision", content: "x".repeat(500) });
     expect(ok).toMatchObject({ ok: true });
-    expect(updateMemory(db, A, idOf(ok), { content: "y".repeat(501) })).toMatchObject({ ok: false });
     expect(mem(db, A)[0].content).toBe("x".repeat(500));
   });
 
@@ -117,55 +91,42 @@ describe("planner memory library", () => {
     expect(mem(db, A)).toHaveLength(0);
   });
 
-  it("AC-1.3 accept sets active, reject sets rejected, other users' proposals are refused", () => {
+  it("AC-1.3 accept sets active and other users' proposals are refused", () => {
     const db = setup();
     seedProposals(db, A, [{ kind: "preference", content: "keep" }, { kind: "boundary", content: "drop" }]);
-    const [keepRow, dropRow] = ["keep", "drop"].map((c) => mem(db, A).find((m) => m.content === c));
+    const keepRow = mem(db, A).find((m) => m.content === "keep");
     expect(keepRow).toBeDefined();
-    expect(dropRow).toBeDefined();
     const keep = keepRow!;
-    const drop = dropRow!;
     expect(acceptProposal(db, B, keep.id)).toMatchObject({ ok: false });
-    expect(rejectProposal(db, B, drop.id)).toMatchObject({ ok: false });
     expect(mem(db, A).every((m) => m.status === "proposed")).toBe(true);
     expect(acceptProposal(db, A, keep.id)).toMatchObject({ ok: true });
-    expect(rejectProposal(db, A, drop.id)).toMatchObject({ ok: true });
     const after = mem(db, A);
     expect(after.find((m) => m.id === keep.id)?.status).toBe("active");
-    expect(after.find((m) => m.id === drop.id)?.status).toBe("rejected");
+    expect(after.find((m) => m.content === "drop")?.status).toBe("proposed");
   });
 
   it("AC-1.3 context list returns only active memories, pinned first", () => {
     const db = setup();
     createMemory(db, A, { kind: "preference", content: "plain" });
-    const pinned = createMemory(db, A, { kind: "boundary", content: "pinned" });
-    expect(pinned).toMatchObject({ ok: true });
-    pinMemory(db, A, idOf(pinned), true);
+    createMemory(db, A, { kind: "boundary", content: "pinned" });
+    pinRow(db, "pinned");
     seedProposals(db, A, [{ kind: "decision", content: "proposed" }, { kind: "decision", content: "rejected" }]);
-    const rej = mem(db, A).find((m) => m.content === "rejected");
-    expect(rej).toBeDefined();
-    rejectProposal(db, A, rej!.id);
+    rejectRow(db, "rejected");
     createMemory(db, B, { kind: "preference", content: "other user" });
     expect(listContextMemories(db, A).map((m) => m.content)).toEqual(["pinned", "plain"]);
   });
 
   it("AC-1.3 context order: pinned group first, creation order within each group, proposed/rejected excluded", () => {
     const db = setup();
-    const ids: string[] = [];
-    const mk = (c: string) => { const r = createMemory(db, A, { kind: "preference", content: c }); expect(r).toMatchObject({ ok: true }); ids.push(idOf(r)); return idOf(r); };
-    const first = mk("pin-first");
-    mk("u1");
-    mk("u2");
-    const last = mk("pin-last");
-    mk("u3");
-    pinMemory(db, A, first, true);
-    pinMemory(db, A, last, true);
+    for (const c of ["pin-first", "u1", "u2", "pin-last", "u3"]) {
+      expect(createMemory(db, A, { kind: "preference", content: c })).toMatchObject({ ok: true });
+    }
+    pinRow(db, "pin-first");
+    pinRow(db, "pin-last");
     seedProposals(db, A, [{ kind: "decision", content: "prop-pinned" }, { kind: "decision", content: "rej-pinned" }]);
-    const prop = mem(db, A).find((m) => m.content === "prop-pinned")!;
-    const rej = mem(db, A).find((m) => m.content === "rej-pinned")!;
-    rejectProposal(db, A, rej.id);
-    pinMemory(db, A, prop.id, true);
-    pinMemory(db, A, rej.id, true);
+    pinRow(db, "prop-pinned");
+    pinRow(db, "rej-pinned");
+    rejectRow(db, "rej-pinned");
     expect(listContextMemories(db, A).map((m) => m.content)).toEqual(["pin-first", "pin-last", "u1", "u2", "u3"]);
   });
 

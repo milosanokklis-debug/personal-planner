@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 
 import { ProfileEditor } from "@/app/(app)/memory/profile-editor";
 import { Button } from "@/components/ui/button";
@@ -24,13 +25,49 @@ function meal(name: string, m?: MealAnswer): string {
   return `${cap(name)}: around ${m.time}, about ${m.minutes} min`;
 }
 
-function SetupButton({ redoSetup, children }: { redoSetup: () => void | Promise<void>; children: string }) {
-  return (
-    <form action={redoSetup}>
-      <Button type="submit" size="sm" variant="outline" className="min-h-11 md:min-h-0">
-        {children}
+function SetupButton({ redoSetup }: { redoSetup: () => void | Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+
+  useEffect(() => {
+    if (asking) {
+      confirmRef.current?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [asking]);
+
+  if (!asking) {
+    return (
+      <Button ref={triggerRef} type="button" size="sm" variant="outline" className="min-h-11 md:min-h-0" onClick={() => setAsking(true)}>
+        Change in setup
       </Button>
-    </form>
+    );
+  }
+  return (
+    <div role="group" aria-label="Redo setup confirmation" className="flex flex-wrap items-center gap-2">
+      <p className="break-words text-md">Redo setup? Your answers are kept</p>
+      <form action={redoSetup}>
+        <Button ref={confirmRef} type="submit" size="sm" className="min-h-11 md:min-h-0">
+          Confirm
+        </Button>
+      </form>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="min-h-11 md:min-h-0"
+        onClick={() => {
+          returnFocus.current = true;
+          setAsking(false);
+        }}
+      >
+        Cancel
+      </Button>
+    </div>
   );
 }
 
@@ -40,18 +77,20 @@ function Block({
   empty,
   redoSetup,
   canChange,
+  preferred = false,
 }: {
   title: string;
   lines: string[];
   empty: string;
   redoSetup: () => void | Promise<void>;
   canChange: boolean;
+  preferred?: boolean;
 }) {
   return (
     <section className="flex min-w-0 flex-col gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-md font-medium">{title}</h3>
-        <span className="rounded-md bg-surface px-2 py-0.5 text-sm text-subtle">Preferred</span>
+        {preferred && <span className="rounded-md bg-surface px-2 py-0.5 text-sm text-subtle">Preferred</span>}
       </div>
       {lines.length === 0 ? (
         <p className="break-words text-md text-muted">{empty}</p>
@@ -64,7 +103,7 @@ function Block({
           ))}
         </ul>
       )}
-      {canChange && <SetupButton redoSetup={redoSetup}>Change in setup</SetupButton>}
+      {canChange && <SetupButton redoSetup={redoSetup} />}
     </section>
   );
 }
@@ -130,12 +169,12 @@ export function AssumptionsView({
           <CardDescription>What you told the planner in setup. Times are preferences, and the planner may move them to make a plan fit.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Block title="Wake and sleep" lines={sleepLines} empty="" redoSetup={redoSetup} canChange={canChange} />
-          <Block title="Meals" lines={mealLines} empty="No meal answers yet; default meal windows apply." redoSetup={redoSetup} canChange={canChange} />
+          <Block title="Wake and sleep" lines={sleepLines} empty="" redoSetup={redoSetup} canChange={canChange} preferred />
+          <Block title="Meals" lines={mealLines} empty="No meal answers yet; default meal windows apply." redoSetup={redoSetup} canChange={canChange} preferred />
           <Block title="Jobs" lines={jobLines} empty="No jobs recorded." redoSetup={redoSetup} canChange={canChange} />
           <Block title="Commute" lines={commuteLines} empty="No commute recorded." redoSetup={redoSetup} canChange={canChange} />
           <Block title="Classes" lines={classLines} empty="No classes recorded." redoSetup={redoSetup} canChange={canChange} />
-          <Block title="Routines" lines={routineLines} empty="" redoSetup={redoSetup} canChange={false} />
+          <Block title="Routines" lines={routineLines} empty="" redoSetup={redoSetup} canChange={false} preferred />
         </CardContent>
       </Card>
 

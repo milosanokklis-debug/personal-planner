@@ -38,6 +38,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function aboutSection(title: string): HTMLElement {
+  const about = screen.getByRole("heading", { name: /about you/i }).closest("[data-slot=card]") as HTMLElement;
+  return within(about).getByRole("heading", { level: 3, name: title }).closest("section") as HTMLElement;
+}
+
 function setup(p: UserProfile | null = profile, redoSetup: () => void | Promise<void> = vi.fn()) {
   render(
     <AssumptionsView
@@ -80,16 +85,21 @@ describe("assumptions page", () => {
     expect(screen.getByLabelText("Buffer (minutes)")).toBeTruthy();
   });
 
-  it("AC-2.3 labels every routine Preferred and has no fixed/forced control", () => {
+  it("AC-2.3 labels routines Preferred and has no fixed/forced control", () => {
     setup();
-    const labels = screen.getAllByText(/^Preferred$/);
-    expect(labels.length).toBeGreaterThanOrEqual(5);
-    const groups = Array.from(document.querySelectorAll("section")).filter((sec) => sec.querySelector("h3"));
-    expect(groups.length).toBeGreaterThanOrEqual(5);
-    for (const g of groups) expect(within(g as HTMLElement).getAllByText(/^Preferred$/)).toHaveLength(1);
+    expect(within(aboutSection("Routines")).getAllByText(/^Preferred$/)).toHaveLength(1);
+    expect(within(aboutSection("Wake and sleep")).getAllByText(/^Preferred$/)).toHaveLength(1);
+    expect(within(aboutSection("Meals")).getAllByText(/^Preferred$/)).toHaveLength(1);
     expect(screen.queryByRole("checkbox", { name: /fixed|forced|force|must/i })).toBeNull();
     expect(screen.queryByLabelText(/fixed|forced|force/i)).toBeNull();
     expect(screen.queryByText(/\b(fixed|forced)\b/i)).toBeNull();
+  });
+
+  it("AC-2.3 jobs, commute and classes have no Preferred badge", () => {
+    setup();
+    for (const title of ["Jobs", "Commute", "Classes"]) {
+      expect(within(aboutSection(title)).queryByText(/^Preferred$/)).toBeNull();
+    }
   });
 
   it("AC-2.4 shows no Memories, Add memory, Proposed or Learned preferences text", () => {
@@ -102,16 +112,32 @@ describe("assumptions page", () => {
     expect(screen.queryByLabelText("What should the planner remember?")).toBeNull();
   });
 
-  it("AC-2.5 About you has several Change in setup buttons, each in a form posting redoSetup", async () => {
+  it("AC-2.5 About you has several Change in setup buttons; only Confirm calls redoSetup", async () => {
     const redo = vi.fn();
     setup(profile, redo);
     const about = screen.getByRole("heading", { name: /about you/i }).closest("[data-slot=card]") as HTMLElement;
     expect(about).toBeTruthy();
     const btns = within(about).getAllByRole("button", { name: "Change in setup" });
     expect(btns.length).toBeGreaterThan(1);
-    for (const b of btns) expect(b.closest("form")).toBeTruthy();
+    const section = btns[0].closest("section") as HTMLElement;
     fireEvent.click(btns[0]);
+    expect(within(section).getByText("Redo setup? Your answers are kept")).toBeTruthy();
+    expect(redo).not.toHaveBeenCalled();
+    fireEvent.click(within(section).getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(redo).toHaveBeenCalledTimes(1));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("AC-2.5 Cancel hides the confirm and never calls redoSetup", () => {
+    const redo = vi.fn();
+    setup(profile, redo);
+    const section = aboutSection("Meals");
+    fireEvent.click(within(section).getByRole("button", { name: "Change in setup" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Cancel" }));
+    expect(within(section).queryByText("Redo setup? Your answers are kept")).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(within(section).getByRole("button", { name: "Change in setup" })).toBeTruthy();
+    expect(redo).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

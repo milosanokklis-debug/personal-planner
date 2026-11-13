@@ -16,7 +16,7 @@ Brief: docs/handoff/memory-tab.md (canonical: issue #35). Branch: sup-memory-tab
 - If plugins/ is touched, bump its patch version above main (not expected).
 
 ## Steps
-### 1. Stop creating memories — status: todo
+### 1. Stop creating memories — status: done
 Goal: no code path writes new free-form memories; assistant/user changes make only the change.
 Files: src/lib/memory/index.ts, src/lib/triage/answer.ts, src/app/api/planner/sessions/route.ts, src/lib/documents/adapter.ts, src/app/api/planner/memories/** (delete), tests/memory/no-new-memories.test.ts.
 Accept:
@@ -32,9 +32,9 @@ Verifier: standard
 Verify: scripts/verify.sh --only syntax && npx vitest run tests/memory tests/planner tests/documents tests/core
 Deps: none
 Owns: src/lib/memory/index.ts, src/lib/triage/answer.ts, src/app/api/planner/sessions/route.ts, src/lib/documents/adapter.ts, src/app/api/planner/memories/**, tests/memory/no-new-memories.test.ts
-Status: todo
+Status: done
 
-### 2. Reframe the Memory page — status: todo
+### 2. Reframe the Memory page — status: done
 Goal: page titled "What I assume about your schedule": readable per-section summary from the onboarding profile and planner profile, each editable; routines preferred; no Memories, Proposed, Add memory or Learned preferences.
 Files: src/app/(app)/memory/page.tsx, memory-manager.tsx (reduce to Boundaries), profile-editor.tsx, new src/components/memory/* if useful, tests/memory/assumptions-page.test.tsx.
 Accept:
@@ -67,3 +67,4 @@ Status: todo
 ## Decisions log
 - 2026-11-13: sonnet supervisor; three sequential steps (steps 1 and 2 share the page's data path, no parallel).
 - 2026-11-13: no get_usage tool seen; continuing.
+- 2026-11-13: step 2 decisions: Preferred badge only on wake/sleep, meals, routines; redoSetup gets a confirm step; delete unused memory create/update/delete funcs in src/lib/memory (keep exports other src files import); document-import profile_fact stays a no-op (accepted, no new rows).
