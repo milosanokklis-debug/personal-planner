@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { DocumentsView } from "@/components/documents/documents-view";
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -29,11 +30,11 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="Documents" />
-      <div className="p-4 md:p-8 w-full max-w-screen-2xl">
+      <PageBody>
         <Suspense>
           <DocumentsView accounts={accounts} documents={documents} />
         </Suspense>
-      </div>
+      </PageBody>
     </>
   );
 }

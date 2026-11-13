@@ -105,7 +105,7 @@ export function applyExtraction(db: Db, userId: string, output: Extraction, even
     const kind = kinds.find((k) => k === q.kind) ?? "other";
     const affectedDates = questionDates(db, userId, q.ref_type, q.ref_id);
     if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates }, now.getTime())) continue;
-    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt });
+    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt }, now.getTime());
   }
 }
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageBody } from "@/components/shell/page-body";
 import { getSession, requireUser } from "@/lib/auth/session";
 import { listUserSessions, type SessionListRow } from "@/lib/auth/session-list";
 
@@ -13,9 +14,9 @@ export default async function SecurityPage() {
   const sessions: SessionListRow[] = listUserSessions(user.id, currentId);
 
   return (
-    <div className="flex flex-col gap-6 p-4 md:p-8 w-full max-w-screen-2xl">
+    <PageBody className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">Security &amp; devices</h1>
       <SecuritySettings initialSessions={sessions} />
-    </div>
+    </PageBody>
   );
 }

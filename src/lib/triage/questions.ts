@@ -14,7 +14,8 @@ type Question = {
 const get = (db: Db, userId: string, id: string) =>
   db.prepare("SELECT * FROM questions WHERE id=? AND user_id=?").get(id, userId) as Question | undefined;
 
-export function createQuestion(db: Db, userId: string, q: QuestionInput): Question | undefined {
+export function createQuestion(db: Db, userId: string, q: QuestionInput, nowMs = Date.now()): Question | undefined {
+  if (isStaleQuestion(db, userId, q, nowMs)) return undefined;
   db.prepare(
     `INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,options,affected_dates,item_hash)
      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,kind,ref_type,ref_id) WHERE status='open' DO NOTHING`,
@@ -32,8 +33,10 @@ export function isStaleQuestion(
     const e = ms((db.prepare('SELECT "end" e FROM events WHERE id=? AND user_id=?').get(q.refId, userId) as { e: string } | undefined)?.e);
     if (e !== null && e < nowMs) return true;
   } else if (q.refType === "task" || q.refType === "todo") {
-    const d = ms((db.prepare("SELECT due_at d FROM todos WHERE id=? AND user_id=?").get(q.refId, userId) as { d: string | null } | undefined)?.d);
-    if (d !== null && d < nowMs) return true;
+    // Only a finished todo is over; an open one stays relevant even past its due date.
+    const t = db.prepare("SELECT due_at d, done_at x FROM todos WHERE id=? AND user_id=?").get(q.refId, userId) as { d: string | null; x: string | null } | undefined;
+    const d = ms(t?.d);
+    if (t?.x && d !== null && d < nowMs) return true;
   }
   if (q.affectedDates?.length) {
     const today = localDate(nowMs, loadSettings(db, userId).tz);

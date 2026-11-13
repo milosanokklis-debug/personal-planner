@@ -101,7 +101,7 @@ function PlanReview({ sessions }: { sessions: PlanSession[] }) {
     setBusy(false);
   }
 
-  function move(e: React.FormEvent, s: PlanSession) {
+  function move(e: React.SubmitEvent, s: PlanSession) {
     e.preventDefault();
     const a = Date.parse(from);
     const z = Date.parse(to);
@@ -286,7 +286,7 @@ export function AssistantChat({
       });
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.SubmitEvent) {
     e.preventDefault();
     const message = text.trim();
     if (!message || busy) return;

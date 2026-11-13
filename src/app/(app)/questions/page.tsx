@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import { AssistantChat } from "@/components/assistant/assistant-chat";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { QuestionStack } from "@/components/questions/question-stack";
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { assistantEnabled, backend, cliAsks, getModel, loadHistory, monthSpend } from "@/lib/agent/assistant";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -31,27 +33,30 @@ function planWindow() {
 export default async function Page() {
   const user = await requireUser();
   const db = getDb();
+  const questions = listQuestions(db, user.id, "open").map((q) => ({
+    id: q.id,
+    prompt: q.prompt,
+    options: parseOptions((q as unknown as { options?: unknown }).options),
+  }));
   if (!assistantEnabled()) {
     return (
       <>
         <PageHeader title="Assistant" />
-        <div className="p-4 md:p-8">
+        <PageBody className="flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle>Assistant chat is off</CardTitle>
               <CardDescription>Assistant chat is off — the server has no ANTHROPIC_API_KEY. Scheduled planning still works.</CardDescription>
             </CardHeader>
           </Card>
-        </div>
+          <QuestionStack
+            questions={listQuestions(db, user.id, "open").map((q) => ({ id: q.id, kind: q.kind, prompt: q.prompt, ref_type: q.ref_type, ref_id: q.ref_id }))}
+          />
+        </PageBody>
       </>
     );
   }
   const history = loadHistory(db, user.id);
-  const questions = listQuestions(db, user.id, "open").map((q) => ({
-    id: q.id,
-    prompt: q.prompt,
-    options: parseOptions((q as unknown as { options?: unknown }).options),
-  }));
   const info = { backend: backend(), cliAsks: cliAsks(db, user.id), monthSpendUsd: monthSpend(db, user.id), model: getModel(db, user.id) };
   const { from, to } = planWindow();
   const plan = db

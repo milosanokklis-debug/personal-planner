@@ -1,3 +1,4 @@
+import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { freezeUsedThisWeek } from "@/components/streak/week";
 import { buildGroups } from "@/components/todo/helpers";
@@ -29,7 +30,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader title="To-do" />
-      <div className="p-4 md:p-8 w-full max-w-screen-2xl">
+      <PageBody>
         <TodoView
           initialGroups={buildGroups(view)}
           streak={{
@@ -39,7 +40,7 @@ export default async function Page() {
           }}
           goalStreaks={goalStreaks}
         />
-      </div>
+      </PageBody>
     </>
   );
 }

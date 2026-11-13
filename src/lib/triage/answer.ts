@@ -11,6 +11,7 @@ export function applyQuestionAnswer(
   id: string,
   answer: keyof typeof ANSWER_CLASS,
   text?: string,
+  opts: { saveMemory?: boolean } = {},
 ) {
   const t = text?.trim() || undefined;
   return db.transaction(() => {
@@ -23,7 +24,7 @@ export function applyQuestionAnswer(
         else setEventClass(db, userId, e, ANSWER_CLASS[answer]);
       }
     } else if (q.ref_type === "email" && answer === "skip_all") skipAllLikeSender(db, userId, q.ref_id);
-    if (t) createMemory(db, userId, { kind: "preference", content: t });
+    if (t && opts.saveMemory !== false) createMemory(db, userId, { kind: "preference", content: t });
     return done;
   })();
 }

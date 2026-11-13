@@ -171,7 +171,8 @@ function applyOne(db: Db, userId: string, a: Obj): { summary: string; days: stri
         | { ref_type: string; ref_id: string; affected_dates: string | null }
         | undefined;
       if (!q) return no("not found");
-      if (!applyQuestionAnswer(db, userId, q, id, answer, text)) return no("already answered");
+      // Model-originated (may be steered by untrusted email/event content): never write persistent memory from it.
+      if (!applyQuestionAnswer(db, userId, q, id, answer, text, { saveMemory: false })) return no("already answered");
       let days: string[] = [];
       try {
         const d: unknown = JSON.parse(q.affected_dates ?? "[]");
