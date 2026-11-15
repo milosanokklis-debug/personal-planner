@@ -135,3 +135,61 @@ describe("lab scrub (AC-8.2)", () => {
     expect(r).toEqual({ clean: true, redacted: [], rejectedCode: [] });
   });
 });
+
+describe("review fixes: scrub leaks", () => {
+  const stage = (w: string, name: string, body: string | Buffer) => { writeFileSync(join(w, name), body); sh(w, "add", "--", name); };
+
+  it("a quoted/unicode path is scanned and rejected by its exact name", async () => {
+    const { scrubStaged } = await load("lab/scrub.ts");
+    const w = repo();
+    stage(w, 'café "q".ts', "// Zebrafish Seminar\n");
+    const r = scrubStaged(w, ["zebrafish seminar"]);
+    expect(r).toEqual({ clean: true, redacted: [], rejectedCode: ['café "q".ts'] });
+    expect(existsSync(join(w, 'café "q".ts'))).toBe(false);
+  });
+
+  it('an added line starting "++ " is not mistaken for a header', async () => {
+    const { scrubStaged } = await load("lab/scrub.ts");
+    const w = repo();
+    writeFileSync(join(w, "src.ts"), "export const a = 1;\n++ marzipan\n");
+    sh(w, "add", "src.ts");
+    expect(scrubStaged(w, ["marzipan"]).rejectedCode).toEqual(["src.ts"]);
+  });
+
+  it("a seeded term in a file NAME is rejected even with clean content", async () => {
+    const { scrubStaged } = await load("lab/scrub.ts");
+    const w = repo();
+    stage(w, "marzipan-notes.ts", "export {};\n");
+    stage(w, "lab/history/marzipan.md", "ok\n");
+    const r = scrubStaged(w, ["marzipan"]);
+    expect(r.rejectedCode.sort()).toEqual(["lab/history/marzipan.md", "marzipan-notes.ts"]);
+    expect(r.clean).toBe(true);
+    expect(sh(w, "diff", "--cached", "--name-only")).toBe("");
+  });
+
+  it("an added binary file is reverted", async () => {
+    const { scrubStaged } = await load("lab/scrub.ts");
+    const w = repo();
+    stage(w, "blob.dat", Buffer.from([0, 1, 2, 0, 255, 0]));
+    const r = scrubStaged(w, ["marzipan"]);
+    expect(r.rejectedCode).toEqual(["blob.dat"]);
+    expect(existsSync(join(w, "blob.dat"))).toBe(false);
+  });
+
+  it("denylist covers descriptions, locations, questions, notes, triage reasons, onboarding answers and 3-char terms", async () => {
+    const { buildDenylist } = await load("lab/scrub.ts");
+    const dir = join(tmp, "snap2");
+    mkdirSync(dir);
+    const db = openDb(join(dir, "planner.db"));
+    migrate(db);
+    db.prepare("INSERT INTO users (id, google_sub, email, name) VALUES (?,?,?,?)").run("u1", "s", "a@example.com", "Bo");
+    db.prepare('INSERT INTO events (id, user_id, source, external_id, title, "start", "end", description, location) VALUES (?,?,?,?,?,?,?,?,?)').run("e1", "u1", "g", "x", "t", "2026-01-01", "2026-01-02", "Quasar Briefing", "Room Wombat");
+    db.prepare("INSERT INTO questions (id, user_id, kind, ref_type, ref_id, prompt) VALUES (?,?,?,?,?,?)").run("q1", "u1", "other", "todo", "t", "Is Pangolin Day free?");
+    db.prepare("INSERT INTO plan_notes (id, user_id, ref, kind, note) VALUES (?,?,?,?,?)").run("n1", "u1", "r", "triage", "Skipped Narwhal Sync");
+    db.prepare("INSERT INTO event_triage (user_id, event_id, class, reason, content_hash) VALUES (?,?,?,?,?)").run("u1", "e1", "noise", "Axolotl standup", "h");
+    db.prepare("INSERT INTO onboarding_profile (user_id, answers) VALUES (?,?)").run("u1", JSON.stringify({ school: "Zzyzx Academy", n: [{ x: "Kiwi" }] }));
+    db.close();
+    const list = buildDenylist(dir) as string[];
+    for (const t of ["quasar briefing", "room wombat", "is pangolin day free?", "skipped narwhal sync", "axolotl standup", "zzyzx academy", "kiwi"]) expect(list).toContain(t);
+  });
+});

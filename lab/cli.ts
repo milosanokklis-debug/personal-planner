@@ -43,10 +43,13 @@ export function labStatus(dir: string, o: { json: boolean }): string {
 
 const findCurrent = (dir: string): string | null => { try { return readFileSync(join(dir, "current"), "utf8").trim() || null; } catch { return null; } };
 
+// Signals only a pid that the run's own status vouches for: same pid, and a heartbeat (30 s cadence) not older than 5 min, so a recycled pid is never hit.
 export async function labStop(dir: string): Promise<{ stopped: boolean; runId?: string }> {
   const id = findUnfinished(dir);
   const pid = Number((() => { try { return readFileSync(join(dir, "lock"), "utf8"); } catch { return ""; } })());
   if (!id || !pid) return { stopped: false };
+  let st; try { st = readStatus(dir, id); } catch { return { stopped: false }; }
+  if (st.pid !== pid || Date.now() - Date.parse(st.heartbeat) > 300_000) return { stopped: false };
   saveState(dir, id, { ...loadState(dir, id), stop_request: true });
   try { process.kill(pid, "SIGTERM"); } catch { return { stopped: false }; }
   return { stopped: true, runId: id };
@@ -94,7 +97,7 @@ const main = async (): Promise<never> => {
       console.log(r.stopped ? `stop requested for ${r.runId}` : "no running lab run");
     } else if (cmd === "run") {
       const ac = new AbortController();
-      for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => ac.abort());
+      for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { if (!ac.signal.aborted) ac.abort(); }) // a second signal must not kill the run mid-cleanup;
       const r = await labRun(process.argv.slice(2), process.env, spawn as Spawner, ac.signal);
       console.log(rest.includes("--foreground") ? `run ${r.runId} finished` : `run ${r.runId} started, pid ${r.pid}, log ${join(labDir(), "runs", r.runId, "lab.log")}`);
     } else {

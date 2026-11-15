@@ -319,3 +319,28 @@ describe("lab paths and snapshot guards", () => {
     expect(existsSync(log)).toBe(false);
   });
 });
+
+describe("review fixes: harness abort", () => {
+  it("an abort signal kills the running scenario process and returns promptly", async () => {
+    const { mkdirSync: mk, mkdtempSync: mt, writeFileSync: wf, chmodSync } = await import("node:fs");
+    const root = mt(join(tmpdir(), "abort-"));
+    try {
+      const { productionCandidate, writeCandidate } = await load("lab/candidate.ts");
+      const { runCandidate } = await load("lab/harness/index.ts");
+      const cand = join(root, "cand");
+      await writeCandidate(cand, productionCandidate());
+      mk(join(root, "wt/node_modules/.bin"), { recursive: true });
+      wf(join(root, "wt/node_modules/.bin/tsx"), "#!/bin/sh\nsleep 30\n");
+      chmodSync(join(root, "wt/node_modules/.bin/tsx"), 0o755);
+      mk(join(root, "sc"));
+      wf(join(root, "sc/db.sqlite"), "");
+      wf(join(root, "sc/scenario.json"), "{}");
+      const ac = new AbortController();
+      setTimeout(() => ac.abort(), 800);
+      const t0 = Date.now();
+      const res = await runCandidate(cand, [{ id: "s1", dir: join(root, "sc") }], { worktree: join(root, "wt"), outDir: join(root, "out"), timeoutMs: 60_000, signal: ac.signal });
+      expect(Date.now() - t0).toBeLessThan(10_000);
+      expect(res[0].status).not.toBe("ok");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }, 30_000);
+});

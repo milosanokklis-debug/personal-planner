@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { precheckCandidate, runBuilder, type CheckRunner } from "./builder";
 import { checkAnchor } from "./calibrate";
 import { productionCandidate, writeCandidate, type Candidate } from "./candidate";
-import { sleep, type LabEvent } from "./claude";
+import { MAX_BACKOFF, RATE, sleep, type LabEvent } from "./claude";
 import { scoreCalendars, type CriticItem, type CriticResult } from "./critic";
 import { commitAndPush, createRunWorktree, git, nextRunId } from "./git";
 import { runCandidate, type RunResult } from "./harness";
@@ -12,7 +12,7 @@ import { labDir } from "./paths";
 import { advancePhase, initialPhaseState } from "./phases";
 import { loadRubric } from "./rubric";
 import { buildScenarios, loadScenarios, type Scenario } from "./scenarios";
-import { buildDenylist, scrubStaged } from "./scrub";
+import { buildDenylist, redactText, scrubStaged } from "./scrub";
 import { gate, type GateRun } from "./score/gate";
 import { metrics, type Metrics } from "./score/metrics";
 import { acquireLock, appendEvent, findUnfinished, loadState, releaseLock, saveState, setCurrent, startHeartbeat, writeLeaderboard, writeStatus, type LeaderboardRow, type RunState, type RunStatus } from "./state";
@@ -25,14 +25,12 @@ export type LabOpts = {
 export type LabResult = { runId: string; state: "done" | "stopped"; reason?: string };
 
 // Quality = critic mean (1-5, normalised to 0-1) and metrics score by these weights. rubric.md has no field for them yet.
-const W_CRITIC = 0.6, W_METRICS = 0.4, EPSILON = 0.01, MAX_BACKOFF = 30 * 60_000;
-const LIMITED = /rate.?limit|usage limit|hit your limit|\b429\b|overloaded/i;
+const W_CRITIC = 0.6, W_METRICS = 0.4, EPSILON = 0.01;
 class Aborted extends Error {}
 type Cell = { gate: { pass: boolean; reasons: string[] }; m: Metrics | null; cost: number };
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const key = (c: string, s: string) => `${c}|${s}`;
-const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const toCell = (r: RunResult): Cell => {
   const cost = Object.values((r.usage ?? {}) as Record<string, { cost_usd?: number }>).reduce((s, u) => s + (u.cost_usd ?? 0), 0);
@@ -57,13 +55,12 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
   const stepTo = (name: string) => { step = name; ev({ step: name }); flush(); };
   const onEvent = (e: LabEvent) => { st.cost.overhead += e.cost_usd; ev({ ...e, ...(e.rate_limited ? { event: "backoff" } : {}) }); };
   const revert = () => { git(["reset", "--hard", "HEAD"], { cwd: wt }); git(["clean", "-fd"], { cwd: wt }); };
-  const claude = { bin: undefined as string | undefined, extraEnv: o.claudeEnv, onEvent };
+  const claude = { extraEnv: o.claudeEnv, onEvent };
 
   try {
     const scDir = join(lab, "scenarios");
     if (!existsSync(join(scDir, "index.json"))) await buildScenarios({ snapshotDb: join(lab, "snapshot", "planner.db"), outDir: scDir });
     const denylist = buildDenylist(join(lab, "snapshot"));
-    const redact = (t: string) => denylist.reduce((s, term) => s.replace(new RegExp(esc(term), "gi"), "[redacted]"), t);
 
     const resume = o.newRun ? null : findUnfinished(lab);
     if (resume) {
@@ -71,6 +68,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       st = loadState(lab, id);
       if (st.rubric_hash !== rubric.hash) throw new Error(`the rubric changed since run ${id} started; start a new run`);
       wt = join(lab, "worktrees", id);
+      revert(); // a killed run may have left half-written files after its last commit
     } else {
       id = nextRunId(o.checkout, lab, new Date().toISOString().slice(0, 10), { origin: o.remote ?? "origin" });
       const w = createRunWorktree(o.checkout, lab, id);
@@ -84,14 +82,14 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
     stopHb = startHeartbeat(lab, id, snap);
     const rd = join(lab, "runs", id);
     const base = Number(process.env.LAB_BACKOFF_MS) || 60_000;
-    const harness: Harness = o.harness ?? ((dir, scs) => runCandidate(dir, scs, { worktree: wt, outDir: join(dir, "out", scs[0]?.set ?? "none") }));
+    const harness: Harness = o.harness ?? ((dir, scs) => runCandidate(dir, scs, { worktree: wt, outDir: join(dir, "out", scs[0]?.set ?? "none"), signal }));
 
     /** Harness call; rate-limited scenarios are retried after a back-off, never scored. */
     const runH = async (dir: string, scs: Scenario[]): Promise<RunResult[]> => {
       let res = await harness(dir, scs);
       for (let a = 0; ; a++) {
         chk();
-        const bad = res.filter((r) => r.status !== "ok" && LIMITED.test(String(r.error ?? "")));
+        const bad = res.filter((r) => r.status !== "ok" && RATE.test(String(r.error ?? "")));
         if (!bad.length) return res;
         ev({ event: "backoff", agent: "harness", rate_limited: true, attempt: a, scenarios: bad.length });
         if (!(await sleep(Math.min(base * 2 ** a, MAX_BACKOFF), signal))) throw new Aborted("aborted");
@@ -156,13 +154,11 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         chk();
         results[c.id] = rs;
         for (const r of rs) cells.set(key(c.id, r.scenario), toCell(r));
-        const cost = rs.reduce((s, r) => s + (cells.get(key(c.id, r.scenario))?.cost ?? 0), 0);
+        const cost = rs.reduce((s, r) => s + cells.get(key(c.id, r.scenario))!.cost, 0);
         st.cost.candidate += cost;
         ev({ event: "harness", candidate: c.id, cost_usd: cost, scenarios: rs.length });
       }
-      stepTo("gate");
       for (const s of tuning) for (const c of cands) if (!cells.has(key(c.id, s.id))) cells.set(key(c.id, s.id), { gate: { pass: false, reasons: ["no result"] }, m: null, cost: 0 });
-      stepTo("metrics");
 
       stepTo("critic");
       const crit = new Map<string, CriticResult>();
@@ -283,7 +279,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       if (improved) {
         st.tuning = tuning.map((s) => ({
           scenario: { id: s.id, set: s.set }, candidateId: winner.c.id, metrics: cells.get(key(winner.c.id, s.id))?.m ?? null,
-          defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redact(d.text) })),
+          defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redactText(denylist, d.text) })),
         }));
       }
       st.round = n;

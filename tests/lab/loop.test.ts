@@ -488,3 +488,41 @@ describe("AC-8.6 promote", () => {
     expect(gh.calls.flat().some((a) => /^(--force|-f)$/.test(a))).toBe(false);
   });
 });
+
+describe("review fixes", () => {
+  it("promote throws when the scrub rejected code, instead of silently dropping it", async () => {
+    reply([cand("code tweak", true)]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    const w = wt(r.runId);
+    writeFileSync(join(w, "src/probe.ts"), `export const x = "${T.title}";\n`);
+    sh(w, "add", "-A"); sh(w, "commit", "--amend", "--no-edit"); sh(w, "push", "-f", "origin", "HEAD");
+    const { promote } = await load("lab/promote.ts");
+    const gh = async () => ({ ok: true, output: "https://example.test/pr/9\n" });
+    await expect(promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh })).rejects.toThrow(/personal data/);
+  });
+
+  it("stop does not signal a lock pid that the run status does not vouch for", async () => {
+    const { spawn } = await import("node:child_process");
+    const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},30000)"], { stdio: "ignore" });
+    try {
+      const { labStop } = await load("lab/cli.ts");
+      writeFileSync(join(lab, "lock"), String(child.pid));
+      seedRun("run-x-4", { pid: child.pid! + 1 });
+      expect((await labStop(lab)).stopped).toBe(false);
+      seedRun("run-x-5", { pid: child.pid, heartbeat: new Date(Date.now() - 3_600_000).toISOString() });
+      expect((await labStop(lab)).stopped).toBe(false);
+      expect(child.exitCode).toBe(null);
+      expect(child.signalCode).toBe(null);
+    } finally { child.kill("SIGKILL"); }
+  });
+
+  it("resume reverts leftovers a killed run left in the worktree", async () => {
+    const r = await go({ maxRounds: 1 });
+    const w = wt(r.runId);
+    writeFileSync(join(w, "BEST.md"), "half written\n");
+    writeFileSync(join(w, "stray.txt"), "x\n");
+    await go({ maxRounds: 1 }); // resumes the unfinished run; the round limit ends it at once
+    expect(existsSync(join(w, "stray.txt"))).toBe(false);
+    expect(readFileSync(join(w, "BEST.md"), "utf8")).not.toBe("half written\n");
+  });
+});

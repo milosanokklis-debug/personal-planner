@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { assertId } from "./paths";
 import { cleanGitEnv, git } from "./git";
-import { buildDenylist, scrubStaged } from "./scrub";
+import { buildDenylist, redactText, scrubStaged } from "./scrub";
 
 export type Gh = (cmd: string[], cwd: string) => Promise<{ ok: boolean; output: string }>;
 const exec = promisify(execFile);
@@ -31,11 +31,13 @@ export async function promote(o: { checkout: string; labDir: string; runId: stri
   try {
     for (const [st, f] of changes) git(st === "D" ? ["rm", "-q", "--", f] : ["checkout", commit, "--", f], { cwd: wt });
     git(["add", "-A"], { cwd: wt });
-    if (!scrubStaged(wt, buildDenylist(join(o.labDir, "snapshot"))).clean) throw new Error("personal data remains in the diff after scrub; not promoting");
+    const denylist = buildDenylist(join(o.labDir, "snapshot"));
+    const sc = scrubStaged(wt, denylist);
+    if (!sc.clean || sc.rejectedCode.length) throw new Error(`personal data in the diff (${sc.rejectedCode.join(", ") || "remains after scrub"}); not promoting`);
     const title = `Lab ${runId} round ${round}: tuned planner`;
     git(["commit", "-m", title], { cwd: wt });
     git(["push", "-u", "origin", branch], { cwd: wt });
-    const body = `Promoted from lab run ${runId}, round ${round}.\n\nFiles:\n${changes.map(([, f]) => `- ${f}`).join("\n")}\n`;
+    const body = `Promoted from lab run ${runId}, round ${round}.\n\nFiles:\n${changes.map(([, f]) => `- ${redactText(denylist, f)}`).join("\n")}\n`;
     const r = await gh(["gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body], wt);
     if (!r.ok) throw new Error(`gh pr create failed: ${r.output.slice(0, 300)}`);
     return { branch, url: r.output.trim() };

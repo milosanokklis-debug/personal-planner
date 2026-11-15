@@ -7,7 +7,7 @@ import { readCandidate } from "../candidate";
 import { assertId, scenariosDir } from "../paths";
 import type { Scenario } from "../scenarios";
 
-export type RunOpts = { worktree: string; outDir: string; env?: NodeJS.ProcessEnv; concurrency?: number; timeoutMs?: number };
+export type RunOpts = { worktree: string; outDir: string; env?: NodeJS.ProcessEnv; concurrency?: number; timeoutMs?: number; signal?: AbortSignal };
 export type RunResult = { scenario: string; status: "ok" | "skipped" | "error" | "timeout"; [k: string]: unknown };
 
 const fail = (scenario: string, status: "error" | "timeout", error: string): RunResult => ({
@@ -46,6 +46,7 @@ export async function runCandidate(candidateDir: string, scenarios: Scenario[], 
       // Id is unsafe as a path segment: record the error without building any path from it or writing a result file.
       return fail(String(s.id), "error", (e as Error).message);
     }
+    if (o.signal?.aborted) return fail(s.id, "error", "aborted");
     const out = join(o.outDir, s.id);
     mkdirSync(out, { recursive: true });
     const tmp = mkdtempSync(join(tmpdir(), "lab-run-"));
@@ -67,8 +68,10 @@ export async function runCandidate(candidateDir: string, scenarios: Scenario[], 
           status = "timeout";
           killTree(p.pid!);
         }, timeoutMs);
-        p.on("close", (code) => { clearTimeout(timer); if (status !== "timeout") error = `exit ${code}: ${stderr.trim()}`; done(); });
-        p.on("error", (e) => { clearTimeout(timer); error = e.message; done(); });
+        const onAbort = () => killTree(p.pid!);
+        o.signal?.addEventListener("abort", onAbort, { once: true });
+        p.on("close", (code) => { clearTimeout(timer); o.signal?.removeEventListener("abort", onAbort); if (status !== "timeout") error = `exit ${code}: ${stderr.trim()}`; done(); });
+        p.on("error", (e) => { clearTimeout(timer); o.signal?.removeEventListener("abort", onAbort); error = e.message; done(); });
       });
       if (status !== "timeout") {
         try { return JSON.parse(readFileSync(resultFile, "utf8")) as RunResult; } catch { /* no result: error below */ }

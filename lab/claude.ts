@@ -9,8 +9,8 @@ export type LabEvent = { agent: string; model: string; cost_usd: number; tokens:
 export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; permissionMode?: string; allowedTools?: string[]; disallowedTools?: string[]; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
 export type LabClaudeResult = { ok: boolean; value: unknown; usage?: { cost_usd: number; tokens: LabEvent["tokens"] }; error?: string; rateLimited: boolean };
 
-const MAX_BACKOFF = 30 * 60_000;
-const RATE = /rate.?limit|usage limit|hit your limit|\b429\b|overloaded/i;
+export const MAX_BACKOFF = 30 * 60_000;
+export const RATE = /rate.?limit|usage limit|hit your limit|\b429\b|overloaded/i;
 type Run = { code: number | null; out: string; err: string; timedOut: boolean; spawnError?: string };
 
 function run(bin: string, args: string[], input: string, o: LabClaudeOpts): Promise<Run> {

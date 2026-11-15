@@ -1,5 +1,5 @@
 // Lab run state: single-holder lock, run/status/events/leaderboard files under <dir>/runs/<id>. Writes are atomic (tmp+rename) except appendEvent.
-import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertId } from "./paths";
 import type { Candidate } from "./candidate";
@@ -46,20 +46,32 @@ const alive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
 };
 
+const ageMs = (file: string): number => { try { return Date.now() - statSync(file).mtimeMs; } catch { return 0; } };
+const create = (file: string, pid: number): boolean => {
+  try { writeFileSync(file, String(pid), { flag: "wx" }); return true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; return false; }
+};
+
 export function acquireLock(dir: string, pid: number): LockResult {
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, "lock");
-  for (let attempt = 0; ; attempt++) {
-    try {
-      writeFileSync(file, String(pid), { flag: "wx" });
-      return { ok: true };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-    }
-    const holder = Number((readText(file) ?? "").trim());
-    if (attempt > 0 || alive(holder)) return { ok: false, holder };
-    unlinkIfExists(file);
+  const file = join(dir, "lock"), guard = `${file}.takeover`;
+  const read = () => Number((readText(file) ?? "").trim());
+  if (create(file, pid)) return { ok: true };
+  const holder = read();
+  // A garbage or empty pid may be a lock mid-write: stale only once it is a few seconds old.
+  const staleNow = (h: number) => (Number.isInteger(h) && h > 0 ? !alive(h) : ageMs(file) > 5000);
+  if (!staleNow(holder)) return { ok: false, holder };
+  // Takeover is serialized by a mkdir guard, so two takers can never both delete and recreate.
+  try { mkdirSync(guard); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    if (ageMs(guard) > 10_000) rmSync(guard, { recursive: true, force: true }); // taker died mid-takeover
+    return { ok: false, holder };
   }
+  try {
+    const now = read();
+    if (readText(file) !== null && !staleNow(now)) return { ok: false, holder: now }; // someone took it over first
+    unlinkIfExists(file);
+    return create(file, pid) ? { ok: true } : { ok: false, holder: read() };
+  } finally { rmSync(guard, { recursive: true, force: true }); }
 }
 
 export function releaseLock(dir: string, pid: number): void {

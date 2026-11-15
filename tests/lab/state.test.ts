@@ -123,3 +123,27 @@ describe("AC-8.1 leaderboard", () => {
     expect(readLeaderboardTop(dir, "r1", 2).map((r: { candidate: string }) => r.candidate)).toEqual(["hi", "mid"]);
   });
 });
+
+describe("review fixes: lock takeover", () => {
+  it("racing takeovers of a stale lock: exactly one wins", async () => {
+    const { spawn } = await import("node:child_process");
+    writeFileSync(join(dir, "lock"), String(deadPid()));
+    const at = Date.now() + 5000;
+    const code = `(async()=>{const {acquireLock}=await import(${JSON.stringify(join(PW, "lab/state.ts"))});while(Date.now()<${at});console.log(JSON.stringify(acquireLock(${JSON.stringify(dir)},process.pid)));await new Promise(r=>setTimeout(r,2500));})()`;
+    const outs = await Promise.all(Array.from({ length: 4 }, () => new Promise<string>((res) => {
+      const c = spawn(join(PW, "node_modules/.bin/tsx"), ["-e", code], { cwd: PW });
+      let o = ""; c.stdout.on("data", (d) => (o += d)); c.on("close", () => res(o));
+    })));
+    expect(outs.filter((o) => o.includes('"ok":true'))).toHaveLength(1);
+  }, 30_000);
+
+  it("a garbage pid is stale only once the lock file is a few seconds old", async () => {
+    const { acquireLock } = await load();
+    const { utimesSync } = await import("node:fs");
+    writeFileSync(join(dir, "lock"), "");
+    expect(acquireLock(dir, process.pid).ok).toBe(false);
+    const old = new Date(Date.now() - 60_000);
+    utimesSync(join(dir, "lock"), old, old);
+    expect(acquireLock(dir, process.pid)).toEqual({ ok: true });
+  });
+});
