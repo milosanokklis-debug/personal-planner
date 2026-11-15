@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { nextRunId } from "./git";
 import { labDir } from "./paths";
-import { findUnfinished, loadState, readLeaderboardTop, readStatus, saveState } from "./state";
+import { acquireLock, findUnfinished, loadState, releaseLock, readLeaderboardTop, readStatus, saveState } from "./state";
 
 const COMMANDS = new Map<string, string>([
   ["scenarios", "build deterministic scenarios from the snapshot"],
@@ -67,6 +67,10 @@ export async function labRun(argv: string[], env: NodeJS.ProcessEnv, spawner: Sp
     const r = await runLab({ checkout, labDir: dir, newRun: values.new, maxRounds: intOpt(values["max-rounds"]), maxHours: intOpt(values["max-hours"]), signal });
     return { runId: r.runId, pid: process.pid };
   }
+  // Probe the lock before spawning; the child takes it itself, so release at once.
+  const lock = acquireLock(dir, process.pid);
+  if (!lock.ok) throw new Error(`lab is already running (lock holder pid ${lock.holder})`);
+  releaseLock(dir, process.pid);
   const runId = (!values.new && findUnfinished(dir)) || nextRunId(checkout, dir, new Date().toISOString().slice(0, 10), { origin: "origin" });
   mkdirSync(join(dir, "runs", runId), { recursive: true });
   const fd = openSync(join(dir, "runs", runId, "lab.log"), "a");

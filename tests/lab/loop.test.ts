@@ -128,7 +128,7 @@ describe("AC-8.2 round pipeline", () => {
     for (const [i, c] of [commits[1], commits[0]].entries()) {
       const fl = files(c);
       expect(fl).toContain(`lab/history/${i + 1}.md`);
-      expect(fl).toContain("BEST.md");
+      expect(fl).toContain("lab/history/BEST.md");
     }
     const h = sh(origin, "show", `lab/${r.runId}:lab/history/1.md`);
     expect(h).toMatch(/\d\.\d/);
@@ -519,11 +519,11 @@ describe("review fixes", () => {
   it("resume reverts leftovers a killed run left in the worktree", async () => {
     const r = await go({ maxRounds: 1 });
     const w = wt(r.runId);
-    writeFileSync(join(w, "BEST.md"), "half written\n");
+    writeFileSync(join(w, "lab/history/BEST.md"), "half written\n");
     writeFileSync(join(w, "stray.txt"), "x\n");
     await go({ maxRounds: 1 }); // resumes the unfinished run; the round limit ends it at once
     expect(existsSync(join(w, "stray.txt"))).toBe(false);
-    expect(readFileSync(join(w, "BEST.md"), "utf8")).not.toBe("half written\n");
+    expect(readFileSync(join(w, "lab/history/BEST.md"), "utf8")).not.toBe("half written\n");
   });
 });
 
@@ -570,7 +570,7 @@ describe("lab loop defects", () => {
   const D3 = async () => {
     const instr = "src/lib/agent/instructions/probe-instr.md";
     reply([{ ...cand("code tweak", true), placement: { floorMin: 4321 }, prompt_changes: [{ file: instr, note: "n" }] }]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n` });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
     return { r, instr };
   };
   const addRound2 = (id: string) => {

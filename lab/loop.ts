@@ -46,14 +46,14 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
   if (!lock.ok) throw new Error(`lab is already running (lock holder pid ${lock.holder})`);
   const t0 = Date.now();
   let id = "", wt = "", step = "setup", rnd = 0, state: string = "running", lastError: string | null = null, stopHb = () => {};
-  let st!: RunState;
+  let S!: RunState;
   const signal = o.signal;
   const chk = () => { if (signal?.aborted) throw new Aborted("aborted"); };
-  const snap = (): RunStatus => ({ state, run_id: id, round: rnd, step, pid, phase: st.phase.phase, cost_so_far: { ...st.cost }, heartbeat: new Date().toISOString(), last_error: lastError, branch: st.branch });
+  const snap = (): RunStatus => ({ state, run_id: id, round: rnd, step, pid, phase: S.phase.phase, cost_so_far: { ...S.cost }, heartbeat: new Date().toISOString(), last_error: lastError, branch: S.branch });
   const flush = () => writeStatus(lab, id, snap());
   const ev = (e: Record<string, unknown>) => appendEvent(lab, id, { round: rnd, ...e });
   const stepTo = (name: string) => { step = name; ev({ step: name }); flush(); };
-  const onEvent = (e: LabEvent) => { st.cost.overhead += e.cost_usd; ev({ ...e, ...(e.rate_limited ? { event: "backoff" } : {}) }); };
+  const onEvent = (e: LabEvent) => { S.cost.overhead += e.cost_usd; ev({ ...e, ...(e.rate_limited ? { event: "backoff" } : {}) }); };
   const revert = () => { git(["reset", "--hard", "HEAD"], { cwd: wt }); git(["clean", "-fd"], { cwd: wt }); };
   const claude = { extraEnv: o.claudeEnv, onEvent };
 
@@ -65,19 +65,19 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
     const resume = o.newRun ? null : findUnfinished(lab);
     if (resume) {
       id = resume;
-      st = loadState(lab, id);
-      if (st.rubric_hash !== rubric.hash) throw new Error(`the rubric changed since run ${id} started; start a new run`);
+      S = loadState(lab, id);
+      if (S.rubric_hash !== rubric.hash) throw new Error(`the rubric changed since run ${id} started; start a new run`);
       wt = join(lab, "worktrees", id);
       revert(); // a killed run may have left half-written files after its last commit
     } else {
       id = nextRunId(o.checkout, lab, new Date().toISOString().slice(0, 10), { origin: o.remote ?? "origin" });
       const w = createRunWorktree(o.checkout, lab, id);
       wt = w.path;
-      st = { run_id: id, branch: w.branch, rubric_hash: rubric.hash, round: 0, phase: initialPhaseState(), best: null, reliableStreak: 0, cost: { candidate: 0, overhead: 0 }, started_at: new Date().toISOString(), stop_request: false };
+      S = { run_id: id, branch: w.branch, rubric_hash: rubric.hash, round: 0, phase: initialPhaseState(), best: null, reliableStreak: 0, cost: { candidate: 0, overhead: 0 }, started_at: new Date().toISOString(), stop_request: false };
     }
-    saveState(lab, id, st);
+    saveState(lab, id, S);
     setCurrent(lab, id);
-    rnd = st.round;
+    rnd = S.round;
     flush();
     stopHb = startHeartbeat(lab, id, snap);
     const rd = join(lab, "runs", id);
@@ -99,6 +99,8 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
     };
 
     const round = async (): Promise<void> => {
+      const st: RunState = structuredClone(S); // the round works on a copy; S only changes once the round is committed
+      st.cost = S.cost;
       const n = st.round + 1;
       rnd = n;
       const phase = st.phase.phase;
@@ -204,8 +206,6 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         round: n, candidate: x.c.id, quality: Number(x.quality.toFixed(4)), metrics: x.ms, critic_mean: x.criticMean, cost_usd: Number(x.cost.toFixed(6)), gate: x.pass ? "pass" : "fail", phase, best: false,
       })), ...dropped.map((p) => ({ round: n, candidate: p.candidate.id, quality: 0, metrics: {}, critic_mean: null, cost_usd: 0, gate: "rejected", phase, best: false }))];
       const board = [...prior, ...rows].map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round }));
-      stepTo("leaderboard");
-      writeLeaderboard(lab, id, board);
 
       // Held-out: only the round's best candidate, never shown to the builder.
       let barMet = false;
@@ -248,7 +248,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const wp = winner && props.find((p) => p.candidate.id === winner.c.id);
       mkdirSync(join(wt, "lab/history"), { recursive: true });
       writeFileSync(join(wt, `lab/history/${n}.md`), [
-        `# Round ${n}`, "", `Phase: ${phase}. Reliable: ${reliable ? "yes" : "no"}. Held-out bar met: ${barMet ? "yes" : "no"}.`, "",
+        `# Round ${n}`, "", `Phase: ${phase}. Reliable: ${reliable ? "yes" : "no"}.`, "",
         "| candidate | gate | quality | critic mean | measured cost (USD) |", "|---|---|---|---|---|",
         ...sums.map((x) => `| ${x.c.id} | ${x.pass ? "pass" : "fail"} | ${f2(x.quality)} | ${f2(x.criticMean)} | ${x.cost.toFixed(4)} |`), "",
         ...(winner ? [`Winner: ${winner.c.id} (${improved ? "new best" : "not better than the best so far"}).`, "", "Critic score per criterion (tuning scenarios):",
@@ -256,7 +256,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
           : ["No candidate passed the gate this round."]), "",
         `Best so far: ${st.best && st.parent ? `${st.parent.id} (round ${st.best.round}, quality ${f2(st.best.quality)})` : "none"}.`, "",
       ].join("\n"));
-      writeFileSync(join(wt, "BEST.md"), [
+      writeFileSync(join(wt, "lab/history/BEST.md"), [
         "# Best candidate so far", "", `Updated after round ${n}.`, "",
         ...(st.best && st.parent ? [`Candidate: ${st.parent.id}`, `Found in round: ${st.best.round}`, `Quality: ${f2(st.best.quality)}`, `Phase: ${st.parent.phase}`, "", "Why:", st.parent.rationale, "", "Stages and placement:", "```json", JSON.stringify({ stages: st.parent.stages, placement: st.parent.placement, limits: st.parent.limits }, null, 2), "```"] : ["None yet."]), "",
       ].join("\n"));
@@ -268,12 +268,17 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       ev({ event: "scrub", redacted: sc.redacted, rejectedCode: sc.rejectedCode, clean: sc.clean });
       if (sc.clean) {
         stepTo("commit");
+        if (sc.redacted.includes("lab/history/BEST.md")) ev({ event: "best-redacted" });
         const commit = commitAndPush(wt, `lab ${id} round ${n}: ${winner ? winner.c.id : "no winner"}`);
         if (improved && st.best) st.best.commit = commit;
       } else {
         ev({ event: "commit-blocked", reason: "personal data remains after scrub" });
+        if (sc.rejectedCode.includes("lab/history/BEST.md") || improved) ev({ event: "best-stale" });
         revert();
+        st.best = S.best; st.parent = S.parent; // an uncommitted best is not a best
       }
+      stepTo("leaderboard");
+      writeLeaderboard(lab, id, board.map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round })));
 
       st.phase = advancePhase(st.phase, { bestScore: winner?.quality ?? 0, reliable, defects: winner?.defects }, { K: rubric.K, epsilon: EPSILON });
       if (improved) {
@@ -283,7 +288,8 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         }));
       }
       st.round = n;
-      saveState(lab, id, st);
+      Object.assign(S, st);
+      saveState(lab, id, S);
     };
 
     let result: LabResult;
@@ -291,10 +297,10 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       for (;;) {
         chk();
         const stop = (s: LabResult["state"], reason: string) => ({ runId: id, state: s, reason });
-        if (o.maxRounds !== undefined && st.round >= o.maxRounds) { result = stop("stopped", `round limit reached (${o.maxRounds} rounds)`); break; }
+        if (o.maxRounds !== undefined && S.round >= o.maxRounds) { result = stop("stopped", `round limit reached (${o.maxRounds} rounds)`); break; }
         if (o.maxHours !== undefined && Date.now() - t0 >= o.maxHours * 3_600_000) { result = stop("stopped", `time limit reached (${o.maxHours} hours)`); break; }
-        if (st.reliableStreak >= 2) { result = stop("done", "bar met on every held-out scenario in two reliable rounds in a row"); break; }
-        if (st.phase.allPlateaued) { result = stop("done", "all phases plateaued"); break; }
+        if (S.reliableStreak >= 2) { result = stop("done", "bar met on every held-out scenario in two reliable rounds in a row"); break; }
+        if (S.phase.allPlateaued) { result = stop("done", "all phases plateaued"); break; }
         await round();
       }
     } catch (e) {
@@ -304,12 +310,12 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
     }
     state = result.state;
     step = result.state;
-    saveState(lab, id, st);
+    saveState(lab, id, S);
     flush();
     ev({ step: "end", state: result.state, reason: result.reason });
     return result;
   } catch (e) {
-    if (id && st) { state = "error"; lastError = (e as Error).message; try { flush(); } catch { /* ignore */ } }
+    if (id && S) { state = "error"; lastError = (e as Error).message; try { flush(); } catch { /* ignore */ } }
     throw e;
   } finally {
     stopHb();
