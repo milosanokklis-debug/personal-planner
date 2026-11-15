@@ -7,6 +7,7 @@ import {
   str,
   type AgentContext,
   type AgentResult,
+  type StageOpts,
 } from "@/lib/agent/extractor";
 
 const KINDS = ["estimate", "commitment", "email", "other"] as const;
@@ -53,6 +54,6 @@ function parseReview(input: unknown): Review {
 }
 
 /** Review only adds warnings and questions; it never moves blocks. */
-export function runReviewer(context: AgentContext): Promise<AgentResult<Review>> {
-  return runJudgment("reviewer", context, REVIEWER_SCHEMA, parseReview);
+export function runReviewer(context: AgentContext, opts: StageOpts = {}): Promise<AgentResult<Review>> {
+  return runJudgment("reviewer", context, REVIEWER_SCHEMA, parseReview, undefined, opts.model);
 }

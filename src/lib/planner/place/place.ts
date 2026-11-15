@@ -1,11 +1,12 @@
 import { addDays, localDate, parseInstant, subtract, zonedToUtc } from "../slots";
 import type { Interval } from "../slots";
 import {
-  DAY, DEFAULT_FLOOR_MIN, DEFAULT_WEEKLY_MIN, FREE_MIN, LEVELS, MIN, TRAVEL_MIN,
+  DAY, LEVELS, MIN,
   dayBounds, freeAfterMin, freeMinutesOn, instant, isTaskProject, localDays, lowFreeDays, projectFactor, routineWindow, sortCuts, splitChunks,
   tzOf, weekFraction,
 } from "./overflow";
 import type { Level } from "./overflow";
+import { placementConfig } from "./config";
 import { mergeTaskBlocks } from "./merge";
 import type {
   BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
@@ -21,7 +22,8 @@ type Run = { board: Board; warnings: PlaceWarning[]; routineMin: Record<string, 
 type Pred = (start: number) => boolean;
 
 const STEP = 5 * MIN;
-const MAX_FREE = 4 * 60 * MIN;
+const cfg = (i: PlaceInput) => placementConfig(i.config);
+const maxFree = (c: Ctx) => cfg(c.input).maxFreeMin * MIN;
 const ceil5 = (t: number) => Math.ceil(t / STEP) * STEP;
 const iso = (t: number) => new Date(t).toISOString();
 const overlaps = (a: Interval, b: Interval) => a[0] < b[1] && b[0] < a[1];
@@ -110,19 +112,20 @@ function buildBase(ctx: Ctx): Base {
 /** Keep flexible items away from fixed/soft ones: 15 min between different places, else bufferMin. */
 function addMargins(ctx: Ctx, board: Board, items: Timed[], warnings: PlaceWarning[]) {
   const buffer = ctx.input.bufferMin;
+  const travel = cfg(ctx.input).travelMin;
   const sorted = [...items].sort((a, b) => a.s - b.s);
   const differentPlaces = (a: Timed, b: Timed) => Boolean(a.location && b.location && a.location !== b.location);
-  const gapNeeded = (a: Timed, b: Timed) => (differentPlaces(a, b) ? TRAVEL_MIN : buffer);
+  const gapNeeded = (a: Timed, b: Timed) => (differentPlaces(a, b) ? travel : buffer);
   sorted.forEach((item, i) => {
     const prev = sorted[i - 1];
     const next = sorted[i + 1];
     const before = prev ? gapNeeded(prev, item) : buffer;
     const after = next ? gapNeeded(item, next) : buffer;
     board.busy.push([item.s - before * MIN, item.e + after * MIN]);
-    if (next && differentPlaces(item, next) && next.s - item.e < TRAVEL_MIN * MIN) {
+    if (next && differentPlaces(item, next) && next.s - item.e < travel * MIN) {
       warnings.push({
         code: "travel-buffer",
-        text: `Less than ${TRAVEL_MIN} min to get from "${item.title}" to "${next.title}"`,
+        text: `Less than ${travel} min to get from "${item.title}" to "${next.title}"`,
         date: localDate(item.e, ctx.tz),
       });
     }
@@ -231,7 +234,7 @@ function buildJobs(ctx: Ctx): Job[] {
   }
   for (const p of input.projects) {
     if (!p.deadline || !isTaskProject(p, ctx.now, ctx.tz)) continue;
-    const est = Math.round((p.weeklyMinMin ?? DEFAULT_WEEKLY_MIN) * 2 * weekFraction(ctx.days.length)) - frozenMin(p.ref);
+    const est = Math.round((p.weeklyMinMin ?? cfg(ctx.input).weeklyMin) * 2 * weekFraction(ctx.days.length)) - frozenMin(p.ref);
     jobs.push({
       ref: p.ref, title: p.title, deadline: parseInstant(p.deadline, ctx.tz, true), deadlineIso: p.deadline,
       est, priority: 3, rank: rank(p.ref, p.area), area: p.area,
@@ -291,7 +294,7 @@ function taskPreds(ctx: Ctx, job: Job): Pred[] {
 
 /** Would adding busy [s, e) leave every local day it touches at or above the floor? Recovery tails count as free time. */
 function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): boolean {
-  const floor = ctx.input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
+  const floor = ctx.input.profile.freeFloorMin ?? cfg(ctx.input).floorMin;
   const busy: Interval[] = [...board.busy, [s, e]];
   for (const date of localDays(s, e, ctx.tz)) {
     const [ds, de] = dayBounds(date, ctx.tz);
@@ -324,9 +327,9 @@ function placeJobs(ctx: Ctx, board: Board, jobs: Job[], level: Level): { missed:
   let freeCut = 0;
   for (const job of jobs) {
     let short = 0;
-    for (const len of splitChunks(job.est)) {
-      const full = freeAfterMin(len);
-      const tail = level >= 1 ? FREE_MIN : full;
+    for (const len of splitChunks(job.est, cfg(ctx.input).chunkMax)) {
+      const full = freeAfterMin(len, cfg(ctx.input).freeMin);
+      const tail = level >= 1 ? cfg(ctx.input).freeMin : full;
       const slot = findTaskSlot(ctx, board, job, len, tail, true);
       if (slot === undefined) {
         short += len;
@@ -353,7 +356,7 @@ function placeProjects(ctx: Ctx, board: Board): ProjectShort {
   const used = new Map<string, Set<string>>();
   for (const part of ["base", "extra"] as const) {
     for (const p of projects) {
-      const weekly = p.weeklyMinMin ?? DEFAULT_WEEKLY_MIN;
+      const weekly = p.weeklyMinMin ?? cfg(ctx.input).weeklyMin;
       short[part][p.ref] = 0;
       for (let w = 0; w * 7 < ctx.days.length; w++) {
         const days = ctx.days.slice(w * 7, w * 7 + 7);
@@ -369,7 +372,7 @@ function placeProjects(ctx: Ctx, board: Board): ProjectShort {
         const key = `${p.ref}:${w}`;
         const spread = used.get(key) ?? new Set<string>();
         used.set(key, spread);
-        for (const len of splitChunks(need)) {
+        for (const len of splitChunks(need, cfg(ctx.input).chunkMax)) {
           const fit = { from: Math.max(ctx.from, at(ctx, days[0], "00:00")), limit: to, len: len * MIN, tail: 0 };
           const notFinals: Pred = (c) => !inPeriod(ctx, localDate(c, ctx.tz), ["finals"]) && floorOk(ctx, board, c, c + len * MIN, false);
           const slot =
@@ -413,7 +416,7 @@ function fillFree(ctx: Ctx, board: Board) {
       const date = localDate(cur, ctx.tz);
       const next = Math.min(e, at(ctx, addDays(date, 1), "00:00"));
       // Split long stretches evenly so no free block is longer than 4 h.
-      const parts = Math.ceil((next - cur) / MAX_FREE);
+      const parts = Math.ceil((next - cur) / maxFree(ctx));
       for (let i = 0, from = cur; i < parts; i++) {
         const to = i === parts - 1 ? next : Math.round((cur + ((next - cur) * (i + 1)) / parts) / STEP) * STEP;
         if (to - from >= STEP) addBlock(board, "free", "Free time", from, to, undefined, from >= at(ctx, date, "17:00") ? "social" : "wellbeing");
@@ -433,11 +436,11 @@ export function fillGaps(input: PlaceInput, blocks: PlacedBlock[]): PlacedBlock[
 }
 
 /** Merge free blocks that touch into one, unless the result would be longer than 4 h (a task's recovery tail takes all the free time after it; short gaps thus join the free block next to them). */
-function mergeFree(blocks: PlacedBlock[]): PlacedBlock[] {
+function mergeFree(blocks: PlacedBlock[], max: number): PlacedBlock[] {
   const out: PlacedBlock[] = [];
   for (const b of [...blocks].sort((x, y) => Date.parse(x.start) - Date.parse(y.start))) {
     const last = out[out.length - 1];
-    if (last && last.category === "free" && b.category === "free" && last.end === b.start && (last.label === "recovery" || Date.parse(b.end) - Date.parse(last.start) <= MAX_FREE)) out[out.length - 1] = { ...last, end: b.end };
+    if (last && last.category === "free" && b.category === "free" && last.end === b.start && (last.label === "recovery" || Date.parse(b.end) - Date.parse(last.start) <= max)) out[out.length - 1] = { ...last, end: b.end };
     else out.push(b);
   }
   return out;
@@ -458,7 +461,7 @@ function absorbableGaps(ctx: Ctx, blocks: PlacedBlock[]): PlacedBlock[] {
 }
 
 function floorWarnings(ctx: Ctx, blocks: PlacedBlock[]): PlaceWarning[] {
-  const floor = ctx.input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
+  const floor = ctx.input.profile.freeFloorMin ?? cfg(ctx.input).floorMin;
   return lowFreeDays(blocks, ctx.days, ctx.tz, floor, ctx.from, ctx.end)
     .map(({ date, free }) => ({ code: "below-free-floor", text: `${date}: ${free} min of free time, below the ${floor} min floor`, date }));
 }
@@ -528,7 +531,7 @@ export function place(input: PlaceInput): PlaceResult {
   run.board.blocks = merged.blocks;
   run.board.busy = merged.busy;
   fillFree(ctx, run.board);
-  run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)]);
+  run.board.blocks = mergeFree([...run.board.blocks, ...absorbableGaps(ctx, run.board.blocks)], maxFree(ctx));
   warnings.push(...floorWarnings(ctx, run.board.blocks));
   const sorted = sortCuts(cuts);
   const softNeedsAnswer = [...base.softAsk, ...(atRisk.length > 0 || sorted.some((c) => c.stage !== "free") ? base.softPlaced : [])];

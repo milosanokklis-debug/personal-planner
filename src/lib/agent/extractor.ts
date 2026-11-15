@@ -1,8 +1,13 @@
-import { arr, claudeBin, obj, envelopeValue, isolationArgs, spawnClaude } from "@/lib/agent/cli";
+import { arr, claudeBin, obj, envelopeValue, isolationArgs, spawnClaude, type Usage } from "@/lib/agent/cli";
 import { loadInstruction, type InstructionName } from "@/lib/agent/instructions";
 
 export type AgentContext = { now: string; [k: string]: unknown };
-export type AgentResult<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
+export type AgentResult<T = unknown> = { ok: true; data: T; usage?: Usage } | { ok: false; error: string; usage?: Usage };
+/** usage is non-enumerable so result shapes compared with toEqual (and JSON) stay as before; read it as r.usage. */
+const withUsage = <R extends object>(r: R, usage?: Usage): R => (usage ? Object.defineProperty(r, "usage", { value: usage }) : r);
+export type StageModel = "haiku" | "sonnet" | "opus";
+export type StageOpts = { model?: StageModel };
+export type ExtractorOpts = StageOpts & { limits?: { events?: number; emails?: number } };
 
 const MAXS = 500;
 
@@ -156,13 +161,14 @@ export async function runJudgment<T>(
   schema: Record<string, unknown>,
   parse: (v: unknown) => T,
   timeoutMs = 240000,
+  model: StageModel = "sonnet",
 ): Promise<AgentResult<T>> {
   try {
     const ins = await loadInstruction(name);
     if (!ins.ok) return { ok: false, error: ins.error };
     const args = [
       "-p", ins.text,
-      "--model", "sonnet",
+      "--model", model,
       "--output-format", "json",
       "--tools", "",
       ...isolationArgs(),
@@ -170,18 +176,20 @@ export async function runJudgment<T>(
     ];
     const r = await spawnClaude(claudeBin(), args, JSON.stringify(context), timeoutMs);
     if (!r.ok) return { ok: false, error: r.error };
-    const v = envelopeValue(r.stdout);
-    if (!v.ok) return { ok: false, error: v.error };
+    const v = envelopeValue(r.stdout, model);
+    if (!v.ok) return withUsage({ ok: false, error: v.error }, v.usage);
     try {
-      return { ok: true, data: parse(v.value) };
+      return withUsage({ ok: true, data: parse(v.value) }, v.usage);
     } catch (e) {
-      return { ok: false, error: `invalid ${name} output: ${e instanceof Error ? e.message : String(e)}` };
+      return withUsage({ ok: false, error: `invalid ${name} output: ${e instanceof Error ? e.message : String(e)}` }, v.usage);
     }
   } catch (e) {
     return { ok: false, error: `${name} failed: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
 
-export function runExtractor(context: AgentContext): Promise<AgentResult<Extraction>> {
-  return runJudgment("extractor", context, EXTRACTOR_SCHEMA, parseExtraction);
+export function runExtractor(context: AgentContext, opts: ExtractorOpts = {}): Promise<AgentResult<Extraction>> {
+  const { events, emails } = opts.limits ?? {};
+  const cap = (k: string, n?: number) => (n !== undefined && Array.isArray(context[k]) ? { [k]: (context[k] as unknown[]).slice(0, n) } : {});
+  return runJudgment("extractor", { ...context, ...cap("events", events), ...cap("emails", emails) }, EXTRACTOR_SCHEMA, parseExtraction, undefined, opts.model);
 }

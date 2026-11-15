@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { writePlannedSessions } from "@/lib/integrations";
-import { runExtractor, type Extraction } from "@/lib/agent/extractor";
+import { runExtractor, type Extraction, type StageModel } from "@/lib/agent/extractor";
+import type { Usage } from "@/lib/agent/cli";
 import { runReviewer } from "@/lib/agent/reviewer";
 import type { Db } from "@/lib/db";
 import { listContextMemories } from "@/lib/memory";
@@ -12,11 +13,20 @@ import { type ConflictRun, decide, hideConflictingEvents, newConflictRun, clean 
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
-import { fillGaps, place, validate, type PlaceInput, type SessionCategory, type Violation } from "./place";
+import { placementConfig } from "./place/config";
+import { fillGaps, place, validate, type PlacementConfig, type PlaceInput, type SessionCategory, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
-export type PlanOptions = { /** Local dates "YYYY-MM-DD": replan (write) only these days, e.g. after a question is answered. */ days?: string[] };
+type Stage = { enabled: boolean; model?: StageModel };
+export type PlanOptions = {
+  /** Local dates "YYYY-MM-DD": replan (write) only these days, e.g. after a question is answered. */ days?: string[];
+  /** Plan without writing sessions; the placed rows come back as `planned`. */ dryRun?: boolean;
+  stages?: { extractor?: Partial<Stage>; reviewer?: Partial<Stage>; conflict?: Partial<Stage> };
+  placement?: Partial<PlacementConfig>;
+  limits?: { events?: number; emails?: number };
+  onUsage?: (stage: "extractor" | "reviewer" | "conflict", usage: Usage) => void;
+};
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const MAX_WARNINGS = 30;
@@ -71,10 +81,14 @@ function markJudged(db: Db, uid: string, emails: { id?: unknown }[]) {
 }
 
 /** Extract: rules first, then the extractor agent; on failure the rule-based fallback. Returns the warning, if any. */
-async function extract(db: Db, uid: string, now: Date): Promise<{ warning: string | null; agent: "ok" | "fallback" }> {
+async function extract(db: Db, uid: string, now: Date, opts: PlanOptions): Promise<{ warning: string | null; agent: "ok" | "fallback" }> {
   applyRules(db, uid, selectForExtraction(db, uid));
   const ectx = buildExtractorContext(db, uid, now.toISOString());
-  const r = await runExtractor({ now: now.toISOString(), ...ectx });
+  const st = opts.stages?.extractor;
+  const r = st?.enabled === false
+    ? ({ ok: false, error: "disabled", usage: undefined } as const)
+    : await runExtractor({ now: now.toISOString(), ...ectx }, { model: st?.model, limits: opts.limits });
+  if (r.usage) opts.onUsage?.("extractor", r.usage);
   if (r.ok) {
     applyExtraction(db, uid, r.data, ectx.events, now);
     createEmailTodos(db, uid, r.data.tasks);
@@ -126,14 +140,31 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   }
 
   const sourceAtStart = sourceHash(db, uid);
-  const ex = await extract(db, uid, now);
+  const ex = await extract(db, uid, now, opts);
   if (ex.warning) warnings.push(ex.warning);
 
-  const run = newConflictRun();
+  const cs = opts.stages?.conflict;
+  const run = newConflictRun({ enabled: cs?.enabled, model: cs?.model, onUsage: (u) => opts.onUsage?.("conflict", u) });
   const hidden = await hideConflictingEvents(db, uid, now, w.planEnd, run);
-  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days, hiddenEventIds: hidden });
+  const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days, hiddenEventIds: hidden, placement: opts.placement });
   const { pv, dropped } = await chooseDrops(db, uid, now, frame.input, run);
   const { result, errors, notes, widened } = pv;
+  // Lab seam: the final inputs and every violation, for scoring dry runs.
+  const lab = () => {
+    const i = pv.input;
+    return {
+      validation: pv.all,
+      inputs: {
+        window: i.window, tz: i.tz,
+        frozen: i.frozen.map(({ ref, title, start, end, category }) => ({ ref, title, start, end, category })),
+        fixed: i.fixed.map(({ ref, title, start, end }) => ({ ref, title, start, end })),
+        routines: i.routines.map(({ ref, kind, windowStart, windowEnd, minMin }) => ({ ref, kind, windowStart, windowEnd, minMin })),
+        tasks: i.tasks.map(({ ref, title, deadline, estimateMin }) => ({ ref, title, due: deadline, estimateMin })),
+        freeFloorMin: i.profile.freeFloorMin ?? placementConfig(i.config).floorMin,
+        chunk: { minMin: placementConfig(i.config).chunkMin, maxMin: placementConfig(i.config).mergedMaxMin },
+      },
+    };
+  };
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
     // Not saved: the plan (no sessions written) and planner_state, so the next run looks again. The weekly copy is undone above.
@@ -141,6 +172,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
     // transaction), and overflow decisions (chooseDrops saves each as it is made).
     return {
       status: "error",
+      ...(opts.dryRun ? lab() : {}),
       summary: { error: `plan failed validation; no plan was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
     };
   }
@@ -151,12 +183,16 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   let review: "ok" | "failed" | "skipped" = "skipped";
   warnings.push(...result.warnings.map((x) => x.text));
   noteOverflow(db, uid, result, dropped, replan);
-  const rv = await runReviewer({
+  const rs = opts.stages?.reviewer;
+  const rv = rs?.enabled === false ? null : await runReviewer({
     now: now.toISOString(), timezone: tz, window: frame.input.window, blocks: result.blocks, warnings: result.warnings,
     at_risk: result.atRisk, periods: db.prepare(`SELECT kind, title, "start", "end" FROM academic_periods WHERE user_id = ? ORDER BY "start"`).all(uid),
     profile: frame.input.profile, memories: listContextMemories(db, uid),
-  });
-  if (rv.ok) {
+  }, { model: rs?.model });
+  if (rv?.usage) opts.onUsage?.("reviewer", rv.usage);
+  if (!rv) {
+    review = "skipped";
+  } else if (rv.ok) {
     review = "ok";
     for (const x of rv.data.warnings) warnings.push(x.date ? `${x.date}: ${x.text}` : x.text);
   } else {
@@ -195,7 +231,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   ({ added, removed } = applied);
   warnings.push(...applied.warnings);
 
-  const written = await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
+  const written = opts.dryRun ? null : await writeSessions(user, ctx, frame.input.window.start, frame.input.window.end);
   if (written) warnings.push(written);
 
   // Synced data arrived mid-run: make the next run look again.
@@ -209,6 +245,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   }
   return {
     status: "ok",
+    ...(opts.dryRun ? { planned: finalBlocks, ...lab() } : {}),
     summary: {
       mode, agent: ex.agent, ...(ex.agent === "fallback" ? { fallback: true } : {}), review, added, removed,
       warnings: warnings.slice(0, MAX_WARNINGS),
@@ -263,7 +300,7 @@ function placeAndValidate(input: PlaceInput) {
   const errors = all.filter(blocking);
   // A routine that cannot fully fit is a warning (the longest feasible part is written), as are errors that are not the planner's to fix.
   const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
-  return { result, errors, notes, widened: [...widened], input: cur };
+  return { result, errors, notes, widened: [...widened], input: cur, all };
 }
 
 /** Passive notes for an overflow decision: no question is ever created. */

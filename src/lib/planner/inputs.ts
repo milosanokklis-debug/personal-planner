@@ -5,6 +5,7 @@ import { estimateRatios } from "@/lib/triage";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
 import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
+import { DEFAULT_PLACEMENT_CONFIG, placementConfig, type PlacementConfig } from "./place/config";
 import { localDate, zonedToUtc } from "./slots";
 import { settledAnswer } from "@/lib/triage/questions";
 import { isAnchorKind } from "./weekly";
@@ -24,9 +25,6 @@ export type PlanFrame = {
 };
 
 const DAY = 86400000;
-const FREEZE_MS = 3 * 3600000;
-const TASK_HORIZON_DAYS = 14;
-const DEFAULT_ESTIMATE_MIN = 30;
 const HM = /^(\d{1,2}):(\d{2})$/;
 
 /** "HH:MM" or "H:MM" to zero-padded "HH:MM"; null if it is not a time. */
@@ -97,11 +95,12 @@ function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; en
     : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
 }
 
-type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string> };
+type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string>; placement?: Partial<PlacementConfig> };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
 export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {
   const { now, boundaries, windowEnd } = o;
+  const pc = placementConfig(o.placement);
   const tz = boundaries.tz;
   const nowMs = now.getTime();
   const windowStart = zonedToUtc(localDate(nowMs, tz), "00:00", tz);
@@ -130,7 +129,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
   }
 
-  const horizon = nowMs + TASK_HORIZON_DAYS * DAY;
+  const horizon = nowMs + pc.taskHorizonDays * DAY;
   const tasks: PlaceTask[] = [];
   const projects: PlaceProject[] = [];
   const dayCount = Math.max(1, Math.round((windowEnd - windowStart) / DAY));
@@ -155,7 +154,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
         tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: "job", kind: "job" });
       }
     } else if (g.kind === "personal" && wizardIds.has(g.id) && g.frequency?.trim().toLowerCase() === "weekly") {
-      const weekly = g.duration_min ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      const weekly = g.duration_min ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? pc.weeklyMin;
       projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) && daysLeft > 0 ? g.deadline : undefined, weeklyMinMin: prorate(weekly) });
     } else if (g.kind === "gym" || (g.frequency && ["personal", "necessity", "other"].includes(g.kind))) {
       const w = prefWindow(g.preferred_times) ?? { start: "06:00", end: "21:00" };
@@ -164,7 +163,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     } else if (g.deadline && daysLeft > 0 && daysLeft <= 14) {
       if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
     } else if (g.deadline || g.frequency || g.kind === "homework") {
-      let weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? 120;
+      let weekly = g.duration_min && g.frequency ? g.duration_min * sessionsPerWeek(g.frequency) : baseWeekly ?? pc.weeklyMin;
       if (g.duration_min && !g.frequency) weekly = Math.min(weekly, g.duration_min); // never more per week than the remaining estimate
       projects.push({ ref, title: g.title, deadline: g.deadline && !Number.isNaN(dl) ? g.deadline : undefined, weeklyMinMin: prorate(weekly), area: g.kind === "homework" ? "school" : undefined });
     }
@@ -199,7 +198,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       priority = Math.max(priority, 2);
     }
     tasks.push({
-      ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min ?? DEFAULT_ESTIMATE_MIN, priority,
+      ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min ?? pc.defaultEstimateMin, priority,
       area: t.area ?? undefined, kind: t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
     });
     todoIds.add(t.id);
@@ -240,7 +239,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const tombstones = db
     .prepare(`SELECT id, title, "start", "end" FROM planned_sessions WHERE user_id = ? AND status = 'skipped' AND locked = 1 AND "end" > ? AND "start" < ? ORDER BY "start", id`)
     .all(userId, startIso, endIso) as { id: string; title: string; start: string; end: string }[];
-  const freezeUntil = nowMs + FREEZE_MS;
+  const freezeUntil = nowMs + pc.freezeMs;
   const replaceable = existing.filter(
     (s) =>
       (s.source === "deterministic" || s.source === "agent") && !s.locked && s.status === "planned" &&
@@ -301,8 +300,8 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
 
   const input: PlaceInput = {
     window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
-    periods, profile: { bestHours: profile.bestHours, freeFloorMin: profile.freeFloorMin }, priorityRank,
-    estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin,
+    periods, profile: { bestHours: profile.bestHours, freeFloorMin: o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin }, priorityRank,
+    estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin, config: pc,
     ...(hasSleep ? {} : { night: { start: boundaries.sleepStart, end: boundaries.sleepEnd } }),
   };
   return { input, existing, replaceable, todoIds };
