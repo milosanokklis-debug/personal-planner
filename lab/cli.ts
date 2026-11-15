@@ -1,6 +1,8 @@
 // Dispatcher for the offline lab: `npm run lab -- <command>`.
 // Every command is a stub until its implementation lands.
 
+import { parseArgs } from "node:util";
+
 const COMMANDS = new Map<string, string>([
   ["snapshot", "capture the planner state as a reusable snapshot"],
   ["run", "start a lab run from a scenario"],
@@ -33,5 +35,21 @@ if (!COMMANDS.has(cmd)) {
   process.exit(1);
 }
 
-console.log(`${cmd}: not implemented yet`);
-process.exit(2);
+const snapshot = async (): Promise<never> => {
+  try {
+    const { values } = parseArgs({ args: process.argv.slice(3), options: { from: { type: "string" }, user: { type: "string" } }, strict: true });
+    const { runSnapshot } = await import("./snapshot");
+    const r = await runSnapshot(values);
+    console.log(`snapshot written for user ${r.userId} (source ${r.source}) -> ${r.path}`);
+    process.exit(0);
+  } catch (e) {
+    console.error(`snapshot: ${(e as Error).message}`);
+    process.exit(1);
+  }
+};
+
+if (cmd === "snapshot") void snapshot();
+else {
+  console.log(`${cmd}: not implemented yet`);
+  process.exit(2);
+}
