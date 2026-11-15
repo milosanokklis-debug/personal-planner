@@ -672,6 +672,11 @@ describe("scrub-blocked rounds are not progress", () => {
     expect(st.round).toBe(2);
     expect(st.reliableStreak).toBe(0);
     expect(st.tuning ?? []).toEqual([]);
+    // Rollback must be complete: optional keys a winner would have set must be absent again.
+    expect(st.parent).toBeUndefined();
+    expect(st.anchor).toBeUndefined();
+    expect(st.best).toBeNull();
+    expect(st.phase).toEqual((await load("lab/phases.ts")).initialPhaseState());
   }, 30_000);
 });
 
