@@ -71,7 +71,7 @@ function findTasksWithoutFree(result: PlaceResult, input: PlaceInput): Violation
 
 function findLowFreeDays(result: PlaceResult, input: PlaceInput): Violation[] {
   const tz = tzOf(input);
-  const floor = input.profile.freeFloorMin ?? DEFAULT_FLOOR_MIN;
+  const floor = input.profile.freeFloorMin ?? input.config?.floorMin ?? DEFAULT_FLOOR_MIN;
   const start = instant(input, input.window.start);
   const end = instant(input, input.window.end);
   const from = Math.max(start, instant(input, input.now));

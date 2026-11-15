@@ -1,9 +1,9 @@
 import { localDate } from "../slots";
 import type { Interval } from "../slots";
+import { placementConfig } from "./config";
 import { MIN, freeAfterMin } from "./overflow";
 import type { PlaceInput, PlacedBlock } from "./types";
 
-const MAX_MERGED_MIN = 180;
 
 const ms = (iso: string) => Date.parse(iso);
 const len = (b: PlacedBlock) => (ms(b.end) - ms(b.start)) / MIN;
@@ -46,7 +46,7 @@ export function mergeTaskBlocks(blocks: PlacedBlock[], input: PlaceInput, tz: st
       const next = tail ? last + 2 : last + 1;
       const n = sorted[next];
       if (!n || !isChunk(n) || keyOf(input, n.ref) !== key || localDate(ms(n.start), tz) !== day) break;
-      if (ms(n.start) !== ms(tail ? tail.end : sorted[last].end) || total + len(n) > MAX_MERGED_MIN) break;
+      if (ms(n.start) !== ms(tail ? tail.end : sorted[last].end) || total + len(n) > placementConfig(input.config).mergedMaxMin) break;
       group.push(next);
       total += len(n);
       last = next;
@@ -59,7 +59,7 @@ export function mergeTaskBlocks(blocks: PlacedBlock[], input: PlaceInput, tz: st
     out.push({ ...first, title, end: new Date(end).toISOString(), items, blockKey: key });
     let newEnd = end;
     if (lastTail) {
-      newEnd = group.length === 1 ? ms(lastTail.end) : Math.min(end + freeAfterMin(total) * MIN, ms(lastTail.end));
+      newEnd = group.length === 1 ? ms(lastTail.end) : Math.min(end + freeAfterMin(total, placementConfig(input.config).freeMin) * MIN, ms(lastTail.end));
       out.push({ ...lastTail, start: new Date(end).toISOString(), end: new Date(newEnd).toISOString() });
     }
     const oldEnd = lastTail ? ms(lastTail.end) : ms(sorted[last].end);

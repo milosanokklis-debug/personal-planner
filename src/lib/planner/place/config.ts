@@ -1,0 +1,12 @@
+/** Every tunable placement number in one place. Defaults are the values the planner has always used. */
+export type PlacementConfig = {
+  travelMin: number; freeMin: number; floorMin: number; weeklyMin: number; chunkMax: number; mergedMaxMin: number;
+  maxFreeMin: number; freezeMs: number; taskHorizonDays: number; defaultEstimateMin: number;
+};
+
+export const DEFAULT_PLACEMENT_CONFIG: PlacementConfig = {
+  travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMax: 90, mergedMaxMin: 180,
+  maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 30,
+};
+
+export const placementConfig = (c?: Partial<PlacementConfig>): PlacementConfig => ({ ...DEFAULT_PLACEMENT_CONFIG, ...c });

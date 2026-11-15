@@ -1,14 +1,11 @@
+import { DEFAULT_PLACEMENT_CONFIG } from "./config";
 import { addDays, localDate, parseInstant, zonedToUtc } from "../slots";
 import type { Interval } from "../slots";
 import type { Cut, PlaceInput, PlaceProject, PlacedBlock, Routine } from "./types";
 
 export const MIN = 60_000;
 export const DAY = 86_400_000;
-export const TRAVEL_MIN = 15;
-export const FREE_MIN = 10;
-export const DEFAULT_FLOOR_MIN = 60;
-export const DEFAULT_WEEKLY_MIN = 120;
-export const CHUNK_MAX = 90;
+export const { travelMin: TRAVEL_MIN, freeMin: FREE_MIN, floorMin: DEFAULT_FLOOR_MIN, weeklyMin: DEFAULT_WEEKLY_MIN, chunkMax: CHUNK_MAX } = DEFAULT_PLACEMENT_CONFIG;
 export const DEFAULT_TZ = "America/New_York";
 
 export const tzOf = (input: PlaceInput): string => input.tz ?? DEFAULT_TZ;
@@ -60,14 +57,14 @@ export type Level = 0 | 1 | 2;
 export const LEVELS: Level[] = [0, 1, 2];
 
 /** Free block after a task chunk: 15 min per hour, rounded up to 5, at least 10. */
-export function freeAfterMin(chunkMin: number): number {
-  return Math.max(FREE_MIN, Math.ceil(chunkMin / 4 / 5) * 5);
+export function freeAfterMin(chunkMin: number, freeMin = FREE_MIN): number {
+  return Math.max(freeMin, Math.ceil(chunkMin / 4 / 5) * 5);
 }
 
 /** Split minutes into near-equal chunks of 45-90 min in 5 min steps (a total under 45 stays one chunk). */
-export function splitChunks(total: number): number[] {
+export function splitChunks(total: number, chunkMax = CHUNK_MAX): number[] {
   if (!Number.isFinite(total) || total <= 0) return [];
-  const n = Math.ceil(total / CHUNK_MAX);
+  const n = Math.ceil(total / chunkMax);
   const base = Math.floor(total / n / 5) * 5;
   const sizes = Array<number>(n).fill(base);
   let rest = total - base * n;

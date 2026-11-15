@@ -1,4 +1,5 @@
-import { runJudgment } from "@/lib/agent/extractor";
+import { runJudgment, type StageModel } from "@/lib/agent/extractor";
+import type { Usage } from "@/lib/agent/cli";
 import type { Db } from "@/lib/db";
 import { clearStaleNotes, upsertNote } from "../notes";
 
@@ -11,8 +12,8 @@ const MAX_MODEL_CALLS = 3;
 
 /** Per-run model budget: after the first failure or timeout, or MAX_MODEL_CALLS calls, the rule decides for the rest of the run. */
 export type Decision = { choice: string; reason: string };
-export type ConflictRun = { calls: number; off: boolean };
-export const newConflictRun = (): ConflictRun => ({ calls: 0, off: false });
+export type ConflictRun = { calls: number; off: boolean; enabled?: boolean; model?: StageModel; onUsage?: (u: Usage) => void };
+export const newConflictRun = (o: Pick<ConflictRun, "enabled" | "model" | "onUsage"> = {}): ConflictRun => ({ calls: 0, off: o.enabled === false, ...o });
 
 /** One line, no control characters: safe to store in a note or decision. */
 export const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
@@ -41,7 +42,8 @@ export async function decide(
       const o = v as { choice?: unknown; reason?: unknown };
       if (typeof o?.choice !== "string" || !ids.includes(o.choice)) throw new Error("choice is not one of the offered options");
       return { choice: o.choice, reason: clean(String(o.reason ?? "")).slice(0, MAX_REASON) };
-    }, MODEL_TIMEOUT_MS);
+    }, MODEL_TIMEOUT_MS, run.model);
+    if (r.usage) run.onUsage?.(r.usage);
     if (!r.ok) { run.off = true; return null; }
     if (!accept(r.data.choice)) return null;
     if (defer) defer.push([key, { ...r.data, at: now.toISOString() }]);

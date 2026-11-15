@@ -44,14 +44,16 @@ export function childEnv(bin: string): NodeJS.ProcessEnv {
   const keep = bin === "claude" ? /^(PATH|LANG|TMPDIR)$/ : /^(PATH|LANG|TMPDIR|FAKE_CLAUDE_.*)$/;
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k))) as NodeJS.ProcessEnv;
   const cfg = claudeConfigDir();
-  const home = join(cfg, "home");
   env.CLAUDE_CONFIG_DIR = cfg;
-  env.HOME = home;
+  env.HOME = homeDir();
   return env;
 }
 
+/** Child HOME: PLANNER_CLAUDE_HOME when set (nothing is created in the config dir), else <config>/home. */
+const homeDir = () => (process.env.PLANNER_CLAUDE_HOME ? resolve(process.env.PLANNER_CLAUDE_HOME) : join(claudeConfigDir(), "home"));
+
 function ensureHome(): void {
-  mkdirSync(join(claudeConfigDir(), "home"), { recursive: true, mode: 0o700 });
+  mkdirSync(homeDir(), { recursive: true, mode: 0o700 });
 }
 
 type Spawned = { ok: true; stdout: string } | { ok: false; error: string };
@@ -178,7 +180,22 @@ export async function runClaudeChat(opts: {
 }
 
 /** Unwraps a claude --output-format json envelope to its structured_output or parsed result text. */
-export function envelopeValue(stdout: string): { ok: true; value: unknown } | { ok: false; error: string } {
+export type Usage = { cost_usd: number; input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_creation_tokens: number; model?: string };
+type Unwrapped = { ok: true; value: unknown; usage?: Usage } | { ok: false; error: string; usage?: Usage };
+
+/** Only when the caller names the model: other envelope callers keep their exact result shape. */
+const usageOf = (e: Obj, model?: string): Usage | undefined => {
+  if (!model) return undefined;
+  const u = e.usage as Obj | undefined;
+  if (typeof e.total_cost_usd !== "number" && !u) return undefined;
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  return {
+    cost_usd: n(e.total_cost_usd), input_tokens: n(u?.input_tokens), output_tokens: n(u?.output_tokens),
+    cache_read_tokens: n(u?.cache_read_input_tokens), cache_creation_tokens: n(u?.cache_creation_input_tokens), ...(model ? { model } : {}),
+  };
+};
+
+export function envelopeValue(stdout: string, model?: string): Unwrapped {
   let env: unknown;
   try {
     env = JSON.parse(stdout);
@@ -187,18 +204,19 @@ export function envelopeValue(stdout: string): { ok: true; value: unknown } | { 
   }
   if (typeof env !== "object" || env === null) return { ok: false, error: "claude output was not an object" };
   const e = env as Obj;
+  const usage = usageOf(e, model);
   if (e.is_error === true || (typeof e.subtype === "string" && e.subtype !== "success")) {
-    return { ok: false, error: `claude reported an error: ${typeof e.result === "string" ? e.result : String(e.subtype)}` };
+    return { ok: false, usage, error: `claude reported an error: ${typeof e.result === "string" ? e.result : String(e.subtype)}` };
   }
-  if (e.structured_output !== undefined && e.structured_output !== null) return { ok: true, value: e.structured_output };
-  if (typeof e.result !== "string") return { ok: false, error: "claude output had no result" };
+  if (e.structured_output !== undefined && e.structured_output !== null) return { ok: true, value: e.structured_output, usage };
+  if (typeof e.result !== "string") return { ok: false, usage, error: "claude output had no result" };
   let t = e.result.trim();
   const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/.exec(t);
   if (fence) t = fence[1];
   try {
-    return { ok: true, value: JSON.parse(t) };
+    return { ok: true, value: JSON.parse(t), usage };
   } catch {
-    return { ok: false, error: "claude result was not valid JSON" };
+    return { ok: false, usage, error: "claude result was not valid JSON" };
   }
 }
 

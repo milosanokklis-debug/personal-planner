@@ -1,3 +1,4 @@
+import type { PlacementConfig } from "./config";
 import type { Period } from "../slots";
 
 export type { Period };
@@ -54,6 +55,8 @@ export type PlaceInput = {
   bufferMin: number;
   /** Night bound (local "HH:MM"; start > end wraps midnight). Nothing is placed in it, and no sleep block is made for it. Set only when no sleep routine is stored. */
   night?: { start: string; end: string };
+  /** Tunable placement numbers; defaults apply when absent. */
+  config?: PlacementConfig;
 };
 
 export type PlacedItem = { ref: string; title: string; minutes: number };
