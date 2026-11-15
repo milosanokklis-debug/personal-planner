@@ -1,6 +1,6 @@
 # Best candidate so far
 
-Updated after round 2.
+Updated after round 3.
 
 Candidate: production-A1-9f9dad-A3-0b6cd3
 Found in round: 2
