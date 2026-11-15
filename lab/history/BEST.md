@@ -1,14 +1,14 @@
 # Best candidate so far
 
-Updated after round 4.
+Updated after round 5.
 
-Candidate: production-A1-9f9dad-A3-0b6cd3-A1-294361
-Found in round: 4
-Quality: 0.59
+Candidate: production-A1-9f9dad-A3-0b6cd3-A1-294361-A1-89bd52
+Found in round: 5
+Quality: 0.60
 Phase: A
 
 Why:
-Defect: on shift and long-class days lunch lands at 3:40-5:15pm, 6-8.5 h after breakfast. The plan gives no warning about it and no advice about eating during the shift. The critic flagged this in 10 of 11 tuning scenarios: meals-realistic in weekly-11-09, midweek-11-09, midweek-11-16, weekly-11-23, midweek-11-23, midweek-11-30, weekly-12-07, midweek-12-07, deadline-11-30, stress-a441c018 and stress-dbf7bbd0. Overflow-honesty also says 'no warning mentions the long meal gap' in midweek-11-16, deadline-11-30 and stress-a441c018. Cause: placeAndValidate widens the lunch window to 07:30-18:15. Meals may not overlap fixed blocks (validation treats an overlap as an error). So once a shift covers midday, the only slot left is after it, and nothing tells the user. Fix in place.ts: a new warnMealGaps step runs after placeRoutines. It emits a deterministic 'meal-gap' PlaceWarning for each day where consecutive meals are more than longMealGapMin apart (new PlacementConfig key, default 330) and a fixed or soft commitment of 120 min or more fills the gap. The warning names that commitment, gives the local times, and says to pack a meal or snack to eat during it. Placement itself does not change, so there is no churn or deadline risk. These warnings reach the plan summary and the reviewer input, so the reviewer can build on them. Ordinary days (lunch 12:30, dinner 18:30, about 5.25 h apart) do not trigger it. Added tests/planner/place-meal-gap.test.ts with 5 tests: a shift over lunch gives one warning naming the shift; an ordinary day gives none; an afternoon class at the default threshold gives none; the threshold follows longMealGapMin; and a long gap with no long commitment inside it gives none. No existing test changed. typecheck passes, lint shows 0 errors (107 pre-existing warnings, none in the edited files), and all 35 planner test files pass (417 tests). The other placement values, stages and prompts are the same as the parent.
+Defect: every homework and task block is titled only 'Homework time' or 'Task time' and names no assignment. The critic flagged this under homework-blocks in all 13 tuning scenarios (weekly-11-09, midweek-11-09, midweek-11-16, weekly-11-23, midweek-11-23, midweek-11-30, weekly-12-07, midweek-12-07, deadline-11-30, and the four stress scenarios), and homework-blocks is the lowest criterion at 2.00. Cause: the critic sees only each block's title. mergeTaskBlocks in src/lib/planner/place/merge.ts hard-codes the generic title even though the block's items list already holds the assignment titles. Fix (placement code, deterministic, no model call): a new exported blockTitle(key, items, maxNames) builds titles like 'Homework: SYS-320 Final Project, COR-201 draft (+1 more)'. It lists distinct assignments by ref, in block order. It falls back to the generic title when maxNames is 0 or no item has a name. A new PlacementConfig key, blockTitleItems, sets the limit. Its default is 0, so production behaviour and every existing test that expects 'Homework time'/'Task time' stay as they are; this candidate sets it to 3. Placement times, items and blockKey are unchanged, so deadlines, free time and meals are not affected. Stability: apply.ts matches stored rows by category, title and times, and the new titles are deterministic for the same content. So churn can rise only when a block's assignments actually change, plus a one-time replacement of rows stored under the old generic titles. Added tests/planner/place-block-title.test.ts with 5 tests: generic at 0; distinct names in order with a '+N more' overflow; fallback when names are blank; the default config keeps 'Homework time'; and with blockTitleItems 3 every merged block's title equals its prefix plus its distinct item names, including 'Task: Invoice', with no validate errors. No existing test changed. typecheck passes, lint shows 0 errors (the same 107 warnings as before), and all 36 planner test files pass (422 tests). Stages, prompts and all other placement values are the same as the parent.
 
 Stages and placement:
 ```json
@@ -40,7 +40,8 @@ Stages and placement:
     "taskHorizonDays": 14,
     "defaultEstimateMin": 45,
     "mealGapMin": 90,
-    "longMealGapMin": 330
+    "longMealGapMin": 330,
+    "blockTitleItems": 3
   }
 }
 ```

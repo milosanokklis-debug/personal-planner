@@ -15,6 +15,27 @@ export function keyOf(input: PlaceInput, ref: string | undefined): "homework" | 
 }
 
 /**
+ * Title of a merged task block. With maxNames 0 it is the generic "Homework time" / "Task time".
+ * Otherwise it names the distinct assignments in the block, in order, e.g. "Homework: Essay, Worksheet (+1 more)".
+ */
+export function blockTitle(key: "homework" | "task", items: { ref: string; title: string }[], maxNames: number): string {
+  const generic = key === "homework" ? "Homework time" : "Task time";
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const it of items) {
+    const name = it.title.trim();
+    const id = it.ref || name;
+    if (!name || seen.has(id)) continue;
+    seen.add(id);
+    names.push(name);
+  }
+  if (maxNames <= 0 || names.length === 0) return generic;
+  const shown = names.slice(0, Math.floor(maxNames));
+  const more = names.length - shown.length;
+  return `${key === "homework" ? "Homework" : "Task"}: ${shown.join(", ")}${more > 0 ? ` (+${more} more)` : ""}`;
+}
+
+/**
  * Post-placement pass: task chunks of one local day that touch, or are separated only by their own recovery tail,
  * become one block of at most 180 min with one recovery tail scaled by freeAfterMin(total). Frozen blocks are left alone.
  * Every task block gets `items` and `blockKey`. Returns the new blocks and `busy` with the freed time cut out.
@@ -52,7 +73,7 @@ export function mergeTaskBlocks(blocks: PlacedBlock[], input: PlaceInput, tz: st
       last = next;
     }
     const items = group.map((g) => ({ ref: sorted[g].ref ?? "", title: sorted[g].title, minutes: len(sorted[g]) }));
-    const title = key === "homework" ? "Homework time" : "Task time";
+    const title = blockTitle(key, items, placementConfig(input.config).blockTitleItems);
     const start = ms(first.start);
     const end = start + total * MIN;
     const lastTail = tailOf(last);
