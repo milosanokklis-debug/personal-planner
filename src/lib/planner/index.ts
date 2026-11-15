@@ -13,6 +13,7 @@ import { type ConflictRun, decide, hideConflictingEvents, newConflictRun, clean 
 import { applyPlacement } from "./apply";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
+import { placementConfig } from "./place/config";
 import { fillGaps, place, validate, type PlacementConfig, type PlaceInput, type SessionCategory, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
@@ -148,6 +149,22 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   const frame = buildPlanFrame(db, uid, { now, boundaries, windowEnd: w.planEnd, frozenIds: copied, days, hiddenEventIds: hidden, placement: opts.placement });
   const { pv, dropped } = await chooseDrops(db, uid, now, frame.input, run);
   const { result, errors, notes, widened } = pv;
+  // Lab seam: the final inputs and every violation, for scoring dry runs.
+  const lab = () => {
+    const i = pv.input;
+    return {
+      validation: pv.all,
+      inputs: {
+        window: i.window, tz: i.tz,
+        frozen: i.frozen.map(({ ref, title, start, end, category }) => ({ ref, title, start, end, category })),
+        fixed: i.fixed.map(({ ref, title, start, end }) => ({ ref, title, start, end })),
+        routines: i.routines.map(({ ref, kind, windowStart, windowEnd, minMin }) => ({ ref, kind, windowStart, windowEnd, minMin })),
+        tasks: i.tasks.map(({ ref, title, deadline, estimateMin }) => ({ ref, title, due: deadline, estimateMin })),
+        freeFloorMin: i.profile.freeFloorMin ?? placementConfig(i.config).floorMin,
+        chunk: { minMin: 45, maxMin: placementConfig(i.config).chunkMax },
+      },
+    };
+  };
   if (errors.length) {
     if (weeklyDue) undoWeekly(db, uid, copied, lastWeek);
     // Not saved: the plan (no sessions written) and planner_state, so the next run looks again. The weekly copy is undone above.
@@ -155,6 +172,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
     // transaction), and overflow decisions (chooseDrops saves each as it is made).
     return {
       status: "error",
+      ...(opts.dryRun ? lab() : {}),
       summary: { error: `plan failed validation; no plan was written: ${errors.slice(0, 6).map((v) => v.text).join("; ").slice(0, 300)}`, mode },
     };
   }
@@ -227,7 +245,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
   }
   return {
     status: "ok",
-    ...(opts.dryRun ? { planned: finalBlocks } : {}),
+    ...(opts.dryRun ? { planned: finalBlocks, ...lab() } : {}),
     summary: {
       mode, agent: ex.agent, ...(ex.agent === "fallback" ? { fallback: true } : {}), review, added, removed,
       warnings: warnings.slice(0, MAX_WARNINGS),
@@ -282,7 +300,7 @@ function placeAndValidate(input: PlaceInput) {
   const errors = all.filter(blocking);
   // A routine that cannot fully fit is a warning (the longest feasible part is written), as are errors that are not the planner's to fix.
   const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
-  return { result, errors, notes, widened: [...widened], input: cur };
+  return { result, errors, notes, widened: [...widened], input: cur, all };
 }
 
 /** Passive notes for an overflow decision: no question is ever created. */

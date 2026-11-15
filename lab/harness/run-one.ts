@@ -44,10 +44,9 @@ async function main() {
       onUsage: (stage, u) => { const t = usage[stage]; t.cost_usd += u.cost_usd; t.input_tokens += u.input_tokens; t.output_tokens += u.output_tokens; },
     });
     const sum = (r.summary ?? {}) as { warnings?: string[]; error?: string };
-    const planned = ((r as { planned?: { title: string; start: string; end: string; category: string }[] }).planned ?? []).map(({ title, start, end, category }) => ({ title, start, end, category }));
+    const planned = ((r as { planned?: { ref?: string; title: string; start: string; end: string; category: string }[] }).planned ?? []).map(({ ref, title, start, end, category }) => ({ ...(ref ? { ref } : {}), title, start, end, category }));
     const questions = db.prepare("SELECT kind, ref_type, ref_id, prompt FROM questions WHERE user_id = ? AND status = 'open'").all(user.id);
-    // shortcut: runPlanner does not expose its validate() output; a blocked plan surfaces as status error with the text in warnings.
-    result = { scenario: sc.id, status: r.status, calendar: planned, validation: [], questions, warnings: sum.error ? [sum.error] : (sum.warnings ?? []), wall_ms: Real.now() - started, usage };
+    result = { scenario: sc.id, status: r.status, calendar: planned, validation: (r as { validation?: unknown }).validation ?? [], inputs: (r as { inputs?: unknown }).inputs, questions, warnings: sum.error ? [sum.error] : (sum.warnings ?? []), wall_ms: Real.now() - started, usage };
   } finally {
     db.close();
   }

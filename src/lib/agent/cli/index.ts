@@ -36,6 +36,7 @@ export function isolationArgs(): string[] {
     "--disable-slash-commands",
     "--strict-mcp-config",
     "--mcp-config", JSON.stringify({ mcpServers: {} }),
+    ...(process.env.PLANNER_CLAUDE_NO_PERSIST === "1" ? ["--no-session-persistence"] : []),
   ];
 }
 

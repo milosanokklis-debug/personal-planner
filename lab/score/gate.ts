@@ -13,7 +13,64 @@ export type GateInputs = {
 };
 export type GateRun = { calendar: CalBlock[]; validation: Violation[]; inputs: GateInputs };
 
-// RED stub: always passes.
-export function gate(_run: GateRun): { pass: boolean; reasons: string[] } {
-  return { pass: true, reasons: [] };
+const ms = (s: string) => Date.parse(s);
+const WIDEN_MIN = 120;
+
+/** Local date ("YYYY-MM-DD") and minutes since local midnight of an instant. */
+export function localOf(iso: string, tz = "UTC"): { day: string; min: number } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
+}
+export const hhmm = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+const inWin = (m: number, a: number, b: number) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
+
+const find = (cal: CalBlock[], ref: string | undefined, title: string, category?: string) =>
+  (ref !== undefined ? cal.filter((c) => c.ref === ref) : []).concat(ref !== undefined && cal.some((c) => c.ref === ref) ? [] : cal.filter((c) => c.title === title && (!category || c.category === category)));
+
+export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
+  const { calendar: cal, validation, inputs: inp } = run;
+  const tz = inp.tz ?? "UTC";
+  const reasons: string[] = [];
+  for (const v of validation) if (v.severity === "error" && !(v.code === "overlap" && !v.placed)) reasons.push(`blocking validation error ${v.code}: ${v.text}`);
+
+  const protectedRefs = new Set<string>();
+  const keep = (kind: string, p: { ref?: string; title: string; start: string; end: string; category?: string }) => {
+    if (p.ref) protectedRefs.add(p.ref);
+    const hit = find(cal, p.ref, p.title, p.category);
+    if (!hit.length) reasons.push(`${kind} block "${p.title}" is missing`);
+    else if (!hit.some((h) => ms(h.start) === ms(p.start) && ms(h.end) === ms(p.end))) reasons.push(`${kind} block "${p.title}" was moved or resized`);
+  };
+  inp.frozen.forEach((f) => keep("frozen", f));
+  inp.fixed.forEach((f) => keep("fixed", f));
+
+  const sorted = [...cal].sort((a, b) => ms(a.start) - ms(b.start));
+  for (let i = 0; i < sorted.length; i++)
+    for (let j = i + 1; j < sorted.length && ms(sorted[j].start) < ms(sorted[i].end); j++) {
+      const [a, b] = [sorted[i], sorted[j]];
+      if (a.ref && b.ref && protectedRefs.has(a.ref) && protectedRefs.has(b.ref)) continue;
+      reasons.push(`overlap between "${a.title}" and "${b.title}" at ${b.start}`);
+    }
+
+  for (const r of inp.routines) {
+    const mine = cal.filter((c) => c.ref === r.ref);
+    if (r.kind === "sleep") {
+      const longest = Math.max(0, ...mine.map((c) => (ms(c.end) - ms(c.start)) / 60000));
+      if (!mine.length) reasons.push("sleep block is missing");
+      else if (longest < r.minMin) reasons.push(`sleep block is ${longest} min, below its minimum ${r.minMin}`);
+      continue; // sleep is never widened and a sleep block may run past its window
+    }
+    const a = hhmm(r.windowStart) - WIDEN_MIN, z = hhmm(r.windowEnd) + WIDEN_MIN;
+    const [lo, hi] = [(a + 1440) % 1440, z % 1440];
+    for (const c of mine) {
+      const s = localOf(c.start, tz).min, e = localOf(c.end, tz).min;
+      if (!(inWin(s, lo, hi) && inWin(e, lo, hi))) reasons.push(`routine "${c.title}" is outside its ${r.windowStart}-${r.windowEnd} window beyond ${WIDEN_MIN / 60}h widening`);
+    }
+  }
+
+  const room = (ms(inp.window.end) - ms(inp.window.start)) / 60000;
+  for (const t of inp.tasks) {
+    if (!t.due || (t.estimateMin ?? 0) > (ms(t.due) - ms(inp.window.start)) / 60000 || room <= 0) continue;
+    for (const c of cal.filter((c) => c.ref === t.ref)) if (ms(c.end) > ms(t.due)) reasons.push(`task "${t.title}" ends after its due time ${t.due}`);
+  }
+  return { pass: reasons.length === 0, reasons };
 }

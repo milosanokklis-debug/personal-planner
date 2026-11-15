@@ -59,7 +59,7 @@ export async function runCandidate(candidateDir: string, scenarios: Scenario[], 
       copyFileSync(join(scDir, "db.sqlite"), dbPath);
       const args = ["--no-install", "tsx", "lab/harness/run-one.ts", "--scenario", join(scDir, "scenario.json"), "--manifest", join(cand, "manifest.json"), "--out", resultFile];
       await new Promise<void>((done) => {
-        const env = { ...env0, DATABASE_PATH: dbPath, PLANNER_INSTRUCTIONS_DIR: join(cand, m.instructionsDir) };
+        const env = { ...env0, DATABASE_PATH: dbPath, PLANNER_INSTRUCTIONS_DIR: join(cand, m.instructionsDir), PLANNER_CLAUDE_NO_PERSIST: "1" };
         const p = spawn("npx", args, { cwd: o.worktree, env, detached: true, stdio: ["ignore", "ignore", "pipe"] });
         let stderr = "";
         p.stderr!.on("data", (d: Buffer) => { stderr = (stderr + d).slice(-500); });
