@@ -7,7 +7,7 @@ import {
 } from "./overflow";
 import type { Level } from "./overflow";
 import { placementConfig } from "./config";
-import { mergeTaskBlocks } from "./merge";
+import { keyOf, mergeTaskBlocks } from "./merge";
 import type {
   BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
 } from "./types";
@@ -307,13 +307,52 @@ function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): 
   return true;
 }
 
+/**
+ * Starts right after a placed (not frozen) task chunk of the same homework/task key, at the end of its recovery tail,
+ * where the merged run would stay within mergedMaxMin. A short chunk placed there joins that block instead of
+ * standing alone as a sliver.
+ */
+function joinStarts(ctx: Ctx, board: Board, job: Job, len: number): number[] {
+  const key = keyOf(ctx.input, job.ref);
+  const frozen = new Set(ctx.input.frozen.map((f) => `${f.ref}|${instant(ctx.input, f.start)}|${instant(ctx.input, f.end)}`));
+  const t = (iso: string) => Date.parse(iso);
+  const tasks = board.blocks.filter((b) => b.category === "task" && !frozen.has(`${b.ref}|${t(b.start)}|${t(b.end)}`));
+  const byEnd = new Map<number, PlacedBlock>();
+  for (const b of tasks) byEnd.set(t(b.end), b);
+  const tails = new Map<number, PlacedBlock>();
+  for (const b of board.blocks) if (b.category === "free" && b.label === "recovery") tails.set(t(b.start), b);
+  const max = cfg(ctx.input).mergedMaxMin;
+  const out: number[] = [];
+  for (const b of tasks) {
+    if (keyOf(ctx.input, b.ref) !== key) continue;
+    const tail = tails.get(t(b.end));
+    const start = tail ? t(tail.end) : t(b.end);
+    if (localDate(start, ctx.tz) !== localDate(t(b.start), ctx.tz)) continue;
+    // Length of the run of chunks ending at b (each joined to the previous one through its tail).
+    let run = 0;
+    for (let cur: PlacedBlock | undefined = b; cur; ) {
+      run += (t(cur.end) - t(cur.start)) / MIN;
+      const prevTail = [...tails.values()].find((x) => t(x.end) === t(cur!.start));
+      const prev: PlacedBlock | undefined = byEnd.get(prevTail ? t(prevTail.start) : t(cur.start));
+      cur = prev && prev !== cur && keyOf(ctx.input, prev.ref) === key ? prev : undefined;
+    }
+    if (run + len <= max) out.push(start);
+  }
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+
 function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, tail: number, guarded: boolean): number | undefined {
   const dl = localDate(job.deadline, ctx.tz);
   const wall = new Intl.DateTimeFormat("en-GB", { timeZone: ctx.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(job.deadline));
   const dayBefore = zonedToUtc(addDays(dl, -1), wall, ctx.tz);
+  const joins = len < cfg(ctx.input).chunkMin ? joinStarts(ctx, board, job, len) : [];
   for (const limit of [dayBefore, job.deadline]) {
     for (const ok of taskPreds(ctx, job)) {
       const guard: Pred = (c) => ok(c) && (!guarded || floorOk(ctx, board, c, c + (len + tail) * MIN, true));
+      // A short chunk first tries to join a same-kind block, so homework does not end up in slivers.
+      const free = (c: number) => freeIn(board.busy, c, c + (len + tail) * MIN).some(([s, e]) => s === c && e === c + (len + tail) * MIN);
+      const joined = joins.find((c) => c >= ctx.from && c + len * MIN <= limit && free(c) && guard(c));
+      if (joined !== undefined) return joined;
       const slot = firstFit(ctx, board.busy, { from: ctx.from, limit, len: len * MIN, tail: tail * MIN, ok: guard });
       if (slot !== undefined) return slot;
     }

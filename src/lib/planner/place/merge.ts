@@ -8,7 +8,7 @@ import type { PlaceInput, PlacedBlock } from "./types";
 const ms = (iso: string) => Date.parse(iso);
 const len = (b: PlacedBlock) => (ms(b.end) - ms(b.start)) / MIN;
 
-function keyOf(input: PlaceInput, ref: string | undefined): "homework" | "task" {
+export function keyOf(input: PlaceInput, ref: string | undefined): "homework" | "task" {
   const t = input.tasks.find((x) => x.ref === ref);
   const area = t?.area ?? input.projects.find((p) => p.ref === ref)?.area;
   return area === "school" || t?.kind === "school" || t?.kind === "homework" ? "homework" : "task";
