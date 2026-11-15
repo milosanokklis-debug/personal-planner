@@ -8,7 +8,7 @@ import { migrate, openDb } from "@/lib/db";
 import { addDays, localDate, weekday, zonedToUtc } from "@/lib/planner/slots";
 import { scenariosDir, snapshotDir } from "./paths";
 
-export type Scenario = { id: string; now: string; tz: string; kind: "weekly" | "midweek" | "deadline" | "holiday"; set: "tuning" | "heldout"; /** Set by loadScenarios: the scenario folder. */ dir?: string };
+export type Scenario = { id: string; now: string; tz: string; kind: "weekly" | "midweek" | "deadline" | "holiday" | "stress"; set: "tuning" | "heldout"; /** Set by loadScenarios: the scenario folder. */ dir?: string };
 
 const RULE = "heldout when the first byte of sha256(id) mod 3 == 0, else tuning";
 const MAX_WEEKS = 8;
@@ -16,18 +16,61 @@ const DAY = 86_400_000;
 const monday = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 const set = (id: string): Scenario["set"] => (createHash("sha256").update(id).digest()[0] % 3 === 0 ? "heldout" : "tuning");
 
-export async function buildScenarios(o: { snapshotDb?: string; outDir?: string } = {}): Promise<Scenario[]> {
-  const out = o.outDir ?? scenariosDir();
-  // Migrate a temp copy so older snapshots read and clear cleanly; the snapshot itself stays untouched.
+// Migrate a temp copy so older snapshots read and clear cleanly; the snapshot itself stays untouched.
+function migratedCopy(snapshotDb?: string): { tmp: string; src: string } {
   const tmp = mkdtempSync(join(tmpdir(), "lab-scn-"));
   const src = join(tmp, "planner.db");
-  copyFileSync(o.snapshotDb ?? join(snapshotDir(), "planner.db"), src);
+  copyFileSync(snapshotDb ?? join(snapshotDir(), "planner.db"), src);
   const mdb = openDb(src);
   try {
     migrate(mdb);
   } finally {
     mdb.close();
   }
+  return { tmp, src };
+}
+
+/** Only points in [T-7d, T+28d], T = the snapshot's taken_at; no meta.json means no limit. */
+function windowFn(snapshotDb?: string): (iso: string) => boolean {
+  let taken = NaN;
+  try { taken = Date.parse((JSON.parse(readFileSync(join(snapshotDb ? dirname(snapshotDb) : snapshotDir(), "meta.json"), "utf8")) as { taken_at: string }).taken_at); } catch { /* no meta.json: no range limit */ }
+  return (iso) => Number.isNaN(taken) || (Date.parse(iso) >= taken - 7 * DAY && Date.parse(iso) <= taken + 28 * DAY);
+}
+export const inScenarioWindow = (snapshotDb: string, iso: string): boolean => windowFn(snapshotDb)(iso);
+
+function writeScenarioDir(src: string, dir: string, s: Scenario): void {
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(src, join(dir, "db.sqlite"));
+  const db = new Database(join(dir, "db.sqlite"));
+  try {
+    db.pragma("journal_mode = DELETE");
+    db.exec(`DELETE FROM planned_sessions WHERE source IN ('agent','deterministic'); DELETE FROM planner_state; DELETE FROM plan_notes; DELETE FROM questions WHERE status = 'open'; VACUUM`);
+  } finally {
+    db.close();
+  }
+  writeFileSync(join(dir, "scenario.json"), JSON.stringify(s, null, 2));
+}
+
+/** Builds one critic-suggested tuning scenario dir at `now` (stored as given); index.json is the caller's to update. */
+export async function addStressScenario(o: { snapshotDb: string; outDir: string; now: string }): Promise<Scenario> {
+  const { tmp, src } = migratedCopy(o.snapshotDb);
+  try {
+    const ro = new Database(src, { readonly: true, fileMustExist: true });
+    let tz: string;
+    try { tz = (ro.prepare("SELECT timezone FROM user_settings LIMIT 1").get() as { timezone: string } | undefined)?.timezone ?? "UTC"; } finally { ro.close(); }
+    const id = `stress-${createHash("sha256").update(o.now).digest("hex").slice(0, 8)}`;
+    const dir = join(o.outDir, id);
+    const s: Scenario = { id, now: o.now, tz, kind: "stress", set: "tuning", dir };
+    writeScenarioDir(src, dir, s);
+    return s;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+export async function buildScenarios(o: { snapshotDb?: string; outDir?: string } = {}): Promise<Scenario[]> {
+  const out = o.outDir ?? scenariosDir();
+  const { tmp, src } = migratedCopy(o.snapshotDb);
   const ro = new Database(src, { readonly: true, fileMustExist: true });
   let tz: string, rows: Record<string, string[]>;
   try {
@@ -44,9 +87,7 @@ export async function buildScenarios(o: { snapshotDb?: string; outDir?: string }
   const week = (iso: string) => monday(localDate(Date.parse(iso.length === 10 ? `${iso}T12:00:00Z` : iso), tz));
   const at = (mon: string, offset: number, hm: string) => new Date(zonedToUtc(addDays(mon, offset), hm, tz)).toISOString();
   // Only weeks whose points fall in [T-7d, T+28d]; T is the snapshot's taken_at.
-  let taken = NaN;
-  try { taken = Date.parse((JSON.parse(readFileSync(join(o.snapshotDb ? dirname(o.snapshotDb) : snapshotDir(), "meta.json"), "utf8")) as { taken_at: string }).taken_at); } catch { /* no meta.json: no range limit */ }
-  const inRange = (iso: string) => Number.isNaN(taken) || (Date.parse(iso) >= taken - 7 * DAY && Date.parse(iso) <= taken + 28 * DAY);
+  const inRange = windowFn(o.snapshotDb);
   const weeks = [...new Set(rows.activity.map(week))].sort().filter((m) => inRange(at(m, -1, "18:30")) || inRange(at(m, 2, "09:00"))).slice(-MAX_WEEKS);
   const list: Omit<Scenario, "set">[] = [];
   for (const m of weeks) {
@@ -64,17 +105,7 @@ export async function buildScenarios(o: { snapshotDb?: string; outDir?: string }
   const scenarios = list.map((s) => ({ ...s, set: set(s.id) }));
   rmSync(out, { recursive: true, force: true });
   for (const s of scenarios) {
-    const dir = join(out, s.id);
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(src, join(dir, "db.sqlite"));
-    const db = new Database(join(dir, "db.sqlite"));
-    try {
-      db.pragma("journal_mode = DELETE");
-      db.exec(`DELETE FROM planned_sessions WHERE source IN ('agent','deterministic'); DELETE FROM planner_state; DELETE FROM plan_notes; DELETE FROM questions WHERE status = 'open'; VACUUM`);
-    } finally {
-      db.close();
-    }
-    writeFileSync(join(dir, "scenario.json"), JSON.stringify(s, null, 2));
+    writeScenarioDir(src, join(out, s.id), s);
   }
   writeFileSync(join(out, "index.json"), JSON.stringify({ rule: RULE, scenarios }, null, 2));
   rmSync(tmp, { recursive: true, force: true });

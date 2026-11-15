@@ -13,6 +13,8 @@ export type RunState = {
   reliableStreak: number; cost: { candidate: number; overhead: number }; started_at: string; stop_request: boolean;
   /** Loop memory: the best candidate, the round-1 critic anchor score, redacted tuning data for the builder. */
   parent?: Candidate; anchor?: number; tuning?: unknown[];
+  /** Ids of the tuning scenarios the last committed round used; a different set restarts the reliable streak. */
+  tuningIds?: string[];
 };
 
 export type RunStatus = {

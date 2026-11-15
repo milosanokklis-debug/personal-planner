@@ -1,8 +1,8 @@
 // The lab loop: builder -> harness -> gate -> blind critic -> held-out check -> one scrubbed commit per round, until a stop rule fires.
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { outOfScope, precheckCandidate, runBuilder, type CheckRunner } from "./builder";
-import { checkAnchor } from "./calibrate";
+import { acceptStressScenario, checkAnchor } from "./calibrate";
 import { productionCandidate, writeCandidate, type Candidate } from "./candidate";
 import { MAX_BACKOFF, RATE, sleep, type LabEvent } from "./claude";
 import { scoreCalendars, type CriticItem, type CriticResult } from "./critic";
@@ -11,7 +11,7 @@ import { runCandidate, type RunResult } from "./harness";
 import { labDir } from "./paths";
 import { advancePhase, initialPhaseState } from "./phases";
 import { loadRubric } from "./rubric";
-import { buildScenarios, loadScenarios, type Scenario } from "./scenarios";
+import { addStressScenario, buildScenarios, inScenarioWindow, loadScenarios, type Scenario } from "./scenarios";
 import { buildDenylist, redactText, scrubStaged } from "./scrub";
 import { gate, type GateRun } from "./score/gate";
 import { metrics, type Metrics } from "./score/metrics";
@@ -107,6 +107,8 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const parent = st.parent ?? productionCandidate();
       const all = await loadScenarios(scDir);
       const tuning = all.filter((s) => s.set === "tuning"), held = all.filter((s) => s.set === "heldout");
+      const tuningIds = tuning.map((s) => s.id).sort();
+      if (st.tuningIds && st.tuningIds.join() !== tuningIds.join()) st.reliableStreak = 0; // covers a crash after the index append but before saveState
       const lbFile = join(rd, "leaderboard.json");
       const prior: LeaderboardRow[] = existsSync(lbFile) ? (JSON.parse(readFileSync(lbFile, "utf8")) as LeaderboardRow[]).filter((r) => r.round <= st.round) : []; // rows past state.round are from a crash before saveState
 
@@ -195,6 +197,57 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       await criticFor(tuning, () => cands, n * 1000);
       chk();
 
+      // Stress scenarios: the critic's suggestions on tuning scenarios, kept only if production passes the gate on them. Used from the next round.
+      const snapDb = join(lab, "snapshot", "planner.db");
+      const rejFile = join(rd, "stress-rejected.json");
+      const rejected = new Set<number>(existsSync(rejFile) ? (JSON.parse(readFileSync(rejFile, "utf8")) as number[]) : []);
+      const seen = new Set<number>(all.map((s) => Date.parse(s.now)));
+      let accepted = 0, total = all.filter((s) => s.kind === "stress").length;
+      const stressLog: Record<string, unknown>[] = [];
+      // Every candidate's critic result can repeat the same suggestion: one per distinct (now, description).
+      const sugs = new Map<string, CriticResult["stress_scenarios"][number]>();
+      for (const x of crit.values()) for (const sg of x.stress_scenarios) sugs.set(JSON.stringify([sg.now, sg.description]), sg);
+      for (const sg of sugs.values()) {
+        const ms = sg.now === undefined ? NaN : Date.parse(sg.now);
+        const near = !Number.isNaN(ms) && held.some((h) => Math.abs(Date.parse(h.now) - ms) < 3600_000);
+        const skip = sg.now === undefined ? "no now" : Number.isNaN(ms) ? "unparseable now" : !inScenarioWindow(snapDb, sg.now) ? "outside window" : seen.has(ms) ? "duplicate now" : near ? "within 1h of a held-out now" : rejected.has(ms) ? "rejected before" : null;
+        if (skip || accepted >= 2 || total >= 6) {
+          const reason = skip ?? "cap reached";
+          ev({ event: "stress-skipped", reason });
+          stressLog.push({ ...sg, outcome: `skipped: ${reason}` });
+          continue;
+        }
+        seen.add(ms);
+        const scn = await addStressScenario({ snapshotDb: snapDb, outDir: scDir, now: sg.now! });
+        let ok = false, why = "", harnessErr = false;
+        try {
+          const rs = await runH(join(wd, prod.id), [scn]);
+          chk();
+          harnessErr = !rs[0] || rs[0].status !== "ok";
+          const c = rs[0] ? toCell(rs[0]) : { gate: { pass: false, reasons: ["no result"] }, cost: 0 };
+          st.cost.candidate += c.cost;
+          ({ accept: ok, reason: why } = acceptStressScenario(c.gate));
+        } catch (e) {
+          if (e instanceof Aborted) { rmSync(scn.dir!, { recursive: true, force: true }); throw e; }
+          harnessErr = true;
+          why = `harness error: ${(e as Error).message}`;
+        }
+        if (ok) {
+          const ix = join(scDir, "index.json");
+          const { dir: _d, ...entry } = scn;
+          const cur = JSON.parse(readFileSync(ix, "utf8")) as { scenarios: unknown[] };
+          writeFileSync(`${ix}.tmp`, JSON.stringify({ ...cur, scenarios: [...cur.scenarios, entry] }, null, 2));
+          renameSync(`${ix}.tmp`, ix);
+          accepted++, total++;
+          ev({ event: "stress-accepted", id: scn.id, now: scn.now, reason: why });
+        } else {
+          rmSync(scn.dir!, { recursive: true, force: true });
+          if (!harnessErr) { rejected.add(ms); writeFileSync(rejFile, JSON.stringify([...rejected])); } // harness errors may be transient: retry later
+          ev({ event: "stress-rejected", id: scn.id, now: scn.now, reason: redactText(denylist, why) });
+        }
+        stressLog.push({ ...sg, id: scn.id, outcome: ok ? "accepted" : `rejected: ${why}` });
+      }
+
       const summarize = (c: Candidate, scs: Scenario[]) => {
         const cs = scs.map((s) => cells.get(key(c.id, s.id))!);
         const cr = scs.flatMap((s) => { const x = crit.get(key(c.id, s.id)); return x && x.scores ? [x] : []; });
@@ -209,7 +262,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const winner = sums.slice(1).filter((x) => x.pass).sort((a, b) => b.quality - a.quality || a.cost - b.cost || sums.indexOf(b) - sums.indexOf(a))[0];
 
       // Calibration: the production anchor's critic mean against its round-1 score.
-      const anchorNow = sums[0].criticMean;
+      const anchorNow = summarize(cands[0], tuning.filter((s) => s.kind !== "stress")).criticMean; // stress scenarios would shift the anchor
       if (st.anchor === undefined && anchorNow !== null) st.anchor = anchorNow;
       const reliable = anchorNow !== null && st.anchor !== undefined && checkAnchor(st.anchor, anchorNow, rubric.tolerance).reliable;
       ev({ event: "calibration", anchor: st.anchor, now: anchorNow, reliable });
@@ -247,7 +300,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
           return ok;
         });
       }
-      st.reliableStreak = reliable && barMet ? st.reliableStreak + 1 : 0;
+      st.reliableStreak = reliable && barMet && !accepted ? st.reliableStreak + 1 : 0; // a changed tuning set restarts the streak
       ev({ event: "stop-bar", barMet, reliable, streak: st.reliableStreak });
 
       stepTo("round-files");
@@ -257,6 +310,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const dump = (f: string, v: unknown) => writeFileSync(join(rdir, f), JSON.stringify(v, null, 2));
       dump("proposals.json", b.proposals);
       dump("results.json", { tuning: Object.fromEntries(cands.map((c) => [c.id, results[c.id].filter((r) => tuning.some((s) => s.id === r.scenario))])), heldout: heldOut });
+      dump("stress.json", stressLog);
       dump("critic.json", Object.fromEntries(crit));
       dump("summary.json", { phase, reliable, improved, winner: winner?.c.id ?? null, sums: sums.map(({ defects: _d, ...x }) => x) });
 
@@ -309,6 +363,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         }));
       }
       st.round = n;
+      st.tuningIds = tuningIds;
       Object.assign(S, st);
       saveState(lab, id, S);
     };

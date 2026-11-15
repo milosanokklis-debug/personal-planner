@@ -134,6 +134,10 @@ It ends as `stopped` when `--max-rounds` or `--max-hours` is reached, or when it
 
 To resume, run `npm run lab -- run` again. It continues the unfinished current run. A `done` run is not resumed. Use `--new` to start a fresh one.
 
+## Stress scenarios
+
+After the critic scores the tuning scenarios, its suggested stress scenarios (a `now` inside the snapshot window, taken_at -7 days to +28 days, not equal to an existing `now`) are tried on the production anchor. At most 2 are accepted per round and 6 per run. A suggestion is kept only if production passes the gate on it. Kept ones join `scenarios/index.json` as `tuning` scenarios (never held-out) and count from the next round. Rejected `now` values are remembered and not retried. Events `stress-accepted`, `stress-rejected` and `stress-skipped` carry no description; the description is only in `rounds/<n>/stress.json`, never in `lab/history` or git. Calibration compares the anchor on non-stress scenarios only. Adding stress scenarios changes the tuning set, so quality across rounds is not strictly like for like, and the reliable streak restarts when the set grows.
+
 ## Known limits
 
 - The builder pre-checks (typecheck, lint, vitest) and the harness run with the full environment and no filesystem sandbox. Rely on container isolation.
