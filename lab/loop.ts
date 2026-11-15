@@ -149,6 +149,17 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       }
       const cands: Candidate[] = [prod, ...props.map((p) => p.candidate)];
 
+      // A stage the candidate enabled that fell back or went unreviewed measures the fallback, not the candidate.
+      const stageFailed = (c: Candidate, rs: RunResult[]): boolean => {
+        let failed = false;
+        for (const stage of ["extractor", "reviewer"] as const) {
+          const bad = c.stages[stage].enabled ? rs.flatMap((r) => (r.warnings as string[] | undefined ?? []).filter((w) => w.startsWith(`${stage} unavailable`))) : [];
+          if (!bad.length) continue;
+          ev({ event: "stage-failed", candidate: c.id, stage, scenarios: bad.length, error: redactText(denylist, bad[0]) });
+          failed = true;
+        }
+        return failed;
+      };
       stepTo("harness");
       const cells = new Map<string, Cell>(), results: Record<string, RunResult[]> = {}, degraded = new Set<string>();
       for (const c of cands) {
@@ -159,13 +170,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const cost = rs.reduce((s, r) => s + cells.get(key(c.id, r.scenario))!.cost, 0);
         st.cost.candidate += cost;
         ev({ event: "harness", candidate: c.id, cost_usd: cost, scenarios: rs.length });
-        // A stage the candidate enabled that fell back or went unreviewed measures the fallback, not the candidate.
-        for (const stage of ["extractor", "reviewer"] as const) {
-          const bad = c.stages[stage].enabled ? rs.flatMap((r) => (r.warnings as string[] | undefined ?? []).filter((w) => w.startsWith(`${stage} unavailable`))) : [];
-          if (!bad.length) continue;
-          ev({ event: "stage-failed", candidate: c.id, stage, scenarios: bad.length, error: redactText(denylist, bad[0]) });
-          degraded.add(c.id);
-        }
+        if (stageFailed(c, rs)) degraded.add(c.id);
       }
       for (const c of cands) if (degraded.has(c.id)) for (const s of tuning) { const x = cells.get(key(c.id, s.id)); if (x) x.gate = { pass: false, reasons: ["degraded"] }; }
       for (const s of tuning) for (const c of cands) if (!cells.has(key(c.id, s.id))) cells.set(key(c.id, s.id), { gate: { pass: false, reasons: ["no result"] }, m: null, cost: 0 });
@@ -224,6 +229,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const rs = await runH(join(wd, w.id), held);
         chk();
         results[w.id] = [...results[w.id], ...rs];
+        const heldDegraded = stageFailed(w, rs);
         for (const r of rs) cells.set(key(w.id, r.scenario), toCell(r));
         st.cost.candidate += rs.reduce((s, r) => s + (cells.get(key(w.id, r.scenario))?.cost ?? 0), 0);
         await criticFor(held, () => [w], n * 1000 + 500);
@@ -231,7 +237,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const bar = rubric.bar;
         barMet = held.every((s) => {
           const c = cells.get(key(w.id, s.id))!, x = crit.get(key(w.id, s.id));
-          const ok = (!bar.gatePass || c.gate.pass) && !!c.m && !!x?.scores && (x.mean as number) >= (bar.criticMean ?? 0) && Math.min(...Object.values(x.scores)) >= (bar.criticMin ?? 0) &&
+          const ok = !heldDegraded && (!bar.gatePass || c.gate.pass) && !!c.m && !!x?.scores && (x.mean as number) >= (bar.criticMean ?? 0) && Math.min(...Object.values(x.scores)) >= (bar.criticMin ?? 0) &&
             c.m.score >= (bar.metricsScore ?? 0) && c.m.mealSleepHit >= (bar.mealSleepHit ?? 0) && c.m.freeFloorMet >= (bar.freeFloorMet ?? 0);
           heldOut[s.id] = { gate: c.gate, metrics: c.m, critic: x?.scores ?? null, met: ok };
           return ok;

@@ -64,7 +64,7 @@ export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
 
   // The planner's rule (validate.ts): an overlap fails only when a block was placed by the planner, not fixed, soft or frozen.
   const same = (b: CalBlock, p: { ref?: string; title: string; start: string; end: string }) => (p.ref ? b.ref === p.ref : b.title === p.title) && ms(b.start) === ms(p.start) && ms(b.end) === ms(p.end);
-  const placed = (b: CalBlock) => b.category !== "fixed" && b.category !== "soft" && !inp.frozen.some((f) => same(b, f)) && !inp.fixed.some((f) => same(b, f));
+  const placed = (b: CalBlock) => !inp.frozen.some((f) => same(b, f)) && !inp.fixed.some((f) => same(b, f));
   const sorted = [...cal].sort((a, b) => ms(a.start) - ms(b.start));
   for (let i = 0; i < sorted.length; i++)
     for (let j = i + 1; j < sorted.length && ms(sorted[j].start) < ms(sorted[i].end); j++) {

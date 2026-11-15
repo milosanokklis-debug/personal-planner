@@ -21,8 +21,8 @@ const jsonStrings = (raw: string): string[] => {
 const STOPWORDS = new Set(["sleep", "lunch", "dinner", "breakfast", "meal", "meals", "homework", "meeting", "meetings", "class", "classes", "work", "gym", "study", "exam", "test", "quiz", "call", "email", "emails", "event", "events", "task", "tasks", "project", "free", "break", "home", "shower", "workout", "exercise", "run", "walk", "read", "reading", "lecture", "lab", "review", "appointment", "chores", "errands", "travel", "commute", "personal", "school", "busy", "club", "party", "practice", "session", "office", "hours", "morning", "evening", "night", "today", "tomorrow", "weekly", "daily"]);
 const WORD = /^[\p{L}\p{N}_'-]+$/u;
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// Whole-word, case-insensitive: "pump" must not match "pumpkin".
-const termRe = (t: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(t)}(?![\\p{L}\\p{N}_])`, "iu");
+// Single words match whole-word ("pump" is not "pumpkin"); emails, addresses and multi-word terms match as strict substrings.
+const termRe = (t: string) => new RegExp(WORD.test(t) ? `(?<![\\p{L}\\p{N}_])${esc(t)}(?![\\p{L}\\p{N}_])` : esc(t), "iu");
 const found = (denylist: string[], res: RegExp[], text: string): string[] => {
   const l = text.toLowerCase();
   return denylist.filter((t, i) => l.includes(t) && res[i].test(text));
@@ -60,10 +60,13 @@ export function buildDenylist(snapshot: string, o: { base?: { cwd: string; ref: 
       writeFileSync(join(dir, "words"), words.join("\n"));
       const out = execFileSync("git", ["grep", "-I", "-h", "-o", "-i", "-w", "-F", "-f", join(dir, "words"), o.base.ref], { cwd: o.base.cwd, env: cleanGitEnv(), encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] });
       for (const w of out.split("\n")) common.add(w.toLowerCase());
-    } catch { /* exit 1: no word occurs in the tree */ } finally { rmSync(dir, { recursive: true, force: true }); }
+    } catch (e) {
+      // Exit 1 = no word occurs in the tree. Any other failure: keep the full denylist (nothing filtered from base), the strict side.
+      if ((e as { status?: number }).status !== 1) common.clear(), words.forEach((w) => STOPWORDS.has(w) && common.add(w));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  // A short term with no letter at all ("09:30", "2026") is a time or a number, not an identifier.
-  return [...terms].filter((t) => !common.has(t) && (/\p{L}/u.test(t) || t.length >= 8));
+  // Only a time ("09:30") or a short number/year ("2026") with no letter is dropped; longer digit strings (phones, IDs) stay.
+  return [...terms].filter((t) => !common.has(t) && (/\p{L}/u.test(t) || !(/^\d{1,2}[:.]\d{2}$/.test(t) || /^\d{1,4}$/.test(t))));
 }
 
 export function scrubDiff(lines: { file: string; line: string }[], denylist: string[]): { hits: { file: string; term: string }[] } {
