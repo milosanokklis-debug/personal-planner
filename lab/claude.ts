@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { envelopeValue, isolationArgs } from "@/lib/agent/cli";
 import { labDir } from "./paths";
 
-export type LabEvent = { agent: string; model: string; cost_usd: number; tokens: { input: number; output: number; cache_read: number; cache_creation: number }; ms: number; ok: boolean };
+export type LabEvent = { agent: string; model: string; cost_usd: number; tokens: { input: number; output: number; cache_read: number; cache_creation: number }; ms: number; ok: boolean; rate_limited?: boolean };
 export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; allowedTools?: string[]; disallowedTools?: string[]; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
 export type LabClaudeResult = { ok: boolean; value: unknown; usage?: { cost_usd: number; tokens: LabEvent["tokens"] }; error?: string; rateLimited: boolean };
 
@@ -36,7 +36,7 @@ function run(bin: string, args: string[], input: string, o: LabClaudeOpts): Prom
 }
 
 /** Resolves false when aborted during the wait. */
-const sleep = (ms: number, signal?: AbortSignal) => new Promise<boolean>((resolve) => {
+export const sleep = (ms: number, signal?: AbortSignal) => new Promise<boolean>((resolve) => {
   if (signal?.aborted) return resolve(false);
   const t = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(true); }, ms);
   const onAbort = () => { clearTimeout(t); resolve(false); };
@@ -63,9 +63,9 @@ export async function spawnLabClaude(o: LabClaudeOpts): Promise<LabClaudeResult>
     const u = v?.usage as { cost_usd?: number; input_tokens?: number; output_tokens?: number; cache_read_tokens?: number; cache_creation_tokens?: number } | undefined;
     const usage = { cost_usd: u?.cost_usd ?? 0, tokens: { input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cache_read: u?.cache_read_tokens ?? 0, cache_creation: u?.cache_creation_tokens ?? 0 } };
     const ok = v?.ok === true;
-    o.onEvent?.({ agent: o.agent ?? "lab", model: o.model, ...usage, ms: Date.now() - t0, ok });
+    const rateLimited = !ok && ([429, 529].includes(Number(env.api_error_status)) || (!r.timedOut && RATE.test(`${r.out}\n${r.err}`)));
+    o.onEvent?.({ agent: o.agent ?? "lab", model: o.model, ...usage, ms: Date.now() - t0, ok, ...(rateLimited ? { rate_limited: true } : {}) });
     if (ok) return { ok, value: v!.value, usage, rateLimited: false };
-    const rateLimited = [429, 529].includes(Number(env.api_error_status)) || (!r.timedOut && RATE.test(`${r.out}\n${r.err}`));
     const error = r.spawnError ?? (r.timedOut ? `claude timed out after ${o.timeoutMs}ms` : v && !v.ok ? v.error : `claude exited with code ${r.code}: ${r.err.trim().slice(0, 300)}`);
     if (!rateLimited) return { ok: false, value: null, usage, error, rateLimited: false };
     if (!(await sleep(Math.min(base * 2 ** attempt, MAX_BACKOFF), o.signal))) return { ok: false, value: null, usage, error: "aborted while rate limited", rateLimited: true };

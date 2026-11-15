@@ -1,7 +1,7 @@
 // Lab git helpers: every git child process runs without inherited GIT_* vars (hooks/worktrees export GIT_DIR etc).
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 export const cleanGitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
   Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith("GIT_"))) as NodeJS.ProcessEnv;
@@ -28,6 +28,8 @@ export function createRunWorktree(checkout: string, labDir: string, runId: strin
   mkdirSync(join(labDir, "worktrees"), { recursive: true });
   git(["worktree", "add", "-b", branch, path, "HEAD"], { cwd: checkout });
   symlinkSync(join(checkout, "node_modules"), join(path, "node_modules"));
+  // A "node_modules/" ignore rule skips directories only, so the symlink would show as untracked.
+  appendFileSync(resolve(path, git(["rev-parse", "--git-path", "info/exclude"], { cwd: path })), "/node_modules\n");
   return { path, branch };
 }
 

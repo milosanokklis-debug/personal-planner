@@ -10,7 +10,13 @@ const COLS: [string, string][] = [["users", "email"], ["users", "name"], ["linke
 export function buildDenylist(snapshot: string): string[] {
   const db = openDb(join(snapshot, "planner.db"));
   const terms = new Set<string>();
-  const add = (s: string) => { const t = s.trim().toLowerCase(); if (t.length >= 4) terms.add(t); };
+  const add = (s: string) => {
+    const t = s.trim().toLowerCase();
+    if (t.length >= 4) terms.add(t);
+    // "Lecture Notes 3" also bans "lecture notes": a numbered series must not leak through its stem (two words or more, to spare common words).
+    const stem = t.replace(/\s+\d+$/, "");
+    if (stem !== t && stem.includes(" ") && stem.length >= 4) terms.add(stem);
+  };
   try {
     for (const [t, c] of COLS)
       for (const r of db.prepare(`SELECT ${c} AS v FROM ${t} WHERE ${c} IS NOT NULL`).all() as { v: string }[]) {

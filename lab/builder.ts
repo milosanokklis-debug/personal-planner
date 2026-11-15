@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { spawnLabClaude } from "./claude";
+import { spawnLabClaude, type LabEvent } from "./claude";
 import { cleanGitEnv } from "./git";
 import type { Candidate } from "./candidate";
 import type { Defect } from "./critic";
@@ -16,7 +16,7 @@ export type BuilderOpts = {
   worktree: string; phase: Phase; parent: Candidate; candidatesPerRound: number;
   leaderboard: { id: string; phase: Phase; score: number }[];
   tuning: { scenario: { id: string; split?: "tuning" | "heldout"; set?: "tuning" | "heldout" }; candidateId: string; metrics: unknown; defects: Defect[] }[];
-  claude?: { bin?: string; extraEnv?: Record<string, string> }; signal?: AbortSignal;
+  claude?: { bin?: string; extraEnv?: Record<string, string>; onEvent?: (e: LabEvent) => void }; signal?: AbortSignal;
 };
 
 const exec = promisify(execFile);

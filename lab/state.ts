@@ -2,6 +2,7 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertId } from "./paths";
+import type { Candidate } from "./candidate";
 import type { PhaseState } from "./phases";
 
 export type LockResult = { ok: true } | { ok: false; holder: number };
@@ -10,6 +11,8 @@ export type RunState = {
   run_id: string; branch: string; rubric_hash: string; round: number; phase: PhaseState;
   best: { round: number; quality: number; commit: string } | null;
   reliableStreak: number; cost: { candidate: number; overhead: number }; started_at: string; stop_request: boolean;
+  /** Loop memory: the best candidate, the round-1 critic anchor score, redacted tuning data for the builder. */
+  parent?: Candidate; anchor?: number; tuning?: unknown[];
 };
 
 export type RunStatus = {
