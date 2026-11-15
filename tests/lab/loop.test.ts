@@ -27,12 +27,14 @@ const cand = (rationale: string, code = false) => ({ placement: {}, stages: { ex
 const cEnv = (o: Record<string, string> = {}) => ({ FAKE_BUILDER_LOG: f("builder.log"), FAKE_BUILDER_REPLY: f("reply.json"), FAKE_CRITIC_LOG: f("critic.log"), FAKE_CRITIC_STATE: f("critic.state"), FAKE_CRITIC_CRITERIA: "c1", FAKE_CRITIC_SCORE: "5", ...o });
 
 /** Fake harness: one passing calendar per scenario; candidates matching `fail` get a gate-failing calendar. */
-const harnessFor = (o: { fail?: RegExp; onCall?: (n: number) => void; rateLimitFirst?: boolean } = {}) => {
-  let n = 0;
-  return async (dir: string, scenarios: { id: string; now: string }[]) => {
+const harnessFor = (o: { fail?: RegExp; onCall?: (n: number) => void; rateLimitFirst?: boolean; failHeld?: (heldCall: number) => boolean } = {}) => {
+  let n = 0, held = 0;
+  return async (dir: string, scenarios: { id: string; now: string; set?: string }[]) => {
+    const isHeld = scenarios.length > 0 && scenarios.every((x) => x.set === "heldout");
+    const heldBad = isHeld && (o.failHeld?.(++held) ?? false);
     o.onCall?.(++n);
     const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
-    const bad = o.fail?.test(id) ?? false;
+    const bad = (o.fail?.test(id) ?? false) || heldBad;
     return scenarios.map((s) => {
       if (o.rateLimitFirst && n === 1) return { scenario: s.id, status: "error", error: "429 rate limit", calendar: [], validation: [], questions: [], warnings: [], wall_ms: 1, usage: {} };
       const start = new Date(Date.parse(s.now) + 3600_000).toISOString(), end = new Date(Date.parse(s.now) + 7200_000).toISOString();
@@ -130,8 +132,9 @@ describe("AC-8.2 round pipeline", () => {
     }
     const h = sh(origin, "show", `lab/${r.runId}:lab/history/1.md`);
     expect(h).toMatch(/\d\.\d/);
-    expect(h).toMatch(/rationale/i);
-    expect(h).not.toContain("SENTINELQ");
+    expect(h).toContain("Widen blocks");
+    expect(h).not.toContain(T.title);
+    expect(h).not.toContain("SENTINELR");
     expect(existsSync(join(runDir(r.runId), "rounds/1"))).toBe(true);
     expect(readdirSync(join(runDir(r.runId), "rounds/1")).length).toBeGreaterThan(0);
   });
@@ -143,10 +146,18 @@ describe("AC-8.2 round pipeline", () => {
     for (const s of SEEDED) expect(diff, s).not.toContain(s.toLowerCase());
     expect(diff).not.toContain("sentinelq");
     expect(files(log(r.runId)[0])).not.toContain("src/probe.ts");
+    const trace = readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8") + readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8");
+    expect(trace).toMatch(/reject|refus|personal|scrub/i);
+  });
+
+  it("AC-8.2: control: a clean code candidate's src file is committed", async () => {
+    reply([cand("code tweak", true)]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    expect(files(log(r.runId)[0])).toContain("src/probe.ts");
   });
 
   it("AC-8.2: builder input has tuning data only, no held-out scenario ids or personal strings", async () => {
-    const r = await go({ maxRounds: 1 });
+    const r = await go({ maxRounds: 2 }, { FAKE_CRITIC_DEFECT: `Overlaps "${T.title} 1" near ${T.todo} 2` });
     const { loadScenarios } = await load("lab/scenarios.ts");
     const sc = (await loadScenarios()) as { id: string; set: string }[];
     const held = sc.filter((s) => s.set === "heldout"), tune = sc.filter((s) => s.set === "tuning");
@@ -207,6 +218,24 @@ describe("AC-8.3 stop rules", () => {
     expect(st.reliableStreak).toBeGreaterThanOrEqual(2);
   });
 
+  it("AC-8.3: bar met on tuning but missed on one held-out scenario -> not done", async () => {
+    const r = await go({ maxRounds: 3, harness: harnessFor({ failHeld: () => true }) });
+    expect(r.state).toBe("stopped");
+  });
+
+  it("AC-8.3: bar met in non-consecutive rounds -> not done", async () => {
+    const r = await go({ maxRounds: 3, harness: harnessFor({ failHeld: (k) => k === 2 }) });
+    expect(r.state).toBe("stopped");
+    expect(JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8")).reliableStreak).toBeLessThan(2);
+  });
+
+  it("AC-8.3: with no limits a run continues past a round where the bar is not met", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const ac = new AbortController();
+    const r = await go({ signal: ac.signal, harness: harnessFor({ onCall: (n) => { if (n > 60) ac.abort(); } }) });
+    expect(JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8")).round).toBeGreaterThanOrEqual(2);
+  });
+
   it("AC-8.3: all phases plateaued -> done", async () => {
     writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
     const r = await go({});
@@ -229,8 +258,9 @@ describe("AC-8.3 stop rules", () => {
 });
 
 describe("AC-8.4 rate limits", () => {
-  it("AC-8.4: builder and critic rate-limit errors are retried; no round fails", async () => {
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_STATE: f("b.state"), FAKE_BUILDER_RATELIMIT_FIRST: "1", FAKE_CRITIC_REPLIES: f("cr.json") });
+  it("AC-8.4: builder rate-limit errors are retried with a backoff event; no round fails", async () => {
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_STATE: f("b.state"), FAKE_BUILDER_RATELIMIT_FIRST: "1" });
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/backoff|rate.?limit/i);
     expect(r.state).toBe("stopped");
     expect(Number(readFileSync(f("b.state"), "utf8"))).toBeGreaterThanOrEqual(2);
     const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { gate: string }[];
@@ -244,13 +274,18 @@ describe("AC-8.4 rate limits", () => {
     const r = await go({ maxRounds: 1 }, { FAKE_CRITIC_REPLIES: f("cr.json") });
     expect(r.state).toBe("stopped");
     expect(jl(f("critic.log")).length).toBeGreaterThanOrEqual(2);
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/backoff|rate.?limit/i);
   });
 
   it("AC-8.4: a harness rate-limit failure is retried, not scored as a failure", async () => {
-    const r = await go({ maxRounds: 1, harness: harnessFor({ rateLimitFirst: true }) });
+    const h = harnessFor({ rateLimitFirst: true });
+    const ids: string[] = [];
+    const r = await go({ maxRounds: 1, harness: async (d: string, s: { id: string; now: string }[]) => { ids.push((JSON.parse(readFileSync(join(d, "manifest.json"), "utf8")) as { id: string }).id); return h(d, s); } });
     expect(r.state).toBe("stopped");
-    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { gate: string }[];
-    expect(rows.some((x) => x.gate === "pass")).toBe(true);
+    expect(ids.filter((i) => i === "production").length).toBeGreaterThanOrEqual(2);
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { candidate: string; gate: string }[];
+    expect(rows.find((x) => x.candidate === "production")?.gate).toBe("pass");
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/backoff|rate.?limit/i);
   });
 });
 
@@ -274,6 +309,9 @@ describe("AC-8.5 stop, resume, locks", () => {
     expect(existsSync(join(lab, "lock"))).toBe(false);
     expect(JSON.parse(readFileSync(join(runDir(r.runId), "status.json"), "utf8")).state).toBe("stopped");
     expect(readFileSync(join(lab, "current"), "utf8").trim()).toBe(r.runId);
+    const done = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8")).round as number;
+    expect(log(r.runId).length).toBe(done + 1); // aborted round left no commit on origin
+    expect(sh(wt(r.runId), "status", "--porcelain")).toBe("");
   });
 
   it("AC-8.5: runLab again resumes the same run and continues round numbering; newRun starts fresh", async () => {
@@ -323,6 +361,7 @@ describe("AC-8.1 visibility via runLab", () => {
     for (const k of ["state", "run_id", "round", "step", "pid", "phase", "cost_so_far", "heartbeat", "last_error", "branch"]) expect(st, k).toHaveProperty(k);
     expect(st.run_id).toBe(r.runId);
     expect(st.state).toBe("stopped");
+    expect(existsSync(join(lab, "lock"))).toBe(false);
     expect(readFileSync(join(lab, "current"), "utf8").trim()).toBe(r.runId);
     const rows = JSON.parse(readFileSync(join(d, "leaderboard.json"), "utf8")) as Record<string, unknown>[];
     expect(rows.length).toBeGreaterThanOrEqual(3); // production + 2 candidates
