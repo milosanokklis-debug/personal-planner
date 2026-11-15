@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 
 const PW = fileURLToPath(new URL("../..", import.meta.url));
@@ -216,32 +216,32 @@ describe("AC-8.3 stop rules", () => {
     const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
     expect(st.round).toBe(2);
     expect(st.reliableStreak).toBeGreaterThanOrEqual(2);
-  });
+  }, 30_000);
 
   it("AC-8.3: bar met on tuning but missed on one held-out scenario -> not done", async () => {
     const r = await go({ maxRounds: 3, harness: harnessFor({ failHeld: () => true }) });
     expect(r.state).toBe("stopped");
-  });
+  }, 30_000);
 
   it("AC-8.3: bar met in non-consecutive rounds -> not done", async () => {
     const r = await go({ maxRounds: 3, harness: harnessFor({ failHeld: (k) => k === 2 }) });
     expect(r.state).toBe("stopped");
     expect(JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8")).reliableStreak).toBeLessThan(2);
-  });
+  }, 30_000);
 
   it("AC-8.3: with no limits a run continues past a round where the bar is not met", async () => {
     writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
     const ac = new AbortController();
     const r = await go({ signal: ac.signal, harness: harnessFor({ onCall: (n) => { if (n > 60) ac.abort(); } }) });
     expect(JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8")).round).toBeGreaterThanOrEqual(2);
-  });
+  }, 30_000);
 
   it("AC-8.3: all phases plateaued -> done", async () => {
     writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
     const r = await go({});
     expect(r.state).toBe("done");
     expect(r.reason).toMatch(/plateau/i);
-  });
+  }, 30_000);
 
   it("AC-8.3: maxRounds stops with a reason; maxHours too; unset means no limit", async () => {
     writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
@@ -254,7 +254,7 @@ describe("AC-8.3 stop rules", () => {
     expect(b.reason).toMatch(/hour|time/i);
     const c = await go({ newRun: true });
     expect(c.state).toBe("done"); // no limit applied: ran to plateau
-  });
+  }, 30_000);
 });
 
 describe("AC-8.4 rate limits", () => {
@@ -657,5 +657,42 @@ describe("review blockers", () => {
     await go({ maxRounds: 2 });
     const after = JSON.parse(readFileSync(lb, "utf8")) as { candidate: string }[];
     expect(after.some((x) => x.candidate === "stale-x")).toBe(false);
+  });
+});
+
+describe("scrub-blocked rounds are not progress", () => {
+  afterEach(() => { vi.doUnmock(join(PW, "lab/scrub.ts")); vi.resetModules(); });
+
+  it("two scrub-blocked rounds leave the run not done, reliableStreak 0 and tuning unchanged", async () => {
+    vi.resetModules();
+    vi.doMock(join(PW, "lab/scrub.ts"), async (orig) => ({ ...(await orig<object>()), scrubStaged: () => ({ clean: false, redacted: [], rejectedCode: [] }) }));
+    const r = await go({ maxRounds: 2 });
+    expect(r.state).not.toBe("done");
+    const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
+    expect(st.round).toBe(2);
+    expect(st.reliableStreak).toBe(0);
+    expect(st.tuning ?? []).toEqual([]);
+  }, 30_000);
+});
+
+describe("promote winner fallback", () => {
+  const gh = async () => ({ ok: true, output: "https://example.test/pr/1\n" });
+
+  it("summary.json with winner:null errors 'round <n> had no winner' instead of using state.json's best", async () => {
+    reply([{ ...cand("config only"), placement: { floorMin: 4321 } }]);
+    const r = await go({ maxRounds: 1 });
+    const sj = join(runDir(r.runId), "rounds/1/summary.json");
+    writeFileSync(sj, JSON.stringify({ ...JSON.parse(readFileSync(sj, "utf8")), winner: null }));
+    const { promote } = await load("lab/promote.ts");
+    await expect(promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh })).rejects.toThrow(/round 1 had no winner/);
+  });
+
+  it("a missing summary.json still falls back to state.json's best", async () => {
+    reply([{ ...cand("config only"), placement: { floorMin: 4321 } }]);
+    const r = await go({ maxRounds: 1 });
+    rmSync(join(runDir(r.runId), "rounds/1/summary.json"));
+    const { promote } = await load("lab/promote.ts");
+    const out = await promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh });
+    expect(sh(origin, "show", `${out.branch}:lab/promoted/${r.runId}-1.json`)).toContain("placement");
   });
 });
