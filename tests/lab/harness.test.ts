@@ -344,3 +344,48 @@ describe("review fixes: harness abort", () => {
     } finally { rmSync(root, { recursive: true, force: true }); }
   }, 30_000);
 });
+
+describe("BUG1 harness default env for planner subprocesses", () => {
+  const KEYS = ["PATH", "ENVDUMP", "LAB_CLAUDE_CONFIG_DIR", "LAB_CLAUDE_BIN", "PLANNER_CLAUDE_CONFIG_DIR", "PLANNER_CLAUDE_HOME", "PLANNER_CLAUDE_NO_PERSIST", "PLANNER_CLAUDE_BIN", "HOME"];
+  let savedEnv: Record<string, string | undefined>;
+  beforeEach(() => { savedEnv = Object.fromEntries(KEYS.map((k) => [k, process.env[k]])); });
+  afterEach(() => { for (const k of KEYS) savedEnv[k] === undefined ? delete process.env[k] : (process.env[k] = savedEnv[k]); });
+
+  /** Runs the harness with env unset, with a fake `npx` that dumps the env it receives. */
+  async function childEnv(): Promise<Record<string, string>> {
+    const bin = join(tmp, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "npx"), '#!/bin/sh\nenv > "$ENVDUMP"\nexit 0\n', { mode: 0o755 });
+    const sc = join(tmp, "sc");
+    mkdirSync(sc);
+    writeFileSync(join(sc, "db.sqlite"), "");
+    writeFileSync(join(sc, "scenario.json"), "{}");
+    const cand = join(tmp, "cand");
+    const { productionCandidate, writeCandidate } = await load("lab/candidate.ts");
+    await writeCandidate(cand, productionCandidate());
+    process.env.ENVDUMP = join(tmp, "env.txt");
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    delete process.env.PLANNER_CLAUDE_CONFIG_DIR; delete process.env.PLANNER_CLAUDE_HOME; delete process.env.PLANNER_CLAUDE_BIN; delete process.env.PLANNER_CLAUDE_NO_PERSIST;
+    const { runCandidate } = await load("lab/harness/index.ts");
+    await runCandidate(cand, [{ id: "s1", now: "2026-11-15T12:00:00Z", tz: TZ, kind: "weekly", set: "tuning", dir: sc }], { worktree: tmp, outDir: join(tmp, "out"), concurrency: 1 });
+    return Object.fromEntries(readFileSync(process.env.ENVDUMP, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  }
+
+  it("BUG1: default env sets PLANNER_CLAUDE_* from LAB_CLAUDE_* and LAB_DIR", async () => {
+    process.env.LAB_CLAUDE_CONFIG_DIR = join(tmp, "cfg");
+    process.env.LAB_CLAUDE_BIN = "/opt/fake/claude-bin";
+    const e = await childEnv();
+    expect(e.PLANNER_CLAUDE_CONFIG_DIR).toBe(join(tmp, "cfg"));
+    expect(e.PLANNER_CLAUDE_HOME).toBe(join(labDir, "claude-home"));
+    expect(e.PLANNER_CLAUDE_NO_PERSIST).toBe("1");
+    expect(e.PLANNER_CLAUDE_BIN).toBe("/opt/fake/claude-bin");
+  });
+
+  it("BUG1: without LAB_CLAUDE_* the config dir is $HOME/.claude and the bin is 'claude'", async () => {
+    delete process.env.LAB_CLAUDE_CONFIG_DIR; delete process.env.LAB_CLAUDE_BIN;
+    process.env.HOME = join(tmp, "home");
+    const e = await childEnv();
+    expect(e.PLANNER_CLAUDE_CONFIG_DIR).toBe(join(tmp, "home", ".claude"));
+    expect(e.PLANNER_CLAUDE_BIN).toBe("claude");
+  });
+});

@@ -124,3 +124,17 @@ describe("lab git (AC-8.8)", () => {
     expect(sh(r.path, "show", "--name-only", "--format=", "HEAD")).toContain("d.txt");
   });
 });
+
+describe("BUG4 lab commit identity", () => {
+  it("BUG4: commits on lab/run-* are authored and committed by plan-lab, git config unchanged", async () => {
+    const { createRunWorktree, commitAndPush } = await load("lab/git.ts");
+    const r = createRunWorktree(checkout, labDir, "run-2026-06-10-1") as { path: string };
+    sh(r.path, "config", "user.email", "t@example.com");
+    sh(r.path, "config", "user.name", "T");
+    writeFileSync(join(r.path, "e.txt"), "e\n");
+    commitAndPush(r.path, "lab: identity");
+    expect(sh(r.path, "log", "-1", "--format=%an <%ae>|%cn <%ce>")).toBe("plan-lab <plan-lab@localhost>|plan-lab <plan-lab@localhost>");
+    expect(sh(r.path, "config", "user.name")).toBe("T");
+    expect(sh(r.path, "config", "user.email")).toBe("t@example.com");
+  });
+});

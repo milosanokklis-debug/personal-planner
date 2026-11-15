@@ -238,3 +238,44 @@ describe("AC-5.5 seams", () => {
     void runJudgment;
   });
 });
+
+describe("BUG2 gate: overlaps need a planner-placed block; excused sleep shortfall", () => {
+  // Fixed/frozen blocks carry no ref here, so only matching by title and time can tell they are not planner-placed.
+  const fx = { title: "Fixed A", start: "2026-02-03T09:00:00.000Z", end: "2026-02-03T11:00:00.000Z" };
+  const fy = { title: "Fixed B", start: "2026-02-03T10:00:00.000Z", end: "2026-02-03T12:00:00.000Z" };
+  const base = (): CalBlock[] => [b("Sleep", "00:00", "07:30", "routine", "r-sleep")];
+  const inp = (o: Partial<GateInputs>): GateInputs => ({ ...inputs, frozen: [], fixed: [], tasks: [], ...o });
+  const cal = (...x: { title: string; start: string; end: string }[]): CalBlock[] => [...base(), ...x.map((y) => ({ ...y, category: "fixed" }))];
+
+  it("BUG2: two overlapping fixed blocks (no refs) are not a failure", () => {
+    const r = gate({ calendar: cal(fx, fy), validation: [], inputs: inp({ fixed: [fx, fy] }) });
+    expect(r).toEqual({ pass: true, reasons: [] });
+  });
+  it("BUG2: a frozen block overlapping a fixed block (no refs) is not a failure", () => {
+    const r = gate({ calendar: cal(fx, fy), validation: [], inputs: inp({ frozen: [{ ...fx, category: "task" }], fixed: [fy] }) });
+    expect(r).toEqual({ pass: true, reasons: [] });
+  });
+  it("BUG2 control: a planner-placed block overlapping a fixed block still fails", () => {
+    const r = gate({ calendar: [...cal(fx), b("Essay", "10:00", "11:00", "task", "t1")], validation: [], inputs: inp({ fixed: [fx] }) });
+    expect(r.pass).toBe(false);
+  });
+
+  const short = { code: "routine-short", severity: "warning", ref: "r-sleep", date: "2026-02-03", text: "Sleep got 360 of 420 min" };
+  const sleep6 = b("Sleep", "00:00", "06:00", "routine", "r-sleep");
+  it("BUG2: sleep short because fixed commitments fill the rest of the day, already warned -> not a failure", () => {
+    const all = { title: "Shift", start: "2026-02-03T06:00:00.000Z", end: "2026-02-04T00:00:00.000Z" };
+    const r = gate({ calendar: [sleep6, { ...all, category: "fixed", ref: "x1" }], validation: [short], inputs: inp({ fixed: [{ ...all, ref: "x1" }] }) } as GateRun);
+    expect(r).toEqual({ pass: true, reasons: [] });
+  });
+  it("BUG2: sleep shortened while free time was available fails even with the warning", () => {
+    const lec = { title: "Lecture", start: "2026-02-03T16:00:00.000Z", end: "2026-02-03T17:00:00.000Z" };
+    const r = gate({ calendar: [sleep6, { ...lec, category: "fixed", ref: "x1" }], validation: [short], inputs: inp({ fixed: [{ ...lec, ref: "x1" }] }) } as GateRun);
+    expect(r.pass).toBe(false);
+    expect(r.reasons.join(" ")).toMatch(/sleep/i);
+  });
+  it("BUG2: sleep short with no planner warning fails", () => {
+    const all = { title: "Shift", start: "2026-02-03T06:00:00.000Z", end: "2026-02-04T00:00:00.000Z" };
+    const r = gate({ calendar: [sleep6, { ...all, category: "fixed", ref: "x1" }], validation: [], inputs: inp({ fixed: [{ ...all, ref: "x1" }] }) });
+    expect(r.pass).toBe(false);
+  });
+});

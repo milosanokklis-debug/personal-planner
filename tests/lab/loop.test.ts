@@ -701,3 +701,36 @@ describe("promote winner fallback", () => {
     expect(sh(origin, "show", `${out.branch}:lab/promoted/${r.runId}-1.json`)).toContain("placement");
   });
 });
+
+describe("BUG1 degraded candidates", () => {
+  it("BUG1: an 'extractor unavailable' warning on a candidate records a redacted stage-failed event and marks it degraded", async () => {
+    const inner = harnessFor();
+    const harness = async (dir: string, scs: { id: string; now: string; set?: string }[]) => {
+      const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
+      const rs = await inner(dir, scs);
+      return id === "production" ? rs : rs.map((r) => ({ ...r, warnings: [`extractor unavailable (spawn failed near ${T.title}); used rule-based classification`] }));
+    };
+    const r = await go({ maxRounds: 1, harness });
+    const evs = jl(join(runDir(r.runId), "events.jsonl")).filter((e) => e.event === "stage-failed");
+    expect(evs.length).toBeGreaterThan(0);
+    expect(evs[0]).toMatchObject({ stage: "extractor" });
+    expect(String(evs[0].error)).not.toContain(T.title);
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { candidate: string; gate: string; quality: number }[];
+    const cands = rows.filter((x) => x.candidate !== "production");
+    expect(cands.length).toBeGreaterThan(0);
+    for (const x of cands) { expect(x.gate).toBe("degraded"); expect(x.quality).toBe(0); }
+  }, 30_000);
+});
+
+describe("BUG5 scrub-blocked round resets the streak", () => {
+  afterEach(() => { vi.doUnmock(join(PW, "lab/scrub.ts")); vi.resetModules(); });
+  it("BUG5: a reliable bar-met round then a scrub-blocked round leaves reliableStreak 0", async () => {
+    vi.resetModules();
+    let calls = 0;
+    vi.doMock(join(PW, "lab/scrub.ts"), async (orig) => ({ ...(await orig<object>()), scrubStaged: () => (++calls === 1 ? { clean: true, redacted: [], rejectedCode: [] } : { clean: false, redacted: [], rejectedCode: [] }) }));
+    const r = await go({ maxRounds: 2 });
+    const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
+    expect(st.round).toBe(2);
+    expect(st.reliableStreak).toBe(0);
+  }, 30_000);
+});

@@ -1,5 +1,6 @@
 // RED tests for lab/scrub.ts (AC-8.2): denylist from a snapshot, diff scanning, staged-diff scrubbing. Fake data only.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -191,5 +192,58 @@ describe("review fixes: scrub leaks", () => {
     db.close();
     const list = buildDenylist(dir) as string[];
     for (const t of ["quasar briefing", "room wombat", "is pangolin day free?", "skipped narwhal sync", "axolotl standup", "zzyzx academy", "kiwi"]) expect(list).toContain(t);
+  });
+});
+
+describe("BUG3 scrub: common words, base-tree terms, whole words, hashed hits", () => {
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  function snapshot(dir: string): string {
+    mkdirSync(dir, { recursive: true });
+    const db = openDb(join(dir, "planner.db"));
+    migrate(db);
+    db.prepare("INSERT INTO users (id, google_sub, email, name) VALUES (?,?,?,?)").run("u1", "s1", "pat.synth@example.test", "Pat");
+    const todo = db.prepare("INSERT INTO todos (id, user_id, title) VALUES (?,?,?)");
+    ["Sleep", "Homework", "Marzipan", "Gnomon", "Zebrafish Seminar"].forEach((t, i) => todo.run(`t${i}`, "u1", t));
+    db.close();
+    return dir;
+  }
+  const deny = async (base?: { cwd: string; ref: string }) => {
+    const { buildDenylist } = await load("lab/scrub.ts");
+    return buildDenylist(snapshot(join(tmp, "snap")), base ? { base } : undefined) as string[];
+  };
+
+  it("BUG3: stopword single words (sleep, homework) are dropped", async () => {
+    const l = await deny();
+    expect(l).not.toContain("sleep");
+    expect(l).not.toContain("homework");
+    expect(l).toContain("gnomon");
+  });
+  it("BUG3: a single word found in the base tree is dropped; multi-word titles and emails stay strict", async () => {
+    const w = repo();
+    writeFileSync(join(w, "src.ts"), "// marzipan zebrafish seminar pat.synth@example.test\n");
+    sh(w, "add", ".");
+    sh(w, "commit", "-m", "words");
+    const l = await deny({ cwd: w, ref: "HEAD" });
+    expect(l).not.toContain("marzipan");
+    expect(l).toContain("gnomon");
+    expect(l).toContain("zebrafish seminar");
+    expect(l).toContain("pat.synth@example.test");
+  });
+  it("BUG3: scrubDiff and redactText match whole words only", async () => {
+    const { scrubDiff, redactText } = await load("lab/scrub.ts");
+    expect((scrubDiff([{ file: "a.ts", line: "a pumpkin patch" }], ["pump"]) as { hits: unknown[] }).hits).toEqual([]);
+    expect((scrubDiff([{ file: "a.ts", line: "a PUMP here" }], ["pump"]) as { hits: unknown[] }).hits).toHaveLength(1);
+    expect(redactText(["pump"], "pumpkin pump")).toBe("pumpkin [redacted]");
+  });
+  it("BUG3: a scrub hit records the term as a hash (termHash = sha256 prefix), never plain", async () => {
+    const { scrubStaged } = await load("lab/scrub.ts");
+    const w = repo();
+    writeFileSync(join(w, "src.ts"), "export const a = 'gnomon';\n");
+    sh(w, "add", ".");
+    const r = scrubStaged(w, ["gnomon"]) as { hits?: { file: string; termHash: string }[] };
+    expect(r.hits).toHaveLength(1);
+    expect(r.hits![0].termHash).toMatch(/^[0-9a-f]{12,64}$/);
+    expect(sha("gnomon").startsWith(r.hits![0].termHash)).toBe(true);
+    expect(JSON.stringify(r)).not.toContain("gnomon");
   });
 });
