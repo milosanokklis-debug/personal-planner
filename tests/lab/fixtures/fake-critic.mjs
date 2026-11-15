@@ -15,6 +15,7 @@ if (env.FAKE_CRITIC_STATE) {
   n = existsSync(env.FAKE_CRITIC_STATE) ? Number(readFileSync(env.FAKE_CRITIC_STATE, "utf8")) : 0;
   writeFileSync(env.FAKE_CRITIC_STATE, String(n + 1));
 }
+// Extras: FAKE_CRITIC_SCORE (every score = that int), FAKE_CRITIC_DEFECT (text of one defect per calendar, criterion = first id).
 const kind = replies[n] ?? "valid";
 if (kind === "ratelimit") { process.stderr.write("rate limit exceeded\n"); process.exit(1); }
 if (kind === "fail") { process.stderr.write("boom\n"); process.exit(1); }
@@ -23,5 +24,5 @@ const ids = (env.FAKE_CRITIC_CRITERIA ?? "c1").split(",");
 let out;
 if (kind === "malformed") out = { results: labels.map((label) => ({ label, scores: { [ids[0]]: 9 } })) };
 else if (kind === "notjson") out = "not an object";
-else out = { results: labels.map((label) => ({ label, scores: Object.fromEntries(ids.map((i, j) => { const k = label.charCodeAt(0) - 65; return [i, Math.min(5, j === 0 ? (k % 5) + 1 : Math.floor(k / 5) + 1 + j)]; })), defects: [], stress_scenarios: [] })) };
+else out = { results: labels.map((label) => ({ label, scores: Object.fromEntries(ids.map((i, j) => { const k = label.charCodeAt(0) - 65; return [i, env.FAKE_CRITIC_SCORE ? Number(env.FAKE_CRITIC_SCORE) : Math.min(5, j === 0 ? (k % 5) + 1 : Math.floor(k / 5) + 1 + j)]; })), defects: env.FAKE_CRITIC_DEFECT ? [{ criterion: ids[0], text: env.FAKE_CRITIC_DEFECT, phase_hint: null }] : [], stress_scenarios: [] })) };
 process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, session_id: "0", result: "", structured_output: out, total_cost_usd: 0.5, usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } }) + "\n");

@@ -1,0 +1,337 @@
+// RED tests for lab/loop.ts runLab (AC-8.1..8.5): fake claude bins, fake harness, local bare git remote. No models, no docker.
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate, openDb } from "@/lib/db";
+
+const PW = fileURLToPath(new URL("../..", import.meta.url));
+const load = (rel: string) => import(/* @vite-ignore */ join(PW, rel));
+const FB = fileURLToPath(new URL("./fixtures/fake-builder.mjs", import.meta.url));
+const FC = fileURLToPath(new URL("./fixtures/fake-critic.mjs", import.meta.url));
+const TZ = "America/New_York";
+const T = { title: "Zebrafish Seminar K9", todo: "Calibrate Quokka Spectrometer", subj: "Quarterly Zygomorphic Invoice", sender: "Quillon Vandermeer", mail: "quillon.v@zyx-mail.test", user: "dana.zyx@zyx-mail.test" };
+const SEEDED = [T.title, T.todo, T.subj, T.sender, T.mail, T.user];
+const clean = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_"))) as NodeJS.ProcessEnv;
+const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, env: clean(), encoding: "utf8" }).trim();
+const jl = (f: string) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const RUBRIC = (extra = {}) => "# tiny\n\n```json\n" + JSON.stringify({ version: "t", criteria: [{ id: "c1", title: "C one" }], bar: { criticMean: 4, criticMin: 3, metricsScore: 0.5, mealSleepHit: 0, freeFloorMet: 0, gatePass: 1 }, K: 1, tolerance: 0.3, candidatesPerRound: 2, ...extra }) + "\n```\n";
+
+let tmp: string, checkout: string, origin: string, lab: string, rubric: string, saved: Record<string, string | undefined>;
+const KEYS = ["LAB_DIR", "LAB_BACKOFF_MS", "LAB_CLAUDE_CONFIG_DIR"];
+const f = (n: string) => join(tmp, n);
+const reply = (cands: object[]) => { writeFileSync(f("reply.json"), JSON.stringify({ candidates: cands })); };
+const cand = (rationale: string, code = false) => ({ placement: {}, stages: { extractor: { enabled: true, model: "sonnet" }, reviewer: { enabled: true, model: "sonnet" }, conflict: { enabled: true, model: "sonnet" } }, prompt_changes: [], code_changed: code, rationale });
+const cEnv = (o: Record<string, string> = {}) => ({ FAKE_BUILDER_LOG: f("builder.log"), FAKE_BUILDER_REPLY: f("reply.json"), FAKE_CRITIC_LOG: f("critic.log"), FAKE_CRITIC_STATE: f("critic.state"), FAKE_CRITIC_CRITERIA: "c1", FAKE_CRITIC_SCORE: "5", ...o });
+
+/** Fake harness: one passing calendar per scenario; candidates matching `fail` get a gate-failing calendar. */
+const harnessFor = (o: { fail?: RegExp; onCall?: (n: number) => void; rateLimitFirst?: boolean } = {}) => {
+  let n = 0;
+  return async (dir: string, scenarios: { id: string; now: string }[]) => {
+    o.onCall?.(++n);
+    const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
+    const bad = o.fail?.test(id) ?? false;
+    return scenarios.map((s) => {
+      if (o.rateLimitFirst && n === 1) return { scenario: s.id, status: "error", error: "429 rate limit", calendar: [], validation: [], questions: [], warnings: [], wall_ms: 1, usage: {} };
+      const start = new Date(Date.parse(s.now) + 3600_000).toISOString(), end = new Date(Date.parse(s.now) + 7200_000).toISOString();
+      return {
+        scenario: s.id, status: "ok", wall_ms: 1, questions: [], warnings: [],
+        usage: { extractor: { cost_usd: 0.01, input_tokens: 1, output_tokens: 1 } },
+        calendar: [{ title: bad ? "FAILMARK" : "Study block", start, end, category: "task", ref: "t1" }],
+        validation: bad ? [{ code: "boom", severity: "error", text: "bad", placed: true }] : [],
+        inputs: { window: { start: s.now, end: new Date(Date.parse(s.now) + 7 * 86400_000).toISOString() }, tz: TZ, frozen: [], fixed: [], routines: [], tasks: [], freeFloorMin: 60, chunk: { minMin: 30, maxMin: 180 } },
+      };
+    });
+  };
+};
+
+const opts = (o: Record<string, unknown> = {}, env: Record<string, string> = {}) => ({
+  checkout, labDir: lab, remote: "origin", builderBin: FB, criticBin: FC, claudeEnv: cEnv(env), rubricPath: rubric,
+  harness: harnessFor(), checkRunner: async () => ({ ok: true, output: "" }), ...o,
+});
+const go = async (o: Record<string, unknown> = {}, env: Record<string, string> = {}) => (await load("lab/loop.ts")).runLab(opts(o, env)) as Promise<{ runId: string; state: string; reason?: string }>;
+const outcome = async (p: Promise<{ runId: string; state: string; reason?: string }>) => { try { return await p; } catch (e) { return { runId: "", state: "error", reason: (e as Error).message }; } };
+const runDir = (id: string) => join(lab, "runs", id);
+const wt = (id: string) => join(lab, "worktrees", id);
+const log = (id: string) => sh(origin, "log", "--format=%H", `lab/${id}`).split("\n").filter(Boolean);
+const files = (c: string) => sh(origin, "show", "--name-only", "--format=", c).split("\n").filter(Boolean);
+const allDiff = (id: string) => sh(origin, "log", "-p", "--format=%B", `lab/${id}`);
+
+beforeEach(() => {
+  saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+  tmp = mkdtempSync(join(tmpdir(), "loop-"));
+  lab = f("lab"); origin = f("origin.git"); checkout = f("checkout"); rubric = f("rubric.md");
+  mkdirSync(lab); mkdirSync(checkout);
+  process.env.LAB_DIR = lab; process.env.LAB_BACKOFF_MS = "20"; process.env.LAB_CLAUDE_CONFIG_DIR = f("cfg");
+  writeFileSync(rubric, RUBRIC());
+  sh(tmp, "init", "--bare", "-b", "main", origin);
+  sh(checkout, "init", "-b", "main");
+  sh(checkout, "config", "user.email", "t@example.com"); sh(checkout, "config", "user.name", "T");
+  sh(checkout, "remote", "add", "origin", origin);
+  mkdirSync(join(checkout, "lab")); writeFileSync(join(checkout, "lab/rubric.md"), RUBRIC()); writeFileSync(join(checkout, "a.txt"), "a\n");
+  sh(checkout, "add", "."); sh(checkout, "commit", "-m", "init"); sh(checkout, "push", "origin", "main");
+  mkdirSync(join(checkout, "node_modules"));
+  reply([cand(`Tighten gaps near ${T.title} SENTINELR`), cand("Widen blocks")]);
+  // Snapshot with distinctive personal strings (4 weeks around 2026-11-15).
+  const snap = join(lab, "snapshot"); mkdirSync(snap, { recursive: true });
+  const db = openDb(join(snap, "planner.db")); migrate(db);
+  db.prepare("INSERT INTO users (id, google_sub, email, name) VALUES (?,?,?,?)").run("u1", "s1", T.user, "Dana");
+  db.prepare("INSERT INTO user_settings (user_id, timezone) VALUES (?,?)").run("u1", TZ);
+  db.prepare("INSERT INTO linked_accounts (id, user_id, provider, external_id, access_token_enc, refresh_token_enc, expires_at) VALUES (?,?,?,?,?,?,?)").run("la1", "u1", "google", "g", "x", "y", "2099-01-01T00:00:00Z");
+  for (let w = 0; w < 4; w++) {
+    const day = `2026-11-${String(9 + w * 7).padStart(2, "0")}`;
+    db.prepare('INSERT INTO events (id, user_id, source, external_id, title, "start", "end") VALUES (?,?,?,?,?,?,?)').run(`ev${w}`, "u1", "google", `x${w}`, `${T.title} ${w}`, `${day}T15:00:00Z`, `${day}T16:00:00Z`);
+    db.prepare("INSERT INTO todos (id, user_id, title, due_at, estimate_min) VALUES (?,?,?,?,?)").run(`t${w}`, "u1", `${T.todo} ${w}`, `${day}T17:00:00Z`, 60);
+  }
+  db.prepare("INSERT INTO email_items (id, user_id, linked_account_id, message_id, sender, subject, received_at) VALUES (?,?,?,?,?,?,?)").run("m1", "u1", "la1", "mm1", `${T.sender} <${T.mail}>`, T.subj, "2026-11-14T10:00:00Z");
+  db.close();
+  writeFileSync(join(snap, "meta.json"), JSON.stringify({ user_id: "u1", taken_at: "2026-11-15T12:00:00Z", source: "file" }));
+});
+afterEach(() => {
+  for (const k of KEYS) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("AC-8.1 setup", () => {
+  it("AC-8.1: errors 'run lab snapshot first' when the snapshot is missing", async () => {
+    rmSync(join(lab, "snapshot"), { recursive: true });
+    const r = await outcome(go({ maxRounds: 1 }));
+    expect(r.state).toBe("error");
+    expect(r.reason).toMatch(/lab snapshot first/);
+  });
+
+  it("AC-8.1: builds scenarios when missing; run id, branch, worktree, node_modules, rubric hash", async () => {
+    expect(existsSync(join(lab, "scenarios"))).toBe(false);
+    const r = await go({ maxRounds: 1 });
+    expect(existsSync(join(lab, "scenarios/index.json"))).toBe(true);
+    expect(r.runId).toMatch(/^run-\d{4}-\d{2}-\d{2}-1$/);
+    expect(sh(checkout, "rev-parse", "--verify", `lab/${r.runId}`)).toMatch(/^[0-9a-f]{40}$/);
+    expect(existsSync(join(wt(r.runId), "node_modules"))).toBe(true);
+    const { loadRubric } = await load("lab/rubric.ts");
+    const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
+    expect(st.rubric_hash).toBe(loadRubric(rubric).hash);
+    expect(st.branch).toBe(`lab/${r.runId}`);
+  });
+});
+
+describe("AC-8.2 round pipeline", () => {
+  it("AC-8.2: one commit per round on the run branch, pushed with lab/history/<n>.md and BEST.md; scores and rationale only", async () => {
+    const r = await go({ maxRounds: 2 });
+    expect(r.state).toBe("stopped");
+    const commits = log(r.runId);
+    expect(commits.length).toBe(2 + 1); // two round commits on top of init
+    expect(sh(wt(r.runId), "rev-parse", "HEAD")).toBe(commits[0]);
+    for (const [i, c] of [commits[1], commits[0]].entries()) {
+      const fl = files(c);
+      expect(fl).toContain(`lab/history/${i + 1}.md`);
+      expect(fl).toContain("BEST.md");
+    }
+    const h = sh(origin, "show", `lab/${r.runId}:lab/history/1.md`);
+    expect(h).toMatch(/\d\.\d/);
+    expect(h).toMatch(/rationale/i);
+    expect(h).not.toContain("SENTINELQ");
+    expect(existsSync(join(runDir(r.runId), "rounds/1"))).toBe(true);
+    expect(readdirSync(join(runDir(r.runId), "rounds/1")).length).toBeGreaterThan(0);
+  });
+
+  it("AC-8.2: nothing personal reaches any commit; a code candidate touching a seeded string is rejected from the commit", async () => {
+    reply([cand("code tweak", true), cand("config only")]);
+    const r = await go({ maxRounds: 1 }, { FAKE_CRITIC_DEFECT: `Overlaps "${T.title} 1" badly SENTINELQ`, FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = "${T.todo}";\n` });
+    const diff = allDiff(r.runId).toLowerCase();
+    for (const s of SEEDED) expect(diff, s).not.toContain(s.toLowerCase());
+    expect(diff).not.toContain("sentinelq");
+    expect(files(log(r.runId)[0])).not.toContain("src/probe.ts");
+  });
+
+  it("AC-8.2: builder input has tuning data only, no held-out scenario ids or personal strings", async () => {
+    const r = await go({ maxRounds: 1 });
+    const { loadScenarios } = await load("lab/scenarios.ts");
+    const sc = (await loadScenarios()) as { id: string; set: string }[];
+    const held = sc.filter((s) => s.set === "heldout"), tune = sc.filter((s) => s.set === "tuning");
+    expect(held.length, "snapshot yields held-out scenarios").toBeGreaterThan(0);
+    expect(tune.length).toBeGreaterThan(0);
+    const calls = jl(f("builder.log"));
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) {
+      const blob = JSON.stringify(c);
+      for (const s of held) expect(blob).not.toContain(s.id);
+      for (const s of SEEDED) expect(blob.toLowerCase()).not.toContain(s.toLowerCase());
+    }
+    expect(r.runId).toBeTruthy();
+  });
+
+  it("AC-8.2: harness runs production anchor + every candidate on tuning, then the best again on held-out", async () => {
+    const seen: { id: string; sc: { id: string; set: string }[] }[] = [];
+    const h = async (dir: string, sc: { id: string; set: string; now: string }[]) => {
+      seen.push({ id: (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id, sc });
+      return harnessFor()(dir, sc);
+    };
+    await go({ maxRounds: 1, harness: h });
+    const ids = seen.map((s) => s.id);
+    expect(ids).toContain("production");
+    expect(seen.filter((s) => s.sc.every((x) => x.set === "tuning")).length).toBe(3); // production + 2 candidates
+    const held = seen.filter((s) => s.sc.length && s.sc.every((x) => x.set === "heldout"));
+    expect(held.length).toBe(1);
+    expect(held[0].id).not.toBe("production");
+  });
+
+  it("AC-8.2: a gate-failed candidate is never shown to the critic and is not best", async () => {
+    const r = await go({ maxRounds: 1, harness: harnessFor({ fail: /-A2-/ }) });
+    const critic = jl(f("critic.log")).map((c) => c.stdin as string);
+    expect(critic.length).toBeGreaterThan(0);
+    for (const s of critic) expect(s).not.toContain("FAILMARK");
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { candidate: string; gate: string; best: boolean }[];
+    const bad = rows.find((x) => /-A2-/.test(x.candidate))!;
+    expect(bad.gate).not.toBe("pass");
+    expect(bad.best).toBe(false);
+  });
+
+  it("AC-8.2: critic never receives candidate identity or cost", async () => {
+    const r = await go({ maxRounds: 1 });
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { candidate: string }[];
+    const critic = jl(f("critic.log")).map((c) => c.stdin as string).join("\n");
+    expect(critic).toContain("=== Calendar A ===");
+    for (const x of rows) expect(critic).not.toContain(x.candidate);
+    expect(critic).not.toMatch(/production|cost|usd|manifest/i);
+  });
+});
+
+describe("AC-8.3 stop rules", () => {
+  it("AC-8.3: bar met on every held-out scenario in two reliable rounds in a row -> done", async () => {
+    const r = await go({});
+    expect(r.state).toBe("done");
+    const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
+    expect(st.round).toBe(2);
+    expect(st.reliableStreak).toBeGreaterThanOrEqual(2);
+  });
+
+  it("AC-8.3: all phases plateaued -> done", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const r = await go({});
+    expect(r.state).toBe("done");
+    expect(r.reason).toMatch(/plateau/i);
+  });
+
+  it("AC-8.3: maxRounds stops with a reason; maxHours too; unset means no limit", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const a = await go({ maxRounds: 1 });
+    expect(a.state).toBe("stopped");
+    expect(a.reason).toMatch(/round/i);
+    const b = await go({ newRun: true, maxHours: 1e-9 });
+    expect(b.state).toBe("stopped");
+    expect(b.runId).not.toBe(a.runId);
+    expect(b.reason).toMatch(/hour|time/i);
+    const c = await go({ newRun: true });
+    expect(c.state).toBe("done"); // no limit applied: ran to plateau
+  });
+});
+
+describe("AC-8.4 rate limits", () => {
+  it("AC-8.4: builder and critic rate-limit errors are retried; no round fails", async () => {
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_STATE: f("b.state"), FAKE_BUILDER_RATELIMIT_FIRST: "1", FAKE_CRITIC_REPLIES: f("cr.json") });
+    expect(r.state).toBe("stopped");
+    expect(Number(readFileSync(f("b.state"), "utf8"))).toBeGreaterThanOrEqual(2);
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { gate: string }[];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((x) => x.gate === "pass")).toBe(true);
+    expect(readFileSync(join(runDir(r.runId), "status.json"), "utf8")).not.toMatch(/"last_error": "(?!null)/);
+  });
+
+  it("AC-8.4: critic rate limit first, then success", async () => {
+    writeFileSync(f("cr.json"), JSON.stringify(["ratelimit"]));
+    const r = await go({ maxRounds: 1 }, { FAKE_CRITIC_REPLIES: f("cr.json") });
+    expect(r.state).toBe("stopped");
+    expect(jl(f("critic.log")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("AC-8.4: a harness rate-limit failure is retried, not scored as a failure", async () => {
+    const r = await go({ maxRounds: 1, harness: harnessFor({ rateLimitFirst: true }) });
+    expect(r.state).toBe("stopped");
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { gate: string }[];
+    expect(rows.some((x) => x.gate === "pass")).toBe(true);
+  });
+});
+
+describe("AC-8.5 stop, resume, locks", () => {
+  const abortInRound2 = async (extra: Record<string, unknown> = {}) => {
+    const ac = new AbortController();
+    const calls = { n: 0 };
+    const h = harnessFor();
+    const r = await go({ signal: ac.signal, ...extra, harness: async (d: string, s: { id: string; now: string }[]) => {
+      if (existsSync(join(lab, "runs")) && readdirSync(join(lab, "runs")).some((id) => existsSync(join(lab, "runs", id, "rounds/1"))) && ++calls.n === 1) ac.abort();
+      return h(d, s);
+    } });
+    return r;
+  };
+
+  it("AC-8.5: abort mid-round -> stopped, state saved, lock released, status stopped", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const r = await abortInRound2();
+    expect(r.state).toBe("stopped");
+    expect(existsSync(join(runDir(r.runId), "state.json"))).toBe(true);
+    expect(existsSync(join(lab, "lock"))).toBe(false);
+    expect(JSON.parse(readFileSync(join(runDir(r.runId), "status.json"), "utf8")).state).toBe("stopped");
+    expect(readFileSync(join(lab, "current"), "utf8").trim()).toBe(r.runId);
+  });
+
+  it("AC-8.5: runLab again resumes the same run and continues round numbering; newRun starts fresh", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const a = await abortInRound2();
+    const done1 = JSON.parse(readFileSync(join(runDir(a.runId), "state.json"), "utf8")).round as number;
+    expect(done1).toBeGreaterThanOrEqual(1);
+    const b = await go({ maxRounds: done1 + 2 });
+    expect(b.runId).toBe(a.runId);
+    expect(JSON.parse(readFileSync(join(runDir(b.runId), "state.json"), "utf8")).round).toBe(done1 + 2);
+    const names = sh(origin, "ls-tree", "--name-only", `lab/${b.runId}`, "lab/history/").split("\n");
+    expect(names).toContain(`lab/history/${done1 + 2}.md`);
+    const c = await go({ newRun: true, maxRounds: 1 });
+    expect(c.runId).not.toBe(a.runId);
+    expect(c.runId).toMatch(/-2$/);
+  });
+
+  it("AC-8.5: resuming with a changed rubric hash refuses", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    await go({ maxRounds: 1 });
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 }, K: 2 }));
+    const r = await outcome(go({ maxRounds: 2 }));
+    expect(r.state).toBe("error");
+    expect(r.reason).toMatch(/rubric/i);
+  });
+
+  it("AC-8.5: a stale lock (dead pid) with an unfinished run resumes; a live lock refuses", async () => {
+    writeFileSync(rubric, RUBRIC({ bar: { criticMean: 6, criticMin: 6, metricsScore: 2, mealSleepHit: 2, freeFloorMet: 2, gatePass: 1 } }));
+    const a = await go({ maxRounds: 1 });
+    writeFileSync(join(lab, "lock"), String(spawnSync(process.execPath, ["-e", "0"]).pid));
+    const b = await go({ maxRounds: 2 });
+    expect(b.runId).toBe(a.runId);
+    expect(b.state).toBe("stopped");
+    writeFileSync(join(lab, "lock"), String(process.pid));
+    const c = await outcome(go({ maxRounds: 3, pid: process.pid + 1 }));
+    expect(c.state).toBe("error");
+    expect(c.reason).toMatch(/lock|running|holder/i);
+    expect(readFileSync(join(lab, "lock"), "utf8").trim()).toBe(String(process.pid)); // not stolen or released
+  });
+});
+
+describe("AC-8.1 visibility via runLab", () => {
+  it("AC-8.1: status, leaderboard, events and current are written", async () => {
+    const r = await go({ maxRounds: 1 });
+    const d = runDir(r.runId);
+    const st = JSON.parse(readFileSync(join(d, "status.json"), "utf8"));
+    for (const k of ["state", "run_id", "round", "step", "pid", "phase", "cost_so_far", "heartbeat", "last_error", "branch"]) expect(st, k).toHaveProperty(k);
+    expect(st.run_id).toBe(r.runId);
+    expect(st.state).toBe("stopped");
+    expect(readFileSync(join(lab, "current"), "utf8").trim()).toBe(r.runId);
+    const rows = JSON.parse(readFileSync(join(d, "leaderboard.json"), "utf8")) as Record<string, unknown>[];
+    expect(rows.length).toBeGreaterThanOrEqual(3); // production + 2 candidates
+    for (const k of ["round", "candidate", "quality", "gate", "phase", "best", "cost_usd"]) expect(rows[0], k).toHaveProperty(k);
+    expect(rows.filter((x) => x.best).length).toBe(1);
+    expect(readFileSync(join(d, "leaderboard.md"), "utf8")).toContain("| round |");
+    const ev = jl(join(d, "events.jsonl"));
+    expect(ev.every((e) => typeof e.ts === "string")).toBe(true);
+    for (const a of ["builder", "critic"]) expect(ev.some((e) => e.agent === a && typeof e.cost_usd === "number"), a).toBe(true);
+    expect(ev.filter((e) => e.step).length).toBeGreaterThanOrEqual(5);
+  });
+});
