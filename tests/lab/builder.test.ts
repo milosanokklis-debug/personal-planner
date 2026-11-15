@@ -388,3 +388,23 @@ describe("runChecked", () => {
     expect(t.events).toEqual(["RUN"]);
   });
 });
+
+// ---- AC-8.7 path-scoped permissions (proven with the real CLI: --permission-mode dontAsk + ./** rules) ----
+describe("builder path scope", () => {
+  it("AC-8.7 file tools are scoped to the worktree (./**), dontAsk mode, Bash stays the same three commands", async () => {
+    const { runBuilder } = await load("lab/builder.ts");
+    const f = fakeBuilder({ candidates: [cand(1)] });
+    await runBuilder(bopts({ claude: f.claude }));
+    const args: string[] = f.calls()[0].args;
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
+    const rest = args.slice(args.indexOf("--allowedTools") + 1);
+    const end = rest.findIndex((a: string) => a.startsWith("--"));
+    const allowed = (end < 0 ? rest : rest.slice(0, end)).flatMap((a: string) => a.split(","));
+    for (const t of ["Read", "Glob", "Grep", "Edit", "Write"]) {
+      expect(allowed, t).toContain(`${t}(./**)`);
+      expect(allowed, `bare ${t}`).not.toContain(t);
+    }
+    expect(allowed.filter((a: string) => a.startsWith("Bash"))).toEqual(["Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"]);
+    expect(args).not.toContain("--dangerously-skip-permissions");
+  });
+});

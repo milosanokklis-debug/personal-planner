@@ -374,3 +374,117 @@ describe("AC-8.1 visibility via runLab", () => {
     expect(ev.filter((e) => e.step).length).toBeGreaterThanOrEqual(5);
   });
 });
+
+// ---- AC-8.5 / 8.6: lab CLI functions and promote ----------------------------------------------
+type Runner = (cmd: string[], cwd: string) => Promise<{ ok: boolean; output: string }>;
+const wait = async (cond: () => boolean, ms: number) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error("timed out waiting"); await new Promise((r) => setTimeout(r, 50)); } };
+const seedRun = (id: string, status: object, rows: object[] = []) => {
+  mkdirSync(runDir(id), { recursive: true });
+  writeFileSync(join(runDir(id), "status.json"), JSON.stringify({ state: "running", run_id: id, round: 2, step: "builder", pid: 1, phase: "A", cost_so_far: {}, heartbeat: "x", last_error: null, branch: `lab/${id}`, ...status }));
+  writeFileSync(join(runDir(id), "leaderboard.json"), JSON.stringify(rows));
+  writeFileSync(join(lab, "current"), id);
+};
+const row = (n: number, q: number, gate = "pass") => ({ round: 1, candidate: `cand-${n}`, quality: q, metrics: {}, critic_mean: 4, cost_usd: 0.1, gate, phase: "A", best: false });
+
+describe("AC-8.6 lab status / stop / run", () => {
+  it("AC-8.6: status --json parses to status + top 5 passing candidates by quality", async () => {
+    seedRun("run-x-1", {}, [1, 2, 3, 4, 5, 6, 7].map((n) => row(n, n / 10)).concat(row(99, 0.99, "fail")));
+    const { labStatus } = await load("lab/cli.ts");
+    const j = JSON.parse(labStatus(lab, { json: true }));
+    expect(j.status.run_id).toBe("run-x-1");
+    expect(j.top5.map((r: { candidate: string }) => r.candidate)).toEqual(["cand-7", "cand-6", "cand-5", "cand-4", "cand-3"]);
+    const text = labStatus(lab, { json: false });
+    for (const s of ["run-x-1", "running", "builder", "cand-7"]) expect(text).toContain(s);
+    expect(text).not.toContain("cand-99");
+  });
+
+  it("AC-8.6: stop with no running run returns stopped:false", async () => {
+    const { labStop } = await load("lab/cli.ts");
+    expect(await labStop(lab)).toEqual({ stopped: false });
+    seedRun("run-x-2", { state: "done" });
+    expect((await labStop(lab)).stopped).toBe(false);
+  });
+
+  it("AC-8.6: stop writes stop_request and SIGTERMs the lock pid", async () => {
+    const { spawn } = await import("node:child_process");
+    const child = spawn(process.execPath, ["-e", "setTimeout(()=>{},30000)"], { stdio: "ignore" });
+    const exited = new Promise<string | null>((r) => child.on("exit", (_c, sig) => r(sig)));
+    try {
+      seedRun("run-x-3", { pid: child.pid });
+      writeFileSync(join(runDir("run-x-3"), "state.json"), JSON.stringify({ run_id: "run-x-3", stop_request: false }));
+      writeFileSync(join(lab, "lock"), String(child.pid));
+      const { labStop } = await load("lab/cli.ts");
+      expect((await labStop(lab)).stopped).toBe(true);
+      expect(JSON.parse(readFileSync(join(runDir("run-x-3"), "state.json"), "utf8")).stop_request).toBe(true);
+      expect(await exited).toBe("SIGTERM");
+    } finally { child.kill("SIGKILL"); }
+  });
+
+  it("AC-8.6: run without --foreground re-spawns itself detached with --foreground, logging to runs/<id>/lab.log", async () => {
+    const calls: { cmd: string; args: string[]; opts: { detached?: boolean } }[] = [];
+    const spawner = (cmd: string, args: string[], opts: { detached?: boolean }) => { calls.push({ cmd, args, opts }); return { pid: 4242, unref() {} }; };
+    const { labRun } = await load("lab/cli.ts");
+    const r = await labRun(["run", "--new", "--max-rounds", "3", "--max-hours", "2"], { ...process.env, LAB_DIR: lab, LAB_CHECKOUT: checkout }, spawner);
+    expect(calls).toHaveLength(1);
+    for (const a of ["run", "--foreground", "--new", "--max-rounds", "3", "--max-hours", "2"]) expect(calls[0].args).toContain(a);
+    expect(calls[0].opts.detached).toBe(true);
+    expect(r.pid).toBe(4242);
+    expect(r.runId).toMatch(/^run-\d{4}-\d{2}-\d{2}-\d+$/);
+    expect(existsSync(join(runDir(r.runId), "lab.log"))).toBe(true);
+  });
+
+  it("AC-8.6: run --foreground runs in-process (no re-spawn); a missing snapshot is reported", async () => {
+    rmSync(join(lab, "snapshot"), { recursive: true });
+    const spawner = () => { throw new Error("must not spawn"); };
+    const { labRun } = await load("lab/cli.ts");
+    await expect(labRun(["run", "--foreground"], { ...process.env, LAB_DIR: lab, LAB_CHECKOUT: checkout }, spawner)).rejects.toThrow(/lab snapshot first/);
+  });
+});
+
+describe("AC-8.5 SIGTERM", () => {
+  it("AC-8.5: SIGTERM on a foreground run ends with status stopped, lock released, process exited", async () => {
+    const { spawn } = await import("node:child_process");
+    const slow = f("slow-claude.mjs");
+    writeFileSync(slow, `#!/usr/bin/env node\nimport { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(f("slow.started"))}, "1");\nsetTimeout(() => process.exit(1), 8000);\n`, { mode: 0o755 });
+    const child = spawn(join(PW, "node_modules/.bin/tsx"), ["lab/cli.ts", "run", "--foreground"], {
+      cwd: PW, stdio: "ignore",
+      env: { ...clean(), LAB_DIR: lab, LAB_CHECKOUT: checkout, LAB_CLAUDE_BIN: slow, LAB_CLAUDE_CONFIG_DIR: f("cfg"), LAB_BACKOFF_MS: "20" },
+    });
+    const done = new Promise<number | null>((r) => child.on("exit", (c) => r(c)));
+    try {
+      await wait(() => existsSync(f("slow.started")), 20_000);
+      child.kill("SIGTERM");
+      await Promise.race([done, new Promise((_r, rej) => setTimeout(() => rej(new Error("did not exit after SIGTERM")), 20_000))]);
+    } finally { child.kill("SIGKILL"); }
+    const id = readFileSync(join(lab, "current"), "utf8").trim();
+    expect(JSON.parse(readFileSync(join(runDir(id), "status.json"), "utf8")).state).toBe("stopped");
+    expect(existsSync(join(lab, "lock"))).toBe(false);
+  }, 60_000);
+});
+
+describe("AC-8.6 promote", () => {
+  const fakeGh = () => { const calls: string[][] = []; const run: Runner = async (cmd) => { calls.push(cmd); return { ok: true, output: "https://example.test/pr/7\n" }; }; return { calls, run }; };
+
+  it("AC-8.6: pushes lab/promote-<run>-<round> from origin/main with code only (no lab/history), opens a scrubbed PR, never lands or forces", async () => {
+    reply([cand("code tweak", true)]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    // Plant a denylisted term in the pushed history so the PR body must be scrubbed.
+    const hist = join(wt(r.runId), "lab/history/1.md");
+    writeFileSync(hist, `${readFileSync(hist, "utf8")}\nLeaked ${T.mail} and ${T.title} 1\n`);
+    sh(wt(r.runId), "add", "-A"); sh(wt(r.runId), "commit", "-m", "plant"); sh(wt(r.runId), "push", "origin", "HEAD");
+    const gh = fakeGh();
+    const { promote } = await load("lab/promote.ts");
+    const out = await promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh: gh.run });
+    const branch = `lab/promote-${r.runId}-1`;
+    expect(out).toEqual({ branch, url: "https://example.test/pr/7" });
+    const changed = sh(origin, "diff", "--name-only", `main...${branch}`).split("\n").filter(Boolean);
+    expect(changed).toContain("src/probe.ts");
+    expect(changed.filter((x) => x.startsWith("lab/history/") || x === "BEST.md")).toEqual([]);
+    expect(sh(origin, "merge-base", "main", branch)).toBe(sh(origin, "rev-parse", "main"));
+    expect(gh.calls.some((c) => c.includes("pr") && c.includes("create"))).toBe(true);
+    const body = JSON.stringify(gh.calls).toLowerCase();
+    for (const s of [T.mail, T.title, T.user]) expect(body, s).not.toContain(s.toLowerCase());
+    expect(gh.calls.some((c) => c.includes("merge"))).toBe(false);
+    expect(gh.calls.flat().some((a) => /^(--force|-f)$/.test(a))).toBe(false);
+  });
+});
