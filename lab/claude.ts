@@ -1,25 +1,28 @@
 // Lab spawn of the claude CLI: lab-owned HOME, real config dir, rate-limit back-off. Never the app's spawnClaude (it hardcodes env/cwd).
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { envelopeValue, isolationArgs } from "@/lib/agent/cli";
 import { labDir } from "./paths";
 
 export type LabEvent = { agent: string; model: string; cost_usd: number; tokens: { input: number; output: number; cache_read: number; cache_creation: number }; ms: number; ok: boolean };
-export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; allowedTools?: string; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
+export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
 export type LabClaudeResult = { ok: boolean; value: unknown; usage?: { cost_usd: number; tokens: LabEvent["tokens"] }; error?: string; rateLimited: boolean };
 
 const MAX_BACKOFF = 30 * 60_000;
-const RATE = /rate.?limit|usage limit|\b429\b|overloaded/i;
+const RATE = /rate.?limit|usage limit|hit your limit|\b429\b|overloaded/i;
 type Run = { code: number | null; out: string; err: string; timedOut: boolean; spawnError?: string };
 
 function run(bin: string, args: string[], input: string, o: LabClaudeOpts): Promise<Run> {
   return new Promise((resolve) => {
     const home = join(labDir(), "claude-home");
-    mkdirSync(home, { recursive: true });
-    const env = { CLAUDE_CONFIG_DIR: process.env.LAB_CLAUDE_CONFIG_DIR ?? join(process.env.HOME ?? "", ".claude"), HOME: home } as unknown as NodeJS.ProcessEnv;
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    const cfg = process.env.LAB_CLAUDE_CONFIG_DIR ?? (process.env.HOME ? join(process.env.HOME, ".claude") : "");
+    if (!isAbsolute(cfg)) throw new Error("CLAUDE_CONFIG_DIR would be relative: set HOME or LAB_CLAUDE_CONFIG_DIR to an absolute path");
+    // extraEnv goes first so HOME and CLAUDE_CONFIG_DIR cannot be overridden by callers.
+    const env = { ...o.extraEnv, CLAUDE_CONFIG_DIR: cfg, HOME: home } as unknown as NodeJS.ProcessEnv;
     for (const k of ["PATH", "LANG", "TMPDIR"]) if (process.env[k] !== undefined) env[k] = process.env[k]!;
-    const child: ChildProcessWithoutNullStreams = spawn(bin, args, { cwd: o.cwd, env: { ...env, ...o.extraEnv }, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    const child: ChildProcessWithoutNullStreams = spawn(bin, args, { cwd: o.cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     let out = "", err = "", timedOut = false;
     const kill = () => { try { process.kill(-child.pid!, "SIGKILL"); } catch { child.kill("SIGKILL"); } };
     const timer = setTimeout(() => { timedOut = true; kill(); }, o.timeoutMs);
@@ -46,7 +49,6 @@ export async function spawnLabClaude(o: LabClaudeOpts): Promise<LabClaudeResult>
   const args = [
     ...iso, ...(iso.includes("--no-session-persistence") ? [] : ["--no-session-persistence"]),
     "--print", "--output-format", "json", "--model", o.model, "--tools", o.tools ?? "",
-    ...(o.allowedTools ? ["--allowedTools", o.allowedTools] : []),
     ...(o.schema ? ["--json-schema", JSON.stringify(o.schema)] : []),
   ];
   const input = [o.prompt, o.stdin].filter(Boolean).join("\n\n");
@@ -57,8 +59,8 @@ export async function spawnLabClaude(o: LabClaudeOpts): Promise<LabClaudeResult>
     let env: { api_error_status?: unknown } = {};
     try { env = JSON.parse(r.out) ?? {}; } catch { /* not JSON */ }
     const v = r.code === 0 && !r.timedOut ? envelopeValue(r.out, o.model) : undefined;
-    const u = v?.usage as { cost_usd?: number; tokens?: LabEvent["tokens"] } | undefined;
-    const usage = { cost_usd: u?.cost_usd ?? 0, tokens: u?.tokens ?? { input: 0, output: 0, cache_read: 0, cache_creation: 0 } };
+    const u = v?.usage as { cost_usd?: number; input_tokens?: number; output_tokens?: number; cache_read_tokens?: number; cache_creation_tokens?: number } | undefined;
+    const usage = { cost_usd: u?.cost_usd ?? 0, tokens: { input: u?.input_tokens ?? 0, output: u?.output_tokens ?? 0, cache_read: u?.cache_read_tokens ?? 0, cache_creation: u?.cache_creation_tokens ?? 0 } };
     const ok = v?.ok === true;
     o.onEvent?.({ agent: o.agent ?? "lab", model: o.model, ...usage, ms: Date.now() - t0, ok });
     if (ok) return { ok, value: v!.value, usage, rateLimited: false };

@@ -35,7 +35,7 @@ function validate(raw: unknown, labels: string[], ids: string[]): Map<string, Cr
   for (const r of v.results) {
     if (!r || !labels.includes(r.label) || out.has(r.label) || !r.scores || typeof r.scores !== "object") return null;
     if (!ids.every((id) => Number.isInteger(r.scores[id]) && r.scores[id] >= 1 && r.scores[id] <= 5)) return null;
-    if (!Array.isArray(r.defects) || !r.defects.every(defectOk) || !Array.isArray(r.stress_scenarios) || !r.stress_scenarios.every(stressOk)) return null;
+    if (!Array.isArray(r.defects) || !r.defects.every((d) => defectOk(d) && ids.includes(d.criterion)) ||!Array.isArray(r.stress_scenarios) || !r.stress_scenarios.every(stressOk)) return null;
     const scores = Object.fromEntries(ids.map((id) => [id, r.scores[id] as number]));
     out.set(r.label, { scores, mean: ids.reduce((s, id) => s + scores[id], 0) / ids.length, defects: r.defects, stress_scenarios: r.stress_scenarios });
   }
