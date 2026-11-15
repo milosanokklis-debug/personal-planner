@@ -6,7 +6,7 @@ import { envelopeValue, isolationArgs } from "@/lib/agent/cli";
 import { labDir } from "./paths";
 
 export type LabEvent = { agent: string; model: string; cost_usd: number; tokens: { input: number; output: number; cache_read: number; cache_creation: number }; ms: number; ok: boolean };
-export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
+export type LabClaudeOpts = { model: string; prompt?: string; stdin: string; schema?: object; cwd: string; tools?: string; allowedTools?: string[]; disallowedTools?: string[]; timeoutMs: number; agent?: string; bin?: string; extraEnv?: Record<string, string>; signal?: AbortSignal; onEvent?: (e: LabEvent) => void };
 export type LabClaudeResult = { ok: boolean; value: unknown; usage?: { cost_usd: number; tokens: LabEvent["tokens"] }; error?: string; rateLimited: boolean };
 
 const MAX_BACKOFF = 30 * 60_000;
