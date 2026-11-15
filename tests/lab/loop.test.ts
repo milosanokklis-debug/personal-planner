@@ -27,16 +27,17 @@ const cand = (rationale: string, code = false) => ({ placement: {}, stages: { ex
 const cEnv = (o: Record<string, string> = {}) => ({ FAKE_BUILDER_LOG: f("builder.log"), FAKE_BUILDER_REPLY: f("reply.json"), FAKE_CRITIC_LOG: f("critic.log"), FAKE_CRITIC_STATE: f("critic.state"), FAKE_CRITIC_CRITERIA: "c1", FAKE_CRITIC_SCORE: "5", ...o });
 
 /** Fake harness: one passing calendar per scenario; candidates matching `fail` get a gate-failing calendar. */
-const harnessFor = (o: { fail?: RegExp; onCall?: (n: number) => void; rateLimitFirst?: boolean; failHeld?: (heldCall: number) => boolean } = {}) => {
+const harnessFor = (o: { fail?: RegExp; failScenario?: RegExp; onCall?: (n: number) => void; rateLimitFirst?: boolean; failHeld?: (heldCall: number) => boolean } = {}) => {
   let n = 0, held = 0;
   return async (dir: string, scenarios: { id: string; now: string; set?: string }[]) => {
     const isHeld = scenarios.length > 0 && scenarios.every((x) => x.set === "heldout");
     const heldBad = isHeld && (o.failHeld?.(++held) ?? false);
     n++; o.onCall?.(n);
     const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
-    const bad = (o.fail?.test(id) ?? false) || heldBad;
+    const cbad = (o.fail?.test(id) ?? false) || heldBad;
     return scenarios.map((s) => {
       if (o.rateLimitFirst && n === 1) return { scenario: s.id, status: "error", error: "429 rate limit", calendar: [], validation: [], questions: [], warnings: [], wall_ms: 1, usage: {} };
+      const bad = cbad || (o.failScenario?.test(s.id) ?? false);
       const start = new Date(Date.parse(s.now) + 3600_000).toISOString(), end = new Date(Date.parse(s.now) + 7200_000).toISOString();
       return {
         scenario: s.id, status: "ok", wall_ms: 1, questions: [], warnings: [],
@@ -781,4 +782,91 @@ describe("BUG5 scrub-blocked round resets the streak", () => {
     expect(st.round).toBe(2);
     expect(st.reliableStreak).toBe(0);
   }, 30_000);
+});
+
+describe("STRESS critic-suggested stress scenarios", () => {
+  const SENT = "STRESSSENTINEL";
+  const sug = (now?: string) => ({ description: `${SENT} ${now ?? "none"}`, ...(now ? { now } : {}), change: { add: "x" } });
+  const nows = (n: number, from = 17) => Array.from({ length: n }, (_, i) => `2026-11-${from + i}T10:00:00Z`);
+  const idx = () => (JSON.parse(readFileSync(join(lab, "scenarios/index.json"), "utf8")) as { scenarios: { id: string; now: string; kind: string; set: string }[] }).scenarios;
+  const stressOf = () => idx().filter((s) => s.kind === "stress");
+  const withStress = (list: object[]) => { writeFileSync(f("stress.json"), JSON.stringify(list)); return { FAKE_CRITIC_STRESS: f("stress.json") }; };
+  /** Records the scenarios each tuning harness call (production anchor, never held-out) was asked to run, by call order. */
+  const rec = (o: Parameters<typeof harnessFor>[0] = {}) => {
+    const calls: string[][] = [];
+    const inner = harnessFor(o);
+    return { calls, harness: async (dir: string, sc: { id: string; now: string; set?: string }[]) => { calls.push(sc.map((s) => s.id)); return inner(dir, sc); } };
+  };
+  const events = (id: string) => jl(join(runDir(id), "events.jsonl"));
+
+  it("STRESS-1: an accepted suggestion is absent from round 1 tuning, present from round 2, and indexed as tuning stress", async () => {
+    await go({ maxRounds: 1 }); // build scenarios to learn the existing ids
+    const before = new Set(idx().map((s) => s.id));
+    rmSync(join(lab, "scenarios"), { recursive: true });
+    const { calls, harness } = rec();
+    const r = await go({ maxRounds: 2, harness }, withStress([sug("2026-11-17T10:00:00Z")]));
+    const st = stressOf();
+    expect(st.length).toBe(1);
+    expect(before.has(st[0].id)).toBe(false);
+    expect(st[0]).toMatchObject({ now: "2026-11-17T10:00:00.000Z".replace(".000", ""), kind: "stress", set: "tuning" });
+    expect(events(r.runId).some((e) => e.event === "stress-accepted" && e.id === st[0].id)).toBe(true);
+    // Calls with the full tuning list: first of each round is the production anchor.
+    const withStressId = calls.filter((c) => c.includes(st[0].id) && c.length > 1);
+    expect(withStressId.length).toBeGreaterThan(0);
+    const firstRoundCalls = calls.slice(0, calls.findIndex((c) => c.includes(st[0].id) && c.length > 1));
+    expect(firstRoundCalls.length).toBeGreaterThan(0);
+    for (const c of firstRoundCalls) expect(c).not.toContain(st[0].id);
+  }, 30_000);
+
+  it("STRESS-2: a gate-failing suggestion is rejected, not indexed, not in round 2, and not retried", async () => {
+    const { calls, harness } = rec({ failScenario: /^stress-/ });
+    const r = await go({ maxRounds: 3, harness }, withStress([sug("2026-11-17T10:00:00Z")]));
+    const ev = events(r.runId);
+    const rej = ev.filter((e) => e.event === "stress-rejected");
+    expect(rej.length).toBe(1);
+    expect(stressOf().length).toBe(0);
+    expect(existsSync(join(lab, "scenarios", rej[0].id))).toBe(false);
+    // Harness was asked for the stress scenario exactly once (the acceptance trial), never in a later round's tuning set.
+    expect(calls.filter((c) => c.some((id) => id.startsWith("stress-"))).length).toBe(1);
+    expect(ev.filter((e) => e.event === "stress-accepted").length).toBe(0);
+  }, 30_000);
+
+  it("STRESS-3: missing, out-of-window and duplicate-of-existing now are skipped", async () => {
+    await go({ maxRounds: 1 });
+    const existing = idx()[0].now;
+    rmSync(join(lab, "scenarios"), { recursive: true });
+    const r = await go({ maxRounds: 1 }, withStress([sug(), sug("2027-03-01T10:00:00Z"), sug("2026-10-01T10:00:00Z"), sug("not a date"), sug(existing)]));
+    const sk = events(r.runId).filter((e) => e.event === "stress-skipped");
+    expect(sk.length).toBeGreaterThanOrEqual(5);
+    for (const e of sk) expect(typeof e.reason).toBe("string");
+    expect(stressOf().length).toBe(0);
+  });
+
+  it("STRESS-4: at most 2 accepted per round and 6 per run", async () => {
+    const r1 = await go({ maxRounds: 1 }, withStress(nows(5).map(sug)));
+    expect(stressOf().length).toBe(2);
+    expect(events(r1.runId).filter((e) => e.event === "stress-accepted").length).toBe(2);
+    rmSync(join(lab, "scenarios"), { recursive: true });
+    await go({ maxRounds: 4 }, withStress(nows(8).map(sug)));
+    expect(stressOf().length).toBe(6);
+  }, 60_000);
+
+  it("STRESS-5: held-out scenarios are unchanged and no stress scenario is held-out", async () => {
+    await go({ maxRounds: 1 });
+    const held = (s: { id: string; set: string }[]) => s.filter((x) => x.set === "heldout").map((x) => `${x.id}:${x.set}`).sort();
+    const before = held(idx());
+    expect(before.length).toBeGreaterThan(0);
+    rmSync(join(lab, "scenarios"), { recursive: true });
+    await go({ maxRounds: 2 }, withStress(nows(3).map(sug)));
+    expect(stressOf().length).toBeGreaterThan(0);
+    expect(held(idx())).toEqual(before);
+    for (const s of stressOf()) expect(s.set).toBe("tuning");
+  }, 30_000);
+
+  it("STRESS-6: the description is only in rounds/1/stress.json, never in events.jsonl or git", async () => {
+    const r = await go({ maxRounds: 2 }, withStress([sug("2026-11-17T10:00:00Z")]));
+    expect(readFileSync(join(runDir(r.runId), "rounds/1/stress.json"), "utf8")).toContain(SENT);
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).not.toContain(SENT);
+    expect(allDiff(r.runId)).not.toContain(SENT);
+  });
 });
