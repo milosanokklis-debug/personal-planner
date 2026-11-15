@@ -141,19 +141,35 @@ describe("AC-8.2 round pipeline", () => {
 
   it("AC-8.2: nothing personal reaches any commit; a code candidate touching a seeded string is rejected from the commit", async () => {
     reply([cand("code tweak", true), cand("config only")]);
-    const r = await go({ maxRounds: 1 }, { FAKE_CRITIC_DEFECT: `Overlaps "${T.title} 1" badly SENTINELQ`, FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = "${T.todo}";\n` });
+    const r = await go({ maxRounds: 1 }, { FAKE_CRITIC_DEFECT: `Overlaps "${T.title} 1" badly SENTINELQ`, FAKE_BUILDER_TOUCH: `src/lib/planner/probe.ts=export const x = "${T.todo}";\n` });
     const diff = allDiff(r.runId).toLowerCase();
     for (const s of SEEDED) expect(diff, s).not.toContain(s.toLowerCase());
     expect(diff).not.toContain("sentinelq");
-    expect(files(log(r.runId)[0])).not.toContain("src/probe.ts");
+    expect(files(log(r.runId)[0])).not.toContain("src/lib/planner/probe.ts");
     const trace = readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8") + readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8");
     expect(trace).toMatch(/reject|refus|personal|scrub/i);
   });
 
+  it("review: builder edits outside the planner/instructions/tests allowlist are rejected before commit", async () => {
+    reply([cand("code tweak", true)]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/lib/planner/ok.ts=export const x = 1;\n\u0001lab/evil.ts=export const y = 1;\n" });
+    const fl = files(log(r.runId)[0]);
+    expect(fl).not.toContain("lab/evil.ts");
+    expect(fl).not.toContain("src/lib/planner/ok.ts");
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/code-rejected/);
+  });
+
+  it("review: critic block_ref and start are redacted before they reach the builder", async () => {
+    await go({ maxRounds: 2 }, { FAKE_CRITIC_DEFECT: "gap too small", FAKE_CRITIC_REF: `${T.title} 1` });
+    const calls = jl(f("builder.log"));
+    expect(calls.length).toBeGreaterThan(1);
+    for (const c of calls) expect(JSON.stringify(c).toLowerCase()).not.toContain(T.title.toLowerCase());
+  });
+
   it("AC-8.2: control: a clean code candidate's src file is committed", async () => {
     reply([cand("code tweak", true)]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
-    expect(files(log(r.runId)[0])).toContain("src/probe.ts");
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/lib/planner/probe.ts=export const x = 1;\n" });
+    expect(files(log(r.runId)[0])).toContain("src/lib/planner/probe.ts");
   });
 
   it("AC-8.2: builder input has tuning data only, no held-out scenario ids or personal strings", async () => {
@@ -486,7 +502,7 @@ describe("AC-8.6 promote", () => {
 
   it("AC-8.6: pushes lab/promote-<run>-<round> from origin/main with code only (no lab/history), opens a scrubbed PR, never lands or forces", async () => {
     reply([cand("code tweak", true)]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/lib/planner/probe.ts=export const x = 1;\n" });
     // Plant a denylisted term in the pushed history so the PR body must be scrubbed.
     const hist = join(wt(r.runId), "lab/history/1.md");
     writeFileSync(hist, `${readFileSync(hist, "utf8")}\nLeaked ${T.mail} and ${T.title} 1\n`);
@@ -497,7 +513,7 @@ describe("AC-8.6 promote", () => {
     const branch = `lab/promote-${r.runId}-1`;
     expect(out).toEqual({ branch, url: "https://example.test/pr/7" });
     const changed = sh(origin, "diff", "--name-only", `main...${branch}`).split("\n").filter(Boolean);
-    expect(changed).toContain("src/probe.ts");
+    expect(changed).toContain("src/lib/planner/probe.ts");
     expect(changed.filter((x) => x.startsWith("lab/history/") || x === "BEST.md")).toEqual([]);
     expect(sh(origin, "merge-base", "main", branch)).toBe(sh(origin, "rev-parse", "main"));
     expect(gh.calls.some((c) => c.includes("pr") && c.includes("create"))).toBe(true);
@@ -511,7 +527,7 @@ describe("AC-8.6 promote", () => {
 describe("review fixes", () => {
   it("promote commits as plan-lab and builds its denylist with the base-tree rule", async () => {
     reply([cand("code tweak", true)]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/lib/planner/probe.ts=export const x = 1;\n" });
     const gh = async () => ({ ok: true, output: "https://example.test/pr/8\n" });
     const scrub = await import(/* @vite-ignore */ join(PW, "lab/scrub.ts"));
     const spy = vi.spyOn(scrub, "buildDenylist");
@@ -524,9 +540,9 @@ describe("review fixes", () => {
 
   it("promote throws when the scrub rejected code, instead of silently dropping it", async () => {
     reply([cand("code tweak", true)]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/lib/planner/probe.ts=export const x = 1;\n" });
     const w = wt(r.runId);
-    writeFileSync(join(w, "src/probe.ts"), `export const x = "${T.title}";\n`);
+    writeFileSync(join(w, "src/lib/planner/probe.ts"), `export const x = "${T.title}";\n`);
     sh(w, "add", "-A"); sh(w, "commit", "--amend", "--no-edit"); sh(w, "push", "-f", "origin", "HEAD");
     const { promote } = await load("lab/promote.ts");
     const gh = async () => ({ ok: true, output: "https://example.test/pr/9\n" });
@@ -602,14 +618,14 @@ describe("lab loop defects", () => {
   const D3 = async () => {
     const instr = "src/lib/agent/instructions/probe-instr.md";
     reply([{ ...cand("code tweak", true), placement: { floorMin: 4321 }, prompt_changes: [{ file: instr, note: "n" }] }]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/lib/planner/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
     return { r, instr };
   };
   const addRound2 = (id: string) => {
     const w = wt(id);
     mkdirSync(join(w, "lab/history"), { recursive: true });
     writeFileSync(join(w, "lab/history/2.md"), "# Round 2\n");
-    writeFileSync(join(w, "src/probe2.ts"), "export const y = 2;\n");
+    writeFileSync(join(w, "src/lib/planner/probe2.ts"), "export const y = 2;\n");
     sh(w, "add", "-A"); sh(w, "commit", "-m", `lab ${id} round 2: manual`); sh(w, "push", "origin", "HEAD");
   };
   const fakePr = () => { const calls: string[][] = []; return { calls, run: async (cmd: string[]) => { calls.push(cmd); return { ok: true, output: "https://example.test/pr/7\n" }; } }; };
@@ -622,8 +638,8 @@ describe("lab loop defects", () => {
     const out = await promote({ checkout, labDir: lab, runId: r.runId, round: 2, gh: pr.run });
     const base = sh(origin, "merge-base", `lab/${r.runId}`, "main");
     const changed = sh(origin, "diff", "--name-only", base, out.branch).split("\n").filter(Boolean).filter((x) => !x.startsWith("lab/history/"));
-    expect(changed).toContain("src/probe2.ts");
-    expect(changed).toContain("src/probe.ts"); // round 1 code
+    expect(changed).toContain("src/lib/planner/probe2.ts");
+    expect(changed).toContain("src/lib/planner/probe.ts"); // round 1 code
     expect(changed).toContain(instr);
     const body = pr.calls.flat().join("\n");
     for (const s of ["4321", "extractor", "placement", "stages"]) expect(body, s).toContain(s);
@@ -668,7 +684,7 @@ describe("review blockers", () => {
   it("promote ignores a builder prompt file that escapes the instructions dir", async () => {
     const instr = "src/lib/agent/instructions/probe-instr.md";
     reply([{ ...cand("code tweak", true), prompt_changes: [{ file: instr, note: "n" }] }]);
-    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/lib/planner/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
     const pf = join(runDir(r.runId), "rounds/1/proposals.json");
     const props = JSON.parse(readFileSync(pf, "utf8")) as { candidate: { id: string }; promptChanges: { file: string }[] }[];
     for (const p of props) p.promptChanges = [{ file: "../escape.txt" }];
