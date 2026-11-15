@@ -32,7 +32,7 @@ const harnessFor = (o: { fail?: RegExp; onCall?: (n: number) => void; rateLimitF
   return async (dir: string, scenarios: { id: string; now: string; set?: string }[]) => {
     const isHeld = scenarios.length > 0 && scenarios.every((x) => x.set === "heldout");
     const heldBad = isHeld && (o.failHeld?.(++held) ?? false);
-    o.onCall?.(++n);
+    n++; o.onCall?.(n);
     const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
     const bad = (o.fail?.test(id) ?? false) || heldBad;
     return scenarios.map((s) => {
