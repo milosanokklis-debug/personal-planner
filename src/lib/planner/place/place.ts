@@ -149,7 +149,7 @@ function routineDates(ctx: Ctx, r: Routine): string[] {
 }
 
 /** One contiguous slot if any is long enough (start nearest `prefer`, else earliest), otherwise several pieces. */
-function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number): Interval[] {
+function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number, nearFirst = false): Interval[] {
   const fits = free.filter(([s, e]) => e - s >= minMin * MIN);
   if (fits.length) {
     let best: Interval = [0, 0];
@@ -157,7 +157,10 @@ function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?
     for (const [s, e] of fits) {
       const len = Math.min(targetMin * MIN, e - s);
       const start = prefer === undefined ? s : Math.min(Math.max(prefer, s), e - len);
-      const k = [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
+      // nearFirst (meals): a slightly shorter slot near the preferred time beats a full one hours away; each minute short costs 2 min of distance.
+      const k = nearFirst && prefer !== undefined
+        ? [0, Math.abs(start - prefer) + 2 * (targetMin * MIN - len)]
+        : [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
       if (k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) { bestKey = k; best = [start, start + len]; }
     }
     return [best];
@@ -171,6 +174,31 @@ function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?
     got += len;
   }
   return pieces;
+}
+
+const MEAL_ORDER = ["breakfast", "lunch", "dinner"];
+/** 0, 1, 2 for breakfast, lunch, dinner meal routines; undefined for anything else. */
+function mealRank(r: Routine): number | undefined {
+  if (r.kind !== "meal") return undefined;
+  const i = MEAL_ORDER.findIndex((m) => r.ref === `routine:${m}` || r.title.toLowerCase() === m);
+  return i < 0 ? undefined : i;
+}
+
+/** [lo, hi) narrowed so a meal of `rank` on `date` starts `gap` after any earlier meal ends and ends `gap` before any later one starts. */
+function mealBounds(ctx: Ctx, board: Board, date: string, rank: number, gap: number, lo: number, hi: number): Interval {
+  const meals = new Map(ctx.input.routines.map((r) => [r.ref, mealRank(r)]));
+  let a = lo;
+  let b = hi;
+  for (const blk of board.blocks) {
+    const k = blk.ref ? meals.get(blk.ref) : undefined;
+    if (k === undefined || k === rank) continue;
+    const s = Date.parse(blk.start);
+    const e = Date.parse(blk.end);
+    if (localDate(s, ctx.tz) !== date) continue;
+    if (k < rank) a = Math.max(a, e + gap);
+    else b = Math.min(b, s - gap);
+  }
+  return [a, b];
 }
 
 function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarning[]): Record<string, number> {
@@ -188,7 +216,21 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       const fullTarget = r.targetMin ?? (r.kind === "sleep" ? Math.floor((we - ws) / MIN) : r.minMin);
       const target = Math.max(0, (level >= 2 ? r.minMin : Math.max(r.minMin, fullTarget)) - have);
       if (target === 0) continue;
-      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, r.prefer ? at(ctx, date, r.prefer) : undefined);
+      const prefer = r.prefer ? at(ctx, date, r.prefer) : undefined;
+      const rank = mealRank(r);
+      let pieces: Interval[] = [];
+      if (rank !== undefined) {
+        // Meals keep their order (breakfast, lunch, dinner) and a gap between them; relax the gap, then the order, only if nothing fits.
+        const gap = cfg(ctx.input).mealGapMin * MIN;
+        for (const g of [gap, 0]) {
+          const [mlo, mhi] = mealBounds(ctx, board, date, rank, g, lo, hi);
+          const free = freeIn(board.busy, mlo, mhi);
+          if (free.some(([s, e]) => e - s >= minMin * MIN)) { pieces = pickPieces(free, minMin, target, prefer, true); break; }
+        }
+        if (!pieces.length) pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, prefer, true);
+      } else {
+        pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, prefer);
+      }
       let got = 0;
       for (const [s, e] of pieces) {
         addBlock(board, "routine", r.title, s, e, r.ref);

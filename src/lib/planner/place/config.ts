@@ -2,11 +2,13 @@
 export type PlacementConfig = {
   travelMin: number; freeMin: number; floorMin: number; weeklyMin: number; chunkMin: number; chunkMax: number; mergedMaxMin: number;
   maxFreeMin: number; freezeMs: number; taskHorizonDays: number; defaultEstimateMin: number;
+  /** Minimum minutes between the end of one meal and the start of the next on the same day (breakfast, lunch, dinner). */
+  mealGapMin: number;
 };
 
 export const DEFAULT_PLACEMENT_CONFIG: PlacementConfig = {
   travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180,
-  maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 30,
+  maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 30, mealGapMin: 90,
 };
 
 export const placementConfig = (c?: Partial<PlacementConfig>): PlacementConfig => ({ ...DEFAULT_PLACEMENT_CONFIG, ...c });
