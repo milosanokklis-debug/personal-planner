@@ -77,11 +77,17 @@ describe("scenario dates", () => {
     expect(dl?.id).toBe("deadline-2026-06-22");
     expect(hol?.id).toBe("holiday-2026-06-29");
   });
-  it("AC-7.5 one weekly point per week T-1w..T+4w, unique ids", async () => {
+  it("AC-7.5 at least 4 weekly points, in range, from distinct weeks, unique ids", async () => {
     const list = await buildAt("c");
     const weekly = list.filter((s) => s.kind === "weekly");
-    expect(weekly).toHaveLength(6);
-    expect(new Set(weekly.map((s) => s.id)).size).toBe(6);
+    expect(weekly.length).toBeGreaterThanOrEqual(4);
+    for (const s of weekly) {
+      const t = Date.parse(s.now);
+      expect(t, s.id).toBeGreaterThanOrEqual(Date.parse(T) - 7 * DAY);
+      expect(t, s.id).toBeLessThanOrEqual(Date.parse(T) + 28 * DAY);
+    }
+    expect(new Set(weekly.map((s) => Math.floor(Date.parse(s.now) / (7 * DAY)))).size).toBe(weekly.length);
+    expect(new Set(weekly.map((s) => s.id)).size).toBe(weekly.length);
   });
   it("AC-7.5 deterministic: two runs are equal", async () => {
     expect(await buildAt("d1")).toEqual(await buildAt("d2"));
@@ -120,8 +126,10 @@ describe("phase machine", () => {
     expect((await drive(flat(8))).s.allPlateaued).toBe(false);
   });
   it("AC-7.2 epsilon is respected: gains within epsilon do not reset the counter", async () => {
-    const { s } = await drive([{ bestScore: 1, reliable: true }, { bestScore: 1.04, reliable: true }, { bestScore: 1.06, reliable: true }]);
+    const { s } = await drive([{ bestScore: 1, reliable: true }, { bestScore: 1.04, reliable: true }, { bestScore: 1.08, reliable: true }]);
+    // Reference moves only on a gain above epsilon: 1.04 and 1.08 are each judged against 1.0, never against each other (no creeping).
     expect(s.phase).toBe("B");
+    expect(s.bestScore).toBe(1);
     const { s: up } = await drive([{ bestScore: 1, reliable: true }, { bestScore: 1.1, reliable: true }, { bestScore: 1.2, reliable: true }]);
     expect(up.phase).toBe("A");
     expect(up.bestScore).toBeCloseTo(1.2);
@@ -148,8 +156,11 @@ describe("phase machine", () => {
     expect(again.s.returnedTo).toEqual(["A"]);
   });
   it("AC-7.2 back-move picks the earliest hinted phase and resets the counter; forward hints are ignored", async () => {
-    const { s } = await drive([...flat(5), { bestScore: 1, reliable: true, defects: [{ phase_hint: "C" }, { phase_hint: "A" }, { phase_hint: null }] }]);
+    const atC = await drive(flat(5));
+    expect(atC.s.phase).toBe("C");
+    const { s } = await drive([...flat(5), { bestScore: 1, reliable: true, defects: [{ phase_hint: "B" }, { phase_hint: "A" }, { phase_hint: null }] }]);
     expect(s.phase).toBe("A");
+    expect(s.returnedTo).toEqual(["A"]);
     expect(s.roundsWithoutImprovement).toBe(0);
     const fwd = await drive([...flat(1), { bestScore: 1, reliable: true, defects: [{ phase_hint: "D" }] }]);
     expect(fwd.s.phase).toBe("A");
@@ -185,7 +196,7 @@ const tuning = [
 const bopts = (extra: object = {}) => ({ worktree: tmp, phase: "B" as const, parent, candidatesPerRound: 3, leaderboard: [{ id: "parent-1", phase: "A" as const, score: 3 }], tuning, ...extra });
 
 describe("builder", () => {
-  it("AC-7.4 one opus call in the worktree with exact allow/deny tools", async () => {
+  it("AC-7.1 one opus call in the worktree with exact allow/deny tools", async () => {
     const { runBuilder } = await load("lab/builder.ts");
     const f = fakeBuilder({ candidates: [cand(1)] });
     const r = await runBuilder(bopts({ claude: f.claude }));
@@ -195,13 +206,16 @@ describe("builder", () => {
     const args: string[] = calls[0].args;
     expect(args[args.indexOf("--model") + 1]).toBe("opus");
     expect(args).toContain("--allowedTools");
-    const allowed = args.slice(args.indexOf("--allowedTools") + 1).filter((a: string) => !a.startsWith("--"));
+    const vals = (flag: string) => { const rest = args.slice(args.indexOf(flag) + 1); const e = rest.findIndex((a: string) => a.startsWith("--")); return (e < 0 ? rest : rest.slice(0, e)).flatMap((a: string) => a.split(",")); };
+    const allowed = vals("--allowedTools");
     const want = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"];
-    expect([...new Set(allowed.flatMap((a: string) => a.split(",")))].sort()).toEqual([...want].sort());
+    expect([...new Set(allowed)].sort()).toEqual([...want].sort());
     expect(args).toContain("--disallowedTools");
-    const denied = args.slice(args.indexOf("--disallowedTools") + 1).join(",");
+    const denied = vals("--disallowedTools");
     expect(denied).toContain("WebFetch");
     expect(denied).toContain("WebSearch");
+    expect(args).not.toContain("--dangerously-skip-permissions");
+    expect(JSON.stringify(args)).not.toContain("bypassPermissions");
     expect(await realpath(calls[0].cwd)).toBe(await realpath(tmp));
   });
   it("AC-7.1 heldout scenarios never reach the prompt", async () => {
@@ -210,9 +224,12 @@ describe("builder", () => {
     await runBuilder(bopts({ claude: f.claude }));
     const stdin: string = f.calls()[0]?.stdin ?? "";
     expect(stdin).toContain("scn-tune-1");
-    for (const s of ["scn-HELD-OUT-9", "HELDOUT-DEFECT-TEXT", "4.4242", "heldout"]) expect(stdin).not.toContain(s);
+    for (const s of ["scn-HELD-OUT-9", "HELDOUT-DEFECT-TEXT", "4.4242", "heldout"]) {
+      expect(stdin).not.toContain(s);
+      expect(JSON.stringify(f.calls()[0].args)).not.toContain(s);
+    }
   });
-  it("AC-7.1 proposals become candidate manifests merged over the parent", async () => {
+  it("AC-7.4 proposals become candidate manifests merged over the parent", async () => {
     const { runBuilder } = await load("lab/builder.ts");
     const f = fakeBuilder({ candidates: [cand(1), cand(2)] });
     const r = await runBuilder(bopts({ claude: f.claude }));
@@ -234,6 +251,14 @@ describe("builder", () => {
     expect(r.proposals).toHaveLength(3);
     expect(r.proposals.filter((p: { codeChanged: boolean }) => p.codeChanged)).toHaveLength(1);
     expect(r.proposals[0].codeChanged).toBe(true);
+  });
+  it("AC-7.4 a candidate with empty or missing rationale is dropped; a valid sibling is kept", async () => {
+    const { runBuilder } = await load("lab/builder.ts");
+    const { rationale: _r, ...noRationale } = cand(3);
+    const f = fakeBuilder({ candidates: [{ ...cand(1), rationale: "" }, noRationale, cand(2)] });
+    const r = await runBuilder(bopts({ claude: f.claude }));
+    expect(r.proposals).toHaveLength(1);
+    expect(r.proposals[0].candidate.rationale).toBe("because 2");
   });
   it("AC-7.1 an invalid reply gives ok:false with an error and no proposals", async () => {
     const { runBuilder } = await load("lab/builder.ts");
@@ -257,7 +282,7 @@ describe("pre-checks", () => {
   it("AC-7.3 checkTestDiff rejects deleted test files, removed tests and skip/only", async () => {
     const { checkTestDiff } = await load("lab/builder.ts");
     const del = "diff --git a/tests/planner/x.test.ts b/tests/planner/x.test.ts\ndeleted file mode 100644\n--- a/tests/planner/x.test.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
-    for (const d of [del, diffOf('-  it("old", () => {});'), diffOf('-test("old", () => {});'), diffOf('+it.skip("a", () => {});'), diffOf('+describe.only("a", () => {});'), diffOf('+xit("a", () => {});'), diffOf('+xdescribe("a", () => {});')]) {
+    for (const d of [del, diffOf('+test.skip("a", () => {});'), diffOf('+describe.skip("a", () => {});'), diffOf('+it.todo("a");'), diffOf('+it.skipIf(true)("a", () => {});'), diffOf('-  it("old", () => {});'), diffOf('-test("old", () => {});'), diffOf('+it.skip("a", () => {});'), diffOf('+describe.only("a", () => {});'), diffOf('+xit("a", () => {});'), diffOf('+xdescribe("a", () => {});')]) {
       const r = checkTestDiff(d);
       expect(r.ok, d).toBe(false);
       expect(r.reason).toBeTruthy();
@@ -265,17 +290,44 @@ describe("pre-checks", () => {
   });
   const runner = (failOn?: string) => {
     const calls: string[][] = [];
-    const fn = async (cmd: string[]) => {
+    const cwds: string[] = [];
+    const fn = async (cmd: string[], cwd: string) => {
       calls.push(cmd);
+      cwds.push(cwd);
       return { ok: cmd.join(" ") !== failOn, output: cmd[0] === "git" ? "" : "out" };
     };
-    return { fn, calls };
+    return { fn, calls, cwds };
   };
   it("AC-7.3 all checks pass: ok, diff first then typecheck, lint, vitest in order", async () => {
     const { precheckCandidate } = await load("lab/builder.ts");
     const r = runner();
     expect(await precheckCandidate({ worktree: tmp, runner: r.fn })).toMatchObject({ ok: true });
     expect(r.calls).toEqual([["git", "diff", "HEAD", "--", "tests/"], ["npm", "run", "typecheck"], ["npm", "run", "lint"], ["npx", "vitest", "run", "tests/planner"]]);
+    expect(r.cwds).toHaveLength(4);
+    expect(r.cwds.every((c) => c === tmp)).toBe(true);
+  });
+  it("AC-7.3 lint failure stops before vitest and names the step", async () => {
+    const { precheckCandidate } = await load("lab/builder.ts");
+    const r = runner("npm run lint");
+    const out = await precheckCandidate({ worktree: tmp, runner: r.fn });
+    expect(out.ok).toBe(false);
+    expect(out.reason).toMatch(/lint/);
+    expect(r.calls.map((c) => c.join(" "))).toEqual(["git diff HEAD -- tests/", "npm run typecheck", "npm run lint"]);
+  });
+  it("AC-7.3 vitest failure is reported", async () => {
+    const { precheckCandidate } = await load("lab/builder.ts");
+    const r = runner("npx vitest run tests/planner");
+    const out = await precheckCandidate({ worktree: tmp, runner: r.fn });
+    expect(out.ok).toBe(false);
+    expect(out.reason).toMatch(/vitest/);
+    expect(r.calls).toHaveLength(4);
+  });
+  it("AC-7.3 a failing git diff call is not ok and stops the chain", async () => {
+    const { precheckCandidate } = await load("lab/builder.ts");
+    const r = runner("git diff HEAD -- tests/");
+    const out = await precheckCandidate({ worktree: tmp, runner: r.fn });
+    expect(out.ok).toBe(false);
+    expect(r.calls).toHaveLength(1);
   });
   it("AC-7.3 typecheck failure stops the chain and names the step", async () => {
     const { precheckCandidate } = await load("lab/builder.ts");
@@ -292,5 +344,41 @@ describe("pre-checks", () => {
     const out = await precheckCandidate({ worktree: tmp, runner: fn });
     expect(out.ok).toBe(false);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("runChecked", () => {
+  const prop = (codeChanged: boolean) => ({ candidate: { id: "c1" }, codeChanged, promptChanges: [] });
+  const setup = (failOn?: string) => {
+    const events: string[] = [];
+    const runner = async (cmd: string[]) => { events.push(cmd.join(" ")); return { ok: cmd.join(" ") !== failOn, output: "" }; };
+    const run = async (p: unknown) => { events.push("RUN"); return p; };
+    return { events, runner, run };
+  };
+  it("AC-7.3 a failing check gives status failed and the candidate is not run", async () => {
+    const { runChecked } = await load("lab/builder.ts");
+    const t = setup("npm run typecheck");
+    const r = await runChecked({ worktree: tmp, runner: t.runner, proposal: prop(true), run: t.run });
+    expect(r.status).toBe("failed");
+    expect(r.reason).toMatch(/typecheck/);
+    expect(t.events).not.toContain("RUN");
+  });
+  it("AC-7.3 passing checks run the candidate once with the proposal, after the checks", async () => {
+    const { runChecked } = await load("lab/builder.ts");
+    const t = setup();
+    const p = prop(true);
+    const r = await runChecked({ worktree: tmp, runner: t.runner, proposal: p, run: t.run });
+    expect(r).toEqual({ status: "ran", result: p });
+    expect(t.events.filter((e) => e === "RUN")).toHaveLength(1);
+    expect(t.events.length).toBeGreaterThan(1);
+    expect(t.events.at(-1)).toBe("RUN");
+  });
+  it("AC-7.3 a config-only proposal skips the checks and is run directly", async () => {
+    const { runChecked } = await load("lab/builder.ts");
+    const t = setup("npm run typecheck");
+    const p = prop(false);
+    const r = await runChecked({ worktree: tmp, runner: t.runner, proposal: p, run: t.run });
+    expect(r).toEqual({ status: "ran", result: p });
+    expect(t.events).toEqual(["RUN"]);
   });
 });

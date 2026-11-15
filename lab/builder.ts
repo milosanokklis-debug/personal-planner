@@ -19,3 +19,7 @@ export const checkTestDiff = (_diff: string): { ok: boolean; reason?: string } =
 export async function precheckCandidate(_o: { worktree: string; runner?: CheckRunner }): Promise<{ ok: boolean; reason?: string }> {
   return { ok: true };
 }
+export type Proposal = BuilderProposal;
+export async function runChecked<T>(o: { worktree: string; runner?: CheckRunner; proposal: Proposal; run: (p: Proposal) => Promise<T> }): Promise<{ status: "failed"; reason: string } | { status: "ran"; result: T }> {
+  return { status: "ran", result: await o.run(o.proposal) };
+}
