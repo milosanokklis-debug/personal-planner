@@ -870,3 +870,111 @@ describe("STRESS critic-suggested stress scenarios", () => {
     expect(allDiff(r.runId)).not.toContain(SENT);
   });
 });
+
+// Interface guess: Harness gets a third argument { worktree } naming the cwd the run must use for that call.
+type Ctx = { worktree: string };
+describe("AC-1 anchor purity", () => {
+  const PROBE = "src/lib/planner/probe.ts";
+  const touch = { FAKE_BUILDER_TOUCH: `${PROBE}=export const x = 1;\n` };
+  const SENT = "ANCHORSTRESS";
+  const rec = () => {
+    const calls: { id: string; worktree: string; edited: boolean; sets: string[] }[] = [];
+    const inner = harnessFor();
+    const harness = async (dir: string, sc: { id: string; now: string; set?: string }[], ctx: Ctx) => {
+      const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
+      calls.push({ id, worktree: ctx?.worktree, edited: !!ctx && existsSync(join(ctx.worktree, PROBE)), sets: sc.map((s) => s.set ?? "") });
+      return inner(dir, sc);
+    };
+    return { calls, harness };
+  };
+
+  it("AC-1: the production anchor (tuning and stress runs) never runs in a cwd holding builder edits; candidates run from the run worktree", async () => {
+    reply([cand("code tweak", true), cand("config only")]);
+    const { calls, harness } = rec();
+    writeFileSync(f("stress.json"), JSON.stringify([{ description: `${SENT}`, now: "2026-11-17T10:00:00Z", change: "x" }]));
+    const r = await go({ maxRounds: 1, harness }, { ...touch, FAKE_CRITIC_STRESS: f("stress.json") });
+    const anchor = calls.filter((c) => c.id === "production");
+    expect(anchor.length).toBeGreaterThanOrEqual(2); // tuning run + stress acceptance trial
+    for (const c of anchor) {
+      expect(c.worktree).toBe(join(lab, "worktrees", `${r.runId}-anchor`));
+      expect(c.worktree).not.toBe(wt(r.runId));
+      expect(c.edited).toBe(false);
+    }
+    const cands = calls.filter((c) => c.id !== "production");
+    expect(cands.length).toBeGreaterThan(0);
+    for (const c of cands) expect(c.worktree).toBe(wt(r.runId));
+    expect(cands.some((c) => c.edited)).toBe(true); // the builder's edit really was visible to candidates
+  }, 30_000);
+
+  it("AC-1: the anchor worktree is a registered git worktree at the run base commit and is reused on resume", async () => {
+    const { harness } = rec();
+    const base = sh(checkout, "rev-parse", "HEAD");
+    const r = await go({ maxRounds: 1, harness });
+    const aw = join(lab, "worktrees", `${r.runId}-anchor`);
+    expect(existsSync(aw)).toBe(true);
+    expect(sh(aw, "rev-parse", "HEAD")).toBe(base);
+    expect(sh(checkout, "worktree", "list", "--porcelain")).toContain(aw);
+    writeFileSync(join(aw, "marker.txt"), "keep");
+    const r2 = await go({ maxRounds: 2, harness });
+    expect(r2.runId).toBe(r.runId);
+    expect(readFileSync(join(aw, "marker.txt"), "utf8")).toBe("keep"); // reused, not recreated
+    expect(sh(aw, "rev-parse", "HEAD")).toBe(base);
+  }, 30_000);
+});
+
+describe("AC-2 cli numeric limits", () => {
+  const env = () => ({ ...process.env, LAB_DIR: lab, LAB_CHECKOUT: checkout });
+  const spawner = () => { throw new Error("must not spawn"); };
+  const bad: [string, string[]][] = [
+    ["max-rounds 0", ["--max-rounds", "0"]], ["max-rounds negative", ["--max-rounds", "-1"]], ["max-rounds NaN", ["--max-rounds", "abc"]],
+    ["max-rounds fractional", ["--max-rounds", "1.5"]], ["max-hours 0", ["--max-hours", "0"]], ["max-hours negative", ["--max-hours", "-2"]], ["max-hours NaN", ["--max-hours", "abc"]],
+  ];
+  for (const [name, args] of bad) {
+    it(`AC-2: labRun rejects ${name} naming the flag, before anything is spawned`, async () => {
+      const { labRun } = await load("lab/cli.ts");
+      await expect(labRun(["run", ...args], env(), spawner)).rejects.toThrow(new RegExp(args[0]));
+      await expect(labRun(["run", "--foreground", ...args], env(), spawner)).rejects.toThrow(new RegExp(args[0]));
+    });
+  }
+
+  it("AC-2: labRun still accepts a positive integer rounds and fractional hours", async () => {
+    const { labRun } = await load("lab/cli.ts");
+    const r = await labRun(["run", "--new", "--max-rounds", "2", "--max-hours", "0.5"], env(), () => ({ pid: 1, unref() {} }));
+    expect(r.pid).toBe(1);
+  });
+
+  it("AC-2: the CLI exits non-zero with a clear message for --max-rounds 0", () => {
+    const r = spawnSync(join(PW, "node_modules/.bin/tsx"), ["lab/cli.ts", "run", "--foreground", "--max-rounds", "0"], { cwd: PW, encoding: "utf8", env: { ...clean(), LAB_DIR: lab, LAB_CHECKOUT: checkout, LAB_CLAUDE_CONFIG_DIR: f("cfg") }, timeout: 30_000 });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/max-rounds/);
+  }, 40_000);
+});
+
+describe("AC-3 churn against the current best plan", () => {
+  // Calendar start shifts by a per-(candidate, scenario) hash, so plans differ between candidates and the anchor.
+  const h = (s: string) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const shifting = async (dir: string, sc: { id: string; now: string; set?: string }[]) => {
+    const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
+    const rs = (await harnessFor()(dir, sc)) as { scenario: string; calendar: { start: string; end: string }[] }[];
+    for (const r of rs) for (const c of r.calendar) { const sh = (h(id + r.scenario) % 3) * 3600_000; c.start = new Date(Date.parse(c.start) + sh).toISOString(); c.end = new Date(Date.parse(c.end) + sh).toISOString(); }
+    return rs;
+  };
+  // Interface guess: the leaderboard row's metrics carry churn (mean over tuning scenarios; null when no previous plan).
+  type Row = { round: number; candidate: string; metrics: { churn?: number | null } };
+
+  it("AC-3: leaderboard churn for candidates is a number that varies, not a constant, across rounds and candidates", async () => {
+    const r = await go({ maxRounds: 2, harness: shifting });
+    const rows = (JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as Row[]).filter((x) => x.candidate !== "production" && x.metrics && "score" in x.metrics);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const ch = rows.map((x) => x.metrics.churn);
+    for (const c of ch) { expect(typeof c).toBe("number"); expect(c as number).toBeGreaterThanOrEqual(0); expect(c as number).toBeLessThanOrEqual(1); }
+    expect(new Set(ch).size).toBeGreaterThan(1);
+    expect(ch.some((c) => (c as number) > 0 && (c as number) < 1)).toBe(true); // fractional: some scenarios moved, some did not
+  }, 30_000);
+
+  it("AC-3: an identical plan to the previous best has churn 0 in round 1 (anchor is the previous plan)", async () => {
+    const r = await go({ maxRounds: 1 }); // harnessFor() gives every candidate the anchor's calendar
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as Row[];
+    for (const x of rows.filter((y) => y.candidate !== "production" && y.metrics && "score" in y.metrics)) expect(x.metrics.churn).toBe(0);
+  }, 30_000);
+});
