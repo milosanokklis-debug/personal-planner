@@ -7,3 +7,5 @@ data
 .worktrees
 *.db
 *.db-*
+.lab/
+lab

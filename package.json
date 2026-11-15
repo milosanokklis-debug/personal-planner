@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "lab": "tsx lab/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -41,6 +42,7 @@
     "eslint-config-next": "^16.4.6",
     "jsdom": "^31.0.0",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.1.0"
   }
