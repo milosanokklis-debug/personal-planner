@@ -4,6 +4,7 @@
 import { parseArgs } from "node:util";
 
 const COMMANDS = new Map<string, string>([
+  ["scenarios", "build deterministic scenarios from the snapshot"],
   ["snapshot", "capture the planner state as a reusable snapshot"],
   ["run", "start a lab run from a scenario"],
   ["status", "show lab runs and their state"],
@@ -48,7 +49,20 @@ const snapshot = async (): Promise<never> => {
   }
 };
 
+const scenarios = async (): Promise<never> => {
+  try {
+    const { buildScenarios } = await import("./scenarios");
+    const list = await buildScenarios();
+    console.log(`${list.length} scenarios written (${list.filter((s) => s.set === "heldout").length} held out)`);
+    process.exit(0);
+  } catch (e) {
+    console.error(`scenarios: ${(e as Error).message}`);
+    process.exit(1);
+  }
+};
+
 if (cmd === "snapshot") void snapshot();
+else if (cmd === "scenarios") void scenarios();
 else {
   console.log(`${cmd}: not implemented yet`);
   process.exit(2);

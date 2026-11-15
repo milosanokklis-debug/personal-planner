@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { backupReadonly, stripToUser } from "./db";
-import { labDir } from "./paths";
+import { labDir, snapshotDir } from "./paths";
 
 let useSg = false;
 const sq = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -33,6 +33,7 @@ async function docker(args: string[]): Promise<void> {
 
 export async function runSnapshot(opts: { from?: string; user?: string }): Promise<{ userId: string; source: "file" | "docker"; path: string }> {
   const selector = opts.user ?? process.env.LAB_USER_EMAIL;
+  if (!selector || !/^[A-Za-z0-9._%+@-]+$/.test(selector)) throw new Error("invalid user selector: pass --user or set LAB_USER_EMAIL (an email or its local part)");
   const source = opts.from ? "file" : "docker";
   const root = labDir();
   mkdirSync(root, { recursive: true });
@@ -62,7 +63,7 @@ export async function runSnapshot(opts: { from?: string; user?: string }): Promi
     }
     const { userId, log } = stripToUser(copy, selector);
     chmodSync(copy, 0o600);
-    const dir = join(root, "snapshot");
+    const dir = snapshotDir();
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700);
     for (const x of ["-wal", "-shm"]) rmSync(join(dir, `planner.db${x}`), { force: true });
