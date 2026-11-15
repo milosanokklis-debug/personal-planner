@@ -1,7 +1,7 @@
 // Lab promote: turn one round's code/config diff into a PR branch off origin/main. Never merges, never forces.
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { assertId } from "./paths";
 import { cleanGitEnv, git } from "./git";
@@ -44,7 +44,10 @@ export async function promote(o: { checkout: string; labDir: string; runId: stri
       const proposals = (readJson(join(rd, "rounds", String(round), "proposals.json")) ?? []) as { candidate: { id: string }; promptChanges: { file: string }[] }[];
       for (const pc of proposals.find((p) => p.candidate.id === winnerId)?.promptChanges ?? []) {
         const rel = pc.file.replace(`${INSTR}/`, "");
-        const from = join(rd, "work", String(round), winnerId, cand.instructionsDir ?? "instructions", rel);
+        const fromRoot = resolve(rd, "work", String(round), winnerId, cand.instructionsDir ?? "instructions"), toRoot = resolve(wt, INSTR);
+        const from = resolve(fromRoot, rel);
+        // pc.file is builder output: both ends must stay under their instructions root.
+        if (!from.startsWith(fromRoot + sep) || !resolve(toRoot, rel).startsWith(toRoot + sep)) continue;
         if (existsSync(from)) { mkdirSync(join(wt, INSTR, rel, ".."), { recursive: true }); cpSync(from, join(wt, INSTR, rel)); }
       }
     }

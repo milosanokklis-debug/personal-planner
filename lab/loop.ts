@@ -108,7 +108,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const all = await loadScenarios(scDir);
       const tuning = all.filter((s) => s.set === "tuning"), held = all.filter((s) => s.set === "heldout");
       const lbFile = join(rd, "leaderboard.json");
-      const prior: LeaderboardRow[] = existsSync(lbFile) ? (JSON.parse(readFileSync(lbFile, "utf8")) as LeaderboardRow[]) : [];
+      const prior: LeaderboardRow[] = existsSync(lbFile) ? (JSON.parse(readFileSync(lbFile, "utf8")) as LeaderboardRow[]).filter((r) => r.round <= st.round) : []; // rows past state.round are from a crash before saveState
 
       stepTo("builder");
       const b = await runBuilder({

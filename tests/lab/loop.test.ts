@@ -631,3 +631,31 @@ describe("lab loop defects", () => {
     expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/best-redacted|best-stale/);
   });
 });
+
+describe("review blockers", () => {
+  it("promote ignores a builder prompt file that escapes the instructions dir", async () => {
+    const instr = "src/lib/agent/instructions/probe-instr.md";
+    reply([{ ...cand("code tweak", true), prompt_changes: [{ file: instr, note: "n" }] }]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n\u0001${instr}=# probe\n` });
+    const pf = join(runDir(r.runId), "rounds/1/proposals.json");
+    const props = JSON.parse(readFileSync(pf, "utf8")) as { candidate: { id: string }; promptChanges: { file: string }[] }[];
+    for (const p of props) p.promptChanges = [{ file: "../escape.txt" }];
+    writeFileSync(pf, JSON.stringify(props));
+    const win = (JSON.parse(readFileSync(join(runDir(r.runId), "rounds/1/summary.json"), "utf8")) as { winner: string }).winner;
+    writeFileSync(join(runDir(r.runId), "work/1", win, "escape.txt"), "stolen\n");
+    const { promote } = await load("lab/promote.ts");
+    await promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh: async () => ({ ok: true, output: "u\n" }) });
+    const changed = sh(origin, "diff", "--name-only", `main...lab/promote-${r.runId}-1`).split("\n");
+    expect(changed.filter((x) => x.includes("escape.txt"))).toEqual([]);
+  });
+
+  it("resume drops leaderboard rows from a round the state never recorded", async () => {
+    const r = await go({ maxRounds: 1 });
+    const lb = join(runDir(r.runId), "leaderboard.json");
+    const rows = JSON.parse(readFileSync(lb, "utf8")) as object[];
+    writeFileSync(lb, JSON.stringify([...rows, { ...row(1, 0.5), round: 2, candidate: "stale-x" }]));
+    await go({ maxRounds: 2 });
+    const after = JSON.parse(readFileSync(lb, "utf8")) as { candidate: string }[];
+    expect(after.some((x) => x.candidate === "stale-x")).toBe(false);
+  });
+});
