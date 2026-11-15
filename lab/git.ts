@@ -33,6 +33,16 @@ export function createRunWorktree(checkout: string, labDir: string, runId: strin
   return { path, branch };
 }
 
+/** Pristine copy of the run's base commit (detached), so the production anchor never sees builder edits. Reused if present. */
+export function ensureAnchorWorktree(checkout: string, labDir: string, runId: string): string {
+  const path = join(labDir, "worktrees", `${runId}-anchor`);
+  if (existsSync(path)) return path;
+  const base = git(["merge-base", "HEAD", `lab/${runId}`], { cwd: checkout });
+  git(["worktree", "add", "--detach", path, base], { cwd: checkout });
+  symlinkSync(join(checkout, "node_modules"), join(path, "node_modules"));
+  return path;
+}
+
 export function commitAndPush(worktree: string, message: string, files?: string[]): string {
   git(files ? ["add", "--", ...files] : ["add", "-A"], { cwd: worktree });
   git(["-c", "user.name=plan-lab", "-c", "user.email=plan-lab@localhost", "commit", "-m", message], { cwd: worktree });

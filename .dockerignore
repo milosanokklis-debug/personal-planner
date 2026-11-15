@@ -9,3 +9,4 @@ data
 *.db-*
 .lab/
 lab
+tests/lab

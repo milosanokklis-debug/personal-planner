@@ -6,7 +6,7 @@ import { acceptStressScenario, checkAnchor } from "./calibrate";
 import { productionCandidate, writeCandidate, type Candidate } from "./candidate";
 import { MAX_BACKOFF, RATE, sleep, type LabEvent } from "./claude";
 import { scoreCalendars, type CriticItem, type CriticResult } from "./critic";
-import { commitAndPush, createRunWorktree, git, nextRunId } from "./git";
+import { commitAndPush, createRunWorktree, ensureAnchorWorktree, git, nextRunId } from "./git";
 import { runCandidate, type RunResult } from "./harness";
 import { labDir } from "./paths";
 import { advancePhase, initialPhaseState } from "./phases";
@@ -14,10 +14,11 @@ import { loadRubric } from "./rubric";
 import { addStressScenario, buildScenarios, inScenarioWindow, loadScenarios, type Scenario } from "./scenarios";
 import { buildDenylist, redactText, scrubStaged } from "./scrub";
 import { gate, type GateRun } from "./score/gate";
+import type { CalBlock } from "./score/gate";
 import { metrics, type Metrics } from "./score/metrics";
 import { acquireLock, appendEvent, findUnfinished, loadState, releaseLock, saveState, setCurrent, startHeartbeat, writeLeaderboard, writeStatus, type LeaderboardRow, type RunState, type RunStatus } from "./state";
 
-export type Harness = (dir: string, scenarios: Scenario[]) => Promise<RunResult[]>;
+export type Harness = (dir: string, scenarios: Scenario[], ctx: { worktree: string }) => Promise<RunResult[]>;
 export type LabOpts = {
   checkout: string; labDir?: string; remote?: string; builderBin?: string; criticBin?: string; claudeEnv?: Record<string, string>; rubricPath?: string;
   harness?: Harness; checkRunner?: CheckRunner; maxRounds?: number; maxHours?: number; newRun?: boolean; signal?: AbortSignal; pid?: number;
@@ -32,9 +33,9 @@ type Cell = { gate: { pass: boolean; reasons: string[] }; m: Metrics | null; cos
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const key = (c: string, s: string) => `${c}|${s}`;
 
-const toCell = (r: RunResult): Cell => {
+const toCell = (r: RunResult, prev?: CalBlock[]): Cell => {
   const cost = Object.values((r.usage ?? {}) as Record<string, { cost_usd?: number }>).reduce((s, u) => s + (u.cost_usd ?? 0), 0);
-  return r.status === "ok" ? { gate: gate(r as unknown as GateRun), m: metrics(r as unknown as GateRun), cost } : { gate: { pass: false, reasons: [`harness ${r.status}`] }, m: null, cost };
+  return r.status === "ok" ? { gate: gate(r as unknown as GateRun), m: metrics(r as unknown as GateRun, prev), cost } : { gate: { pass: false, reasons: [`harness ${r.status}`] }, m: null, cost };
 };
 
 export async function runLab(o: LabOpts): Promise<LabResult> {
@@ -45,7 +46,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
   const lock = acquireLock(lab, pid);
   if (!lock.ok) throw new Error(`lab is already running (lock holder pid ${lock.holder})`);
   const t0 = Date.now();
-  let id = "", wt = "", step = "setup", rnd = 0, state: string = "running", lastError: string | null = null, stopHb = () => {};
+  let id = "", wt = "", aw = "", step = "setup", rnd = 0, state: string = "running", lastError: string | null = null, stopHb = () => {};
   let S!: RunState;
   const signal = o.signal;
   const chk = () => { if (signal?.aborted) throw new Aborted("aborted"); };
@@ -75,6 +76,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       wt = w.path;
       S = { run_id: id, branch: w.branch, rubric_hash: rubric.hash, round: 0, phase: initialPhaseState(), best: null, reliableStreak: 0, cost: { candidate: 0, overhead: 0 }, started_at: new Date().toISOString(), stop_request: false };
     }
+    aw = ensureAnchorWorktree(o.checkout, lab, id);
     saveState(lab, id, S);
     setCurrent(lab, id);
     rnd = S.round;
@@ -82,18 +84,18 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
     stopHb = startHeartbeat(lab, id, snap);
     const rd = join(lab, "runs", id);
     const base = Number(process.env.LAB_BACKOFF_MS) || 60_000;
-    const harness: Harness = o.harness ?? ((dir, scs) => runCandidate(dir, scs, { worktree: wt, outDir: join(dir, "out", scs[0]?.set ?? "none"), signal }));
+    const harness: Harness = o.harness ?? ((dir, scs, ctx) => runCandidate(dir, scs, { worktree: ctx.worktree, outDir: join(dir, "out", scs[0]?.set ?? "none"), signal }));
 
     /** Harness call; rate-limited scenarios are retried after a back-off, never scored. */
-    const runH = async (dir: string, scs: Scenario[]): Promise<RunResult[]> => {
-      let res = await harness(dir, scs);
+    const runH = async (dir: string, scs: Scenario[], cwd = wt): Promise<RunResult[]> => {
+      let res = await harness(dir, scs, { worktree: cwd });
       for (let a = 0; ; a++) {
         chk();
         const bad = res.filter((r) => r.status !== "ok" && RATE.test(String(r.error ?? "")));
         if (!bad.length) return res;
         ev({ event: "backoff", agent: "harness", rate_limited: true, attempt: a, scenarios: bad.length });
         if (!(await sleep(Math.min(base * 2 ** a, MAX_BACKOFF), signal))) throw new Aborted("aborted");
-        const again = await harness(dir, bad.map((r) => scs.find((s) => s.id === r.scenario)).filter((s): s is Scenario => !!s));
+        const again = await harness(dir, bad.map((r) => scs.find((s) => s.id === r.scenario)).filter((s): s is Scenario => !!s), { worktree: cwd });
         res = res.map((r) => again.find((x) => x.scenario === r.scenario) ?? r);
       }
     };
@@ -166,12 +168,14 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         return failed;
       };
       stepTo("harness");
-      const cells = new Map<string, Cell>(), results: Record<string, RunResult[]> = {}, degraded = new Set<string>();
+      const anchorPlans: Record<string, CalBlock[]> = {}, cells = new Map<string, Cell>(), results: Record<string, RunResult[]> = {}, degraded = new Set<string>();
       for (const c of cands) {
-        const rs = await runH(join(wd, c.id), tuning);
+        const rs = await runH(join(wd, c.id), tuning, c.id === prod.id ? aw : wt);
         chk();
         results[c.id] = rs;
-        for (const r of rs) cells.set(key(c.id, r.scenario), toCell(r));
+        // Churn is measured against the best plan so far; in round 1 that is the anchor's own plan.
+        if (c.id === prod.id) for (const r of rs) if (r.status === "ok" && !st.prevPlans?.[r.scenario]) (anchorPlans[r.scenario] = r.calendar as CalBlock[]);
+        for (const r of rs) cells.set(key(c.id, r.scenario), toCell(r, st.prevPlans?.[r.scenario] ?? anchorPlans[r.scenario]));
         const cost = rs.reduce((s, r) => s + cells.get(key(c.id, r.scenario))!.cost, 0);
         st.cost.candidate += cost;
         ev({ event: "harness", candidate: c.id, cost_usd: cost, scenarios: rs.length });
@@ -221,7 +225,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const scn = await addStressScenario({ snapshotDb: snapDb, outDir: scDir, now: sg.now! });
         let ok = false, why = "", harnessErr = false;
         try {
-          const rs = await runH(join(wd, prod.id), [scn]);
+          const rs = await runH(join(wd, prod.id), [scn], aw);
           chk();
           harnessErr = !rs[0] || rs[0].status !== "ok";
           const c = rs[0] ? toCell(rs[0]) : { gate: { pass: false, reasons: ["no result"] }, cost: 0 };
@@ -253,9 +257,10 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const cr = scs.flatMap((s) => { const x = crit.get(key(c.id, s.id)); return x && x.scores ? [x] : []; });
         const criticMean = mean(cr.map((x) => x.mean as number));
         const ms = Object.fromEntries((["score", "mealSleepHit", "freeFloorMet", "blockSizeShare"] as const).map((k) => [k, mean(cs.flatMap((x) => (x.m ? [x.m[k]] : []))) ?? 0])) as Record<string, number>;
+        const ch = cs.flatMap((x) => (x.m?.churn != null ? [x.m.churn] : []));
         const pass = cs.every((x) => x.gate.pass);
         const perCriterion = Object.fromEntries(rubric.criteria.map((k) => [k.id, mean(cr.map((x) => (x.scores as Record<string, number>)[k.id]))]));
-        return { c, pass, criticMean, ms, perCriterion, cost: cs.reduce((a, x) => a + x.cost, 0), defects: cr.flatMap((x) => x.defects),
+        return { c, pass, criticMean, ms: { ...ms, churn: mean(ch) }, perCriterion, cost: cs.reduce((a, x) => a + x.cost, 0), defects: cr.flatMap((x) => x.defects),
           quality: pass ? W_CRITIC * (((criticMean ?? 1) - 1) / 4) + W_METRICS * ms.score : 0 };
       };
       const sums = cands.map((c) => summarize(c, tuning));
@@ -357,6 +362,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
 
       if (!blocked) st.phase = advancePhase(st.phase, { bestScore: winner?.quality ?? 0, reliable, defects: winner?.defects }, { K: rubric.K, epsilon: EPSILON });
       if (improved && !blocked) {
+        st.prevPlans = Object.fromEntries(results[winner.c.id].filter((r) => r.status === "ok" && tuning.some((s) => s.id === r.scenario)).map((r) => [r.scenario, r.calendar as CalBlock[]]));
         st.tuning = tuning.map((s) => ({
           scenario: { id: s.id, set: s.set }, candidateId: winner.c.id, metrics: cells.get(key(winner.c.id, s.id))?.m ?? null,
           defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redactText(denylist, d.text), ...(d.block_ref !== undefined ? { block_ref: redactText(denylist, d.block_ref) } : {}), ...(d.start !== undefined ? { start: redactText(denylist, d.start) } : {}) })),

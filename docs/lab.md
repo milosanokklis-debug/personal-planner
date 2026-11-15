@@ -142,4 +142,5 @@ After the critic scores the tuning scenarios, its suggested stress scenarios (a 
 
 - The builder pre-checks (typecheck, lint, vitest) and the harness run with the full environment and no filesystem sandbox. Rely on container isolation.
 - Gate inputs come from planner code the builder can edit. This assumes a trusted builder.
-- The stability/churn term is currently constant: the previous plan is not wired in.
+- Churn (the stability term) compares each plan with the best candidate's plan for that scenario from the last round that set a new best; before any best exists, with the production anchor's plan from the same round. It is a leaderboard metric (`churn`, mean over tuning scenarios).
+- The production anchor runs from a pristine worktree `worktrees/<run-id>-anchor` (the run's base commit), so builder edits never reach it. It is kept with the run worktree.

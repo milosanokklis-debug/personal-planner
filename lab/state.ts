@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, 
 import { join } from "node:path";
 import { assertId } from "./paths";
 import type { Candidate } from "./candidate";
+import type { CalBlock } from "./score/gate";
 import type { PhaseState } from "./phases";
 
 export type LockResult = { ok: true } | { ok: false; holder: number };
@@ -13,6 +14,8 @@ export type RunState = {
   reliableStreak: number; cost: { candidate: number; overhead: number }; started_at: string; stop_request: boolean;
   /** Loop memory: the best candidate, the round-1 critic anchor score, redacted tuning data for the builder. */
   parent?: Candidate; anchor?: number; tuning?: unknown[];
+  /** Best candidate's calendar per scenario id; the next round's churn is measured against it. */
+  prevPlans?: Record<string, CalBlock[]>;
   /** Ids of the tuning scenarios the last committed round used; a different set restarts the reliable streak. */
   tuningIds?: string[];
 };
@@ -23,7 +26,7 @@ export type RunStatus = {
 };
 
 export type LeaderboardRow = {
-  round: number; candidate: string; quality: number; metrics: Record<string, number>; critic_mean: number | null;
+  round: number; candidate: string; quality: number; metrics: Record<string, number | null>; critic_mean: number | null;
   cost_usd: number; gate: string; phase: string; best: boolean;
 };
 

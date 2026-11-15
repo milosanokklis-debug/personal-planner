@@ -56,15 +56,21 @@ export async function labStop(dir: string): Promise<{ stopped: boolean; runId?: 
 }
 
 type Spawner = (cmd: string, args: string[], opts: SpawnOptions) => { pid?: number; unref(): void };
-const intOpt = (v: string | undefined) => (v === undefined ? undefined : Number(v));
+const numOpt = (flag: string, v: string | undefined, integer: boolean) => {
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0 || (integer && !Number.isInteger(n))) throw new Error(`--${flag} must be a positive ${integer ? "integer" : "number"}, got "${v}"`);
+  return n;
+};
 
 export async function labRun(argv: string[], env: NodeJS.ProcessEnv, spawner: Spawner = spawn as Spawner, signal?: AbortSignal): Promise<{ runId: string; pid: number }> {
   const { values } = parseArgs({ args: argv.slice(1), strict: true, options: { foreground: { type: "boolean" }, new: { type: "boolean" }, "max-rounds": { type: "string" }, "max-hours": { type: "string" } } });
+  const maxRounds = numOpt("max-rounds", values["max-rounds"], true), maxHours = numOpt("max-hours", values["max-hours"], false);
   const checkout = env.LAB_CHECKOUT ?? process.cwd();
   const dir = labDir();
   if (values.foreground) {
     const { runLab } = await import("./loop");
-    const r = await runLab({ checkout, labDir: dir, newRun: values.new, maxRounds: intOpt(values["max-rounds"]), maxHours: intOpt(values["max-hours"]), signal });
+    const r = await runLab({ checkout, labDir: dir, newRun: values.new, maxRounds, maxHours, signal });
     return { runId: r.runId, pid: process.pid };
   }
   // Probe the lock before spawning; the child takes it itself, so release at once.
