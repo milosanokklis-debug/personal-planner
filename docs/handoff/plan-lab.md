@@ -1,9 +1,11 @@
 # Part: plan-lab
 
-An offline optimisation loop: an Opus **builder** proposes planner variants (placement algorithm + agent setup), an Opus **critic** reviews the calendars they produce, and a harness scores each variant on quality and cost. The goal is the cheapest variant whose calendars are still realistic and meet the criteria.
+An offline optimisation loop: an Opus **builder** proposes planner variants (placement algorithm + agent setup), an Opus **critic** reviews the calendars they produce, and a harness scores each variant. **First run: the goal is the best possible schedule. Cost is measured and recorded but is not an objective yet**; the owner will add cost-saving later, using the same loop.
 
 ## Owner's words
 "I want to create a continuous testing environment where I have an opus agent that reviews created calendars and an opus agent which creates the dual algorithm and agent setup which creates calendars. I want them to run against each other, honing the cheapest algorithm + AI solution for creating a realistic calendar which meets the criteria. This can exist within the repo itself but will not be active during standard runtime. It should be run with data from the milo.vonklis user to optimise (this program will be run on the system which the database is within). It can be run at runtime as a background task, but ensure that my local Claude will have some visibility into them."
+
+Follow-up, 2026-11-15: "in the container works for me, but on host it would be good for me to gain visibility on it, so that would be preferred. No spending cap, I want it to run until it creates a good output, with stages being stored in github commits under its own branch so I can come back to it. Builder should start with placement code, then alter settings, prompts and models. Realistically, for this first run through I only want it to make an optimal schedule, later on I will implement cost saving measures."
 
 ## Where things stand
 - Nothing is built. This brief is the only artefact.
@@ -26,21 +28,27 @@ An offline optimisation loop: an Opus **builder** proposes planner variants (pla
    - Deterministic metrics, plain code: deadline slack, meal and sleep windows hit, free-time floor, homework-block sizes, fragmentation, day-to-day churn against the previous plan.
    - Critic (Opus): scores realism and judgment against a written, versioned rubric taken from the spec. It sees calendars only: not which candidate made them, not their cost. Output is schema-checked JSON: per-criterion scores, concrete defects with the block they refer to, and suggested new stress scenarios.
    - Calibration: the current production setup is re-scored every round as an anchor. If its score moves more than a set tolerance, the round is marked unreliable and not used for promotion.
-7. **Loop.** Each round: builder reads the leaderboard, critic defects and tuning-set metrics, then proposes the next candidates → harness → gate → metrics → critic → leaderboard. Objective: lowest cost per planner run among candidates at or above a quality bar, where the bar starts at the production anchor's score. Keep a quality/cost Pareto front, not one winner. Critic-suggested stress scenarios join the tuning set only after the gate confirms they are valid data.
-8. **Limits.** Hard budget per round and per session (dollars and wall time), a lock so only one loop runs, stop after K rounds with no Pareto improvement, clean stop on SIGTERM with state resumable.
-9. **Builder scope.** Tier 1: the builder edits only candidate folders (config + instruction files). Tier 2, behind a flag: it may edit `src/lib/planner/place/**` in a git worktree on a `lab/*` branch, and the candidate is that commit; `scripts/verify.sh` must pass before the harness runs it. Neither tier ever touches main. Promotion is a human-reviewed PR produced by `lab promote <candidate>`, which copies the winning config and instruction files into `src/`.
-10. **Running.** `npm run lab -- <snapshot|run|status|stop|promote>`. `run` detaches as a background process on the machine that holds the DB. A compose service under `profiles: ["lab"]` sharing the data volume is the Docker route, so `docker compose up` alone never starts it.
-11. **Visibility for the owner's local Claude.** Everything is plain files under one folder (default `<dir of DATABASE_PATH>/lab/`, overridable):
-    - `status.json`: state, round, current step, pid, budget used, last heartbeat, last error.
-    - `leaderboard.md` and `leaderboard.json`: every candidate with quality, cost, gate result, Pareto flag.
+7. **Loop.** Each round: builder reads the leaderboard, critic defects and tuning-set metrics, then proposes the next candidates → harness → gate → metrics → critic → leaderboard. Objective for this run: highest quality (critic rubric plus deterministic metrics), with the production anchor as the floor. Cost and tokens per planner run are still recorded for every candidate so the later cost pass has a baseline, but they do not rank candidates and stages may use any model. Critic-suggested stress scenarios join the tuning set only after the gate confirms they are valid data.
+8. **Builder phases, in this order.** The builder moves to the next phase when the current one has stopped improving for K rounds, and may return to an earlier one if the critic's defects point there.
+   - A. Placement code: `src/lib/planner/place/**`, `inputs.ts`, and related planner code.
+   - B. Settings: the placement config values.
+   - C. Prompts: the extractor and reviewer instruction files.
+   - D. Models and stage setup: which stages run and on which model.
+   All edits happen in a git worktree on the run's branch (item 10), never in the owner's main checkout. `npm run typecheck`, lint and the planner tests must pass before the harness runs a candidate; a candidate that needs a test changed must say why in its rationale, and may not delete or skip tests.
+9. **Stopping.** No spending cap (owner's decision). The loop runs until the output is good: every held-out scenario passes the hard gate and meets the "good" bar on the critic rubric and deterministic metrics for two rounds in a row, or all four phases have plateaued. The bar is written down in the rubric file before the first round and is not changed mid-run. Also required: a lock so only one loop runs, back-off and retry on CLI rate limits instead of failing, clean stop on SIGTERM or `lab stop` with state resumable, and an optional `--max-rounds` / `--max-hours` flag that is off by default.
+10. **Stages in git.** Each run gets its own branch `lab/run-<date>-<n>`, pushed to GitHub. One commit per round: the candidate's code/config/prompt changes plus `lab/history/<round>.md` (what changed, why, scores per criterion, gate result, measured cost, which candidate is currently best). The best candidate so far is tagged or noted in `lab/history/BEST.md` so the owner can check out any stage. Committed history contains scores and rationale only: no calendars, event titles, email subjects or critic quotes of them. The branch never merges itself; promotion is a human-reviewed PR produced by `lab promote <round>`.
+11. **Running.** `npm run lab -- <snapshot|run|status|stop|promote>`, on the **host** (owner's preference, for visibility). `run` detaches as a background process. The host needs Node 22, the `claude` CLI logged in, and git push access. The live DB is in the `planner-data` Docker volume, so `lab snapshot` must reach it: either switch compose to the documented `./data:/data` bind mount, or have `snapshot` copy the DB out with `docker compose exec`/`docker cp`. Pick whichever needs no change to the running app; the app container itself is never modified or restarted by the lab.
+12. **Visibility for the owner's local Claude.** Everything is plain files under one folder (default `.lab/` in the host checkout, gitignored, overridable):
+    - `status.json`: state, round, current step, pid, phase, cost so far, last heartbeat, last error.
+    - `leaderboard.md` and `leaderboard.json`: every candidate with quality, measured cost, gate result, phase, best-so-far flag.
     - `events.jsonl`: append-only log of every step and agent call with cost.
     - `rounds/<n>/`: candidate manifests, calendars, critic reports, builder rationale.
     - `npm run lab -- status` prints the same summary; `--json` for machines. `docs/lab.md` explains the layout so a fresh Claude session can find and read it.
     - Calendars and critic reports contain personal data: the folder is gitignored and outside the repo by default. Only code, the rubric and docs are committed.
-12. **Tests** with the fake CLI (`tests/fixtures/planner/fake-claude.mjs`) and a seeded DB: snapshot strips credentials and other users; dry-run writes nothing; gate rejects an overlapping plan; budget stop; resume after kill; critic never receives candidate identity or cost; `src/` does not import `lab/`.
+13. **Tests** with the fake CLI (`tests/fixtures/planner/fake-claude.mjs`) and a seeded DB: snapshot strips credentials and other users; dry-run writes nothing; gate rejects an overlapping plan; stop bar and plateau stop; rate-limit back-off; resume after kill; round commits contain no personal data; critic never receives candidate identity or cost; `src/` does not import `lab/`.
 
 ## Owns
-- `lab/**`, `tests/lab/**`, `docs/lab.md`, `package.json` (`lab` script, a TS runner dev dependency if needed), `docker-compose.yml` (profiled service only), `.gitignore`, `.dockerignore`.
+- `lab/**`, `tests/lab/**`, `docs/lab.md`, `package.json` (`lab` script, a TS runner dev dependency if needed), `.gitignore`, `.dockerignore`.
 - Small seam edits only: `src/lib/agent/extractor.ts`, `src/lib/agent/reviewer.ts`, `src/lib/agent/cli/index.ts`, `src/lib/planner/index.ts`, `src/lib/planner/inputs.ts`, `src/lib/planner/place/**` (config extraction, no behaviour change; existing tests stay green untouched).
 
 ## After
@@ -53,16 +61,17 @@ pr
 Tier: opus — experiment design, two-agent loop, and safety around real user data.
 
 ## Decisions so far
-- Builder and critic are Opus, spawned through the existing CLI path and subscription login (`PLANNER_CLAUDE_CONFIG_DIR`). Their cost is tracked against the lab budget but is not part of a candidate's cost: only what a production planner run would spend counts.
-- The critic keeps the existing isolation flags and no tools. The builder needs file tools, so it runs with its working directory set to the candidate folder (or the worktree in tier 2) and a tool allowlist limited to reading and editing there; no network, no shell beyond what tier 2 verification needs.
+- Builder and critic are Opus, spawned through the `claude` CLI on the host. Their cost is logged separately from a candidate's cost (what one production planner run would spend).
+- The critic keeps the existing isolation flags and no tools. The builder needs file tools, so it runs with its working directory set to the run's worktree and a tool allowlist limited to reading and editing there plus the verification commands; no network.
+- Runs on the host, not in the container. The lab's planner stages point `PLANNER_CLAUDE_CONFIG_DIR` at a lab-owned folder on the host, not at the container's login.
+- User: the `users` row whose email has local part `milo.vonklis` (Gmail). The full address goes in `LAB_USER_EMAIL` in the host's untracked `.env`, not in committed files. `snapshot` fails loudly on zero or several matches.
+- No spending cap; quality first; cost optimisation is a later run (items 7 and 9).
+- Builder order: placement code, then settings, prompts, models (item 8).
 - "The model never places blocks" stays true for every candidate. Variants differ in placement code/config and in how much model judgment is used around it.
 - Cost is measured from the CLI envelope, not estimated from prices.
 - Read-only towards the outside world: no sync, no Google writes, no Gmail access, live DB opened only to take the snapshot.
 
 ## Open questions for the owner
-- **Which user.** The request names `milo.vonklis`. Confirm the exact email on the `users` row before the first snapshot; the snapshot command should fail loudly if it matches zero or more than one user.
-- **Where it runs.** Options: (a) inside the app container via the profiled compose service, sharing the data volume and the container's Claude login; (b) on the host against a bind-mounted data folder. (a) is the default here because the DB and login already live in the volume. With (a), the local Claude reads the output through a bind mount of the lab folder or `docker compose exec`; pick one.
-- **Budget.** Per-session dollar cap and how many rounds per night. Opus on both sides with several scenarios per candidate is the expensive part; suggested start: 3 candidates per round, 4 tuning scenarios, critic only on gate-passing candidates.
-- **Quality bar.** Start at "no worse than today's setup on the critic rubric and every deterministic metric", or allow a small drop for a large cost cut?
-- **Tier 2.** Allow the builder to change placement code from the start, or only after tier 1 (config + prompts + models) stops improving? Suggested: tier 1 first.
-- **One user's data.** Tuning on a single student's weeks can overfit. Suggested mitigation is the held-out set plus critic-written stress scenarios; adding synthetic users is out of scope unless asked.
+- **What "good" means in numbers.** The loop needs a fixed bar to stop on (item 9). Draft the rubric and bar from `docs/scheduling-spec.md` first and show it to the owner before the first long run.
+- **Is the GitHub repo private?** Round commits are kept free of personal data either way, but the answer decides how much detail `lab/history` may carry.
+- **One user's data.** Tuning on a single student's weeks can overfit. Mitigation here is the held-out set plus critic-written stress scenarios; adding synthetic users is out of scope unless asked.
