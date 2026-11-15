@@ -4,11 +4,14 @@ export type PlacementConfig = {
   maxFreeMin: number; freezeMs: number; taskHorizonDays: number; defaultEstimateMin: number;
   /** Minimum minutes between the end of one meal and the start of the next on the same day (breakfast, lunch, dinner). */
   mealGapMin: number;
+  /** Meals further apart than this (end of one to start of the next, same day) get a "meal-gap" warning. */
+  longMealGapMin: number;
 };
 
 export const DEFAULT_PLACEMENT_CONFIG: PlacementConfig = {
   travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180,
   maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 30, mealGapMin: 90,
+  longMealGapMin: 330,
 };
 
 export const placementConfig = (c?: Partial<PlacementConfig>): PlacementConfig => ({ ...DEFAULT_PLACEMENT_CONFIG, ...c });

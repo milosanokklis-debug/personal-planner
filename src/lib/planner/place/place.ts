@@ -242,7 +242,55 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       }
     }
   }
+  warnMealGaps(ctx, board, warnings);
   return placed;
+}
+
+/** Local "h:mm am/pm" for an instant on `date`. */
+function clock(ctx: Ctx, date: string, t: number): string {
+  const m = Math.round((t - at(ctx, date, "00:00")) / MIN);
+  const h = Math.floor(m / 60) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * A "meal-gap" warning for each day where consecutive meals (breakfast, lunch, dinner) are more than longMealGapMin apart
+ * and a fixed or soft commitment of 2 h or more fills the gap, naming it so the user can pack food for it. Placement is unchanged: meals never overlap
+ * fixed items, so the honest fix is to say so.
+ */
+function warnMealGaps(ctx: Ctx, board: Board, warnings: PlaceWarning[]) {
+  const limit = cfg(ctx.input).longMealGapMin * MIN;
+  const meals = new Map(ctx.input.routines.map((r) => [r.ref, mealRank(r)]));
+  const byDay = new Map<string, { s: number; e: number; title: string }[]>();
+  for (const b of board.blocks) {
+    if (b.category !== "routine" || !b.ref || meals.get(b.ref) === undefined) continue;
+    const s = Date.parse(b.start);
+    const d = localDate(s, ctx.tz);
+    byDay.set(d, [...(byDay.get(d) ?? []), { s, e: Date.parse(b.end), title: b.title }]);
+  }
+  for (const [date, list] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
+    list.sort((a, b) => a.s - b.s);
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1];
+      const next = list[i];
+      if (next.s - prev.e <= limit) continue;
+      let blocker: PlacedBlock | undefined;
+      let longest = 0;
+      for (const b of board.blocks) {
+        if (b.category !== "fixed" && b.category !== "soft") continue;
+        const len = Math.min(Date.parse(b.end), next.s) - Math.max(Date.parse(b.start), prev.e);
+        if (len > longest) { longest = len; blocker = b; }
+      }
+      // Only a commitment of 2 h or more inside the gap counts: an open afternoon between lunch and dinner is the user's to snack in.
+      if (!blocker || longest < 120 * MIN) continue;
+      const why = ` because "${blocker.title}" fills the middle of the day`;
+      warnings.push({
+        code: "meal-gap",
+        text: `${date}: ${Math.round((next.s - prev.e) / 3600000 * 10) / 10} h between ${prev.title.toLowerCase()} (ends ${clock(ctx, date, prev.e)}) and ${next.title.toLowerCase()} (${clock(ctx, date, next.s)})${why}; pack a meal or snack to eat during it`,
+        date,
+      });
+    }
+  }
 }
 
 // 4. Tasks, earliest deadline first.
