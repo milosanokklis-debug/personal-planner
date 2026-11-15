@@ -49,6 +49,7 @@ export async function spawnLabClaude(o: LabClaudeOpts): Promise<LabClaudeResult>
   const args = [
     ...iso, ...(iso.includes("--no-session-persistence") ? [] : ["--no-session-persistence"]),
     "--print", "--output-format", "json", "--model", o.model, "--tools", o.tools ?? "",
+    ...(o.allowedTools ? ["--allowedTools", ...o.allowedTools] : []), ...(o.disallowedTools ? ["--disallowedTools", ...o.disallowedTools] : []),
     ...(o.schema ? ["--json-schema", JSON.stringify(o.schema)] : []),
   ];
   const input = [o.prompt, o.stdin].filter(Boolean).join("\n\n");

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import { migrate, openDb } from "@/lib/db";
 import { addDays, localDate, weekday, zonedToUtc } from "@/lib/planner/slots";
@@ -12,6 +12,7 @@ export type Scenario = { id: string; now: string; tz: string; kind: "weekly" | "
 
 const RULE = "heldout when the first byte of sha256(id) mod 3 == 0, else tuning";
 const MAX_WEEKS = 8;
+const DAY = 86_400_000;
 const monday = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 const set = (id: string): Scenario["set"] => (createHash("sha256").update(id).digest()[0] % 3 === 0 ? "heldout" : "tuning");
 
@@ -42,17 +43,23 @@ export async function buildScenarios(o: { snapshotDb?: string; outDir?: string }
   }
   const week = (iso: string) => monday(localDate(Date.parse(iso.length === 10 ? `${iso}T12:00:00Z` : iso), tz));
   const at = (mon: string, offset: number, hm: string) => new Date(zonedToUtc(addDays(mon, offset), hm, tz)).toISOString();
-  const weeks = [...new Set(rows.activity.map(week))].sort().slice(-MAX_WEEKS);
+  // Only weeks whose points fall in [T-7d, T+28d]; T is the snapshot's taken_at.
+  let taken = NaN;
+  try { taken = Date.parse((JSON.parse(readFileSync(join(o.snapshotDb ? dirname(o.snapshotDb) : snapshotDir(), "meta.json"), "utf8")) as { taken_at: string }).taken_at); } catch { /* no meta.json: no range limit */ }
+  const inRange = (iso: string) => Number.isNaN(taken) || (Date.parse(iso) >= taken - 7 * DAY && Date.parse(iso) <= taken + 28 * DAY);
+  const weeks = [...new Set(rows.activity.map(week))].sort().filter((m) => inRange(at(m, -1, "18:30")) || inRange(at(m, 2, "09:00"))).slice(-MAX_WEEKS);
   const list: Omit<Scenario, "set">[] = [];
   for (const m of weeks) {
-    list.push({ id: `weekly-${m}`, now: at(m, -1, "18:30"), tz, kind: "weekly" });
-    list.push({ id: `midweek-${m}`, now: at(m, 2, "09:00"), tz, kind: "midweek" });
+    const [eve, mid] = [at(m, -1, "18:30"), at(m, 2, "09:00")];
+    if (inRange(eve)) list.push({ id: `weekly-${m}`, now: eve, tz, kind: "weekly" });
+    if (inRange(mid)) list.push({ id: `midweek-${m}`, now: mid, tz, kind: "midweek" });
   }
   const load = new Map<string, number>();
-  for (const d of rows.deadlines) load.set(week(d), (load.get(week(d)) ?? 0) + 1);
+  for (const d of rows.deadlines.filter((d) => inRange(at(week(d), 0, "07:00")))) load.set(week(d), (load.get(week(d)) ?? 0) + 1);
   const heavy = [...load].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
   if (heavy) list.push({ id: `deadline-${heavy}`, now: at(heavy, 0, "07:00"), tz, kind: "deadline" });
-  if (rows.breaks[0]) { const m = week(rows.breaks[0]); list.push({ id: `holiday-${m}`, now: at(m, 1, "09:00"), tz, kind: "holiday" }); }
+  const brk = rows.breaks.find((d) => inRange(at(week(d), 1, "09:00")));
+  if (brk) { const m = week(brk); list.push({ id: `holiday-${m}`, now: at(m, 1, "09:00"), tz, kind: "holiday" }); }
 
   const scenarios = list.map((s) => ({ ...s, set: set(s.id) }));
   rmSync(out, { recursive: true, force: true });
