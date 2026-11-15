@@ -188,6 +188,25 @@ describe("AC-8.2 round pipeline", () => {
     expect(held[0].id).not.toBe("production");
   });
 
+  it("a candidate below the production anchor is not best, not parent, and not flagged on the leaderboard", async () => {
+    const h = async (dir: string, sc: { id: string; now: string; set?: string }[]) => {
+      const id = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { id: string }).id;
+      const rs = (await harnessFor()(dir, sc)) as { calendar: { start: string; end: string }[] }[];
+      if (id !== "production") for (const r of rs) for (const c of r.calendar) c.end = new Date(Date.parse(c.start) + 600_000).toISOString(); // worse metrics than the anchor
+      return rs;
+    };
+    const r = await go({ maxRounds: 1, harness: h });
+    const rows = JSON.parse(readFileSync(join(runDir(r.runId), "leaderboard.json"), "utf8")) as { candidate: string; gate: string; quality: number; best: boolean }[];
+    const prod = rows.find((x) => x.candidate === "production");
+    const cands = rows.filter((x) => x.candidate !== "production" && x.gate === "pass");
+    expect(cands.length).toBeGreaterThan(0);
+    for (const c of cands) expect(c.quality).toBeLessThan(prod ? prod.quality : Infinity);
+    expect(rows.filter((x) => x.best)).toEqual([]);
+    const st = JSON.parse(readFileSync(join(runDir(r.runId), "state.json"), "utf8"));
+    expect(st.best).toBeNull();
+    expect(st.parent).toBeUndefined();
+  });
+
   it("AC-8.2: a gate-failed candidate is never shown to the critic and is not best", async () => {
     const r = await go({ maxRounds: 1, harness: harnessFor({ fail: /-A2-/ }) });
     const critic = jl(f("critic.log")).map((c) => c.stdin as string);
@@ -490,6 +509,19 @@ describe("AC-8.6 promote", () => {
 });
 
 describe("review fixes", () => {
+  it("promote commits as plan-lab and builds its denylist with the base-tree rule", async () => {
+    reply([cand("code tweak", true)]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
+    const gh = async () => ({ ok: true, output: "https://example.test/pr/8\n" });
+    const scrub = await import(/* @vite-ignore */ join(PW, "lab/scrub.ts"));
+    const spy = vi.spyOn(scrub, "buildDenylist");
+    const { promote } = await load("lab/promote.ts");
+    await promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh });
+    const branch = `lab/promote-${r.runId}-1`;
+    expect(spy.mock.calls.some((c) => (c[1] as { base?: unknown } | undefined)?.base)).toBe(true);
+    expect(sh(origin, "log", "-1", "--format=%an <%ae>|%cn <%ce>", branch)).toBe("plan-lab <plan-lab@localhost>|plan-lab <plan-lab@localhost>");
+  });
+
   it("promote throws when the scrub rejected code, instead of silently dropping it", async () => {
     reply([cand("code tweak", true)]);
     const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: "src/probe.ts=export const x = 1;\n" });
