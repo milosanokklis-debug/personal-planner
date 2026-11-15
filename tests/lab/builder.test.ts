@@ -126,10 +126,16 @@ describe("phase machine", () => {
     expect((await drive(flat(8))).s.allPlateaued).toBe(false);
   });
   it("AC-7.2 epsilon is respected: gains within epsilon do not reset the counter", async () => {
-    const { s } = await drive([{ bestScore: 1, reliable: true }, { bestScore: 1.04, reliable: true }, { bestScore: 1.08, reliable: true }]);
-    // Reference moves only on a gain above epsilon: 1.04 and 1.08 are each judged against 1.0, never against each other (no creeping).
+    const sub = [{ bestScore: 1, reliable: true }, { bestScore: 1.03, reliable: true }, { bestScore: 1.04, reliable: true }];
+    const { s } = await drive(sub);
+    // 1.03 and 1.04 are within epsilon (0.05) of the reference 1.0: no reset, and the reference does not move.
     expect(s.phase).toBe("B");
     expect(s.bestScore).toBe(1);
+    // 1.06 clears 1.0 + epsilon. A reference creeping up to 1.04 would see only 0.02 and miss it.
+    const { s: next } = await drive([...sub, { bestScore: 1.06, reliable: true }]);
+    expect(next.bestScore).toBeCloseTo(1.06);
+    expect(next.roundsWithoutImprovement).toBe(0);
+    expect(next.history.map((h: { improved: boolean }) => h.improved)).toEqual([true, false, false, true]);
     const { s: up } = await drive([{ bestScore: 1, reliable: true }, { bestScore: 1.1, reliable: true }, { bestScore: 1.2, reliable: true }]);
     expect(up.phase).toBe("A");
     expect(up.bestScore).toBeCloseTo(1.2);
