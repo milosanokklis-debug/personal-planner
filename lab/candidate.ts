@@ -1,8 +1,8 @@
 // Candidate manifest: one planner configuration (stages, placement, prompts) the harness can run.
-import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { git } from "./git";
 import { DEFAULT_PLACEMENT_CONFIG, type PlacementConfig } from "@/lib/planner/place/config";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,7 +23,7 @@ export type Candidate = {
 
 const gitSha = (): string => {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || "unknown";
+    return git(["rev-parse", "HEAD"], { cwd: ROOT }) || "unknown";
   } catch {
     return "unknown";
   }

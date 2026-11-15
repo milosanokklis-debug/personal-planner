@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { spawnLabClaude } from "./claude";
+import { cleanGitEnv } from "./git";
 import type { Candidate } from "./candidate";
 import type { Defect } from "./critic";
 import type { Phase } from "./phases";
@@ -66,7 +67,7 @@ export async function runBuilder(o: BuilderOpts): Promise<{ ok: boolean; error?:
     proposals.push({ candidate, codeChanged: c.code_changed, promptChanges: c.prompt_changes });
   }
   // The builder may under-report: any worktree edit means the pre-checks must run.
-  const dirty = await exec("git", ["status", "--porcelain"], { cwd: o.worktree }).then((x) => x.stdout.trim() !== "", () => false);
+  const dirty = await exec("git", ["status", "--porcelain"], { cwd: o.worktree, env: cleanGitEnv() }).then((x) => x.stdout.trim() !== "", () => false);
   if (dirty) for (const p of proposals) p.codeChanged = true;
   return { ok: true, proposals };
 }
@@ -84,7 +85,7 @@ export function checkTestDiff(diff: string): { ok: boolean; reason?: string } {
 
 const defaultRunner: CheckRunner = async (cmd, cwd) => {
   try {
-    const { stdout, stderr } = await exec(cmd[0], cmd.slice(1), { cwd, maxBuffer: 32 * 1024 * 1024 });
+    const { stdout, stderr } = await exec(cmd[0], cmd.slice(1), { cwd, env: cleanGitEnv(), maxBuffer: 32 * 1024 * 1024 });
     return { ok: true, output: stdout + stderr };
   } catch (e) {
     const x = e as { stdout?: string; stderr?: string; message: string };
