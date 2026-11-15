@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { place, validate } from "@/lib/planner/place";
 import type { PlaceInput, PlaceResult, PlacedBlock, Routine, PlaceTask } from "@/lib/planner/place";
 import { addDays, localDate, zonedToUtc } from "@/lib/planner/slots";
+import { placementConfig } from "@/lib/planner/place/config";
 
 const TZ = "America/New_York";
 const L = (date: string, time: string) => new Date(zonedToUtc(date, time, TZ)).toISOString();
@@ -695,5 +696,21 @@ describe("step 3 guards", () => {
     const r = place(input);
     expect(total(r, "P")).toBe(120);
     expect(r.warnings.some((w) => w.code === "project-below-minimum")).toBe(false);
+  });
+});
+
+describe("task horizon from config", () => {
+  // A project due in 25 days: outside the default 14-day horizon it is a weekly project (x1.5 = 180 min);
+  // inside a 30-day configured horizon it is scheduled like a task (2 x weekly = 240 min).
+  const proj = { ref: "P", title: "P", deadline: L("2026-03-27", "17:00"), weeklyMinMin: 120 };
+  it("uses the default 14-day horizon", () => {
+    const r = place(mk(7, { projects: [proj] }));
+    expect(total(r, "P")).toBe(180);
+    expect(refBlocks(r, "P").every((b) => b.category === "project")).toBe(true);
+  });
+  it("honours config.taskHorizonDays", () => {
+    const r = place(mk(7, { projects: [proj], config: placementConfig({ taskHorizonDays: 30 }) }));
+    expect(total(r, "P")).toBe(240);
+    expect(refBlocks(r, "P").every((b) => b.category === "task")).toBe(true);
   });
 });

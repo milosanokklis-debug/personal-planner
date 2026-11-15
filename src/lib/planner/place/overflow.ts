@@ -16,9 +16,9 @@ export const instant = (input: PlaceInput, v: string, endOfDay = false): number 
 /** A short window still owes a full week. */
 export const weekFraction = (dayCount: number): number => (dayCount < 7 ? 1 : dayCount / 7);
 
-/** Projects due within 14 days are scheduled like tasks. */
-export function isTaskProject(p: PlaceProject, nowMs: number, tz: string): boolean {
-  return Boolean(p.deadline) && (parseInstant(p.deadline as string, tz, true) - nowMs) / DAY <= 14;
+/** Projects due within the task horizon (default 14 days) are scheduled like tasks. */
+export function isTaskProject(p: PlaceProject, nowMs: number, tz: string, horizonDays = DEFAULT_PLACEMENT_CONFIG.taskHorizonDays): boolean {
+  return Boolean(p.deadline) && (parseInstant(p.deadline as string, tz, true) - nowMs) / DAY <= horizonDays;
 }
 
 /** Weekly-minimum multiplier for a project that is not task-like: x2 within 21 days, x1.5 within 30. */

@@ -233,7 +233,7 @@ function buildJobs(ctx: Ctx): Job[] {
     });
   }
   for (const p of input.projects) {
-    if (!p.deadline || !isTaskProject(p, ctx.now, ctx.tz)) continue;
+    if (!p.deadline || !isTaskProject(p, ctx.now, ctx.tz, cfg(ctx.input).taskHorizonDays)) continue;
     const est = Math.round((p.weeklyMinMin ?? cfg(ctx.input).weeklyMin) * 2 * weekFraction(ctx.days.length)) - frozenMin(p.ref);
     jobs.push({
       ref: p.ref, title: p.title, deadline: parseInstant(p.deadline, ctx.tz, true), deadlineIso: p.deadline,
@@ -351,7 +351,7 @@ type ProjectShort = { base: Record<string, number>; extra: Record<string, number
 function placeProjects(ctx: Ctx, board: Board): ProjectShort {
   const short: ProjectShort = { base: {}, extra: {} };
   const projects = ctx.input.projects
-    .filter((p) => !isTaskProject(p, ctx.now, ctx.tz))
+    .filter((p) => !isTaskProject(p, ctx.now, ctx.tz, cfg(ctx.input).taskHorizonDays))
     .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9") || a.ref.localeCompare(b.ref));
   const used = new Map<string, Set<string>>();
   for (const part of ["base", "extra"] as const) {
