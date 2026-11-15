@@ -214,7 +214,7 @@ describe("builder", () => {
     expect(args).toContain("--allowedTools");
     const vals = (flag: string) => { const rest = args.slice(args.indexOf(flag) + 1); const e = rest.findIndex((a: string) => a.startsWith("--")); return (e < 0 ? rest : rest.slice(0, e)).flatMap((a: string) => a.split(",")); };
     const allowed = vals("--allowedTools");
-    const want = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"];
+    const want = ["Read(./**)", "Glob(./**)", "Grep(./**)", "Edit(./**)", "Write(./**)", "Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"];
     expect([...new Set(allowed)].sort()).toEqual([...want].sort());
     expect(args).toContain("--disallowedTools");
     const denied = vals("--disallowedTools");

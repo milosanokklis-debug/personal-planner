@@ -21,7 +21,8 @@ export type BuilderOpts = {
 
 const exec = promisify(execFile);
 const PROMPT = fileURLToPath(new URL("./prompts/builder.md", import.meta.url));
-const ALLOWED = ["Read", "Glob", "Grep", "Edit", "Write", "Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"];
+// ./** scopes file tools to the worktree; dontAsk denies anything not allowed.
+const ALLOWED = ["Read", "Glob", "Grep", "Edit", "Write"].map((t) => `${t}(./**)`).concat(["Bash(npm run typecheck)", "Bash(npm run lint)", "Bash(npx vitest run tests/planner*)"]);
 const stage = { type: "object", required: ["enabled", "model"], properties: { enabled: { type: "boolean" }, model: { enum: ["haiku", "sonnet", "opus"] } } };
 const SCHEMA = {
   type: "object", required: ["candidates"], additionalProperties: false,
@@ -50,7 +51,7 @@ export async function runBuilder(o: BuilderOpts): Promise<{ ok: boolean; error?:
     scenarios: o.tuning.filter((t) => (t.scenario.split ?? t.scenario.set) === "tuning").map((t) => ({ scenario: t.scenario.id, candidate: t.candidateId, metrics: t.metrics, defects: t.defects })),
   }, null, 2);
   const r = await spawnLabClaude({
-    model: "opus", prompt, stdin, schema: SCHEMA, cwd: o.worktree, tools: "Read,Glob,Grep,Edit,Write,Bash", allowedTools: ALLOWED, disallowedTools: ["WebFetch", "WebSearch"],
+    model: "opus", prompt, stdin, schema: SCHEMA, cwd: o.worktree, tools: "Read,Glob,Grep,Edit,Write,Bash", permissionMode: "dontAsk", allowedTools: ALLOWED, disallowedTools: ["WebFetch", "WebSearch"],
     timeoutMs: 30 * 60_000, agent: "builder", signal: o.signal, ...o.claude,
   });
   if (!r.ok) return { ok: false, error: r.error ?? "builder failed", proposals: [] };

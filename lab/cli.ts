@@ -1,7 +1,13 @@
 // Dispatcher for the offline lab: `npm run lab -- <command>`.
-// Every command is a stub until its implementation lands.
 
+import { spawn, type SpawnOptions } from "node:child_process";
+import { mkdirSync, openSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { nextRunId } from "./git";
+import { labDir } from "./paths";
+import { findUnfinished, loadState, readLeaderboardTop, readStatus, saveState } from "./state";
 
 const COMMANDS = new Map<string, string>([
   ["scenarios", "build deterministic scenarios from the snapshot"],
@@ -23,47 +29,88 @@ const usage = (): string =>
     "  -h, --help  show this help",
   ].join("\n");
 
-const [cmd] = process.argv.slice(2);
 
-if (!cmd || cmd === "--help" || cmd === "-h") {
-  console.log(usage());
-  process.exit(0);
+export function labStatus(dir: string, o: { json: boolean }): string {
+  const cur = findCurrent(dir);
+  if (!cur) return o.json ? JSON.stringify({ status: null, top5: [] }) : "no lab runs yet";
+  const status = readStatus(dir, cur);
+  let top5: ReturnType<typeof readLeaderboardTop> = [];
+  try { top5 = readLeaderboardTop(dir, cur, 5); } catch { /* no leaderboard yet */ }
+  if (o.json) return JSON.stringify({ status, top5 }, null, 2);
+  return [`run ${status.run_id}: ${status.state}, round ${status.round}, step ${status.step}, pid ${status.pid}, phase ${status.phase}`, `branch ${status.branch}, heartbeat ${status.heartbeat}`,
+    ...(status.last_error ? [`last error: ${status.last_error}`] : []), "top candidates:", ...top5.map((r) => `  ${r.candidate} quality ${r.quality} (round ${r.round})`)].join("\n");
 }
 
-if (!COMMANDS.has(cmd)) {
-  console.error(`unknown command: ${cmd}`);
-  console.error(usage());
-  process.exit(1);
+const findCurrent = (dir: string): string | null => { try { return readFileSync(join(dir, "current"), "utf8").trim() || null; } catch { return null; } };
+
+export async function labStop(dir: string): Promise<{ stopped: boolean; runId?: string }> {
+  const id = findUnfinished(dir);
+  const pid = Number((() => { try { return readFileSync(join(dir, "lock"), "utf8"); } catch { return ""; } })());
+  if (!id || !pid) return { stopped: false };
+  saveState(dir, id, { ...loadState(dir, id), stop_request: true });
+  try { process.kill(pid, "SIGTERM"); } catch { return { stopped: false }; }
+  return { stopped: true, runId: id };
 }
 
-const snapshot = async (): Promise<never> => {
+type Spawner = (cmd: string, args: string[], opts: SpawnOptions) => { pid?: number; unref(): void };
+const intOpt = (v: string | undefined) => (v === undefined ? undefined : Number(v));
+
+export async function labRun(argv: string[], env: NodeJS.ProcessEnv, spawner: Spawner = spawn as Spawner, signal?: AbortSignal): Promise<{ runId: string; pid: number }> {
+  const { values } = parseArgs({ args: argv.slice(1), strict: true, options: { foreground: { type: "boolean" }, new: { type: "boolean" }, "max-rounds": { type: "string" }, "max-hours": { type: "string" } } });
+  const checkout = env.LAB_CHECKOUT ?? process.cwd();
+  const dir = labDir();
+  if (values.foreground) {
+    const { runLab } = await import("./loop");
+    const r = await runLab({ checkout, labDir: dir, newRun: values.new, maxRounds: intOpt(values["max-rounds"]), maxHours: intOpt(values["max-hours"]), signal });
+    return { runId: r.runId, pid: process.pid };
+  }
+  const runId = (!values.new && findUnfinished(dir)) || nextRunId(checkout, dir, new Date().toISOString().slice(0, 10), { origin: "origin" });
+  mkdirSync(join(dir, "runs", runId), { recursive: true });
+  const fd = openSync(join(dir, "runs", runId, "lab.log"), "a");
+  const child = spawner(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), ...argv.slice(0, 1), "--foreground", ...argv.slice(1)], { detached: true, stdio: ["ignore", fd, fd], env: { ...env, LAB_DIR: dir } });
+  child.unref();
+  return { runId, pid: child.pid ?? 0 };
+}
+
+const main = async (): Promise<never> => {
+  const [cmd] = process.argv.slice(2);
+  if (!cmd || cmd === "--help" || cmd === "-h") { console.log(usage()); process.exit(0); }
+  if (!COMMANDS.has(cmd)) { console.error(`unknown command: ${cmd}`); console.error(usage()); process.exit(1); }
+  const rest = process.argv.slice(3);
   try {
-    const { values } = parseArgs({ args: process.argv.slice(3), options: { from: { type: "string" }, user: { type: "string" } }, strict: true });
-    const { runSnapshot } = await import("./snapshot");
-    const r = await runSnapshot(values);
-    console.log(`snapshot written for user ${r.userId} (source ${r.source}) -> ${r.path}`);
+    if (cmd === "snapshot") {
+      const { values } = parseArgs({ args: rest, options: { from: { type: "string" }, user: { type: "string" } }, strict: true });
+      const { runSnapshot } = await import("./snapshot");
+      const r = await runSnapshot(values);
+      console.log(`snapshot written for user ${r.userId} (source ${r.source}) -> ${r.path}`);
+    } else if (cmd === "scenarios") {
+      const { buildScenarios } = await import("./scenarios");
+      const list = await buildScenarios();
+      console.log(`${list.length} scenarios written (${list.filter((s) => s.set === "heldout").length} held out)`);
+    } else if (cmd === "status") {
+      console.log(labStatus(labDir(), { json: rest.includes("--json") }));
+    } else if (cmd === "stop") {
+      const r = await labStop(labDir());
+      console.log(r.stopped ? `stop requested for ${r.runId}` : "no running lab run");
+    } else if (cmd === "run") {
+      const ac = new AbortController();
+      for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => ac.abort());
+      const r = await labRun(process.argv.slice(2), process.env, spawn as Spawner, ac.signal);
+      console.log(rest.includes("--foreground") ? `run ${r.runId} finished` : `run ${r.runId} started, pid ${r.pid}, log ${join(labDir(), "runs", r.runId, "lab.log")}`);
+    } else {
+      const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { run: { type: "string" } }, strict: true });
+      const round = Number(positionals[0]);
+      const runId = values.run ?? findCurrent(labDir());
+      if (!Number.isInteger(round) || round < 1 || !runId) throw new Error("usage: lab promote <round> [--run <id>]");
+      const { promote } = await import("./promote");
+      const r = await promote({ checkout: process.env.LAB_CHECKOUT ?? process.cwd(), labDir: labDir(), runId, round });
+      console.log(`${r.branch}\n${r.url}`);
+    }
     process.exit(0);
   } catch (e) {
-    console.error(`snapshot: ${(e as Error).message}`);
+    console.error(`${cmd}: ${(e as Error).message}`);
     process.exit(1);
   }
 };
 
-const scenarios = async (): Promise<never> => {
-  try {
-    const { buildScenarios } = await import("./scenarios");
-    const list = await buildScenarios();
-    console.log(`${list.length} scenarios written (${list.filter((s) => s.set === "heldout").length} held out)`);
-    process.exit(0);
-  } catch (e) {
-    console.error(`scenarios: ${(e as Error).message}`);
-    process.exit(1);
-  }
-};
-
-if (cmd === "snapshot") void snapshot();
-else if (cmd === "scenarios") void scenarios();
-else {
-  console.log(`${cmd}: not implemented yet`);
-  process.exit(2);
-}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void main();
