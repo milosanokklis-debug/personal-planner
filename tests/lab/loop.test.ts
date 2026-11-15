@@ -526,3 +526,108 @@ describe("review fixes", () => {
     expect(readFileSync(join(w, "BEST.md"), "utf8")).not.toBe("half written\n");
   });
 });
+
+// ---- defects D1..D5 (red phase) ------------------------------------------------------------------
+const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === ".git" || e.name === "node_modules" ? [] : e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+const HEX = /^[0-9a-f]{40}$/;
+
+describe("lab loop defects", () => {
+  it("D1: abort during the held-out step leaves state and leaderboard at the last committed round; resume has no duplicate rows and a real best commit", async () => {
+    const ac = new AbortController();
+    const h = harnessFor();
+    const a = await go({ signal: ac.signal, harness: async (d: string, s: { id: string; now: string; set?: string }[]) => { if (s.length && s.every((x) => x.set === "heldout")) ac.abort(); return h(d, s); } });
+    expect(a.reason).toBe("aborted");
+    const st1 = JSON.parse(readFileSync(join(runDir(a.runId), "state.json"), "utf8"));
+    expect(st1.round).toBe(0);
+    if (st1.best) expect(st1.best.commit).toMatch(HEX);
+    expect(st1.best).toBeNull();
+    const lb = join(runDir(a.runId), "leaderboard.json");
+    expect(existsSync(lb) ? (JSON.parse(readFileSync(lb, "utf8")) as unknown[]).length : 0).toBe(0);
+    const b = await go({ maxRounds: 1 });
+    expect(b.runId).toBe(a.runId);
+    const rows = JSON.parse(readFileSync(lb, "utf8")) as { round: number; candidate: string }[];
+    const keys = rows.map((r) => `${r.round}|${r.candidate}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const st2 = JSON.parse(readFileSync(join(runDir(b.runId), "state.json"), "utf8"));
+    expect(st2.best.commit).toMatch(HEX);
+    expect(() => sh(origin, "cat-file", "-e", st2.best.commit)).not.toThrow();
+  });
+
+  it("D2: nothing in the worktree (incl. lab/history) names held-out scenarios or results; held-out outcomes live only in LAB_DIR/runs", async () => {
+    const r = await go({ maxRounds: 1 });
+    const { loadScenarios } = await load("lab/scenarios.ts");
+    const held = ((await loadScenarios()) as { id: string; set: string }[]).filter((s) => s.set === "heldout");
+    expect(held.length).toBeGreaterThan(0);
+    for (const file of walk(wt(r.runId))) {
+      const t = readFileSync(file, "utf8");
+      for (const s of held) expect(t, file).not.toContain(s.id);
+      expect(t, file).not.toMatch(/held-?out/i);
+    }
+    const res = readFileSync(join(runDir(r.runId), "rounds/1/results.json"), "utf8");
+    for (const s of held) expect(res).toContain(s.id);
+  });
+
+  const D3 = async () => {
+    const instr = "src/lib/agent/instructions/probe-instr.md";
+    reply([{ ...cand("code tweak", true), placement: { floorMin: 4321 }, prompt_changes: [{ file: instr, note: "n" }] }]);
+    const r = await go({ maxRounds: 1 }, { FAKE_BUILDER_TOUCH: `src/probe.ts=export const x = 1;\n` });
+    return { r, instr };
+  };
+  const addRound2 = (id: string) => {
+    const w = wt(id);
+    mkdirSync(join(w, "lab/history"), { recursive: true });
+    writeFileSync(join(w, "lab/history/2.md"), "# Round 2\n");
+    writeFileSync(join(w, "src/probe2.ts"), "export const y = 2;\n");
+    sh(w, "add", "-A"); sh(w, "commit", "-m", `lab ${id} round 2: manual`); sh(w, "push", "origin", "HEAD");
+  };
+  const fakePr = () => { const calls: string[][] = []; return { calls, run: async (cmd: string[]) => { calls.push(cmd); return { ok: true, output: "https://example.test/pr/7\n" }; } }; };
+
+  it("D3: promoting round 2 carries round 1's kept code too, plus placement/stages/limits in PR body and lab/promoted json", async () => {
+    const { r, instr } = await D3();
+    addRound2(r.runId);
+    const pr = fakePr();
+    const { promote } = await load("lab/promote.ts");
+    const out = await promote({ checkout, labDir: lab, runId: r.runId, round: 2, gh: pr.run });
+    const base = sh(origin, "merge-base", `lab/${r.runId}`, "main");
+    const changed = sh(origin, "diff", "--name-only", base, out.branch).split("\n").filter(Boolean).filter((x) => !x.startsWith("lab/history/"));
+    expect(changed).toContain("src/probe2.ts");
+    expect(changed).toContain("src/probe.ts"); // round 1 code
+    expect(changed).toContain(instr);
+    const body = pr.calls.flat().join("\n");
+    for (const s of ["4321", "extractor", "placement", "stages"]) expect(body, s).toContain(s);
+    const pj = JSON.parse(sh(origin, "show", `${out.branch}:lab/promoted/${r.runId}-2.json`));
+    for (const k of ["placement", "stages", "limits"]) expect(pj, k).toHaveProperty(k);
+  });
+
+  it("D3: a config-only winner (no code change) still creates a PR with the promoted json", async () => {
+    reply([{ ...cand("config only"), placement: { floorMin: 4321 } }]);
+    const r = await go({ maxRounds: 1 });
+    const pr = fakePr();
+    const { promote } = await load("lab/promote.ts");
+    const out = await promote({ checkout, labDir: lab, runId: r.runId, round: 1, gh: pr.run });
+    expect(pr.calls.some((c) => c.includes("create"))).toBe(true);
+    expect(JSON.parse(sh(origin, "show", `${out.branch}:lab/promoted/${r.runId}-1.json`))).toHaveProperty("placement");
+  });
+
+  it("D4: detached lab run refuses to spawn while another run holds the lock, naming the holder pid", async () => {
+    writeFileSync(join(lab, "lock"), String(process.pid));
+    let spawned = 0;
+    const spawner = () => { spawned++; return { pid: 1, unref() {} }; };
+    const { labRun } = await load("lab/cli.ts");
+    await expect(labRun(["run"], { ...process.env, LAB_DIR: lab, LAB_CHECKOUT: checkout }, spawner)).rejects.toThrow(new RegExp(String(process.pid)));
+    expect(spawned).toBe(0);
+  });
+
+  it("D5: BEST.md lives at lab/history/BEST.md, not the worktree root", async () => {
+    const r = await go({ maxRounds: 1 });
+    expect(existsSync(join(wt(r.runId), "BEST.md"))).toBe(false);
+    expect(files(log(r.runId)[0])).toContain("lab/history/BEST.md");
+    expect(files(log(r.runId)[0])).not.toContain("BEST.md");
+  });
+
+  it("D5: when the scrubber alters BEST.md an event best-redacted or best-stale is recorded", async () => {
+    reply([cand(`Tighten gaps near ${T.title} SENTINELR`)]);
+    const r = await go({ maxRounds: 1 });
+    expect(readFileSync(join(runDir(r.runId), "events.jsonl"), "utf8")).toMatch(/best-redacted|best-stale/);
+  });
+});
