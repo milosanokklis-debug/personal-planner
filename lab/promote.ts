@@ -32,7 +32,9 @@ export async function promote(o: { checkout: string; labDir: string; runId: stri
     .map((l) => l.split("\t") as [string, string]).filter(([, f]) => !HISTORY.test(f));
   // The round's winner: its summary if the loop wrote one, else the run's best candidate. shortcut: a hand-made round falls back to the final best.
   const rd = join(o.labDir, "runs", runId);
-  const winnerId = readJson(join(rd, "rounds", String(round), "summary.json"))?.winner as string | undefined;
+  const summary = readJson(join(rd, "rounds", String(round), "summary.json"));
+  if (summary && !summary.winner) throw new Error(`round ${round} had no winner`);
+  const winnerId = summary?.winner as string | undefined;
   const cand = (winnerId && readJson(join(rd, "work", String(round), winnerId, "manifest.json"))) || readJson(join(rd, "state.json"))?.parent;
   if (!cand && !changes.length) throw new Error(`round ${round} of ${runId} changed no code or config`);
   const wt = join(o.labDir, "worktrees", `promote-${runId}-${round}`);

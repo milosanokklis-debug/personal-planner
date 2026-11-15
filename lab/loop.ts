@@ -266,7 +266,8 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       git(["add", "-A"], { cwd: wt });
       const sc = scrubStaged(wt, denylist);
       ev({ event: "scrub", redacted: sc.redacted, rejectedCode: sc.rejectedCode, clean: sc.clean });
-      if (sc.clean) {
+      const blocked = !sc.clean;
+      if (!blocked) {
         stepTo("commit");
         if (sc.redacted.includes("lab/history/BEST.md")) ev({ event: "best-redacted" });
         const commit = commitAndPush(wt, `lab ${id} round ${n}: ${winner ? winner.c.id : "no winner"}`);
@@ -275,13 +276,15 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         ev({ event: "commit-blocked", reason: "personal data remains after scrub" });
         if (sc.rejectedCode.includes("lab/history/BEST.md") || improved) ev({ event: "best-stale" });
         revert();
-        st.best = S.best; st.parent = S.parent; // an uncommitted best is not a best
+        const cost = st.cost;
+        for (const k of Object.keys(st)) delete (st as Record<string, unknown>)[k]; // drop keys absent from S (parent, tuning, anchor)
+        Object.assign(st, structuredClone(S), { cost }); // a blocked round leaves state as before it, except spend
       }
       stepTo("leaderboard");
       writeLeaderboard(lab, id, board.map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round })));
 
-      st.phase = advancePhase(st.phase, { bestScore: winner?.quality ?? 0, reliable, defects: winner?.defects }, { K: rubric.K, epsilon: EPSILON });
-      if (improved) {
+      if (!blocked) st.phase = advancePhase(st.phase, { bestScore: winner?.quality ?? 0, reliable, defects: winner?.defects }, { K: rubric.K, epsilon: EPSILON });
+      if (improved && !blocked) {
         st.tuning = tuning.map((s) => ({
           scenario: { id: s.id, set: s.set }, candidateId: winner.c.id, metrics: cells.get(key(winner.c.id, s.id))?.m ?? null,
           defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redactText(denylist, d.text) })),
