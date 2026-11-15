@@ -13,7 +13,7 @@ export type GateInputs = {
 };
 export type GateRun = { calendar: CalBlock[]; validation: Violation[]; inputs: GateInputs };
 
-const ms = (s: string) => Date.parse(s);
+export const ms = (s: string) => Date.parse(s);
 const WIDEN_MIN = 120;
 
 /** Local date ("YYYY-MM-DD") and minutes since local midnight of an instant. */
@@ -21,11 +21,13 @@ export function localOf(iso: string, tz = "UTC"): { day: string; min: number } {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
 }
-export const hhmm = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+const hhmm = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const inWin = (m: number, a: number, b: number) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
 
-const find = (cal: CalBlock[], ref: string | undefined, title: string, category?: string) =>
-  (ref !== undefined ? cal.filter((c) => c.ref === ref) : []).concat(ref !== undefined && cal.some((c) => c.ref === ref) ? [] : cal.filter((c) => c.title === title && (!category || c.category === category)));
+const find = (cal: CalBlock[], ref: string | undefined, title: string, category?: string) => {
+  const byRef = ref === undefined ? [] : cal.filter((c) => c.ref === ref);
+  return byRef.length ? byRef : cal.filter((c) => c.title === title && (!category || c.category === category));
+};
 
 export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
   const { calendar: cal, validation, inputs: inp } = run;
@@ -54,9 +56,15 @@ export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
   for (const r of inp.routines) {
     const mine = cal.filter((c) => c.ref === r.ref);
     if (r.kind === "sleep") {
-      const longest = Math.max(0, ...mine.map((c) => (ms(c.end) - ms(c.start)) / 60000));
       if (!mine.length) reasons.push("sleep block is missing");
-      else if (longest < r.minMin) reasons.push(`sleep block is ${longest} min, below its minimum ${r.minMin}`);
+      const perDay = new Map<string, number>();
+      for (const c of mine) { const d = localOf(c.start, tz).day; perDay.set(d, (perDay.get(d) ?? 0) + (ms(c.end) - ms(c.start)) / 60000); }
+      // a night counts when its whole local day lies inside the window; a window with none checks every day it touches
+      const ws = localOf(inp.window.start, tz), we = localOf(inp.window.end, tz);
+      const all: string[] = [];
+      for (let t = ms(inp.window.start); t < ms(inp.window.end); t += 86400000) { const d = localOf(new Date(t).toISOString(), tz).day; if (!all.includes(d)) all.push(d); }
+      const full = all.filter((d) => (d > ws.day || ws.min === 0) && d < we.day);
+      for (const d of mine.length ? (full.length ? full : all) : []) if ((perDay.get(d) ?? 0) < r.minMin) reasons.push(`sleep on ${d} is ${perDay.get(d) ?? 0} min, below its minimum ${r.minMin}`);
       continue; // sleep is never widened and a sleep block may run past its window
     }
     const a = hhmm(r.windowStart) - WIDEN_MIN, z = hhmm(r.windowEnd) + WIDEN_MIN;

@@ -161,7 +161,7 @@ async function plan(user: SchedulerUser, ctx: RunContext, opts: PlanOptions): Pr
         routines: i.routines.map(({ ref, kind, windowStart, windowEnd, minMin }) => ({ ref, kind, windowStart, windowEnd, minMin })),
         tasks: i.tasks.map(({ ref, title, deadline, estimateMin }) => ({ ref, title, due: deadline, estimateMin })),
         freeFloorMin: i.profile.freeFloorMin ?? placementConfig(i.config).floorMin,
-        chunk: { minMin: 45, maxMin: placementConfig(i.config).chunkMax },
+        chunk: { minMin: placementConfig(i.config).chunkMin, maxMin: placementConfig(i.config).mergedMaxMin },
       },
     };
   };

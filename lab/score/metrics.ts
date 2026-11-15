@@ -1,4 +1,4 @@
-import { localOf, type CalBlock, type GateRun } from "./gate";
+import { localOf, ms, type CalBlock, type GateRun } from "./gate";
 
 export type Metrics = {
   deadlineSlack: { minH: number; medianH: number } | null;
@@ -14,7 +14,6 @@ export type Metrics = {
 export const METRIC_WEIGHTS = { mealSleepHit: 0.3, freeFloorMet: 0.2, blockSizeShare: 0.2, deadlineSlack: 0.1, fragmentation: 0.1, stability: 0.1 } as const;
 const SHORT_MIN = 25;
 const GAP_MIN = 30;
-const ms = (s: string) => Date.parse(s);
 const mins = (c: CalBlock) => (ms(c.end) - ms(c.start)) / 60000;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 
