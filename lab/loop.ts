@@ -211,7 +211,8 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const reliable = anchorNow !== null && st.anchor !== undefined && checkAnchor(st.anchor, anchorNow, rubric.tolerance).reliable;
       ev({ event: "calibration", anchor: st.anchor, now: anchorNow, reliable });
 
-      const improved = !!winner && reliable && (!st.best || winner.quality > st.best.quality);
+      // The production anchor is the floor until a candidate reaches it (a tie qualifies).
+      const improved = !!winner && reliable && (st.best ? winner.quality > st.best.quality : winner.quality >= sums[0].quality);
       if (improved) { st.best = { round: n, quality: winner.quality, commit: "" }; st.parent = winner.c; }
 
       const dropped = b.proposals.filter((p) => !props.includes(p));

@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { assertId } from "./paths";
-import { cleanGitEnv, git } from "./git";
+import { cleanGitEnv, commitAndPush, git } from "./git";
 import { buildDenylist, redactText, scrubStaged } from "./scrub";
 
 export type Gh = (cmd: string[], cwd: string) => Promise<{ ok: boolean; output: string }>;
@@ -59,12 +59,11 @@ export async function promote(o: { checkout: string; labDir: string; runId: stri
       writeFileSync(join(wt, `lab/promoted/${runId}-${round}.json`), JSON.stringify(placement, null, 2));
     }
     git(["add", "-A"], { cwd: wt });
-    const denylist = buildDenylist(join(o.labDir, "snapshot"));
+    const denylist = buildDenylist(join(o.labDir, "snapshot"), { base: { cwd: checkout, ref: "HEAD" } });
     const sc = scrubStaged(wt, denylist);
     if (!sc.clean || sc.rejectedCode.length) throw new Error(`personal data in the diff (${sc.rejectedCode.join(", ") || "remains after scrub"}); not promoting`);
     const title = `Lab ${runId} round ${round}: tuned planner`;
-    git(["commit", "-m", title], { cwd: wt });
-    git(["push", "-u", "origin", branch], { cwd: wt });
+    commitAndPush(wt, title);
     const body = `Promoted from lab run ${runId}, round ${round}.\n\nFiles:\n${changes.map(([, f]) => `- ${redactText(denylist, f)}`).join("\n")}\n${placement ? `\nPlacement, stages and limits:\n\`\`\`json\n${JSON.stringify(placement, null, 2)}\n\`\`\`\n` : ""}`;
     const r = await gh(["gh", "pr", "create", "--base", "main", "--head", branch, "--title", title, "--body", body], wt);
     if (!r.ok) throw new Error(`gh pr create failed: ${r.output.slice(0, 300)}`);
