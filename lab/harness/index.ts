@@ -1,10 +1,10 @@
 // Runs a candidate over scenarios, one subprocess per scenario. Never throws for a scenario failure.
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { readCandidate } from "../candidate";
-import { assertId, scenariosDir } from "../paths";
+import { assertId, labDir, scenariosDir } from "../paths";
 import type { Scenario } from "../scenarios";
 
 export type RunOpts = { worktree: string; outDir: string; env?: NodeJS.ProcessEnv; concurrency?: number; timeoutMs?: number; signal?: AbortSignal };
@@ -36,7 +36,15 @@ export async function runCandidate(candidateDir: string, scenarios: Scenario[], 
   if (isAbsolute(m.instructionsDir) || m.instructionsDir.split(/[\\/]/).includes("..")) {
     throw new Error(`invalid instructionsDir: ${JSON.stringify(m.instructionsDir)} (must be relative with no ".." segment)`);
   }
-  const env0 = o.env ?? process.env;
+  // Default: the planner's claude runs with the lab's login (LAB_CLAUDE_CONFIG_DIR, else ~/.claude), a private HOME and no saved sessions.
+  const e = process.env;
+  const env0 = o.env ?? {
+    ...e,
+    PLANNER_CLAUDE_CONFIG_DIR: e.LAB_CLAUDE_CONFIG_DIR || e.PLANNER_CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
+    PLANNER_CLAUDE_HOME: e.PLANNER_CLAUDE_HOME || join(labDir(), "claude-home"),
+    PLANNER_CLAUDE_NO_PERSIST: "1",
+    PLANNER_CLAUDE_BIN: e.LAB_CLAUDE_BIN || e.PLANNER_CLAUDE_BIN || "claude",
+  };
   const timeoutMs = o.timeoutMs ?? 600_000;
 
   const one = async (s: Scenario): Promise<RunResult> => {

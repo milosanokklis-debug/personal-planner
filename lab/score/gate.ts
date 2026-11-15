@@ -1,4 +1,5 @@
 import type { Violation } from "@/lib/planner/place/types";
+import { addDays, parseInstant, zonedToUtc } from "@/lib/planner/slots";
 
 export type CalBlock = { title: string; start: string; end: string; category: string; ref?: string };
 export type GateInputs = {
@@ -24,10 +25,28 @@ export function localOf(iso: string, tz = "UTC"): { day: string; min: number } {
 const hhmm = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const inWin = (m: number, a: number, b: number) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
 
-const find = (cal: CalBlock[], ref: string | undefined, title: string, category?: string) => {
+const find = (cal: CalBlock[], ref: string | undefined, title: string) => {
   const byRef = ref === undefined ? [] : cal.filter((c) => c.ref === ref);
-  return byRef.length ? byRef : cal.filter((c) => c.title === title && (!category || c.category === category));
+  return byRef.length ? byRef : cal.filter((c) => c.title === title);
 };
+
+/** Minutes of local day `d`, inside the sleep window and the planned span, that no fixed, frozen or already-placed sleep block covers. */
+function roomOf(inp: GateInputs, r: GateInputs["routines"][number], d: string, mine: CalBlock[]): number {
+  const tz = inp.tz ?? "UTC";
+  const wraps = r.windowStart > r.windowEnd;
+  const lo = Math.max(zonedToUtc(d, "00:00", tz), ms(inp.window.start));
+  const hi = Math.min(zonedToUtc(addDays(d, 1), "00:00", tz), ms(inp.window.end));
+  let free: [number, number][] = [];
+  for (const e of [addDays(d, -1), d]) {
+    const a = Math.max(lo, zonedToUtc(e, r.windowStart, tz)), z = Math.min(hi, zonedToUtc(wraps ? addDays(e, 1) : e, r.windowEnd, tz));
+    if (z > a) free.push([a, z]);
+  }
+  for (const x of [...inp.fixed, ...inp.frozen, ...mine]) {
+    const [xs, xe] = [ms(x.start), ms(x.end)];
+    free = free.flatMap(([a, z]) => (xe <= a || xs >= z ? [[a, z] as [number, number]] : [[a, Math.min(z, xs)], [Math.max(a, xe), z]].filter(([p, q]) => q > p) as [number, number][]));
+  }
+  return free.reduce((n, [a, z]) => n + (z - a) / 60000, 0);
+}
 
 export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
   const { calendar: cal, validation, inputs: inp } = run;
@@ -35,21 +54,22 @@ export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
   const reasons: string[] = [];
   for (const v of validation) if (v.severity === "error" && !(v.code === "overlap" && !v.placed)) reasons.push(`blocking validation error ${v.code}: ${v.text}`);
 
-  const protectedRefs = new Set<string>();
   const keep = (kind: string, p: { ref?: string; title: string; start: string; end: string; category?: string }) => {
-    if (p.ref) protectedRefs.add(p.ref);
-    const hit = find(cal, p.ref, p.title, p.category);
+    const hit = find(cal, p.ref, p.title);
     if (!hit.length) reasons.push(`${kind} block "${p.title}" is missing`);
     else if (!hit.some((h) => ms(h.start) === ms(p.start) && ms(h.end) === ms(p.end))) reasons.push(`${kind} block "${p.title}" was moved or resized`);
   };
   inp.frozen.forEach((f) => keep("frozen", f));
   inp.fixed.forEach((f) => keep("fixed", f));
 
+  // The planner's rule (validate.ts): an overlap fails only when a block was placed by the planner, not fixed, soft or frozen.
+  const same = (b: CalBlock, p: { ref?: string; title: string; start: string; end: string }) => (p.ref ? b.ref === p.ref : b.title === p.title) && ms(b.start) === ms(p.start) && ms(b.end) === ms(p.end);
+  const placed = (b: CalBlock) => b.category !== "fixed" && b.category !== "soft" && !inp.frozen.some((f) => same(b, f)) && !inp.fixed.some((f) => same(b, f));
   const sorted = [...cal].sort((a, b) => ms(a.start) - ms(b.start));
   for (let i = 0; i < sorted.length; i++)
     for (let j = i + 1; j < sorted.length && ms(sorted[j].start) < ms(sorted[i].end); j++) {
       const [a, b] = [sorted[i], sorted[j]];
-      if (a.ref && b.ref && protectedRefs.has(a.ref) && protectedRefs.has(b.ref)) continue;
+      if (!placed(a) && !placed(b)) continue;
       reasons.push(`overlap between "${a.title}" and "${b.title}" at ${b.start}`);
     }
 
@@ -64,7 +84,15 @@ export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
       const all: string[] = [];
       for (let t = ms(inp.window.start); t < ms(inp.window.end); t += 86400000) { const d = localOf(new Date(t).toISOString(), tz).day; if (!all.includes(d)) all.push(d); }
       const full = all.filter((d) => (d > ws.day || ws.min === 0) && d < we.day);
-      for (const d of mine.length ? (full.length ? full : all) : []) if ((perDay.get(d) ?? 0) < r.minMin) reasons.push(`sleep on ${d} is ${perDay.get(d) ?? 0} min, below its minimum ${r.minMin}`);
+      for (const d of mine.length ? (full.length ? full : all) : []) {
+        const got = perDay.get(d) ?? 0;
+        if (got >= r.minMin) continue;
+        // shortcut: a night cut by the window end is detected by a sleep block ending at the window end; upgrade if the planner windows change.
+        if (mine.some((c) => localOf(c.start, tz).day === d && ms(c.end) === ms(inp.window.end))) continue;
+        const warned = validation.some((v) => (v.code === "routine-short" as string || v.code === "routine-missing") && v.ref === r.ref && v.date === d);
+        if (warned && roomOf(inp, r, d, mine) < r.minMin - got) continue; // the planner warned and fixed or past time left no room
+        reasons.push(`sleep on ${d} is ${got} min, below its minimum ${r.minMin}`);
+      }
       continue; // sleep is never widened and a sleep block may run past its window
     }
     const a = hhmm(r.windowStart) - WIDEN_MIN, z = hhmm(r.windowEnd) + WIDEN_MIN;
@@ -77,8 +105,10 @@ export function gate(run: GateRun): { pass: boolean; reasons: string[] } {
 
   const room = (ms(inp.window.end) - ms(inp.window.start)) / 60000;
   for (const t of inp.tasks) {
-    if (!t.due || (t.estimateMin ?? 0) > (ms(t.due) - ms(inp.window.start)) / 60000 || room <= 0) continue;
-    for (const c of cal.filter((c) => c.ref === t.ref)) if (ms(c.end) > ms(t.due)) reasons.push(`task "${t.title}" ends after its due time ${t.due}`);
+    // A date-only due means the end of that local day, as in the planner.
+    const due = t.due ? parseInstant(t.due, tz, true) : NaN;
+    if (Number.isNaN(due) || (t.estimateMin ?? 0) > (due - ms(inp.window.start)) / 60000 || room <= 0) continue;
+    for (const c of cal.filter((c) => c.ref === t.ref)) if (ms(c.end) > due) reasons.push(`task "${t.title}" ends after its due time ${t.due}`);
   }
   return { pass: reasons.length === 0, reasons };
 }

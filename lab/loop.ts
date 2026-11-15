@@ -60,7 +60,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
   try {
     const scDir = join(lab, "scenarios");
     if (!existsSync(join(scDir, "index.json"))) await buildScenarios({ snapshotDb: join(lab, "snapshot", "planner.db"), outDir: scDir });
-    const denylist = buildDenylist(join(lab, "snapshot"));
+    const denylist = buildDenylist(join(lab, "snapshot"), { base: { cwd: o.checkout, ref: "HEAD" } });
 
     const resume = o.newRun ? null : findUnfinished(lab);
     if (resume) {
@@ -150,7 +150,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const cands: Candidate[] = [prod, ...props.map((p) => p.candidate)];
 
       stepTo("harness");
-      const cells = new Map<string, Cell>(), results: Record<string, RunResult[]> = {};
+      const cells = new Map<string, Cell>(), results: Record<string, RunResult[]> = {}, degraded = new Set<string>();
       for (const c of cands) {
         const rs = await runH(join(wd, c.id), tuning);
         chk();
@@ -159,7 +159,15 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         const cost = rs.reduce((s, r) => s + cells.get(key(c.id, r.scenario))!.cost, 0);
         st.cost.candidate += cost;
         ev({ event: "harness", candidate: c.id, cost_usd: cost, scenarios: rs.length });
+        // A stage the candidate enabled that fell back or went unreviewed measures the fallback, not the candidate.
+        for (const stage of ["extractor", "reviewer"] as const) {
+          const bad = c.stages[stage].enabled ? rs.flatMap((r) => (r.warnings as string[] | undefined ?? []).filter((w) => w.startsWith(`${stage} unavailable`))) : [];
+          if (!bad.length) continue;
+          ev({ event: "stage-failed", candidate: c.id, stage, scenarios: bad.length, error: redactText(denylist, bad[0]) });
+          degraded.add(c.id);
+        }
       }
+      for (const c of cands) if (degraded.has(c.id)) for (const s of tuning) { const x = cells.get(key(c.id, s.id)); if (x) x.gate = { pass: false, reasons: ["degraded"] }; }
       for (const s of tuning) for (const c of cands) if (!cells.has(key(c.id, s.id))) cells.set(key(c.id, s.id), { gate: { pass: false, reasons: ["no result"] }, m: null, cost: 0 });
 
       stepTo("critic");
@@ -203,7 +211,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
 
       const dropped = b.proposals.filter((p) => !props.includes(p));
       const rows: LeaderboardRow[] = [...sums.map((x) => ({
-        round: n, candidate: x.c.id, quality: Number(x.quality.toFixed(4)), metrics: x.ms, critic_mean: x.criticMean, cost_usd: Number(x.cost.toFixed(6)), gate: x.pass ? "pass" : "fail", phase, best: false,
+        round: n, candidate: x.c.id, quality: Number(x.quality.toFixed(4)), metrics: x.ms, critic_mean: x.criticMean, cost_usd: Number(x.cost.toFixed(6)), gate: degraded.has(x.c.id) ? "degraded" : x.pass ? "pass" : "fail", phase, best: false,
       })), ...dropped.map((p) => ({ round: n, candidate: p.candidate.id, quality: 0, metrics: {}, critic_mean: null, cost_usd: 0, gate: "rejected", phase, best: false }))];
       const board = [...prior, ...rows].map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round }));
 
@@ -265,7 +273,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       chk(); // no abort once the commit starts
       git(["add", "-A"], { cwd: wt });
       const sc = scrubStaged(wt, denylist);
-      ev({ event: "scrub", redacted: sc.redacted, rejectedCode: sc.rejectedCode, clean: sc.clean });
+      ev({ event: "scrub", redacted: sc.redacted, rejectedCode: sc.rejectedCode, clean: sc.clean, hits: sc.hits });
       const blocked = !sc.clean;
       if (!blocked) {
         stepTo("commit");
@@ -278,7 +286,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         revert();
         const cost = st.cost;
         for (const k of Object.keys(st)) delete (st as Record<string, unknown>)[k]; // drop keys absent from S (parent, tuning, anchor)
-        Object.assign(st, structuredClone(S), { cost }); // a blocked round leaves state as before it, except spend
+        Object.assign(st, structuredClone(S), { cost, reliableStreak: 0 }); // a blocked round leaves state as before it, except spend; the streak needs consecutive clean rounds
       }
       stepTo("leaderboard");
       writeLeaderboard(lab, id, board.map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round })));

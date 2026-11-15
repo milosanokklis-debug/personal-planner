@@ -35,7 +35,7 @@ export function createRunWorktree(checkout: string, labDir: string, runId: strin
 
 export function commitAndPush(worktree: string, message: string, files?: string[]): string {
   git(files ? ["add", "--", ...files] : ["add", "-A"], { cwd: worktree });
-  git(["commit", "-m", message], { cwd: worktree });
+  git(["-c", "user.name=plan-lab", "-c", "user.email=plan-lab@localhost", "commit", "-m", message], { cwd: worktree });
   git(["push", "-u", "origin", "HEAD"], { cwd: worktree });
   return git(["rev-parse", "HEAD"], { cwd: worktree });
 }

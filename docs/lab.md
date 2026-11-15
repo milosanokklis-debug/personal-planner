@@ -15,12 +15,12 @@ The plan lab tunes the planner offline. It never touches the live app. This guid
   - C: the extractor and reviewer instruction files.
   - D: stages on or off, and the model per stage.
 - A phase moves on after K = 3 rounds without a real gain (more than 0.01). A critic defect can send the run back to an earlier phase once.
-- The round's best candidate also runs on held-out scenarios. The builder never sees those.
+- Held-out rule: the round's best candidate also runs on held-out scenarios. The builder never sees them, and they never feed its tuning. The stop bar is checked on them only.
 
 ## What the host needs
 
 - Node 22 or newer.
-- The `claude` CLI, logged in on the host. Lab spawns use the host `~/.claude` login (or `LAB_CLAUDE_CONFIG_DIR`). Their `HOME` is `LAB_DIR/claude-home`, and they run with `--no-session-persistence`.
+- The `claude` CLI, logged in on the host. Lab spawns, including the planner the harness runs, use the host `~/.claude` login (or `LAB_CLAUDE_CONFIG_DIR`) and the `claude` binary (or `LAB_CLAUDE_BIN`). Their `HOME` is `LAB_DIR/claude-home`, and they run with `--no-session-persistence`. The harness sets this as `PLANNER_CLAUDE_CONFIG_DIR`, `PLANNER_CLAUDE_HOME`, `PLANNER_CLAUDE_NO_PERSIST` and `PLANNER_CLAUDE_BIN`.
 - Git push access to `origin`. The run pushes its branch each round, and `promote` pushes a PR branch.
 - `gh` for `lab promote`.
 - Docker for `snapshot` without `--from`. If plain `docker` gets "permission denied", the lab retries through `sg docker -c`.
@@ -49,8 +49,8 @@ Run from `projects/personal-planner`: `npm run lab -- <command>`.
 | `LAB_CONTAINER` | Docker container to copy the DB from. Default `personal-planner-planner-1`. |
 | `LAB_DOCKER` | Docker binary. Default `docker`. |
 | `LAB_BACKOFF_MS` | Base wait after a rate limit. Default 60000. It doubles each try, up to 30 minutes. |
-| `LAB_CLAUDE_BIN` | `claude` binary for lab spawns. Default `claude`. |
-| `LAB_CLAUDE_CONFIG_DIR` | Claude config dir. Default `$HOME/.claude`. Must be an absolute path. |
+| `LAB_CLAUDE_BIN` | `claude` binary for lab spawns, builder, critic and harness planner. Default `claude`. |
+| `LAB_CLAUDE_CONFIG_DIR` | Claude config dir (the login) for the same spawns. Default `$HOME/.claude`. Must be an absolute path. |
 | `LAB_CHECKOUT` | The git checkout the run branches from. Default: the current directory. |
 
 ## LAB_DIR layout
@@ -78,16 +78,27 @@ LAB_DIR/
 
 `state` is `running`, `stopped`, `done` or `error`. Steps in a round: `builder`, `manifests`, `prechecks`, `harness`, `critic`, `heldout`, `round-files`, `history`, `scrub`, `commit`, `leaderboard`. At the end, `step` equals the final state (`done` or `stopped`).
 
-Leaderboard columns: `round`, `candidate`, `quality`, `critic_mean`, `cost_usd`, `gate` (`pass`, `fail` or `rejected`), `phase`, `best`.
+Leaderboard columns: `round`, `candidate`, `quality`, `critic_mean`, `cost_usd`, `gate` (`pass`, `fail`, `degraded` or `rejected`), `phase`, `best`.
 
 ## Reading a run from a fresh Claude session
 
 1. `cat $LAB_DIR/current` gives the run id. Or run `npm run lab -- status --json`.
 2. Read `runs/<id>/status.json`. Check `state`, `step`, `heartbeat` (fresh means under 5 minutes) and `last_error`.
 3. Read `runs/<id>/leaderboard.md`.
-4. Tail `runs/<id>/events.jsonl`. Look for `backoff`, `builder-failed`, `code-rejected`, `calibration`, `stop-bar`, `scrub`, `commit-blocked`.
+4. Tail `runs/<id>/events.jsonl`. Look for `backoff`, `builder-failed`, `code-rejected`, `harness`, `stage-failed`, `calibration`, `stop-bar`, `scrub`, `best-redacted`, `commit-blocked`, `best-stale`.
 5. Open `runs/<id>/rounds/<n>/`. `summary.json` names the winner. `critic.json` has the scores and defects.
 6. For the committed story, read `lab/history/<n>.md` and `lab/history/BEST.md` on the run branch.
+
+### Events worth knowing
+
+| Event | Meaning |
+|---|---|
+| `harness` | One candidate ran on the tuning scenarios: `candidate`, `cost_usd` (measured), `scenarios`. |
+| `stage-failed` | A stage the candidate enabled (`extractor` or `reviewer`) was unavailable, so its plan used the fallback. Fields: `candidate`, `stage`, `scenarios`, `error` (personal data redacted). The candidate is `degraded`: gate `degraded`, quality 0, it cannot win. |
+| `best-redacted` | `lab/history/BEST.md` had personal data and was redacted before the commit. |
+| `best-stale` | The commit was blocked while this round had a new best (or `BEST.md` was rejected). `BEST.md` on the branch is behind `state.json`. |
+
+The `scrub` event lists `hits` as `{file, termHash}` (a sha256 prefix of the term), never the term. A blocked round resets the reliable-rounds streak to 0.
 
 ## Rubric and good bar
 
@@ -100,7 +111,7 @@ The critic also scores a fixed anchor plan (the production planner) every round.
 ## Git
 
 - Each run has a branch `lab/run-<date>-<n>`, with a worktree under `LAB_DIR/worktrees`.
-- One scrubbed commit per round, pushed to `origin`. Code or config that a better candidate kept is in it.
+- One scrubbed commit per round, authored by `plan-lab <plan-lab@localhost>` (set on the commit command only, your git config is untouched), pushed to `origin`. Code or config that a better candidate kept is in it.
 - `lab/history/<n>.md` holds that round's scores and rationale. `lab/history/BEST.md` holds the best candidate so far.
 - The lab never merges. `npm run lab -- promote <round>` builds `lab/promote-<id>-<round>` off `origin/main`, with that round's code and config diff and `lab/promoted/<id>-<round>.json`. It pushes and opens a PR with `gh`. A human reviews and merges it.
 
@@ -110,7 +121,7 @@ The critic also scores a fixed anchor plan (the production planner) every round.
 - The live DB is opened read-only, and only to take the snapshot. The lab uses no sync, Google or Gmail.
 - Personal data lives only under the gitignored `LAB_DIR`.
 - Committed history has scores and rationale only.
-- A scrubber builds a denylist from the snapshot (names, emails, titles, and so on). It checks every staged line and path. Matches in `lab/history/` are redacted. Matches in code reject the code. If personal data remains, the commit is blocked and the round state is rolled back (`commit-blocked` event).
+- A scrubber builds a denylist from the snapshot (names, emails, titles, and so on). It drops single words that are very common (`sleep`, `lunch`, `homework`...), that already occur in the base tree, or that are short numbers and times. Emails, addresses and multi-word titles stay strict. It matches whole words only and checks every staged line and path. Matches in `lab/history/` are redacted. Matches in code reject the code. If personal data remains, the commit is blocked and the round state is rolled back (`commit-blocked` event).
 
 ## Stopping and resuming
 

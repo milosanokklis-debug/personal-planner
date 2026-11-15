@@ -1,8 +1,11 @@
 // Keeps personal data out of git: a denylist built from the snapshot, scanned against staged additions.
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "@/lib/db";
-import { git } from "./git";
+import { cleanGitEnv, git } from "./git";
 
 const REDACTED = "[redacted: contained personal data]";
 const COLS: [string, string][] = [["users", "email"], ["users", "name"], ["linked_accounts", "account_email"], ["events", "title"], ["events", "description"], ["events", "location"], ["questions", "prompt"], ["plan_notes", "note"], ["event_triage", "reason"], ["onboarding_profile", "answers"], ["todos", "title"], ["goals", "title"], ["email_items", "subject"], ["email_items", "sender"]];
@@ -14,11 +17,22 @@ const jsonStrings = (raw: string): string[] => {
   return out;
 };
 
-/** Replaces every denylisted term, case-insensitively. */
-export const redactText = (denylist: string[], text: string): string =>
-  denylist.reduce((s, term) => s.replace(new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[redacted]"), text);
+// Words too common to be a leak on their own: a single-word title like "Sleep" would otherwise reject every prompt that says so.
+const STOPWORDS = new Set(["sleep", "lunch", "dinner", "breakfast", "meal", "meals", "homework", "meeting", "meetings", "class", "classes", "work", "gym", "study", "exam", "test", "quiz", "call", "email", "emails", "event", "events", "task", "tasks", "project", "free", "break", "home", "shower", "workout", "exercise", "run", "walk", "read", "reading", "lecture", "lab", "review", "appointment", "chores", "errands", "travel", "commute", "personal", "school", "busy", "club", "party", "practice", "session", "office", "hours", "morning", "evening", "night", "today", "tomorrow", "weekly", "daily"]);
+const WORD = /^[\p{L}\p{N}_'-]+$/u;
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Whole-word, case-insensitive: "pump" must not match "pumpkin".
+const termRe = (t: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(t)}(?![\\p{L}\\p{N}_])`, "iu");
+const found = (denylist: string[], res: RegExp[], text: string): string[] => {
+  const l = text.toLowerCase();
+  return denylist.filter((t, i) => l.includes(t) && res[i].test(text));
+};
+const termHash = (t: string) => createHash("sha256").update(t).digest("hex").slice(0, 16);
 
-export function buildDenylist(snapshot: string): string[] {
+/** Replaces every denylisted term, whole words only, case-insensitively. */
+export const redactText = (denylist: string[], text: string): string => denylist.reduce((s, term) => s.replace(new RegExp(termRe(term), "giu"), "[redacted]"), text);
+
+export function buildDenylist(snapshot: string, o: { base?: { cwd: string; ref: string } } = {}): string[] {
   const db = openDb(join(snapshot, "planner.db"));
   const terms = new Set<string>();
   const add = (s: string) => {
@@ -37,15 +51,26 @@ export function buildDenylist(snapshot: string): string[] {
         if (c === "sender") { add(r.v.replace(/<.*>/, "")); for (const m of r.v.matchAll(/<([^>]*)>/g)) add(m[1]); }
       }
   } finally { db.close(); }
-  return [...terms];
+  const words = [...terms].filter((t) => WORD.test(t));
+  const common = new Set(words.filter((t) => STOPWORDS.has(t)));
+  // A single word that already occurs in the base tree cannot leak through a diff of it: drop it. Emails, addresses and multi-word titles stay strict.
+  if (o.base && words.length) {
+    const dir = mkdtempSync(join(tmpdir(), "lab-deny-"));
+    try {
+      writeFileSync(join(dir, "words"), words.join("\n"));
+      const out = execFileSync("git", ["grep", "-I", "-h", "-o", "-i", "-w", "-F", "-f", join(dir, "words"), o.base.ref], { cwd: o.base.cwd, env: cleanGitEnv(), encoding: "utf8", maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "ignore"] });
+      for (const w of out.split("\n")) common.add(w.toLowerCase());
+    } catch { /* exit 1: no word occurs in the tree */ } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  // A short term with no letter at all ("09:30", "2026") is a time or a number, not an identifier.
+  return [...terms].filter((t) => !common.has(t) && (/\p{L}/u.test(t) || t.length >= 8));
 }
 
 export function scrubDiff(lines: { file: string; line: string }[], denylist: string[]): { hits: { file: string; term: string }[] } {
   const hits: { file: string; term: string }[] = [];
-  for (const { file, line } of lines) {
-    const l = line.toLowerCase();
-    for (const term of denylist) if (l.includes(term) && !hits.some((h) => h.file === file && h.term === term)) hits.push({ file, term });
-  }
+  const res = denylist.map(termRe);
+  for (const { file, line } of lines)
+    for (const term of found(denylist, res, line)) if (!hits.some((h) => h.file === file && h.term === term)) hits.push({ file, term });
   return { hits };
 }
 
@@ -68,15 +93,18 @@ const staged = (cwd: string): { lines: { file: string; line: string }[]; binary:
   return { lines, binary };
 };
 
-export function scrubStaged(worktree: string, denylist: string[]): { clean: boolean; redacted: string[]; rejectedCode: string[] } {
+/** `hits` name the file and the sha256 prefix of the matched term, never the term. */
+export function scrubStaged(worktree: string, denylist: string[]): { clean: boolean; redacted: string[]; rejectedCode: string[]; hits: { file: string; termHash: string }[] } {
   const redacted: string[] = [], rejectedCode: string[] = [];
+  const res = denylist.map(termRe);
   const first = staged(worktree);
-  const nameHit = (f: string) => denylist.some((t) => f.toLowerCase().includes(t));
-  const files = [...new Set([...scrubDiff(first.lines, denylist).hits.map((h) => h.file), ...first.binary])];
+  const firstHits = scrubDiff(first.lines, denylist).hits;
+  const nameHit = (f: string) => found(denylist, res, f).length > 0;
+  const files = [...new Set([...firstHits.map((h) => h.file), ...first.binary])];
   for (const f of files) {
     if (f.startsWith("lab/history/") && !nameHit(f) && !first.binary.includes(f)) {
       const p = join(worktree, f);
-      writeFileSync(p, readFileSync(p, "utf8").split("\n").map((l) => (denylist.some((t) => l.toLowerCase().includes(t)) ? REDACTED : l)).join("\n"));
+      writeFileSync(p, readFileSync(p, "utf8").split("\n").map((l) => (found(denylist, res, l).length ? REDACTED : l)).join("\n"));
       git(["add", "--", f], { cwd: worktree });
       redacted.push(f);
     } else {
@@ -85,5 +113,7 @@ export function scrubStaged(worktree: string, denylist: string[]): { clean: bool
     }
   }
   const after = staged(worktree);
-  return { clean: scrubDiff(after.lines, denylist).hits.length === 0 && after.binary.length === 0, redacted, rejectedCode };
+  const out = { clean: scrubDiff(after.lines, denylist).hits.length === 0 && after.binary.length === 0, redacted, rejectedCode };
+  // Not enumerable, so callers comparing the plain result are unaffected; the loop logs it.
+  return Object.defineProperty(out, "hits", { value: firstHits.map((h) => ({ file: h.file, termHash: termHash(h.term) })) }) as typeof out & { hits: { file: string; termHash: string }[] };
 }
