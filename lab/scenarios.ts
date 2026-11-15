@@ -1,8 +1,10 @@
 // Scenario builder: deterministic "now" points over a snapshot, each with a db stripped of planner output.
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
+import { migrate, openDb } from "@/lib/db";
 import { addDays, localDate, weekday, zonedToUtc } from "@/lib/planner/slots";
 import { scenariosDir, snapshotDir } from "./paths";
 
@@ -14,8 +16,17 @@ const monday = (d: string) => addDays(d, -((weekday(d) + 6) % 7));
 const set = (id: string): Scenario["set"] => (createHash("sha256").update(id).digest()[0] % 3 === 0 ? "heldout" : "tuning");
 
 export async function buildScenarios(o: { snapshotDb?: string; outDir?: string } = {}): Promise<Scenario[]> {
-  const src = o.snapshotDb ?? join(snapshotDir(), "planner.db");
   const out = o.outDir ?? scenariosDir();
+  // Migrate a temp copy so older snapshots read and clear cleanly; the snapshot itself stays untouched.
+  const tmp = mkdtempSync(join(tmpdir(), "lab-scn-"));
+  const src = join(tmp, "planner.db");
+  copyFileSync(o.snapshotDb ?? join(snapshotDir(), "planner.db"), src);
+  const mdb = openDb(src);
+  try {
+    migrate(mdb);
+  } finally {
+    mdb.close();
+  }
   const ro = new Database(src, { readonly: true, fileMustExist: true });
   let tz: string, rows: Record<string, string[]>;
   try {
@@ -59,6 +70,7 @@ export async function buildScenarios(o: { snapshotDb?: string; outDir?: string }
     writeFileSync(join(dir, "scenario.json"), JSON.stringify(s, null, 2));
   }
   writeFileSync(join(out, "index.json"), JSON.stringify({ rule: RULE, scenarios }, null, 2));
+  rmSync(tmp, { recursive: true, force: true });
   return scenarios;
 }
 
