@@ -12,6 +12,3 @@ export const assertId = (id: string): string => {
 export const labDir = (): string => (process.env.LAB_DIR ? resolve(process.env.LAB_DIR) : join(PROJECT_ROOT, ".lab"));
 export const snapshotDir = (): string => join(labDir(), "snapshot");
 export const scenariosDir = (): string => join(labDir(), "scenarios");
-export const runDir = (id: string): string => join(labDir(), "runs", assertId(id));
-export const worktreeDir = (id: string): string => join(labDir(), "worktrees", assertId(id));
-export const lockPath = (): string => join(labDir(), "lock");

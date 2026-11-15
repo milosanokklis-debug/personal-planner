@@ -184,7 +184,7 @@ describe("phase machine", () => {
 });
 
 // ---- AC-7.1 / 7.4 builder --------------------------------------------------
-const parent = { id: "parent-1", parent: null, phase: "A", stages: { extractor: { enabled: true, model: "sonnet" }, reviewer: { enabled: true, model: "sonnet" }, conflict: { enabled: true, model: "sonnet" } }, placement: { marker: "parent" }, instructionsDir: "instructions", gitSha: "abc", rationale: "base" };
+const parent = { id: "parent-1", parent: null, phase: "A", stages: { extractor: { enabled: true, model: "sonnet" }, reviewer: { enabled: true, model: "sonnet" }, conflict: { enabled: true, model: "sonnet" } }, placement: { marker: "parent" }, instructionsDir: "instructions", rationale: "base" };
 const cand = (n: number, code = false) => ({ placement: { marker: `c${n}` }, stages: { extractor: { enabled: n % 2 === 0, model: "haiku" }, reviewer: { enabled: true, model: "opus" }, conflict: { enabled: true, model: "sonnet" } }, limits: { events: n }, prompt_changes: [{ file: "extractor.md", note: `n${n}` }], code_changed: code, rationale: `because ${n}` });
 function fakeBuilder(reply: unknown) {
   const d = mkdtempSync(join(tmpdir(), "builder-fake-"));

@@ -5,7 +5,7 @@ import { estimateRatios } from "@/lib/triage";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
 import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
-import { placementConfig, type PlacementConfig } from "./place/config";
+import { DEFAULT_PLACEMENT_CONFIG, placementConfig, type PlacementConfig } from "./place/config";
 import { localDate, zonedToUtc } from "./slots";
 import { settledAnswer } from "@/lib/triage/questions";
 import { isAnchorKind } from "./weekly";
@@ -300,7 +300,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
 
   const input: PlaceInput = {
     window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
-    periods, profile: { bestHours: profile.bestHours, freeFloorMin: o.placement?.floorMin ?? profile.freeFloorMin }, priorityRank,
+    periods, profile: { bestHours: profile.bestHours, freeFloorMin: o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin }, priorityRank,
     estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin, config: pc,
     ...(hasSleep ? {} : { night: { start: boundaries.sleepStart, end: boundaries.sleepEnd } }),
   };

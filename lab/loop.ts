@@ -1,7 +1,7 @@
 // The lab loop: builder -> harness -> gate -> blind critic -> held-out check -> one scrubbed commit per round, until a stop rule fires.
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { precheckCandidate, runBuilder, type CheckRunner } from "./builder";
+import { outOfScope, precheckCandidate, runBuilder, type CheckRunner } from "./builder";
 import { checkAnchor } from "./calibrate";
 import { productionCandidate, writeCandidate, type Candidate } from "./candidate";
 import { MAX_BACKOFF, RATE, sleep, type LabEvent } from "./claude";
@@ -137,7 +137,10 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
         props = props.filter((p) => !p.codeChanged);
       };
       if (props.some((p) => p.codeChanged)) {
-        const pc = await precheckCandidate({ worktree: wt, runner: o.checkRunner });
+        const bad = await outOfScope(wt);
+        chk();
+        // Out-of-scope changes are rejected before any builder-edited code is run.
+        const pc = bad.length ? { ok: false, reason: `change outside the allowed paths: ${bad.length} file(s)` } : await precheckCandidate({ worktree: wt, runner: o.checkRunner });
         chk();
         if (!pc.ok) dropCode(pc.reason ?? "pre-check failed");
         else {
@@ -219,7 +222,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       const rows: LeaderboardRow[] = [...sums.map((x) => ({
         round: n, candidate: x.c.id, quality: Number(x.quality.toFixed(4)), metrics: x.ms, critic_mean: x.criticMean, cost_usd: Number(x.cost.toFixed(6)), gate: degraded.has(x.c.id) ? "degraded" : x.pass ? "pass" : "fail", phase, best: false,
       })), ...dropped.map((p) => ({ round: n, candidate: p.candidate.id, quality: 0, metrics: {}, critic_mean: null, cost_usd: 0, gate: "rejected", phase, best: false }))];
-      const board = [...prior, ...rows].map((r) => ({ ...r, best: !!st.best && !!st.parent && r.candidate === st.parent.id && r.round === st.best.round }));
+      const board = [...prior, ...rows];
 
       // Held-out: only the round's best candidate, never shown to the builder.
       let barMet = false;
@@ -302,7 +305,7 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       if (improved && !blocked) {
         st.tuning = tuning.map((s) => ({
           scenario: { id: s.id, set: s.set }, candidateId: winner.c.id, metrics: cells.get(key(winner.c.id, s.id))?.m ?? null,
-          defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redactText(denylist, d.text) })),
+          defects: (crit.get(key(winner.c.id, s.id))?.defects ?? []).map((d) => ({ ...d, text: redactText(denylist, d.text), ...(d.block_ref !== undefined ? { block_ref: redactText(denylist, d.block_ref) } : {}), ...(d.start !== undefined ? { start: redactText(denylist, d.start) } : {}) })),
         }));
       }
       st.round = n;

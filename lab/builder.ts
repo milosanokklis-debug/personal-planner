@@ -73,6 +73,14 @@ export async function runBuilder(o: BuilderOpts): Promise<{ ok: boolean; error?:
   return { ok: true, proposals };
 }
 
+// What the builder prompt allows it to edit; anything else (lab/, config, package.json) is rejected.
+const SCOPE = [/^src\/lib\/planner\//, /^src\/lib\/agent\/instructions\//, /^tests\//];
+/** Changed or new paths in the worktree that fall outside the builder's scope. */
+export async function outOfScope(worktree: string): Promise<string[]> {
+  const { stdout } = await exec("git", ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"], { cwd: worktree, env: cleanGitEnv(), maxBuffer: 32 * 1024 * 1024 });
+  return stdout.split("\0").filter(Boolean).map((e) => e.slice(3)).filter((f) => !SCOPE.some((re) => re.test(f)));
+}
+
 /** Test files may only grow: no deleted files, removed test lines, or skip/only/todo/x-prefixed tests. */
 export function checkTestDiff(diff: string): { ok: boolean; reason?: string } {
   if (/^deleted file mode/m.test(diff)) return { ok: false, reason: "a test file was deleted" };

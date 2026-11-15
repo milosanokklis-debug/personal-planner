@@ -179,8 +179,6 @@ describe("lab candidate", () => {
     await writeCandidate(dir, m);
     expect(existsSync(join(dir, "instructions"))).toBe(true);
     expect(readdirSync(join(dir, "instructions")).length).toBeGreaterThan(0);
-    expect(typeof m.gitSha).toBe("string");
-    expect(m.gitSha.length).toBeGreaterThan(0);
     expect(typeof m.rationale).toBe("string");
     expect(m.rationale.length).toBeGreaterThan(0);
     const back = await readCandidate(dir);

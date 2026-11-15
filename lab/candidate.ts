@@ -2,7 +2,6 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { git } from "./git";
 import { DEFAULT_PLACEMENT_CONFIG, type PlacementConfig } from "@/lib/planner/place/config";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -17,16 +16,7 @@ export type Candidate = {
   limits?: { events?: number; emails?: number };
   /** Relative to the candidate dir. */
   instructionsDir: string;
-  gitSha: string;
   rationale: string;
-};
-
-const gitSha = (): string => {
-  try {
-    return git(["rev-parse", "HEAD"], { cwd: ROOT }) || "unknown";
-  } catch {
-    return "unknown";
-  }
 };
 
 export function productionCandidate(): Candidate {
@@ -34,7 +24,7 @@ export function productionCandidate(): Candidate {
   return {
     id: "production", parent: null, phase: "A",
     stages: { extractor: { ...on }, reviewer: { ...on }, conflict: { ...on } },
-    placement: { ...DEFAULT_PLACEMENT_CONFIG }, instructionsDir: "instructions", gitSha: gitSha(),
+    placement: { ...DEFAULT_PLACEMENT_CONFIG }, instructionsDir: "instructions",
     rationale: "Baseline: the production planner configuration and prompts as committed.",
   };
 }

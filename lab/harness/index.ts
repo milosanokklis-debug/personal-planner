@@ -42,7 +42,6 @@ export async function runCandidate(candidateDir: string, scenarios: Scenario[], 
     ...e,
     PLANNER_CLAUDE_CONFIG_DIR: e.LAB_CLAUDE_CONFIG_DIR || e.PLANNER_CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
     PLANNER_CLAUDE_HOME: e.PLANNER_CLAUDE_HOME || join(labDir(), "claude-home"),
-    PLANNER_CLAUDE_NO_PERSIST: "1",
     PLANNER_CLAUDE_BIN: e.LAB_CLAUDE_BIN || e.PLANNER_CLAUDE_BIN || "claude",
   };
   const timeoutMs = o.timeoutMs ?? 600_000;

@@ -133,3 +133,9 @@ The run ends as `done` when:
 It ends as `stopped` when `--max-rounds` or `--max-hours` is reached, or when it gets SIGTERM or SIGINT. `npm run lab -- stop` sends SIGTERM, but only to a pid that `status.json` vouches for (same pid, heartbeat under 5 minutes old). The run stops between steps and reverts any half-written files.
 
 To resume, run `npm run lab -- run` again. It continues the unfinished current run. A `done` run is not resumed. Use `--new` to start a fresh one.
+
+## Known limits
+
+- The builder pre-checks (typecheck, lint, vitest) and the harness run with the full environment and no filesystem sandbox. Rely on container isolation.
+- Gate inputs come from planner code the builder can edit. This assumes a trusted builder.
+- The stability/churn term is currently constant: the previous plan is not wired in.

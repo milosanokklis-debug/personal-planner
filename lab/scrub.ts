@@ -8,7 +8,7 @@ import { openDb } from "@/lib/db";
 import { cleanGitEnv, git } from "./git";
 
 const REDACTED = "[redacted: contained personal data]";
-const COLS: [string, string][] = [["users", "email"], ["users", "name"], ["linked_accounts", "account_email"], ["events", "title"], ["events", "description"], ["events", "location"], ["questions", "prompt"], ["plan_notes", "note"], ["event_triage", "reason"], ["onboarding_profile", "answers"], ["todos", "title"], ["goals", "title"], ["email_items", "subject"], ["email_items", "sender"]];
+const COLS: [string, string][] = [["users", "email"], ["users", "name"], ["linked_accounts", "account_email"], ["events", "title"], ["events", "description"], ["events", "location"], ["questions", "prompt"], ["plan_notes", "note"], ["event_triage", "reason"], ["onboarding_profile", "answers"], ["todos", "title"], ["goals", "title"], ["email_items", "subject"], ["email_items", "sender"], ["academic_periods", "title"], ["calendars", "name"], ["priorities", "name"], ["priorities", "notes"], ["memories", "content"], ["documents", "title"], ["goals", "notes"], ["email_items", "snippet"], ["assistant_messages", "content"]];
 
 const jsonStrings = (raw: string): string[] => {
   const out: string[] = [];
@@ -47,6 +47,7 @@ export function buildDenylist(snapshot: string, o: { base?: { cwd: string; ref: 
       for (const r of db.prepare(`SELECT ${c} AS v FROM ${t} WHERE ${c} IS NOT NULL`).all() as { v: string }[]) {
         if (c === "answers") { for (const v of jsonStrings(r.v)) add(v); continue; }
         add(r.v);
+        if (r.v.includes("\n")) for (const l of r.v.split("\n")) add(l); // multi-line free text also leaks one line at a time
         if (c.includes("email")) add(r.v.split("@")[0]);
         if (c === "sender") { add(r.v.replace(/<.*>/, "")); for (const m of r.v.matchAll(/<([^>]*)>/g)) add(m[1]); }
       }
