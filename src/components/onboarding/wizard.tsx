@@ -20,7 +20,7 @@ export type WizardActions = {
 };
 export type WizardProps = {
   question: Question | null;
-  prefill: { value: unknown; guessed: boolean } | null;
+  prefill: { value: unknown } | null;
   progress: number;
   canBack: boolean;
   summary?: { label: string; value: string }[];
@@ -28,7 +28,7 @@ export type WizardProps = {
 };
 
 const initial = (q: Question | null, p: WizardProps["prefill"]): unknown => {
-  if (p && p.value !== "dont_care") return p.value;
+  if (p) return p.value;
   return q?.kind === "list" || q?.kind === "calendars" ? [] : undefined;
 };
 
@@ -59,9 +59,8 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
   const q = question;
   const pct = Math.round(Math.min(1, Math.max(0, progress)) * 100);
   const errId = "wizard-error";
-  const hintId = "wizard-hint";
   const formId = "wizard-form";
-  const describedBy = [prefill?.guessed ? hintId : null, error ? errId : null].filter(Boolean).join(" ") || undefined;
+  const describedBy = error ? errId : undefined;
   const review = q.kind === "review";
   const calendars = q.kind === "calendars";
 
@@ -137,10 +136,6 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
             <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {q.prompt}
             </h1>
-            {prefill?.guessed && (
-              <p id={hintId} className="text-body text-muted">We guessed this — confirm or change
-              </p>
-            )}
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {calendars ? (
@@ -173,11 +168,6 @@ export function Wizard({ question, prefill, progress, canBack, summary = [], act
             {q.skippable && !review && (
               <Button type="button" variant="ghost" className="h-11 min-w-11" disabled={pending} onClick={() => run(() => actions.skip(q.id))}>
                 Skip
-              </Button>
-            )}
-            {q.allowDontCare && (
-              <Button type="button" variant="outline" className="h-11" disabled={pending} onClick={() => run(() => actions.answer(q.id, "dont_care"))}>
-                Don&apos;t care
               </Button>
             )}
             <Button

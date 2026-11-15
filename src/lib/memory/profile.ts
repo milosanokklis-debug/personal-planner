@@ -73,6 +73,11 @@ function stored(db: Db, userId: string): Obj {
   }
 }
 
+/** Only what the user stored (no defaults merged in). */
+export function getStoredProfile(db: Db, userId: string): Obj {
+  return stored(db, userId);
+}
+
 export function getProfile(db: Db, userId: string): Profile {
   return merge(structuredClone(DEFAULT_PROFILE) as Obj, stored(db, userId)) as Profile;
 }

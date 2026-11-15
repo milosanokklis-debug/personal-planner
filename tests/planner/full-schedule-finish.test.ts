@@ -8,6 +8,7 @@ import { addDays, zonedToUtc } from "@/lib/planner/slots";
 import { applyExtraction } from "@/lib/triage";
 import { applyQuestionAnswer } from "@/lib/triage/answer";
 import { listQuestions } from "@/lib/triage/questions";
+import { getEvent, setEventClass } from "@/lib/triage/actions";
 import { getTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
 
@@ -35,80 +36,6 @@ const series = (n = 3, cal = "cal-main", raw: Record<string, unknown> = {}) =>
 const doubtful = (ids: string[]) =>
   applyExtraction(db(), U, { events: ids.map((id) => ({ event_id: id, class: "essential" as const, reason: "class", confidence: 0.1 })), tasks: [], profile_suggestions: [], questions: [] }, loadEvents(db(), U));
 const openConfirms = () => listQuestions(db(), U, "open").filter((q) => CONFIRM.test(q.prompt));
-
-describe("full-schedule finish: duplicate confirm questions", () => {
-  it("AC-1.1 three instances of one recurring series produce one open confirm question", () => {
-    doubtful(series(3));
-    expect(openConfirms()).toHaveLength(1);
-  });
-  it("AC-1.2 a series is one question even when instances arrive in separate runs", () => {
-    const ids = series(3);
-    doubtful([ids[0]]);
-    doubtful([ids[1], ids[2]]);
-    expect(openConfirms()).toHaveLength(1);
-  });
-  it("AC-1.3 the recurring id in raw groups instances whose titles differ", () => {
-    const a = addEvent(db(), U, { key: "r0", title: "Algo lecture", start: iso(DAY), raw: { recurringEventId: "rec-1" } });
-    const b = addEvent(db(), U, { key: "r1", title: "Algo lecture (room 2)", start: iso(2 * DAY), raw: { recurringEventId: "rec-1" } });
-    doubtful([a, b]);
-    expect(db().prepare("SELECT count(*) n FROM questions WHERE user_id=? AND status='open'").get(U)).toEqual({ n: 1 });
-  });
-  it("AC-1.4 the same title on a different calendar is a different series and keeps its own question", () => {
-    doubtful([...series(2, "cal-main"), ...series(2, "cal-work")]);
-    const qs = openConfirms();
-    expect(qs).toHaveLength(2);
-    applyQuestionAnswer(db(), U, qs[0], qs[0].id, "required");
-    expect(openConfirms().map((q) => q.id)).toEqual([qs[1].id]);
-  });
-});
-
-describe("full-schedule finish: answering applies to the series", () => {
-  const cls = (id: string) => getTriage(db(), U, id)?.class;
-  const ask = (ids: string[]) => {
-    doubtful(ids);
-    const q = openConfirms()[0];
-    expect(q, "a confirm question exists").toBeDefined();
-    return q;
-  };
-  it("AC-2.1 answering required marks every future instance of the series essential", () => {
-    const ids = series(3);
-    const q = ask(ids);
-    applyQuestionAnswer(db(), U, q, q.id, "required");
-    for (const id of ids) expect(cls(id), id).toBe("essential");
-    for (const id of ids) expect(getTriage(db(), U, id)?.answered, id).toBeTruthy();
-  });
-  it("AC-2.2 answering skip marks every future instance noise, and leaves another calendar's series alone", () => {
-    const ids = series(3);
-    const other = series(2, "cal-work");
-    const q = ask(ids);
-    applyQuestionAnswer(db(), U, q, q.id, "skip");
-    for (const id of ids) expect(cls(id), id).toBe("noise");
-    for (const id of other) expect(cls(id), id).not.toBe("noise");
-  });
-  it("AC-2.4 answering groups by raw.recurringEventId even when titles differ", () => {
-    const a = addEvent(db(), U, { key: "r0", title: "Algo lecture", start: iso(DAY), raw: { recurringEventId: "rec-1" } });
-    const b = addEvent(db(), U, { key: "r1", title: "Algo lecture (room 2)", start: iso(2 * DAY), raw: { recurringEventId: "rec-1" } });
-    doubtful([a, b]);
-    const q = listQuestions(db(), U, "open")[0];
-    applyQuestionAnswer(db(), U, q, q.id, "required");
-    expect(cls(a)).toBe("essential");
-    expect(cls(b)).toBe("essential");
-  });
-  it("AC-2.5 a future instance never passed to doubtful() also gets the answered class", () => {
-    const ids = series(3);
-    const q = ask(ids.slice(0, 2));
-    applyQuestionAnswer(db(), U, q, q.id, "required");
-    expect(cls(ids[2])).toBe("essential");
-  });
-  it("AC-2.3 past instances are not touched by the answer", () => {
-    const past = addEvent(db(), U, { key: "pastcs", title: TITLE, start: iso(-3 * DAY), end: iso(-3 * DAY + HOUR) });
-    const ids = series(2);
-    const q = ask(ids);
-    applyQuestionAnswer(db(), U, q, q.id, "skip");
-    expect(cls(past)).toBeUndefined();
-    for (const id of ids) expect(cls(id), id).toBe("noise");
-  });
-});
 
 // Placer
 
@@ -216,5 +143,26 @@ describe("full-schedule finish: placer free blocks", () => {
     expect(gapsOf(input, r.blocks)).toEqual([]);
     sound(input, r);
     expect(touching(r.blocks).filter(([a, b]) => mins(a) + mins(b) <= 240)).toEqual([]);
+  });
+});
+
+describe("full-schedule finish: series inheritance by recurring id and calendar", () => {
+  const fresh = (id: string) =>
+    applyExtraction(db(), U, { events: [{ event_id: id, class: "essential", reason: "class", confidence: 0.1 }], tasks: [], profile_suggestions: [], questions: [] }, loadEvents(db(), U));
+  it("AC-1.3 the recurring id in raw groups instances whose titles differ: the decided class is inherited", () => {
+    const a = addEvent(db(), U, { key: "r0", title: "Algo lecture", start: iso(DAY), raw: { recurringEventId: "rec-1" } });
+    setEventClass(db(), U, getEvent(db(), U, a)!, "noise");
+    const b = addEvent(db(), U, { key: "r1", title: "Algo lecture (room 2)", start: iso(2 * DAY), raw: { recurringEventId: "rec-1" } });
+    fresh(b);
+    expect(getTriage(db(), U, b)?.class).toBe("noise");
+    expect(getTriage(db(), U, b)?.answered).toBeTruthy();
+  });
+  it("AC-1.4 the same title on a different calendar is a different series and does not inherit", () => {
+    const a = addEvent(db(), U, { key: "m0", title: TITLE, cal: "cal-main", start: iso(DAY) });
+    setEventClass(db(), U, getEvent(db(), U, a)!, "noise");
+    const w = addEvent(db(), U, { key: "w0", title: TITLE, cal: "cal-work", start: iso(2 * DAY) });
+    fresh(w);
+    expect(getTriage(db(), U, w)?.class).toBe("essential");
+    expect(getTriage(db(), U, w)?.answered).toBeFalsy();
   });
 });

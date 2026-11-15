@@ -8,29 +8,13 @@ import {
   AssistantChat,
   type AssistantInfo,
   type ChatMessage,
-  type ChatQuestion,
 } from "./assistant-chat";
 
 type Loaded = {
   history: ChatMessage[];
   info?: AssistantInfo;
   enabled: boolean;
-  questions: ChatQuestion[];
 };
-
-function parseOptions(raw: unknown): string[] {
-  if (Array.isArray(raw))
-    return raw.filter((x): x is string => typeof x === "string");
-  if (typeof raw !== "string") return [];
-  try {
-    const v: unknown = JSON.parse(raw);
-    return Array.isArray(v)
-      ? v.filter((x): x is string => typeof x === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -48,19 +32,10 @@ export function AssistantLauncher() {
   React.useEffect(() => {
     if (!open) return;
     let live = true;
-    Promise.all([
-      fetch("/api/assistant").then((r) => r.json()),
-      fetch("/api/questions").then((r) => r.json()),
-    ])
-      .then(([a, q]) => {
+    fetch("/api/assistant")
+      .then((r) => r.json())
+      .then((a) => {
         if (!live) return;
-        const questions = (Array.isArray(q?.questions) ? q.questions : []).map(
-          (x: { id: string; prompt: string; options?: unknown }) => ({
-            id: x.id,
-            prompt: x.prompt,
-            options: parseOptions(x.options),
-          }),
-        );
         const info: AssistantInfo | undefined =
           a?.info ??
           (a?.backend
@@ -75,7 +50,6 @@ export function AssistantLauncher() {
           history: Array.isArray(a?.history) ? a.history : [],
           info,
           enabled: a?.enabled !== false,
-          questions,
         });
       })
       .catch(() => live && setFailed(true));
@@ -189,19 +163,13 @@ export function AssistantLauncher() {
               <p role="status" className="text-sm text-muted">Loading...</p>
             )}
             {data && !data.enabled && (
-              <>
-                <p className="text-sm text-muted">
-                  Assistant chat is off. Open questions only.
-                </p>
-                <OnlyQuestions questions={data.questions} />
-              </>
+              <p className="text-sm text-muted">Assistant chat is off.</p>
             )}
             {data && data.enabled && (
               <AssistantChat
                 compact
                 onApplied={() => router.refresh()}
                 history={data.history}
-                questions={data.questions}
                 info={data.info}
               />
             )}
@@ -209,18 +177,5 @@ export function AssistantLauncher() {
         </div>
       )}
     </>
-  );
-}
-
-function OnlyQuestions({ questions }: { questions: ChatQuestion[] }) {
-  const router = useRouter();
-  return (
-    <AssistantChat
-      compact
-      onApplied={() => router.refresh()}
-      history={[]}
-      questions={questions}
-      hideComposer
-    />
   );
 }

@@ -31,7 +31,7 @@ describe("AC-4.1 extractor classification", () => {
     applyExtraction(db, A, EXTRACTION, loadEvents(db, A));
     const want: Record<string, string> = {
       class: "essential", shift: "essential", exam: "essential", meeting: "essential", club: "optional", webinar: "optional",
-      declined: "noise", dup: "noise", ooo: "noise", newsletter: "noise", office: "ask",
+      declined: "noise", dup: "noise", ooo: "noise", newsletter: "noise", office: "essential",
     };
     for (const [k, c] of Object.entries(want)) {
       const t = cls(db, `ev-${k}`);
@@ -42,7 +42,7 @@ describe("AC-4.1 extractor classification", () => {
     expect(cls(db, "ev-exam")?.confidence).toBeCloseTo(0.98);
   });
 
-  it("AC-4.1 with the extractor failing, fallbackClassify: essential / noise / ask per D6", () => {
+  it("AC-4.1 with the extractor failing, fallbackClassify: essential / noise / assumed-fixed per D6", () => {
     const db = fresh();
     seedWeek(db, A);
     setProfile(db, A, { job: "barista at Bean Co" });
@@ -50,7 +50,7 @@ describe("AC-4.1 extractor classification", () => {
     for (const k of ["class", "shift", "exam", "meeting", "mine"]) expect(cls(db, `ev-${k}`)?.class, k).toBe("essential");
     for (const k of ["declined", "dup", "ooo"]) expect(cls(db, `ev-${k}`)?.class, k).toBe("noise");
     for (const k of ["office", "club", "webinar", "newsletter"]) {
-      expect(cls(db, `ev-${k}`)?.class, k).toBe("ask");
+      expect(cls(db, `ev-${k}`)?.class, k).toBe("essential");
       expect(cls(db, `ev-${k}`)?.confidence, k).toBeCloseTo(0.3);
     }
     expect(cls(db, "ev-class")?.reason).toBeTruthy();
@@ -73,7 +73,7 @@ describe("AC-4.1 fallback rules and noise", () => {
     addRule(db, A, { calendarId: "cal-main-u-a", titleNorm: "Office Hours", class: "essential", origin: "user" });
     fallbackClassify(db, A, loadEvents(db, A));
     expect(cls(db, "ev-office")?.class).toBe("essential");
-    expect(cls(db, "ev-club")?.class).toBe("ask");
+    expect(cls(db, "ev-club")?.class).toBe("essential");
   });
   it("AC-4.1 fallback treats cancelled events and others' holidays/holds as noise", () => {
     const db = fresh();
@@ -87,16 +87,15 @@ describe("AC-4.1 fallback rules and noise", () => {
 });
 
 describe("AC-4.2 confidence rule", () => {
-  it("AC-4.2 essential at 0.5 becomes ask with exactly one open confirm question, even on rerun", () => {
+  it("AC-4.2 essential at 0.5 stays essential with one Assumed-fixed note and no question, even on rerun", () => {
     const db = fresh();
     seedWeek(db, A);
     const out = { ...EXTRACTION, events: [{ event_id: "ev-meeting", class: "essential" as const, reason: "maybe", confidence: 0.5 }] };
     applyExtraction(db, A, out, loadEvents(db, A));
     applyExtraction(db, A, out, loadEvents(db, A));
-    expect(cls(db, "ev-meeting")?.class).toBe("ask");
-    const qs = listQuestions(db, A, "open").filter((q) => q.ref_id === "ev-meeting");
-    expect(qs).toHaveLength(1);
-    expect(qs[0].prompt).toMatch(/confirm/i);
+    expect(cls(db, "ev-meeting")?.class).toBe("essential");
+    expect(db.prepare("SELECT note FROM plan_notes WHERE user_id=? AND ref='event:ev-meeting'").all(A)).toEqual([{ note: "Assumed fixed: maybe" }]);
+    expect(listQuestions(db, A, "open")).toHaveLength(0);
   });
   it("AC-4.2 essential at 0.6 or 0.65 stays essential with no confirm question; high confidence too", () => {
     const db = fresh();
@@ -115,21 +114,21 @@ describe("AC-4.2 confidence rule", () => {
       expect(listQuestions(db, A, "open").filter((q) => q.ref_id === id), id).toHaveLength(0);
     }
   });
-  it("AC-4.2 a fixed commitment inferred from an email becomes ask with a confirm question", () => {
+  it("AC-4.2 a fixed commitment inferred from an email stays essential with a note and no question", () => {
     const db = fresh();
     addAccount(db, A);
     const id = addEvent(db, A, { key: "inferred", title: "Dentist (from email)", start: "2026-02-11T15:00:00Z", source: "email" });
     const out = { ...EXTRACTION, events: [{ event_id: id, class: "essential" as const, reason: "email says 10:00 appointment", confidence: 0.9 }] };
     applyExtraction(db, A, out, loadEvents(db, A));
-    expect(cls(db, id)?.class).toBe("ask");
-    expect(listQuestions(db, A, "open").filter((q) => q.ref_id === id && /confirm/i.test(q.prompt))).toHaveLength(1);
+    expect(cls(db, id)?.class).toBe("essential");
+    expect(listQuestions(db, A, "open")).toHaveLength(0);
   });
-  it("AC-4.2 extractor questions are stored as open questions", () => {
+  it("AC-4.2 extractor questions are discarded", () => {
     const db = fresh();
     seedWeek(db, A);
     const out = { ...EXTRACTION, questions: [{ kind: "event", ref_type: "event", ref_id: "ev-office", prompt: "Do you need office hours?" }] };
     applyExtraction(db, A, out, loadEvents(db, A));
-    expect(listQuestions(db, A, "open").some((q) => q.ref_id === "ev-office" && q.prompt === "Do you need office hours?")).toBe(true);
+    expect(listQuestions(db, A, "open")).toHaveLength(0);
   });
 });
 
@@ -199,12 +198,13 @@ describe("AC-4.3 incremental extraction and rules", () => {
 });
 
 describe("AC-4.6 profile influences triage", () => {
-  it("AC-4.6 profile job 'barista at X' makes 'X shift' essential in fallback; without it, ask", () => {
+  it("AC-4.6 profile job 'barista at X' makes 'X shift' essential in fallback; without it, assumed fixed", () => {
     const db = fresh();
     addAccount(db, A);
     const id = addEvent(db, A, { key: "xshift", title: "Bean Co shift", start: "2026-02-03T13:00:00Z", raw: { status: "confirmed", organizer: { self: false } } });
     fallbackClassify(db, A, loadEvents(db, A));
-    expect(cls(db, id)?.class).toBe("ask");
+    expect(cls(db, id)?.class).toBe("essential");
+    expect(cls(db, id)?.reason).not.toMatch(/job|shift|profile/i);
     db.prepare("DELETE FROM event_triage").run();
     setProfile(db, A, { job: "barista at Bean Co" });
     fallbackClassify(db, A, loadEvents(db, A));

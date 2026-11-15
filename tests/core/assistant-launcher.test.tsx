@@ -27,12 +27,9 @@ vi.mock("@/components/shell/sidebar-nav", () => ({ SidebarNav: () => null }));
 vi.mock("@/components/shell/user-menu", () => ({ UserMenu: () => null }));
 
 const launcherPath = "../../src/components/assistant/assistant-launcher";
-const chatPath = "../../src/components/assistant/assistant-chat";
 const loadLauncher = async () => (await import(/* @vite-ignore */ launcherPath)).AssistantLauncher;
 
 const info = { backend: "api", cliAsks: 0, monthSpendUsd: 0, model: "sonnet" };
-const qs = (n: number) =>
-  Array.from({ length: n }, (_, i) => ({ id: `q${i + 1}`, prompt: `Question number ${i + 1}?`, options: ["required", "optional", "skip"] }));
 const jsonRes = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 400, json: async () => body }) as Response;
 
 function stubFetch(opts: { questions?: unknown[]; turn?: unknown } = {}) {
@@ -106,30 +103,6 @@ describe("AssistantLauncher", () => {
     expect(document.activeElement).toBe(last);
   });
 
-  it("AC-3.3 AssistantChat shows exactly one open question; the next appears after answering", async () => {
-    const fn = vi.fn(async () => jsonRes({}));
-    vi.stubGlobal("fetch", fn);
-    const { AssistantChat } = await import(/* @vite-ignore */ chatPath);
-    render(<AssistantChat history={[]} questions={qs(3)} />);
-    expect(screen.getByText("Question number 1?")).toBeTruthy();
-    expect(screen.queryByText("Question number 2?")).toBeNull();
-    expect(screen.queryByText("Question number 3?")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^optional$/i }));
-    expect(await screen.findByText("Question number 2?")).toBeTruthy();
-    expect(screen.queryByText("Question number 1?")).toBeNull();
-    expect(screen.queryByText("Question number 3?")).toBeNull();
-  });
-
-  it("AC-3.3 launcher loads /api/questions and shows exactly one of three open questions", async () => {
-    stubFetch({ questions: qs(3) });
-    const AssistantLauncher = await loadLauncher();
-    render(<AssistantLauncher />);
-    fireEvent.click(screen.getByRole("button", { name: "Open assistant" }));
-    expect(await screen.findByText("Question number 1?")).toBeTruthy();
-    expect(screen.queryByText("Question number 2?")).toBeNull();
-    expect(screen.queryByText("Question number 3?")).toBeNull();
-  });
-
   it("AC-3.4 a turn with applied actions triggers router.refresh and a planner:changed event", async () => {
     stubFetch({ turn: { reply: "Added", applied: [{ summary: "Added shift" }], rejected: [], sessions: [] } });
     const changed = vi.fn();
@@ -164,21 +137,6 @@ describe("AssistantLauncher", () => {
     expect(await screen.findByText("Nothing to change")).toBeTruthy();
     expect(h.refresh).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
-    window.removeEventListener("planner:changed", changed);
-  });
-
-  it("AC-3.4 answering a question triggers router.refresh and planner:changed", async () => {
-    stubFetch({ questions: qs(1) });
-    const changed = vi.fn();
-    window.addEventListener("planner:changed", changed);
-    const AssistantLauncher = await loadLauncher();
-    render(<AssistantLauncher />);
-    fireEvent.click(screen.getByRole("button", { name: "Open assistant" }));
-    await screen.findByText("Question number 1?");
-    expect(h.refresh).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /^optional$/i }));
-    await waitFor(() => expect(h.refresh).toHaveBeenCalled());
-    await waitFor(() => expect(changed).toHaveBeenCalled());
     window.removeEventListener("planner:changed", changed);
   });
 

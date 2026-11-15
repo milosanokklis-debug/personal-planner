@@ -1,11 +1,10 @@
-import { seriesEvents, setEventClass } from "./actions";
 import type { Db } from "@/lib/db";
 import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { createQuestion, isStaleQuestion } from "@/lib/triage/questions";
-import { questionDates } from "@/lib/triage/dates";
+import { loadUserEvents, seriesEvents, setEventClass, type UserEvent } from "@/lib/triage/actions";
+import { upsertNote } from "@/lib/planner/notes";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
 export type EventRow = {
@@ -80,44 +79,30 @@ export function applyRules(db: Db, userId: string, events: EventRow[]): { matche
   return { matched, remaining: events.filter((e) => !hits.has(e.id)) };
 }
 
-function confirm(db: Db, userId: string, e: EventRow, now: Date): void {
-  const affectedDates = questionDates(db, userId, "event", e.id);
-  if (isStaleQuestion(db, userId, { refType: "event", refId: e.id, affectedDates }, now.getTime())) return;
-  const series = seriesEvents(db, userId, e);
-  let doneRow: ReturnType<typeof getTriage>;
-  for (const m of series) {
+/** A decided (answered) member of e's series passes its class on to e; true when that happened. An event with its own answer keeps it. */
+function inheritSeries(db: Db, userId: string, e: EventRow, all: UserEvent[]): boolean {
+  if (getTriage(db, userId, e.id)?.answered) return false;
+  for (const m of seriesEvents(db, userId, e, all)) {
     const row = m.id !== e.id ? getTriage(db, userId, m.id) : undefined;
-    if (row?.answered) { doneRow = row; break; }
+    if (row?.answered) { setEventClass(db, userId, e, row.class); return true; }
   }
-  if (doneRow) { setEventClass(db, userId, e, doneRow.class); return; }
-  const ids = series.map((m) => m.id);
-  const open = db.prepare("SELECT ref_id FROM questions WHERE user_id=? AND status='open' AND kind='event' AND ref_type='event' AND prompt LIKE 'Please confirm:%'").all(userId) as { ref_id: string }[];
-  if (open.some((q) => ids.includes(q.ref_id))) return;
-  createQuestion(db, userId, {
-    kind: "event", refType: "event", refId: e.id, affectedDates,
-    prompt: `Please confirm: is "${e.title ?? "this event"}" a fixed commitment you must attend?`,
-  });
+  return false;
 }
 
-/** Writes event_triage and questions from extractor output (D5). */
+/** Writes event_triage (and passive notes) from extractor output (D5). */
 export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
+  let all: UserEvent[] | undefined;
   for (const o of output.events) {
     const e = byId.get(o.event_id);
     if (!e) continue;
-    const doubtful = o.class === "essential" && (o.confidence < CONFIDENCE_FLOOR || e.source === "email");
-    upsertTriage(db, userId, {
-      eventId: e.id, class: doubtful ? "ask" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e),
-    });
-    if (doubtful && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
+    const doubtful = o.class === "ask" || (o.class === "essential" && (o.confidence < CONFIDENCE_FLOOR || e.source === "email"));
+    // Only a doubtful (assumed) event takes its series' answer; a confident one stands.
+    if (doubtful && inheritSeries(db, userId, e, (all ??= loadUserEvents(db, userId)))) continue;
+    upsertTriage(db, userId, { eventId: e.id, class: o.class === "ask" ? "essential" : o.class, reason: o.reason, confidence: o.confidence, contentHash: hashOf(e) });
+    if (doubtful) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${o.reason || "unclear whether this is fixed"}`);
   }
-  const kinds = ["event", "email", "estimate", "overflow", "commitment", "other"] as const;
-  for (const q of output.questions) {
-    const kind = kinds.find((k) => k === q.kind) ?? "other";
-    const affectedDates = questionDates(db, userId, q.ref_type, q.ref_id);
-    if (isStaleQuestion(db, userId, { refType: q.ref_type, refId: q.ref_id, affectedDates }, now.getTime())) continue;
-    createQuestion(db, userId, { kind, refType: q.ref_type, refId: q.ref_id, affectedDates, prompt: q.prompt }, now.getTime());
-  }
+  // Model-returned questions are discarded: doubtful cases are decided by rule and leave a note.
 }
 
 const WORK = /\b(lectures?|class|lab|seminar|exam|midterm|final|quiz|test)\b/i;
@@ -132,26 +117,36 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
   const hits = ruleClass(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
+  let all: UserEvent[] | undefined;
+  const writes: (() => void)[] = [];
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const e of sorted) {
-    if (hits.has(e.id)) { writeRule(db, userId, e, hits.get(e.id)!); continue; }
+    if (hits.has(e.id)) { writes.push(() => writeRule(db, userId, e, hits.get(e.id)!)); continue; }
     const r = parseRaw(e);
     const title = normalizeTitle(e.title ?? "");
     const key = `${title}|${e.start}|${e.end}`;
     const dup = seen.has(key);
     seen.add(key);
     const theirs = r.organizer?.self === false;
-    let c: Cls = "ask", reason = "unclear whether this matters", conf = 0.3;
-    if (r.status === "cancelled") [c, reason, conf] = ["noise", "cancelled", 0.8];
-    else if (myResponse(r) === "declined") [c, reason, conf] = ["noise", "you declined", 0.8];
-    else if (dup) [c, reason, conf] = ["noise", "duplicate of an event on another calendar", 0.8];
-    else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) [c, reason, conf] = ["noise", "someone else's out-of-office or hold", 0.8];
-    else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) [c, reason, conf] = ["essential", "matches your job (profile) shift", 0.7];
-    else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) [c, reason, conf] = ["essential", "class, work or exam", 0.7];
-    else if (r.organizer?.self === true || myResponse(r) === "accepted") [c, reason, conf] = ["essential", "you organise or accepted it", 0.7];
-    upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
-    if (c === "ask" && !getTriage(db, userId, e.id)?.answered) confirm(db, userId, e, now);
+    let c: Cls = "essential", reason = "unclear whether this matters", conf = 0.3, assumed = true;
+    let hard = false;
+    const pick = (cc: Cls, rr: string, ff: number) => { [c, reason, conf, assumed] = [cc, rr, ff, false]; hard = ff >= 0.8; };
+    if (r.status === "cancelled") pick("noise", "cancelled", 0.8);
+    else if (myResponse(r) === "declined") pick("noise", "you declined", 0.8);
+    else if (dup) pick("noise", "duplicate of an event on another calendar", 0.8);
+    else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) pick("noise", "someone else's out-of-office or hold", 0.8);
+    else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) pick("essential", "matches your job (profile) shift", 0.7);
+    else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) pick("essential", "class, work or exam", 0.7);
+    else if (r.organizer?.self === true || myResponse(r) === "accepted") pick("essential", "you organise or accepted it", 0.7);
+    // Hard facts (cancelled, declined, duplicate, someone else's hold) beat inheritance; keyword and organiser picks are guesses and yield to it.
+    if (!hard && inheritSeries(db, userId, e, (all ??= loadUserEvents(db, userId)))) continue;
+    writes.push(() => {
+      upsertTriage(db, userId, { eventId: e.id, class: c, reason, confidence: conf, contentHash: hashOf(e) });
+      if (assumed) upsertNote(db, userId, `event:${e.id}`, `Assumed fixed: ${reason}`);
+    });
   }
+  // Rule-hit and fallback writes are queued and run after the loop, so inheritance reads never see them mid-run. Inherited rows are written immediately by inheritSeries.
+  for (const w of writes) w();
 }
 
 /** Median actual/estimate per task kind from task_log (D8): needs 3 samples, clamped 0.5-2. */

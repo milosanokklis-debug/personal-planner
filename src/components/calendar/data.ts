@@ -24,8 +24,8 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
     )
     .all(userId, toISO, fromISO) as EventRow[];
   const sessions = db
-    .prepare(`SELECT id, title, "start", "end", status, category FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
-    .all(userId, toISO, fromISO) as Row[];
+    .prepare(`SELECT id, title, "start", "end", status, category, locked, source FROM planned_sessions WHERE user_id = ? AND "start" < ? AND "end" > ? AND status != 'skipped'`)
+    .all(userId, toISO, fromISO) as (Row & { locked: number | null; source: string | null })[];
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
   for (const r of events) {
@@ -55,7 +55,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const out: SlottedItem[] = [
     ...evItems,
     ...sessions.map((r): SlottedItem => ({
-      id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status, category: r.category,
+      id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status, category: r.category, locked: !!r.locked, source: r.source ?? undefined,
     })),
   ];
   return out.sort((a, b) => a.start.localeCompare(b.start));

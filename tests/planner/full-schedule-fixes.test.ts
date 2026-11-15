@@ -6,9 +6,8 @@ process.env.APP_URL = "https://planner.example.com";
 process.env.ALLOWED_EMAILS = "u1@x.test";
 
 import { createHash, randomUUID } from "node:crypto";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyActions } from "@/lib/agent/assistant/actions";
 import { getDb, migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { runForUser } from "@/lib/scheduler/run";
@@ -62,32 +61,10 @@ describe("(a) model-originated answers do not save memory", () => {
     expect(mems()).toHaveLength(0);
   });
 
-  it("FS-a2 assistant answer_question action with text saves no memory but records answer_text", () => {
-    addQ("q2");
-    const r = applyActions(getDb(), U, [{ type: "answer_question", id: "q2", answer: "optional", text: "I hate mornings" }]);
-    expect(r.applied).toHaveLength(1);
-    expect(mems()).toHaveLength(0);
-    expect((getDb().prepare("SELECT answer_text t FROM questions WHERE id='q2'").get() as { t: string }).t).toBe("I hate mornings");
-  });
-
   it("FS-a3 default applyQuestionAnswer (UI path) saves no memory", () => {
     addQ("q3");
     applyQuestionAnswer(getDb(), U, { ref_type: "todo", ref_id: "q3" }, "q3", "optional", "I hate mornings");
     expect(mems()).toEqual([]);
-  });
-});
-
-describe("(b) /questions with assistant disabled", () => {
-  it("FS-b1 shows the off explanation and still lists open questions with answer buttons", async () => {
-    delete process.env.ANTHROPIC_API_KEY;
-    h.cli = false;
-    addQ("qb");
-    const { default: Page } = await import("@/app/(app)/questions/page");
-    render(await Page());
-    expect(screen.getAllByText(/Assistant chat is off/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Keep it?")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: /required/i }).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Message")).toBeNull();
   });
 });
 

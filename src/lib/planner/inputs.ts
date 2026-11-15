@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import { DEFAULT_PROFILE, getProfile } from "@/lib/memory/profile";
+import { DEFAULT_PROFILE, getProfile, getStoredProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
 import { estimateRatios } from "@/lib/triage";
 import type { Boundaries } from "./boundaries";
@@ -97,7 +97,7 @@ function mealRoutine(k: "breakfast" | "lunch" | "dinner", r: { start: string; en
     : { ...base, windowStart: "17:30", windowEnd: "20:15", minMin: 30, targetMin: 45, prefer: "18:30" };
 }
 
-export type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[] };
+type FrameOptions = { now: Date; boundaries: Boundaries; windowEnd: number; frozenIds?: Set<string>; /** Local dates being replanned; sessions on other days stay frozen. */ days?: string[]; /** Imported events a conflict decision left out of planning (rows are untouched). */ hiddenEventIds?: Set<string> };
 
 /** Maps the database to the placement engine's input (D1, D2, D7-D9, D12). */
 export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFrame {
@@ -114,15 +114,21 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     .prepare(`SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority FROM goals WHERE user_id = ? AND active = 1 ORDER BY created_at, id`)
     .all(userId) as GoalRow[];
 
-  // Routines (D7): sleep from boundaries, meals and shower from the profile, workouts from gym/personal goals.
-  const routines: Routine[] = [
-    { ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) },
-  ];
-  for (const k of ["breakfast", "lunch", "dinner"] as const) {
-    routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
+  // Routines (D7): only what the user stored (sleep, meals, shower, workout) plus workouts from gym/personal goals.
+  const st = getStoredProfile(db, userId);
+  const stRoutines = (st.routines ?? {}) as Record<string, unknown>;
+  const hasSleep = Boolean(st.sleep);
+  const routines: Routine[] = [];
+  if (hasSleep) {
+    routines.push({ ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) });
   }
-  const sh = profile.routines.shower;
-  routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
+  for (const k of ["breakfast", "lunch", "dinner"] as const) {
+    if (k in stRoutines) routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
+  }
+  if ("shower" in stRoutines) {
+    const sh = profile.routines.shower;
+    routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
+  }
 
   const horizon = nowMs + TASK_HORIZON_DAYS * DAY;
   const tasks: PlaceTask[] = [];
@@ -134,7 +140,6 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
 
   // Long-term goals from the wizard (personal, weekly) are Projects; other personal frequency goals stay routines.
   const wizardIds = new Set(Object.entries(getWizardGoalIds(db, userId)).filter(([k]) => k.startsWith("goal:")).map(([, v]) => v));
-  let hasWorkout = false;
   for (const g of goals) {
     const ref = `goal:${g.id}`;
     const dl = g.deadline ? Date.parse(g.deadline) : NaN;
@@ -155,7 +160,6 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     } else if (g.kind === "gym" || (g.frequency && ["personal", "necessity", "other"].includes(g.kind))) {
       const w = prefWindow(g.preferred_times) ?? { start: "06:00", end: "21:00" };
       const min = g.duration_min ?? profile.routines.workout.minMin;
-      hasWorkout ||= g.kind === "gym";
       routines.push({ ref, kind: g.kind === "gym" ? "workout" : "personal", title: g.title, windowStart: w.start, windowEnd: w.end, minMin: min, targetMin: min, perWeek: perWeek(g.frequency) });
     } else if (g.deadline && daysLeft > 0 && daysLeft <= 14) {
       if (dl <= horizon) tasks.push({ ref, title: g.title, deadline: g.deadline, estimateMin: est, priority: clampPriority(g.priority), area: g.kind === "homework" ? "school" : undefined, kind: ratioKind(g.kind) });
@@ -166,7 +170,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
   }
 
-  if (!hasWorkout) {
+  if ("workout" in stRoutines && !goals.some((g) => g.kind === "gym")) {
     const wo = profile.routines.workout;
     routines.push({ ref: "routine:workout", kind: "workout", title: "Workout", windowStart: wo.start, windowEnd: wo.end, minMin: wo.minMin, targetMin: wo.minMin, perWeek: wo.perWeek ?? 3 });
   }
@@ -214,6 +218,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const fixed: TimedItem[] = [];
   const soft: TimedItem[] = [];
   for (const e of events) {
+    if (o.hiddenEventIds?.has(e.id)) continue;
     if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
@@ -231,6 +236,10 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
        WHERE s.user_id = ? AND s.status != 'skipped' AND s."end" > ? AND s."start" < ? ORDER BY s."start", s.id`,
     )
     .all(userId, startIso, endIso) as SessionRow[]);
+  // Tombstones (skipped + locked) are busy obstacles for their slot, never credit and never replaced.
+  const tombstones = db
+    .prepare(`SELECT id, title, "start", "end" FROM planned_sessions WHERE user_id = ? AND status = 'skipped' AND locked = 1 AND "end" > ? AND "start" < ? ORDER BY "start", id`)
+    .all(userId, startIso, endIso) as { id: string; title: string; start: string; end: string }[];
   const freezeUntil = nowMs + FREEZE_MS;
   const replaceable = existing.filter(
     (s) =>
@@ -263,6 +272,8 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     return { category, title: s.title, start: s.start, end: s.end, ref, ...(s.goal_id && isAnchorKind(s.goal_kind) ? { goalId: s.goal_id } : {}), ...(credits ? { credits } : {}), ...(same?.location ? { location: same.location } : {}) };
   });
 
+  for (const t of tombstones) frozen.push({ category: "fixed", title: t.title, start: t.start, end: t.end, ref: `session:${t.id}` });
+
   // Job shifts (already widened by the commute at onboarding) are fixed, so nothing else lands in them.
   const jobRows = db.prepare(`SELECT id, title, constraints FROM goals WHERE user_id = ? AND active = 1 AND kind = 'job' AND constraints IS NOT NULL`).all(userId) as { id: string; title: string; constraints: string }[];
   const sameTitleOverlap = (title: string, s: number, e: number) =>
@@ -292,6 +303,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
     periods, profile: { bestHours: profile.bestHours, freeFloorMin: profile.freeFloorMin }, priorityRank,
     estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin,
+    ...(hasSleep ? {} : { night: { start: boundaries.sleepStart, end: boundaries.sleepEnd } }),
   };
   return { input, existing, replaceable, todoIds };
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Extraction } from "@/lib/agent/extractor";
 import { migrate, openDb } from "@/lib/db";
@@ -101,6 +102,7 @@ const period = (db: Db, kind: string, title: string, start: string, end: string)
 describe("AC-5.1 extract -> place -> validate -> review -> apply", () => {
   it("AC-5.1 mixed week: only placement writes sessions (deterministic, category set); noise ignored; ask keeps tentative space; valid; reviewer output stored", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A);
     seedWeek(db, A);
     taskTodo(db);
     h.rev.mockResolvedValue({
@@ -129,8 +131,7 @@ describe("AC-5.1 extract -> place -> validate -> review -> apply", () => {
     expect(h.validated.flat().filter((v) => v.severity === "error")).toEqual([]);
     expect(r.summary.warnings?.join(" ")).toContain("Dinner looks thin on Wednesday");
     const q = all(db, "SELECT * FROM questions WHERE user_id=? AND kind='estimate'", A);
-    expect(q).toHaveLength(1);
-    expect(q[0].ref_id).toBe("cv-1");
+    expect(q).toHaveLength(0); // reviewer questions are discarded
     expect(h.ext).toHaveBeenCalledTimes(1);
     expect(h.rev).toHaveBeenCalledTimes(1);
   });
@@ -150,8 +151,9 @@ describe("AC-5.2 failures degrade to warnings", () => {
     expect(r.summary.warnings?.join(" ")).toMatch(/extract/i);
     expect(getTriage(db, A, "ev-class")?.class).toBe("essential");
     expect(getTriage(db, A, "ev-declined")?.class).toBe("noise");
-    expect(getTriage(db, A, "ev-office")?.class).toBe("ask");
-    expect(all(db, "SELECT 1 FROM questions WHERE user_id=? AND ref_id='ev-office'", A)).toHaveLength(1);
+    expect(getTriage(db, A, "ev-office")?.class).toBe("essential");
+    expect(all(db, "SELECT 1 FROM questions WHERE user_id=?", A)).toHaveLength(0);
+    expect(all(db, "SELECT 1 FROM plan_notes WHERE user_id=? AND ref='event:ev-office' AND note LIKE 'Assumed fixed:%'", A)).toHaveLength(1);
     expect(all(db, "SELECT title FROM todos WHERE user_id=? AND source='email'", A).map((t) => t.title)).toContain("Submit housing form");
     const s = sessions(db);
     expect(s.some((x) => x.category === "fixed" || x.category === "soft")).toBe(false);
@@ -225,6 +227,7 @@ describe("AC-5.4 frozen sessions", () => {
 describe("AC-5.5 weekly copy", () => {
   it("AC-5.5 copies fixed and work blocks first, preserving locked and source, then places the rest", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A);
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
     const g = randomUUID();
     db.prepare("INSERT INTO goals(id,user_id,kind,title,duration_min,frequency,priority) VALUES(?,?,?,?,?,?,?)").run(g, A, "job", "Barista", 240, "weekly", 1);
@@ -303,6 +306,7 @@ describe("AC-5.6 context, academic periods, timezone", () => {
   it("AC-5.6 timezone comes from boundaries: with America/Los_Angeles breakfast is in its 07:00-09:30 local window", async () => {
     const tz = "America/Los_Angeles";
     const db = setup(tz);
+    storeDefaultRoutines(db, A);
     h.ext.mockResolvedValue({ ok: true, data: EMPTY });
     await run(db);
     const hm = (v: unknown) =>

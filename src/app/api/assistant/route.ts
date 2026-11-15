@@ -49,6 +49,8 @@ export async function POST(req: Request) {
   const parsed = parseModelText(text);
   const result = applyActions(db, user.id, parsed.actions);
   let reply = parsed.reply;
+  const chosen = result.applied.filter((x) => x.type === "add_goal" || x.summary.includes("overlaps:")).map((x) => x.summary);
+  if (chosen.length) reply += `\n\n${chosen.join("\n")}`;
   if (result.rejected.length) {
     reply += `\n\nI could not apply ${result.rejected.length} change${result.rejected.length > 1 ? "s" : ""}: ${result.rejected.map((r) => `${r.type} (${r.reason})`).join("; ")}.`;
   }
