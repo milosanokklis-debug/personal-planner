@@ -34,12 +34,16 @@ export function createRunWorktree(checkout: string, labDir: string, runId: strin
 }
 
 /** Pristine copy of the run's base commit (detached), so the production anchor never sees builder edits. Reused if present. */
-export function ensureAnchorWorktree(checkout: string, labDir: string, runId: string): string {
+export function ensureAnchorWorktree(checkout: string, labDir: string, runId: string, baseCommit?: string): string {
   const path = join(labDir, "worktrees", `${runId}-anchor`);
-  if (existsSync(path)) return path;
-  const base = git(["merge-base", "HEAD", `lab/${runId}`], { cwd: checkout });
-  git(["worktree", "add", "--detach", path, base], { cwd: checkout });
-  symlinkSync(join(checkout, "node_modules"), join(path, "node_modules"));
+  if (!existsSync(path)) {
+    git(["worktree", "prune"], { cwd: checkout }); // drop a stale registration so the add below can reuse the path
+    // Old runs have no base_commit; merge-base is wrong once checkout HEAD contains the lab branch.
+    const base = baseCommit ?? git(["merge-base", "HEAD", `lab/${runId}`], { cwd: checkout });
+    git(["worktree", "add", "--detach", path, base], { cwd: checkout });
+  }
+  const nm = join(path, "node_modules");
+  if (!existsSync(nm)) symlinkSync(join(checkout, "node_modules"), nm);
   return path;
 }
 

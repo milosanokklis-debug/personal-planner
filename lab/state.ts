@@ -9,7 +9,7 @@ import type { PhaseState } from "./phases";
 export type LockResult = { ok: true } | { ok: false; holder: number };
 
 export type RunState = {
-  run_id: string; branch: string; rubric_hash: string; round: number; phase: PhaseState;
+  run_id: string; branch: string; /** HEAD of the checkout before the run worktree was added. */ base_commit?: string; rubric_hash: string; round: number; phase: PhaseState;
   best: { round: number; quality: number; commit: string } | null;
   reliableStreak: number; cost: { candidate: number; overhead: number }; started_at: string; stop_request: boolean;
   /** Loop memory: the best candidate, the round-1 critic anchor score, redacted tuning data for the builder. */

@@ -72,11 +72,12 @@ export async function runLab(o: LabOpts): Promise<LabResult> {
       revert(); // a killed run may have left half-written files after its last commit
     } else {
       id = nextRunId(o.checkout, lab, new Date().toISOString().slice(0, 10), { origin: o.remote ?? "origin" });
+      const baseCommit = git(["rev-parse", "HEAD"], { cwd: o.checkout });
       const w = createRunWorktree(o.checkout, lab, id);
       wt = w.path;
-      S = { run_id: id, branch: w.branch, rubric_hash: rubric.hash, round: 0, phase: initialPhaseState(), best: null, reliableStreak: 0, cost: { candidate: 0, overhead: 0 }, started_at: new Date().toISOString(), stop_request: false };
+      S = { run_id: id, branch: w.branch, base_commit: baseCommit, rubric_hash: rubric.hash, round: 0, phase: initialPhaseState(), best: null, reliableStreak: 0, cost: { candidate: 0, overhead: 0 }, started_at: new Date().toISOString(), stop_request: false };
     }
-    aw = ensureAnchorWorktree(o.checkout, lab, id);
+    aw = ensureAnchorWorktree(o.checkout, lab, id, S.base_commit);
     saveState(lab, id, S);
     setCurrent(lab, id);
     rnd = S.round;
