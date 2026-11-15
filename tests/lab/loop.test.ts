@@ -786,7 +786,9 @@ describe("BUG5 scrub-blocked round resets the streak", () => {
 
 describe("STRESS critic-suggested stress scenarios", () => {
   const SENT = "STRESSSENTINEL";
-  const sug = (now?: string) => ({ description: `${SENT} ${now ?? "none"}`, ...(now ? { now } : {}), change: { add: "x" } });
+  const sug = (now?: string) => ({ description: `${SENT} ${now ?? "none"}`, ...(now ? { now } : {}), change: "add a stress day" });
+  /** Scenario ids and nows the snapshot yields without a run (built into a scratch dir), so one run can start from round 1. */
+  const preScenarios = async () => (await (await load("lab/scenarios.ts")).buildScenarios({ snapshotDb: join(lab, "snapshot", "planner.db"), outDir: f("pre-scn") })) as { id: string; now: string }[];
   const nows = (n: number, from = 17) => Array.from({ length: n }, (_, i) => `2026-11-${from + i}T10:00:00Z`);
   const idx = () => (JSON.parse(readFileSync(join(lab, "scenarios/index.json"), "utf8")) as { scenarios: { id: string; now: string; kind: string; set: string }[] }).scenarios;
   const stressOf = () => idx().filter((s) => s.kind === "stress");
@@ -800,11 +802,10 @@ describe("STRESS critic-suggested stress scenarios", () => {
   const events = (id: string) => jl(join(runDir(id), "events.jsonl"));
 
   it("STRESS-1: an accepted suggestion is absent from round 1 tuning, present from round 2, and indexed as tuning stress", async () => {
-    await go({ maxRounds: 1 }); // build scenarios to learn the existing ids
-    const before = new Set(idx().map((s) => s.id));
-    rmSync(join(lab, "scenarios"), { recursive: true });
+    const before = new Set((await preScenarios()).map((s) => s.id));
     const { calls, harness } = rec();
-    const r = await go({ maxRounds: 2, harness }, withStress([sug("2026-11-17T10:00:00Z")]));
+    // Accepted at the end of round 1, so round 2 (and 3) must run the stress scenario; one run, no resume.
+    const r = await go({ maxRounds: 3, harness }, withStress([sug("2026-11-17T10:00:00Z")]));
     const st = stressOf();
     expect(st.length).toBe(1);
     expect(before.has(st[0].id)).toBe(false);
@@ -813,7 +814,8 @@ describe("STRESS critic-suggested stress scenarios", () => {
     // Calls with the full tuning list: first of each round is the production anchor.
     const withStressId = calls.filter((c) => c.includes(st[0].id) && c.length > 1);
     expect(withStressId.length).toBeGreaterThan(0);
-    const firstRoundCalls = calls.slice(0, calls.findIndex((c) => c.includes(st[0].id) && c.length > 1));
+    // Round 1 tuning calls only: the single-scenario acceptance trial that follows round 1 is not tuning.
+    const firstRoundCalls = calls.slice(0, calls.findIndex((c) => c.includes(st[0].id) && c.length > 1)).filter((c) => c.length > 1);
     expect(firstRoundCalls.length).toBeGreaterThan(0);
     for (const c of firstRoundCalls) expect(c).not.toContain(st[0].id);
   }, 30_000);
@@ -832,9 +834,7 @@ describe("STRESS critic-suggested stress scenarios", () => {
   }, 30_000);
 
   it("STRESS-3: missing, out-of-window and duplicate-of-existing now are skipped", async () => {
-    await go({ maxRounds: 1 });
-    const existing = idx()[0].now;
-    rmSync(join(lab, "scenarios"), { recursive: true });
+    const existing = (await preScenarios())[0].now;
     const r = await go({ maxRounds: 1 }, withStress([sug(), sug("2027-03-01T10:00:00Z"), sug("2026-10-01T10:00:00Z"), sug("not a date"), sug(existing)]));
     const sk = events(r.runId).filter((e) => e.event === "stress-skipped");
     expect(sk.length).toBeGreaterThanOrEqual(5);
