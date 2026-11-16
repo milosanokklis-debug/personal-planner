@@ -7,7 +7,7 @@ import {
 } from "./overflow";
 import type { Level } from "./overflow";
 import { placementConfig } from "./config";
-import { mergeTaskBlocks } from "./merge";
+import { keyOf, mergeTaskBlocks } from "./merge";
 import type {
   BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory,
 } from "./types";
@@ -149,7 +149,7 @@ function routineDates(ctx: Ctx, r: Routine): string[] {
 }
 
 /** One contiguous slot if any is long enough (start nearest `prefer`, else earliest), otherwise several pieces. */
-function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number): Interval[] {
+function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?: number, nearFirst = false): Interval[] {
   const fits = free.filter(([s, e]) => e - s >= minMin * MIN);
   if (fits.length) {
     let best: Interval = [0, 0];
@@ -157,7 +157,10 @@ function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?
     for (const [s, e] of fits) {
       const len = Math.min(targetMin * MIN, e - s);
       const start = prefer === undefined ? s : Math.min(Math.max(prefer, s), e - len);
-      const k = [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
+      // nearFirst (meals): a slightly shorter slot near the preferred time beats a full one hours away; each minute short costs 2 min of distance.
+      const k = nearFirst && prefer !== undefined
+        ? [0, Math.abs(start - prefer) + 2 * (targetMin * MIN - len)]
+        : [len < targetMin * MIN ? 1 : 0, prefer === undefined ? 0 : Math.abs(start - prefer)];
       if (k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) { bestKey = k; best = [start, start + len]; }
     }
     return [best];
@@ -171,6 +174,31 @@ function pickPieces(free: Interval[], minMin: number, targetMin: number, prefer?
     got += len;
   }
   return pieces;
+}
+
+const MEAL_ORDER = ["breakfast", "lunch", "dinner"];
+/** 0, 1, 2 for breakfast, lunch, dinner meal routines; undefined for anything else. */
+function mealRank(r: Routine): number | undefined {
+  if (r.kind !== "meal") return undefined;
+  const i = MEAL_ORDER.findIndex((m) => r.ref === `routine:${m}` || r.title.toLowerCase() === m);
+  return i < 0 ? undefined : i;
+}
+
+/** [lo, hi) narrowed so a meal of `rank` on `date` starts `gap` after any earlier meal ends and ends `gap` before any later one starts. */
+function mealBounds(ctx: Ctx, board: Board, date: string, rank: number, gap: number, lo: number, hi: number): Interval {
+  const meals = new Map(ctx.input.routines.map((r) => [r.ref, mealRank(r)]));
+  let a = lo;
+  let b = hi;
+  for (const blk of board.blocks) {
+    const k = blk.ref ? meals.get(blk.ref) : undefined;
+    if (k === undefined || k === rank) continue;
+    const s = Date.parse(blk.start);
+    const e = Date.parse(blk.end);
+    if (localDate(s, ctx.tz) !== date) continue;
+    if (k < rank) a = Math.max(a, e + gap);
+    else b = Math.min(b, s - gap);
+  }
+  return [a, b];
 }
 
 function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarning[]): Record<string, number> {
@@ -188,7 +216,21 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       const fullTarget = r.targetMin ?? (r.kind === "sleep" ? Math.floor((we - ws) / MIN) : r.minMin);
       const target = Math.max(0, (level >= 2 ? r.minMin : Math.max(r.minMin, fullTarget)) - have);
       if (target === 0) continue;
-      const pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, r.prefer ? at(ctx, date, r.prefer) : undefined);
+      const prefer = r.prefer ? at(ctx, date, r.prefer) : undefined;
+      const rank = mealRank(r);
+      let pieces: Interval[] = [];
+      if (rank !== undefined) {
+        // Meals keep their order (breakfast, lunch, dinner) and a gap between them; relax the gap, then the order, only if nothing fits.
+        const gap = cfg(ctx.input).mealGapMin * MIN;
+        for (const g of [gap, 0]) {
+          const [mlo, mhi] = mealBounds(ctx, board, date, rank, g, lo, hi);
+          const free = freeIn(board.busy, mlo, mhi);
+          if (free.some(([s, e]) => e - s >= minMin * MIN)) { pieces = pickPieces(free, minMin, target, prefer, true); break; }
+        }
+        if (!pieces.length) pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, prefer, true);
+      } else {
+        pieces = pickPieces(freeIn(board.busy, lo, hi), minMin, target, prefer);
+      }
       let got = 0;
       for (const [s, e] of pieces) {
         addBlock(board, "routine", r.title, s, e, r.ref);
@@ -200,7 +242,55 @@ function placeRoutines(ctx: Ctx, board: Board, level: Level, warnings: PlaceWarn
       }
     }
   }
+  warnMealGaps(ctx, board, warnings);
   return placed;
+}
+
+/** Local "h:mm am/pm" for an instant on `date`. */
+function clock(ctx: Ctx, date: string, t: number): string {
+  const m = Math.round((t - at(ctx, date, "00:00")) / MIN);
+  const h = Math.floor(m / 60) % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
+}
+
+/**
+ * A "meal-gap" warning for each day where consecutive meals (breakfast, lunch, dinner) are more than longMealGapMin apart
+ * and a fixed or soft commitment of 2 h or more fills the gap, naming it so the user can pack food for it. Placement is unchanged: meals never overlap
+ * fixed items, so the honest fix is to say so.
+ */
+function warnMealGaps(ctx: Ctx, board: Board, warnings: PlaceWarning[]) {
+  const limit = cfg(ctx.input).longMealGapMin * MIN;
+  const meals = new Map(ctx.input.routines.map((r) => [r.ref, mealRank(r)]));
+  const byDay = new Map<string, { s: number; e: number; title: string }[]>();
+  for (const b of board.blocks) {
+    if (b.category !== "routine" || !b.ref || meals.get(b.ref) === undefined) continue;
+    const s = Date.parse(b.start);
+    const d = localDate(s, ctx.tz);
+    byDay.set(d, [...(byDay.get(d) ?? []), { s, e: Date.parse(b.end), title: b.title }]);
+  }
+  for (const [date, list] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
+    list.sort((a, b) => a.s - b.s);
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1];
+      const next = list[i];
+      if (next.s - prev.e <= limit) continue;
+      let blocker: PlacedBlock | undefined;
+      let longest = 0;
+      for (const b of board.blocks) {
+        if (b.category !== "fixed" && b.category !== "soft") continue;
+        const len = Math.min(Date.parse(b.end), next.s) - Math.max(Date.parse(b.start), prev.e);
+        if (len > longest) { longest = len; blocker = b; }
+      }
+      // Only a commitment of 2 h or more inside the gap counts: an open afternoon between lunch and dinner is the user's to snack in.
+      if (!blocker || longest < 120 * MIN) continue;
+      const why = ` because "${blocker.title}" fills the middle of the day`;
+      warnings.push({
+        code: "meal-gap",
+        text: `${date}: ${Math.round((next.s - prev.e) / 3600000 * 10) / 10} h between ${prev.title.toLowerCase()} (ends ${clock(ctx, date, prev.e)}) and ${next.title.toLowerCase()} (${clock(ctx, date, next.s)})${why}; pack a meal or snack to eat during it`,
+        date,
+      });
+    }
+  }
 }
 
 // 4. Tasks, earliest deadline first.
@@ -242,7 +332,7 @@ function buildJobs(ctx: Ctx): Job[] {
   }
   return jobs
     .filter((j) => j.est > 0)
-    .sort((a, b) => a.deadline - b.deadline || b.priority - a.priority || a.rank - b.rank || a.ref.localeCompare(b.ref));
+    .sort((a, b) => a.deadline - b.deadline || b.priority - a.priority || a.rank - b.rank || a.title.localeCompare(b.title) || a.ref.localeCompare(b.ref));
 }
 
 function inPeriod(ctx: Ctx, date: string, kinds: string[]): boolean {
@@ -307,13 +397,52 @@ function floorOk(ctx: Ctx, board: Board, s: number, e: number, tails: boolean): 
   return true;
 }
 
+/**
+ * Starts right after a placed (not frozen) task chunk of the same homework/task key, at the end of its recovery tail,
+ * where the merged run would stay within mergedMaxMin. A short chunk placed there joins that block instead of
+ * standing alone as a sliver.
+ */
+function joinStarts(ctx: Ctx, board: Board, job: Job, len: number): number[] {
+  const key = keyOf(ctx.input, job.ref);
+  const frozen = new Set(ctx.input.frozen.map((f) => `${f.ref}|${instant(ctx.input, f.start)}|${instant(ctx.input, f.end)}`));
+  const t = (iso: string) => Date.parse(iso);
+  const tasks = board.blocks.filter((b) => b.category === "task" && !frozen.has(`${b.ref}|${t(b.start)}|${t(b.end)}`));
+  const byEnd = new Map<number, PlacedBlock>();
+  for (const b of tasks) byEnd.set(t(b.end), b);
+  const tails = new Map<number, PlacedBlock>();
+  for (const b of board.blocks) if (b.category === "free" && b.label === "recovery") tails.set(t(b.start), b);
+  const max = cfg(ctx.input).mergedMaxMin;
+  const out: number[] = [];
+  for (const b of tasks) {
+    if (keyOf(ctx.input, b.ref) !== key) continue;
+    const tail = tails.get(t(b.end));
+    const start = tail ? t(tail.end) : t(b.end);
+    if (localDate(start, ctx.tz) !== localDate(t(b.start), ctx.tz)) continue;
+    // Length of the run of chunks ending at b (each joined to the previous one through its tail).
+    let run = 0;
+    for (let cur: PlacedBlock | undefined = b; cur; ) {
+      run += (t(cur.end) - t(cur.start)) / MIN;
+      const prevTail = [...tails.values()].find((x) => t(x.end) === t(cur!.start));
+      const prev: PlacedBlock | undefined = byEnd.get(prevTail ? t(prevTail.start) : t(cur.start));
+      cur = prev && prev !== cur && keyOf(ctx.input, prev.ref) === key ? prev : undefined;
+    }
+    if (run + len <= max) out.push(start);
+  }
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+
 function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, tail: number, guarded: boolean): number | undefined {
   const dl = localDate(job.deadline, ctx.tz);
   const wall = new Intl.DateTimeFormat("en-GB", { timeZone: ctx.tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(job.deadline));
   const dayBefore = zonedToUtc(addDays(dl, -1), wall, ctx.tz);
+  const joins = len < cfg(ctx.input).chunkMin ? joinStarts(ctx, board, job, len) : [];
   for (const limit of [dayBefore, job.deadline]) {
     for (const ok of taskPreds(ctx, job)) {
       const guard: Pred = (c) => ok(c) && (!guarded || floorOk(ctx, board, c, c + (len + tail) * MIN, true));
+      // A short chunk first tries to join a same-kind block, so homework does not end up in slivers.
+      const free = (c: number) => freeIn(board.busy, c, c + (len + tail) * MIN).some(([s, e]) => s === c && e === c + (len + tail) * MIN);
+      const joined = joins.find((c) => c >= ctx.from && c + len * MIN <= limit && free(c) && guard(c));
+      if (joined !== undefined) return joined;
       const slot = firstFit(ctx, board.busy, { from: ctx.from, limit, len: len * MIN, tail: tail * MIN, ok: guard });
       if (slot !== undefined) return slot;
     }
