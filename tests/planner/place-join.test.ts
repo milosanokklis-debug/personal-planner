@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { place, validate } from "@/lib/planner/place";
+import { place, placementConfig, validate } from "@/lib/planner/place";
 import type { PlaceInput, PlaceTask } from "@/lib/planner/place";
 import { addDays, zonedToUtc } from "@/lib/planner/slots";
 
@@ -15,6 +15,7 @@ function mk(days: number, over: Partial<PlaceInput> = {}, start = "2026-03-02"):
     frozen: [], fixed: [], soft: [], routines: [], tasks: [], projects: [], periods: [],
     profile: { bestHours: { start: "09:00", end: "12:00" }, freeFloorMin: 60 },
     priorityRank: {}, estimateRatios: {}, bufferMin: 10,
+    config: placementConfig({ blockTitleItems: 0 }),
     ...over,
   };
 }

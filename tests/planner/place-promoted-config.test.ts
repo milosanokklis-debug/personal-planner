@@ -26,6 +26,8 @@ const taskBlocks = (r: PlaceResult) => r.blocks.filter((b) => b.category === "ta
 const hw = (cfg?: ReturnType<typeof placementConfig>) =>
   mk({ ...(cfg ? { config: cfg } : {}), tasks: [school("a", 60, { title: "Essay" }), school("b", 45, { title: "Maths" })] });
 
+const LITERAL = { travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180, maxFreeMin: 240, freezeMs: 10800000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90, longMealGapMin: 330, blockTitleItems: 3 };
+
 describe("promoted placement config", () => {
   it("AC-2.1 DEFAULT_PLACEMENT_CONFIG is the full scored placement", () => {
     expect(DEFAULT_PLACEMENT_CONFIG).toEqual({
@@ -35,7 +37,7 @@ describe("promoted placement config", () => {
     });
   });
   it("AC-2.2 place() with no config equals place() with the explicit default object", () => {
-    expect(place(hw()).blocks).toEqual(place(hw({ ...DEFAULT_PLACEMENT_CONFIG })).blocks);
+    expect(place(hw()).blocks).toEqual(place(hw(LITERAL)).blocks);
   });
   it("AC-2.3 merged homework block names its assignments by default, generic with blockTitleItems 0", () => {
     const titles = (r: PlaceResult) => taskBlocks(r).filter((b) => b.blockKey === "homework").map((b) => b.title);

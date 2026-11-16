@@ -52,7 +52,7 @@ function setup(): Db {
 const ctx = (db: Db, now = NOW) => ({ runId: randomUUID(), trigger: "manual" as const, now, db });
 const sessions = (db: Db) => db.prepare('SELECT * FROM planned_sessions WHERE user_id=? ORDER BY "start", id').all(A) as Row[];
 const det = (db: Db) => sessions(db).filter((s) => s.source === "deterministic");
-const hw = (db: Db) => det(db).filter((s) => s.title === "Homework time");
+const hw = (db: Db) => det(db).filter((s) => String(s.title).startsWith("Homework: "));
 const ms = (v: unknown) => Date.parse(v as string);
 const mins = (s: Row) => (ms(s.end) - ms(s.start)) / 60000;
 const items = (s: Row): Item[] => JSON.parse(String(s.items ?? "[]"));
@@ -60,7 +60,7 @@ const overlap = (a: Row, b: Row) => ms(a.start) < ms(b.end) && ms(b.start) < ms(
 const todoIds = (db: Db) => (db.prepare("SELECT id, title, session_id FROM todos WHERE user_id=?").all(A) as { id: string; title: string; session_id: string | null }[]);
 
 describe("AC-2.1 merged block row", () => {
-  it("AC-2.1 apply writes one 'Homework time' row with items JSON, block_key 'homework', category 'task'", async () => {
+  it("AC-2.1 apply writes one named Homework row with items JSON, block_key 'homework', category 'task'", async () => {
     const db = setup();
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     const rows = hw(db);
@@ -172,7 +172,7 @@ describe("Must-NOT: user-created and locked rows", () => {
     expect(lock.items ?? null).toBeNull();
     expect(lock.block_key ?? null).toBeNull();
     expect(rows.filter((s) => s.source === "deterministic" && overlap(s, lock))).toEqual([]);
-    expect(det(db).filter((s) => s.title === "Homework time").every((s) => s.block_key === "homework")).toBe(true);
+    expect(det(db).filter((s) => String(s.title).startsWith("Homework: ")).every((s) => s.block_key === "homework")).toBe(true);
     expect(det(db).some((s) => s.block_key === "homework"), "planner still places homework blocks").toBe(true);
   });
 });

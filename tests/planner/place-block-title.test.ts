@@ -39,9 +39,10 @@ describe("blockTitle", () => {
 });
 
 describe("placement with blockTitleItems", () => {
-  it("default config keeps the generic titles", () => {
-    const r = place(mk({ tasks: [school("a", 60, { title: "Essay" })] }));
-    expect(taskBlocks(r)[0].title).toBe("Homework time");
+  it("blockTitleItems 0 keeps the generic titles; defaults name them", () => {
+    const tasks = [school("a", 60, { title: "Essay" })];
+    expect(taskBlocks(place(mk({ tasks, config: placementConfig({ blockTitleItems: 0 }) })))[0].title).toBe("Homework time");
+    expect(taskBlocks(place(mk({ tasks })))[0].title).toBe("Homework: Essay");
   });
   it("names every assignment of a merged block in its title, and validate has no error", () => {
     const input = mk({

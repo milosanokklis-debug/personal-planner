@@ -6,14 +6,14 @@ export type PlacementConfig = {
   mealGapMin: number;
   /** Meals further apart than this (end of one to start of the next, same day) get a "meal-gap" warning. */
   longMealGapMin: number;
-  /** Merged homework/task blocks name up to this many assignments in their title; 0 keeps "Homework time" / "Task time". */
+  /** Merged homework/task blocks name up to this many assignments in their title; 0 keeps "Homework time" / "Task time" (default 3). */
   blockTitleItems: number;
 };
 
 export const DEFAULT_PLACEMENT_CONFIG: PlacementConfig = {
   travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180,
-  maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 30, mealGapMin: 90,
-  longMealGapMin: 330, blockTitleItems: 0,
+  maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90,
+  longMealGapMin: 330, blockTitleItems: 3,
 };
 
 export const placementConfig = (c?: Partial<PlacementConfig>): PlacementConfig => ({ ...DEFAULT_PLACEMENT_CONFIG, ...c });
