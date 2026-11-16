@@ -1,7 +1,7 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import { addUser } from "../fixtures/judgment/week";
 
@@ -56,12 +56,19 @@ const post = async (body: unknown) => {
 };
 
 beforeEach(() => {
+  // Pin Date only (not timers/promises) so iso() and the route's local-day maths are stable at any wall clock or TZ.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-15T12:00:00Z"));
   h.user = { id: "u-u", email: "u@x.test", name: "U", picture: null };
   h.replan.mockReset();
   h.write.mockReset().mockResolvedValue({ status: "ok", created: 0, updated: 0, deleted: 1, errors: [] });
   migrate(db());
   for (const t of ["planned_sessions", "events", "calendars", "linked_accounts", "goals", "user_settings", "users"]) db().prepare(`DELETE FROM ${t}`).run();
   addUser(db(), "u-u");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("finish: edit API round 2", () => {
