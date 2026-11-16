@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLACEMENT_CONFIG, place, placementConfig } from "@/lib/planner/place";
 import type { PlaceInput, PlaceResult, PlaceTask } from "@/lib/planner/place";
-import { blockTitle } from "@/lib/planner/place/merge";
 import { addDays, zonedToUtc } from "@/lib/planner/slots";
 
 const TZ = "America/New_York";
