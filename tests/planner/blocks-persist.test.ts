@@ -172,7 +172,7 @@ describe("Must-NOT: user-created and locked rows", () => {
     expect(lock.items ?? null).toBeNull();
     expect(lock.block_key ?? null).toBeNull();
     expect(rows.filter((s) => s.source === "deterministic" && overlap(s, lock))).toEqual([]);
-    expect(det(db).filter((s) => s.block_key === "homework").map((s) => s.title)).toEqual(["Homework: Quiz prep, Paper"]);
+    expect(det(db).filter((s) => s.block_key === "homework").map((s) => s.title)).toEqual(["Homework: Paper, Quiz prep"]);
     expect(det(db).some((s) => s.block_key === "homework"), "planner still places homework blocks").toBe(true);
   });
 });

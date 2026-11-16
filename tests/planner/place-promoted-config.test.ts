@@ -43,4 +43,15 @@ describe("promoted placement config", () => {
     expect(titles(place(hw()))).toContain("Homework: Essay, Maths");
     expect(titles(place(hw(placementConfig({ blockTitleItems: 0 }))))).toEqual(["Homework time"]);
   });
+  it("merged block title does not depend on input order or ref ids when jobs tie", () => {
+    const names = ["Quiz prep", "Paper", "Lab report"];
+    const title = (order: number[], refs: string[]) =>
+      taskBlocks(place(mk({ tasks: order.map((i) => school(refs[i], 45, { title: names[i] })) }))).filter((b) => b.blockKey === "homework").map((b) => b.title);
+    const base = title([0, 1, 2], ["r0", "r1", "r2"]);
+    expect(base).toEqual(["Homework: Lab report, Paper, Quiz prep"]);
+    for (const order of [[2, 1, 0], [1, 2, 0], [1, 0, 2]]) {
+      expect(title(order, ["r0", "r1", "r2"])).toEqual(base);
+      expect(title(order, ["z9", "a1", "m5"])).toEqual(base);
+    }
+  });
 });

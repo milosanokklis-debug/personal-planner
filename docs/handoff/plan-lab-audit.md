@@ -173,6 +173,11 @@ Totals: candidate 155.72 (includes held-out), overhead 39.06, total 194.78.
 - r3, r5, r8: usage limit, stage-failed extractor or reviewer, degraded candidates.
 - r6: proposals rejected, one by the scrubber.
 - r7: anchor drift, unreliable.
+- 2026-11-16: PR 52 CI failed once on `tests/planner/blocks-persist.test.ts:175` (merged block title order). Cause:
+  placement jobs with equal deadline, priority and rank were ordered by `ref`, a random uuid, so the item order in the
+  title varied per run (about 1 in 2 locally); the new assertion had pinned one arbitrary order. Fix: title is now a
+  tie-break before `ref` in `place/place.ts`, the assertion expects `Homework: Paper, Quiz prep`, and a shuffle
+  regression test was added. Fixed after the supervisor exited, without the independent verifier's verdict.
 
 ## 9. Reproduce
 

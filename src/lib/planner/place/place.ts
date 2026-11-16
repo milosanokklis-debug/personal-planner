@@ -332,7 +332,7 @@ function buildJobs(ctx: Ctx): Job[] {
   }
   return jobs
     .filter((j) => j.est > 0)
-    .sort((a, b) => a.deadline - b.deadline || b.priority - a.priority || a.rank - b.rank || a.ref.localeCompare(b.ref));
+    .sort((a, b) => a.deadline - b.deadline || b.priority - a.priority || a.rank - b.rank || a.title.localeCompare(b.title) || a.ref.localeCompare(b.ref));
 }
 
 function inPeriod(ctx: Ctx, date: string, kinds: string[]): boolean {
