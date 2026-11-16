@@ -17,7 +17,7 @@ candidate that reached the bar. The gain is mostly critic-scored. Metrics rose o
 | Lineage | production, A1-9f9dad (r1, 60e5b74), A3-0b6cd3 (r2, 3b658a1), A1-294361 (r4, 78bfc00), A1-89bd52 (r5, d0d2a6d) |
 | Round 8 | local only at 90f08f1. Never pushed. |
 | PR | number 52 in the planner repo |
-| Branch commits | 7ef0c0b (pin clock), 9462b01 (round 5 code and tests), dad51f5 (red test), 8b91565 (defaults) |
+| Branch commits | 7ef0c0b (pin clock), 9462b01 (round 5 code and tests), dad51f5 (red test), 8b91565 (defaults), 810a6de (audit handoff doc), 5a9de3a (test cleanup) |
 
 The scored config differs from the code defaults at d0d2a6d: `defaultEstimateMin` 45 (default was 30) and
 `blockTitleItems` 3 (default was 0). Production passes no `placement` override (`src/lib/planner/index.ts:26,149`;
@@ -29,12 +29,12 @@ the option comes only from the lab harness). So the two values were put into `DE
 
 - Meals are placed in order, with a 90 min gap between them. If that cannot fit, the gap relaxes.
 - Meals prefer a time near the preferred one.
-- A meal-gap warning is raised when the gap cannot be kept.
+- A meal-gap warning is raised only when the gap is over 330 min and a fixed or soft block of 2 h or more fills it.
 - Short chunks join a block of the same kind.
 - Merged blocks get names, up to 3 items ("Homework: A, B, C" style). `blockTitleItems 0` keeps "Homework time".
 - The default task estimate goes from 30 to 45 min.
 
-Code: `src/lib/planner/place/{config,merge,place}.ts`, identical to d0d2a6d except the two default values.
+Code: `src/lib/planner/place/{config,merge,place}.ts`, identical to d0d2a6d except the two default values, plus one doc comment (config.ts:9).
 
 Other changes, with reasons:
 
@@ -217,7 +217,7 @@ Each claim names its source.
 | The DB uses WAL, so a plain file copy can miss recent writes | `src/lib/db/index.ts:13` |
 | The image is built by `npm run build` and run by `node server.js` | `Dockerfile` |
 | Migrations run at every start, in `register()` via `migrate(getDb())`, tracked in `_migrations` | `src/instrumentation.ts:5`, `src/lib/db/index.ts:28-42` |
-| This PR adds no migration and nothing under `src/lib/db` | `git diff origin/main...HEAD --stat` on the branch: 12 files, only `src/lib/planner/place/*` in `src/`, the rest tests |
+| This PR adds no migration and nothing under `src/lib/db` | `git diff origin/main...HEAD --stat` on the branch: 12 files before this doc, only `src/lib/planner/place/*` in `src/`, the rest tests |
 | The scheduler starts with the app unless `DISABLE_SCHEDULER=1`; cron `0 6,12,18 * * *` America/New_York, all users | `src/instrumentation.ts:6`, `src/lib/scheduler/schedule.ts:4-14` |
 
 Steps:
