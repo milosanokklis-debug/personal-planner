@@ -44,6 +44,16 @@ const calls = (method: string, urlPart: string) =>
   fetchMock.mock.calls.filter(([u, o]) => String(u).includes(urlPart) && (o?.method ?? "GET") === method);
 const bodyOf = (c: unknown[]) => JSON.parse(String((c[1] as RequestInit).body));
 
+// Radix DropdownMenu opens on trigger pointerdown (button 0, no ctrl); the click covers a click-driven trigger.
+const openMenu = async () => {
+  const btn = screen.getByRole("button", { name: "Actions for Focus block" });
+  btn.focus();
+  fireEvent.pointerDown(btn, { button: 0, ctrlKey: false, pointerId: 1, pointerType: "mouse" });
+  fireEvent.click(btn);
+  await screen.findByRole("menu");
+  return btn;
+};
+
 const drag = (el: HTMLElement, fromY: number, toY: number) => {
   fireEvent.pointerDown(el, { clientY: fromY, clientX: 10, pointerId: 1, button: 0 });
   fireEvent.pointerMove(el, { clientY: toY, clientX: 10, pointerId: 1 });
@@ -124,10 +134,62 @@ describe("AC-8.2 resize and delete", () => {
 
   it("AC-8.2 the block menu Delete sends DELETE and removes the block", async () => {
     renderView();
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Focus block" }));
-    fireEvent.click(await screen.findByText("Delete"));
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(calls("DELETE", "/api/planner/sessions/s1")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByTestId("block-s1")).toBeNull());
+  });
+});
+
+describe("AC-1 block actions menu", () => {
+  it("AC-1.1 menu has exactly the Edit and Delete menuitems (no Move items)", async () => {
+    renderView();
+    await openMenu();
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual(["Edit", "Delete"]);
+    expect(screen.queryByText(/Move 15 min/)).toBeNull();
+  });
+
+  it("AC-1.2 menu renders in a body portal, outside the block and the time grid", async () => {
+    renderView();
+    await openMenu();
+    const menu = screen.getByRole("menu");
+    expect(document.body.contains(menu)).toBe(true);
+    expect(screen.getByTestId("block-s1").contains(menu)).toBe(false);
+    expect(screen.getByTestId("day-col-2026-11-12").contains(menu)).toBe(false);
+    expect(menu.closest("[data-testid^='block-']")).toBeNull();
+  });
+
+  it("AC-1.3 Escape closes the menu and returns focus to the Actions button", async () => {
+    renderView();
+    const btn = await openMenu();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it("AC-1.4 Edit saves a new title and time via PATCH with title, start, end", async () => {
+    renderView();
+    await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    const title = (await screen.findByLabelText("Title")) as HTMLInputElement;
+    expect(title.value).toBe("Focus block");
+    expect((screen.getByLabelText("Start") as HTMLInputElement).value).toBe("2026-11-12T13:00");
+    expect((screen.getByLabelText("End") as HTMLInputElement).value).toBe("2026-11-12T15:00");
+    fireEvent.change(title, { target: { value: "Deep focus" } });
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "2026-11-12T14:00" } });
+    fireEvent.change(screen.getByLabelText("End"), { target: { value: "2026-11-12T16:30" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(calls("PATCH", "/api/planner/sessions/s1")).toHaveLength(1));
+    expect(bodyOf(calls("PATCH", "/api/planner/sessions/s1")[0])).toEqual({ title: "Deep focus", start: z(12, 14), end: z(12, 16, 30) });
+  });
+
+  it("AC-1.5 trigger and menu items carry coarse-pointer tap target classes", async () => {
+    renderView();
+    const btn = await openMenu();
+    expect(btn.className).toContain("pointer-coarse:");
+    const itemsEls = screen.getAllByRole("menuitem");
+    expect(itemsEls).toHaveLength(2);
+    for (const i of itemsEls) expect(i.className).toContain("pointer-coarse:min-h-11");
   });
 });
 
