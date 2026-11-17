@@ -77,19 +77,22 @@ export async function writePlannedSessions(
       return { ...out, status: "error", error: m, errors: [m] };
     }
 
-    const call = async <T>(method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
+    const call = async <T>(label: string, method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
       const url = new URL(`${API}${path}`);
       params?.forEach((v, k) => url.searchParams.append(k, v));
       const res = await googleFetch(db, user.id, acct.id, url, {
         method,
         headers: { ...(body ? { "content-type": "application/json" } : {}) },
         body: body ? JSON.stringify(body) : undefined,
+      }).catch((e) => {
+        // message carries label and status only, never HttpError.body
+        throw e instanceof HttpError ? new HttpError(e.status, `${label} failed: HTTP ${e.status}`) : e;
       });
       return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
     };
     const del = async (calId: string, eventId: string) => {
       try {
-        await call("DELETE", `/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(eventId)}`);
+        await call("delete event", "DELETE", `/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(eventId)}`);
       } catch (e) {
         if (!(e instanceof HttpError && (e.status === 404 || e.status === 410))) throw e;
       }
@@ -103,11 +106,19 @@ export async function writePlannedSessions(
       do {
         const params = new URLSearchParams();
         if (lp) params.set("pageToken", lp);
-        const list = await call<{ items?: { id: string; summary?: string }[]; nextPageToken?: string }>("GET", "/users/me/calendarList", undefined, params);
+        const list = await call<{ items?: { id: string; summary?: string }[]; nextPageToken?: string }>("list calendars", "GET", "/users/me/calendarList", undefined, params);
         calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
         lp = calId ? undefined : list.nextPageToken;
       } while (lp);
-      if (!calId) calId = (await call<{ id: string }>("POST", "/calendars", { summary: "Planner" })).id;
+      if (!calId) {
+        try {
+          calId = (await call<{ id: string }>("create calendar", "POST", "/calendars", { summary: "Planner" })).id;
+        } catch (e) {
+          if (e instanceof HttpError && e.status === 403)
+            throw new Error('Planner calendar not found and cannot be created with the granted scopes: create a calendar named "Planner" in Google Calendar on the planner host account');
+          throw e;
+        }
+      }
       meta.plannerCalendarId = calId;
       db.prepare("UPDATE linked_accounts SET meta=?, updated_at=? WHERE id=? AND user_id=?")
         .run(JSON.stringify(meta), new Date().toISOString(), acct.id, user.id);
@@ -143,7 +154,7 @@ export async function writePlannedSessions(
       let page: string | undefined;
       do {
         if (page) params.set("pageToken", page);
-        const r = await call<{ items?: GEvent[]; nextPageToken?: string }>("GET", evPath, undefined, params);
+        const r = await call<{ items?: GEvent[]; nextPageToken?: string }>("list events", "GET", evPath, undefined, params);
         existing.push(...(r.items ?? []));
         page = r.nextPageToken;
       } while (page);
@@ -169,16 +180,16 @@ export async function writePlannedSessions(
         const e = byId.get(ext);
         if (e && same(e, s)) continue;
         try {
-          await call("PATCH", `${evPath}/${encodeURIComponent(ext)}`, body(s));
+          await call("update event", "PATCH", `${evPath}/${encodeURIComponent(ext)}`, body(s));
         } catch (err) {
           if (!(err instanceof HttpError && (err.status === 404 || err.status === 410))) throw err;
-          const re = await call<{ id: string }>("POST", evPath, body(s));
+          const re = await call<{ id: string }>("create event", "POST", evPath, body(s));
           setExt(s.id, re.id);
         }
         out.updated++;
         continue;
       }
-      const created = await call<{ id: string }>("POST", evPath, body(s));
+      const created = await call<{ id: string }>("create event", "POST", evPath, body(s));
       setExt(s.id, created.id);
       out.created++;
     }

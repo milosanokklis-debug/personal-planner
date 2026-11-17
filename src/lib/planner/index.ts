@@ -394,7 +394,14 @@ async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {
-    const res = (await writePlannedSessions(user, rows, { db: ctx.db, sweep: { from, to } })) as { errors?: unknown } | undefined;
+    const res = (await writePlannedSessions(user, rows, { db: ctx.db, sweep: { from, to } })) as
+      | { errors?: unknown; status?: string; created?: number; updated?: number; deleted?: number; error?: string }
+      | undefined;
+    console.log(
+      res?.status === "error"
+        ? `planner calendar write: error ${String(res.error ?? "").slice(0, 300)}`
+        : `planner calendar write: ${res?.status} created=${res?.created} updated=${res?.updated} deleted=${res?.deleted}`,
+    );
     if (res && Array.isArray(res.errors) && res.errors.length) {
       return `writePlannedSessions reported ${res.errors.length} error(s): ${res.errors.slice(0, 3).join("; ").slice(0, 300)}`;
     }
