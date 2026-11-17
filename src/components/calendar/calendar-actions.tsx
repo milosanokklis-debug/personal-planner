@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+export function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -21,7 +21,7 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-const FIELD = "pointer-coarse:h-11";
+export const FIELD = "pointer-coarse:h-11";
 
 /** Default block window: the next whole hour today, or 9 AM on another day. */
 function defaultWindow(date: string, today: string): { start: string; end: string } {

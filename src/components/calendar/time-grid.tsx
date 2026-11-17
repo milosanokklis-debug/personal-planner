@@ -6,14 +6,13 @@ import Link from "next/link";
 import { blockTypeOf, isQuiet } from "@/components/calendar/block-type";
 import { EditableBlock } from "@/components/calendar/editable-block";
 import { rangeFromMinutes } from "@/components/calendar/edit-time";
-import { EventChipButton, MoreButton } from "@/components/calendar/event-detail";
+import { MoreButton } from "@/components/calendar/event-detail";
 import { calHref, dayLabel, dayNumber, weekdayShort } from "@/components/calendar/format";
 import { ItemChip } from "@/components/calendar/item-chip";
 import { notesFor } from "@/components/calendar/item-notes";
 import type { CalNote } from "@/components/calendar/item-notes";
 import { dayLayout } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
-import { itemTone } from "@/components/calendar/tone";
 import { useBlockEdits } from "@/components/calendar/use-block-edits";
 import { cn } from "@/lib/utils";
 
@@ -21,8 +20,6 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => (h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`);
 const COL_MIN = 96;
 const COMPACT_PX = 40;
-/** Free blocks shorter than this render as plain fill; the title stays in the aria-label. */
-const FREE_TEXT_MIN_MS = 25 * 60_000;
 /** Narrowest lane that still shows a few characters of the title. */
 const LANE_MIN_PX = 52;
 /** Right gutter kept clear of chips in a day column that has "+N more" pills. */
@@ -33,7 +30,7 @@ const MORE_PILL_MIN_H_PX = 24;
 const CREATE_DRAG_PX = 6;
 
 /** Planner blocks the user can move, resize and delete; imported events never are. */
-const isEditable = (item: CalItem) => item.kind === "session" && !isQuiet(blockTypeOf(item).id);
+const isEditable = (item: CalItem) => item.kind === "session";
 
 const etHourFmt = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit",
@@ -270,7 +267,6 @@ export function TimeGrid({
                     p.continuesBefore && "rounded-t-none border-t-0",
                     p.continuesAfter && "rounded-b-none border-b-0",
                   );
-                  const durMs = Date.parse(p.item.end) - Date.parse(p.item.start);
                   if (isEditable(p.item)) {
                     return (
                       <EditableBlock
@@ -280,24 +276,11 @@ export function TimeGrid({
                         multiDay={dates.length > 1}
                         compact={p.heightPx < COMPACT_PX}
                         notes={notesFor(notes, p.item.id)}
-                        className={cn("absolute z-[1]", edges)}
+                        className={cn("absolute", isFree ? "z-0" : "z-[1]", edges)}
                         style={geom}
                         onSave={(it, next) => void edits.save(it, next)}
                         onRemove={(it) => void edits.remove(it)}
                       />
-                    );
-                  }
-                  if (isFree && durMs < FREE_TEXT_MIN_MS) {
-                    return (
-                      <EventChipButton
-                        key={p.item.id}
-                        item={p.item}
-                        compact
-                        className={cn("absolute z-0 min-h-0 overflow-hidden px-0 py-0", itemTone(p.item), edges)}
-                        style={geom}
-                      >
-                        <span className="sr-only">{p.item.title}</span>
-                      </EventChipButton>
                     );
                   }
                   return (
