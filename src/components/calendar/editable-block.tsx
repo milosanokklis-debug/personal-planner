@@ -170,7 +170,7 @@ export function EditableBlock({
       {!compact && <span className="min-w-0 truncate">{moving ? when : formatTime(item.start)}</span>}
       {!compact && <ItemNotes notes={notes} />}
 
-      <div className="absolute top-0 right-0" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="absolute top-0 right-0 z-10" onPointerDown={(e) => e.stopPropagation()}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
