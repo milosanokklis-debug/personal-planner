@@ -51,7 +51,7 @@ export function plannerHostAccountId(db: Db, userId: string): string | null {
 export async function writePlannedSessions(
   user: { id: string },
   input: PlannedSessionInput[],
-  ctx?: { db?: Db },
+  ctx?: { db?: Db; sweep?: { from: string; to: string } },
 ): Promise<WriteResult> {
   const out: WriteResult = { status: "ok", created: 0, updated: 0, deleted: 0, errors: [] };
   try {
@@ -125,9 +125,14 @@ export async function writePlannedSessions(
     // existing Planner events in the sessions' span
     const gone = new Set<string>();
     const existing: GEvent[] = [];
-    if (sessions.length) {
+    const sw = ctx?.sweep;
+    if (sessions.length || sw) {
       const starts = sessions.map((s) => Date.parse(s.start));
       const ends = sessions.map((s) => Date.parse(s.end));
+      if (sw) {
+        starts.push(Date.parse(sw.from));
+        ends.push(Date.parse(sw.to));
+      }
       const params = new URLSearchParams({
         timeMin: new Date(Math.min(...starts)).toISOString(),
         timeMax: new Date(Math.max(...ends)).toISOString(),

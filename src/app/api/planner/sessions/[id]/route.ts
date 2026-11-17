@@ -19,7 +19,10 @@ async function after(user: { id: string; email: string }, r: Edited): Promise<bo
       | undefined;
     // a skipped row that already has a Google event is still written so the event is deleted
     if (!m || !(isPushable(m) || (m.status === "skipped" && m.external_event_id))) return true;
-    const res = await writePlannedSessions(user, [r.row], { db: getDb() });
+    const res = await writePlannedSessions(user, [r.row], {
+      db: getDb(),
+      sweep: { from: r.prev.start, to: r.prev.end },
+    });
     if (res?.status === "error") {
       console.error("planner calendar write failed after session edit", res.errors);
       return false;
