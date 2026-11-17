@@ -18,7 +18,7 @@ Sign-in and sync both use one Google OAuth web client. You make it once.
 
 1. Open Google Auth Platform.
 2. **Branding**: set an app name and your support email (you@example.com).
-   Set the app name to "Golem Planner". The calendar the app creates in your account keeps the name "Planner".
+   Set the app name to "Golem Planner". The app writes planned sessions to a calendar named "Planner" that you create by hand (section 11).
    Under **Authorized domains**, add your app's domain. Paste these three URLs into the matching fields:
    - Application home page: `<APP_URL>` (for example `https://planner.example.com`)
    - Application privacy policy link: `<APP_URL>/privacy`
@@ -46,7 +46,7 @@ Publishing needs no Google verification for personal use. Two limits remain: the
 
 School and work Workspace admins may block unverified apps. If so, use the ICS fallback in section 8.
 
-Gmail is read-only. The app only writes to a calendar it creates, named "Planner". That is the app's behavior, not a scope limit: `calendar.events` can write to all calendars.
+Gmail is read-only. The app only writes to a calendar named "Planner" (see section 11). That is the app's behavior, not a scope limit: `calendar.events` can write to all calendars.
 
 ### The "Google hasn't verified this app" warning
 
@@ -169,3 +169,21 @@ Restart the app after changes.
 
 1. To stop the app reading a document, remove it on the Documents page.
 2. To revoke the app's access to all files, open Google Account, then Security, then **Third-party access**. Pick the app and remove it.
+
+## 11. Create the Planner calendar
+
+The planner writes planned sessions to a calendar named exactly "Planner" on the planner host account. That is the linked Google account set as `plannerAccountId` in your settings. If none is set, it is the first active linked Google account.
+
+With the current scopes (`calendar.readonly` and `calendar.events`), the app cannot create calendars. You create it by hand:
+
+1. Open Google Calendar on the web, signed in to the planner host account.
+2. In the left list, click **+** next to **Other calendars**, then **Create new calendar**.
+3. Set the name to exactly `Planner`, then click **Create calendar**.
+
+Until this calendar exists, plan runs log:
+
+```
+planner calendar write: error Planner calendar not found and cannot be created with the granted scopes: create a calendar named "Planner" in Google Calendar on the planner host account
+```
+
+When the calendar exists, the next plan run finds it and writes to it. You do not need to restart the app.
