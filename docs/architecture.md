@@ -109,20 +109,26 @@ Stubs to replace (keep the export names; both currently return `status: "skipped
 
 `runForUser` imports them from those two paths; do not move them.
 
-`writePlannedSessions(user, sessions, opts?: { db?, sweep?: { from, to } })` is in code. It is exported from
+`writePlannedSessions(user, sessions, ctx?: { db?, sweep?: { from, to } })` is in code. It is exported from
 `src/lib/integrations/index.ts` and implemented in `src/lib/integrations/google/planner-calendar.ts`. The planner calls it
 after it saves `planned_sessions` (`writeSessions` in `src/lib/planner/index.ts`) and when one session is edited
 (`src/app/api/planner/sessions/[id]/route.ts`).
 
 - It writes to the dedicated "Planner" Google calendar on the planner host account. It finds that calendar by name in
   calendarList and caches its id in the account's `meta.plannerCalendarId`. If no such calendar exists, it tries to create one.
-  The granted scopes do not allow creating calendars, so this fails with a clear error. See `docs/setup-google.md` section 11.
+  The granted scopes do not allow creating calendars. If that create call returns HTTP 403, it throws a clear
+  "cannot be created with the granted scopes" error. Other create errors surface as `create calendar failed: HTTP <status>`.
+  See `docs/setup-google.md` section 11.
 - It sets `planned_sessions.external_event_id` for each row it writes.
 - Push rule (`PUSH_SQL` and `isPushable`): `category IS NULL OR category IN ('task','project') OR source = 'user'`.
   Routine and free rows are never pushed. Imported events are never pushed.
-- Orphan sweep: it covers the span of the rows plus the sweep span. For plan runs the sweep span is the plan window.
-  For single edits it is the session's old position. It deletes only Planner events whose
-  `extendedProperties.private.plannerSessionId` names a session that is gone or skipped.
+- Deletes:
+  - A skipped row passed in deletes its event by `external_event_id`.
+  - A stale pass then deletes the event of every skipped session for the user. It ignores the span.
+  - Only the orphan pass uses `extendedProperties.private.plannerSessionId`. It deletes Planner events whose session is gone or skipped.
+    It covers the span of the rows plus the sweep span. For plan runs the sweep span is the plan window.
+    For single edits it is the session's old position.
+- The edit route (`src/app/api/planner/sessions/[id]/route.ts`) also writes a skipped row that still has an `external_event_id`, so its Google event is deleted.
 - Plan runs log one line per write result: `planner calendar write: <status> created=N updated=N deleted=N`,
   or `planner calendar write: error <message>`.
 

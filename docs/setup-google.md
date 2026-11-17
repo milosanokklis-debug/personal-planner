@@ -186,4 +186,6 @@ Until this calendar exists, plan runs log:
 planner calendar write: error Planner calendar not found and cannot be created with the granted scopes: create a calendar named "Planner" in Google Calendar on the planner host account
 ```
 
+That message appears only when Google returns HTTP 403 on the create call. Other create failures log `create calendar failed: HTTP <status>`.
+
 When the calendar exists, the next plan run finds it and writes to it. You do not need to restart the app.
