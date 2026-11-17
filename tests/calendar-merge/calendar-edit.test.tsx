@@ -193,6 +193,17 @@ describe("AC-1 block actions menu", () => {
   });
 });
 
+describe("block menu focus return", () => {
+  it("focus returns to the Actions button after the Edit dialog closes", async () => {
+    renderView();
+    const btn = await openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+    await screen.findByLabelText("Title");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(btn));
+  });
+});
+
 describe("AC-8.3 create a block", () => {
   it("AC-8.3 'New block' form POSTs to /api/planner/sessions then refreshes", async () => {
     renderView();

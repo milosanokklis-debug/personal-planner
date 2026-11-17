@@ -1,27 +1,29 @@
 "use client";
 
 import * as React from "react";
-import { ArrowDown, ArrowUp, Check, Ellipsis, Lock, Sparkles, Trash2 } from "lucide-react";
+import { Check, Ellipsis, Lock, Pencil, Sparkles, Trash2 } from "lucide-react";
 
 import { moveRange, resizeRange, SNAP_MIN } from "@/components/calendar/edit-time";
 import type { TimeRange } from "@/components/calendar/edit-time";
+import { EditBlockDialog } from "@/components/calendar/edit-block-dialog";
 import { isDone } from "@/components/calendar/format";
 import { ItemNotes } from "@/components/calendar/item-notes";
 import type { CalNote } from "@/components/calendar/item-notes";
 import { formatTime } from "@/components/calendar/layout";
 import type { CalItem } from "@/components/calendar/layout";
 import { itemTone } from "@/components/calendar/tone";
+import type { BlockEdit } from "@/components/calendar/use-block-edits";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 const DRAG_PX = 3;
 type Drag = { mode: "move" | "resize"; y0: number; x0: number; dy: number; days: number; colW: number };
-const MENU_ITEM =
-  "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-md outline-none hover:bg-border-strong focus-visible:bg-border-strong focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:min-h-11";
+const MENU_ITEM = "min-h-9 pointer-coarse:min-h-11";
 const KEY_STEP: Record<string, number> = { ArrowUp: -SNAP_MIN, ArrowDown: SNAP_MIN };
 
 /**
  * A planner block (kind "session"): drag to move, drag the bottom handle to resize, arrow keys to
- * move (Shift resizes), actions menu to delete. Everything snaps to 15 minutes. Imported events
+ * move (Shift resizes), actions menu to edit or delete. Everything snaps to 15 minutes. Imported events
  * never use this component.
  */
 export function EditableBlock({
@@ -43,46 +45,20 @@ export function EditableBlock({
   notes: CalNote[];
   className?: string;
   style?: React.CSSProperties;
-  onSave: (item: CalItem, next: TimeRange) => void;
+  onSave: (item: CalItem, next: BlockEdit) => void;
   onRemove: (item: CalItem) => void;
 }) {
   const [drag, setDrag] = React.useState<Drag | null>(null);
   const dragRef = React.useRef<Drag | null>(null);
   const hintId = React.useId();
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  const root = React.useRef<HTMLDivElement>(null);
-
-  // Close on outside press or Escape; Escape returns focus to the trigger.
-  React.useEffect(() => {
-    if (!menuOpen) return;
-    const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setMenuOpen(false);
-      trigger.current?.focus();
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [menuOpen]);
+  const [editing, setEditing] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const range: TimeRange = { start: item.start, end: item.end };
   const [announce, setAnnounce] = React.useState("");
   const save = (next: TimeRange) => {
     onSave(item, next);
     setAnnounce(`${item.title} now ${formatTime(next.start)} – ${formatTime(next.end)}`);
   };
-  const onMenuBlur = (e: React.FocusEvent<HTMLDivElement>) => {
-    const to = e.relatedTarget as Node | null;
-    // A null target (pointer press in some browsers, window blur) is handled by the outside-press listener.
-    if (menuOpen && to && !e.currentTarget.contains(to)) setMenuOpen(false);
-  };
-
   const preview = (d: Drag): TimeRange => {
     const min = (d.dy / hourPx) * 60;
     return d.mode === "move" ? moveRange(range, min, d.days) : resizeRange(range, min);
@@ -153,7 +129,6 @@ export function EditableBlock({
 
   return (
     <div
-      ref={root}
       role="group"
       tabIndex={0}
       data-testid={`block-${item.id}`}
@@ -195,56 +170,31 @@ export function EditableBlock({
       {!compact && <span className="min-w-0 truncate">{moving ? when : formatTime(item.start)}</span>}
       {!compact && <ItemNotes notes={notes} />}
 
-      <div className="absolute top-0 right-0" onPointerDown={(e) => e.stopPropagation()} onBlur={onMenuBlur}>
-        <button
-          ref={trigger}
-          type="button"
-          aria-label={`Actions for ${item.title}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-          className="relative inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-current outline-none before:absolute before:-inset-2.5 before:hidden before:content-[''] hover:bg-canvas/15 focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:before:block"
-        >
-          <Ellipsis aria-hidden="true" className="size-4" />
-        </button>
-        {menuOpen && (
-          <div
-            role="menu"
-            aria-label={`Actions for ${item.title}`}
-            className="absolute top-full right-0 z-30 mt-1 min-w-36 rounded-md border border-border-strong bg-popover p-1 text-popover-foreground shadow-lg"
-          >
-            {([[-SNAP_MIN, "earlier", ArrowUp], [SNAP_MIN, "later", ArrowDown]] as const).map(([step, word, Icon], i) => (
-              <button
-                key={word}
-                type="button"
-                role="menuitem"
-                autoFocus={i === 0}
-                onClick={() => {
-                  setMenuOpen(false);
-                  save(moveRange(range, step));
-                  trigger.current?.focus();
-                }}
-                className={MENU_ITEM}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                Move {SNAP_MIN} min {word}
-              </button>
-            ))}
+      <div className="absolute top-0 right-0" onPointerDown={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
+              ref={triggerRef}
               type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuOpen(false);
-                onRemove(item);
-              }}
-              className={cn(MENU_ITEM, "text-danger")}
+              aria-label={`Actions for ${item.title}`}
+              className="relative inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-current outline-none before:absolute before:-inset-2.5 before:hidden before:content-[''] hover:bg-canvas/15 focus-visible:ring-2 focus-visible:ring-ring/80 pointer-coarse:before:block"
             >
-              <Trash2 aria-hidden="true" className="size-4" />
-              Delete
+              <Ellipsis aria-hidden="true" className="size-4" />
             </button>
-          </div>
-        )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" aria-label={`Actions for ${item.title}`} className="min-w-36">
+            <DropdownMenuItem className={MENU_ITEM} onSelect={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
+              Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" className={MENU_ITEM} onSelect={() => onRemove(item)}>
+              <Trash2 aria-hidden="true" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+      {editing && <EditBlockDialog item={item} onSave={(next) => onSave(item, next)} onClose={() => setEditing(false)} returnFocus={triggerRef} />}
 
       <div
         data-testid={`resize-${item.id}`}
