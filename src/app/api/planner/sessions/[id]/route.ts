@@ -5,7 +5,7 @@ import { readCappedBody } from "@/lib/planner/body";
 import { applyDelete, applyEdit, purgeUserBlock, type Edited } from "@/lib/planner/edit";
 import { writePlannedSessions } from "@/lib/integrations";
 import { scheduleReplan } from "@/lib/triage/replan";
-import { isPushable } from "@/lib/integrations/google/planner-calendar";
+import { PUSH_SQL } from "@/lib/integrations/google/planner-calendar";
 import { parseRange } from "../../_time";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -14,11 +14,11 @@ type Ctx = { params: Promise<{ id: string }> };
 async function after(user: { id: string; email: string }, r: Edited): Promise<boolean> {
   scheduleReplan(user, r.days);
   try {
-    const m = getDb().prepare("SELECT category, source, status, external_event_id FROM planned_sessions WHERE id = ? AND user_id = ?").get(r.id, user.id) as
-      | { category: string | null; source: string; status: string; external_event_id: string | null }
+    const m = getDb().prepare(`SELECT status, external_event_id, ${PUSH_SQL} AS pushable FROM planned_sessions WHERE id = ? AND user_id = ?`).get(r.id, user.id) as
+      | { pushable: number; status: string; external_event_id: string | null }
       | undefined;
     // a skipped row that already has a Google event is still written so the event is deleted
-    if (!m || !(isPushable(m) || (m.status === "skipped" && m.external_event_id))) return true;
+    if (!m || !(m.pushable || (m.status === "skipped" && m.external_event_id))) return true;
     const res = await writePlannedSessions(user, [r.row], {
       db: getDb(),
       sweep: { from: r.prev.start, to: r.prev.end },

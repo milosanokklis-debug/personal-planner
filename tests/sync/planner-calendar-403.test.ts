@@ -31,7 +31,7 @@ function stub(over: (m: string, p: string) => Reply) {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     const m = (init?.method ?? "GET").toUpperCase();
     const p = decodeURIComponent(url.pathname);
-    const r = over(m, p) ?? (m === "GET" && /calendarList$/.test(p) ? { body: { items: [] } } : m === "GET" ? { body: { items: [] } } : m === "POST" && /\/events$/.test(p) ? { body: { id: "g1" } } : { body: {} });
+    const r = over(m, p) ?? (m === "GET" ?{ body: { items: [] } } : m === "POST" && /\/events$/.test(p) ? { body: { id: "g1" } } : { body: {} });
     const st = r.status ?? 200;
     return new Response(st === 204 ? null : JSON.stringify(r.body ?? {}), { status: st, headers: { "content-type": "application/json" } });
   });

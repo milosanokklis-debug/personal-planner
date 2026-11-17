@@ -19,9 +19,8 @@ export type WriteResult = {
   error?: string;
 };
 
-// One push rule, two forms: keep PUSH_SQL and isPushable in step (assistant rows and anything the user touched go to Google).
+// The single push rule (assistant rows and anything the user touched go to Google). Use it as SQL via PUSH_SQL.
 export const PUSH_SQL = `(category IS NULL OR category IN ('task','project') OR source = 'user')`;
-export const isPushable = (r: { category: string | null; source: string }) => r.category === null || r.category === "task" || r.category === "project" || r.source === "user";
 
 const API = "https://www.googleapis.com/calendar/v3";
 type GEvent = {
