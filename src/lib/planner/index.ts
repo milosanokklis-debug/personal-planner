@@ -1,3 +1,4 @@
+import { PUSH_SQL } from "@/lib/integrations/google/planner-calendar";
 import { randomUUID } from "node:crypto";
 import { writePlannedSessions } from "@/lib/integrations";
 import { runExtractor, type Extraction, type StageModel } from "@/lib/agent/extractor";
@@ -384,12 +385,12 @@ function chooseSoftDrops(input: PlaceInput): { pv: ReturnType<typeof placeAndVal
 }
 
 async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string, to: string): Promise<string | null> {
-  // Events (fixed and soft) are already on the calendar; only planner-made blocks are pushed.
+  // Events (fixed and soft) are already on the calendar; only planner-made blocks and user-touched rows are pushed.
   const rows = ctx.db
     .prepare(
       `SELECT id, title, "start", "end" FROM planned_sessions
        WHERE user_id = ? AND status != 'skipped' AND "end" > ? AND "start" < ?
-         AND (category IS NULL OR category IN ('task','project')) ORDER BY "start", id`,
+         AND ${PUSH_SQL} ORDER BY "start", id`,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {
