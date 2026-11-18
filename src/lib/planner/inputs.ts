@@ -213,7 +213,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     todoIds.add(t.id);
   }
 
-  materializeWizardSeries(db, userId, now);
+  materializeWizardSeries(db, userId, now, { fromMs: windowStart, toMs: windowEnd });
   // Calendar events by triage class (D2): essential (incl. ask and class-like) -> fixed, kept optional and untriaged (tentative) -> soft.
   const events = db
     .prepare(

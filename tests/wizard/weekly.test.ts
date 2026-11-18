@@ -140,3 +140,45 @@ describe("later weeks (calendar range)", () => {
     expect(d.some((x) => x < "2026-11-09")).toBe(false);
   });
 });
+
+describe("review fixes", () => {
+  it("plan window crossing into next week yields fixed items for next-week days", () => {
+    const db = setup();
+    db.prepare("INSERT OR REPLACE INTO wizard_progress(user_id,current_step,status,steps_done) VALUES('u1',5,'completed','[1,2,3,4,5]')").run();
+    save(db, "essentials", { rules: [], events: [WEEKLY] });
+    db.prepare("DELETE FROM events WHERE user_id='u1'").run();
+    const f = buildPlanFrame(db, "u1", { now: NOW, boundaries: parseBoundaries({}), windowEnd: Date.parse("2026-11-20T00:00:00Z") }).input;
+    const fixed = ((f as unknown as { fixed: { title: string; start: string }[] }).fixed ?? []).filter((x) => x.title === "Practice");
+    expect(fixed.some((x) => String(x.start).startsWith("2026-11-16"))).toBe(true);
+  });
+  const prefsOf = (db: ReturnType<typeof setup>) => (db.prepare("SELECT prefs FROM user_settings WHERE user_id='u1'").get() as { prefs: string }).prefs;
+  it("getSeries tolerates malformed prefs", () => {
+    const db = setup();
+    for (const p of ['{"wizardSeries":5}', '{"wizardSeries":{"a":1}}', "[1]", "null", '{"wizardSeries":[null,{"id":"x","kind":"event","title":"T","days":"1","startMin":1,"endMin":2},{"id":"y","kind":"event","title":"T","days":[1],"startMin":"a","endMin":2},{"id":"z","kind":"event","title":"T","days":[1],"startMin":1,"endMin":2}]}']) {
+      db.prepare("UPDATE user_settings SET prefs=? WHERE user_id='u1'").run(p);
+      expect(() => W.getWizardState(db, "u1")).not.toThrow();
+    }
+    expect(W.getWizardState(db, "u1").data.essentials.events).toHaveLength(1);
+  });
+  it("setSeries persists when prefs is valid JSON but not an object", () => {
+    const db = setup();
+    db.prepare("UPDATE user_settings SET prefs='[1,2]' WHERE user_id='u1'").run();
+    save(db, "obligations", { events: [WEEKLY] });
+    expect(W.getWizardState(db, "u1").data.obligations.events).toHaveLength(1);
+    expect(JSON.parse(prefsOf(db)).wizardSeries).toHaveLength(1);
+  });
+  it("re-save keeps past weeks' instances and the other kind", () => {
+    const db = setup();
+    save(db, "obligations", { events: [WEEKLY] });
+    save(db, "essentials", { rules: [], events: [WEEKLY] });
+    mat(db, new Date("2026-11-04T15:00:00Z")); // earlier week
+    const before = rows(db, "obligation").length;
+    expect(rows(db, "obligation").some((x) => x.start < "2026-11-09")).toBe(true);
+    W.saveStep(db as never, "u1", "obligations", { events: [{ ...WEEKLY, title: "Other" }] }, NOW);
+    const r = rows(db, "obligation");
+    expect(r.filter((x) => x.title === "Practice").some((x) => x.start < "2026-11-09")).toBe(true);
+    expect(r.filter((x) => x.title === "Other").length).toBe(2);
+    expect(before).toBeGreaterThan(0);
+    expect(rows(db, "event").every((x) => x.title === "Practice")).toBe(true);
+  });
+});

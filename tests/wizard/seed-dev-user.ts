@@ -10,6 +10,7 @@ import { addDays, localDate, weekday, zonedToUtc } from "@/lib/planner/slots";
 const EMAIL = "walk@example.test";
 
 async function main() {
+  if (process.env.NODE_ENV === "production") { console.error("refusing to seed in production"); process.exit(1); }
   if (!process.env.DATABASE_PATH) { console.error("DATABASE_PATH is required"); process.exit(1); }
   const db = getDb();
   migrate(db);

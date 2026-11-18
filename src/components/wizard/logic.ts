@@ -43,7 +43,6 @@ export type LegacyEvent = { title: string; start: string; end: string };
 /** Repeats every week on `days` (0=Sun..6=Sat). */
 export type WeeklyEvent = { title: string; days: number[]; startMin: number; endMin: number };
 export type SavedEvent = LegacyEvent | WeeklyEvent;
-type NewEvent = SavedEvent;
 /** Error message when an event does not end after it starts (or a weekly one has no day), else null. */
 export const eventError = (ev: SavedEvent): string | null => {
   if ("days" in ev) return !ev.days.length ? "Pick at least one day." : ev.endMin > ev.startMin ? null : "The event must end after it starts.";
@@ -51,7 +50,7 @@ export const eventError = (ev: SavedEvent): string | null => {
 };
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
-export const buildEssentialsPayload = (sel: Selection, ev?: NewEvent): Result<{ rules: { kind: string; value: string; calendarId?: string; essential: boolean }[]; events: NewEvent[] }> => {
+export const buildEssentialsPayload = (sel: Selection, ev?: SavedEvent): Result<{ rules: { kind: string; value: string; calendarId?: string; essential: boolean }[]; events: SavedEvent[] }> => {
   const bad = ev && eventError(ev);
   if (bad) return fail(bad);
   const rules = sel.filter((s) => s.checked || s.saved === true).map((s) => ({ kind: s.kind, value: s.value, calendarId: s.calendarId, essential: s.checked }));

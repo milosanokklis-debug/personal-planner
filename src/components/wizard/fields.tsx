@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-export type { SavedEvent, WeeklyEvent };
+export type { SavedEvent };
 export type SavedGoal = { id?: string; title: string; kind: string; durationMin: number | null; frequency: string | null };
 type SavedBlock = { kind: string; label: string; days: number[]; startMin: number; endMin: number; maxBlockMin: number; sources: { type: string; linked_account_id?: string; calendar_id?: string }[] };
 type Routine = { start: string; end: string; minMin: number };
@@ -115,19 +115,6 @@ export function DayPicker({ idPrefix, legend, value, onChange, describedBy, inva
       </div>
     </fieldset>
   );
-}
-
-/** Next occurrence (today or later, within 7 days) of each chosen weekday, as an ISO start/end in the browser's time zone. */
-export function eventsForDays(title: string, days: number[], start: string, end: string, now = new Date()): { title: string; start: string; end: string }[] {
-  return days.map((d) => {
-    const at = (offset: number, time: string) => {
-      const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, Number(time.slice(0, 2)), Number(time.slice(3, 5)));
-      return x;
-    };
-    let k = (d - now.getDay() + 7) % 7;
-    if (k === 0 && at(0, start) < now) k = 7;
-    return { title: title.trim(), start: at(k, start).toISOString(), end: at(k, end).toISOString() };
-  });
 }
 
 /** One weekly event (repeats every week on `days`, 0=Sun..6=Sat). */

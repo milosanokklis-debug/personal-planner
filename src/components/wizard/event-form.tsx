@@ -4,9 +4,8 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DayPicker, Field, FIELD_BORDER, HINT_CLASS, TextField, fmtEvent, weeklyEvent, type SavedEvent } from "@/components/wizard/fields";
+import { DayPicker, Field, HINT_CLASS, INPUT_CLASS, TextField, fmtEvent, weeklyEvent, type SavedEvent } from "@/components/wizard/fields";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
 
 type Invalid = "title" | "days" | "times";
 
@@ -55,8 +54,8 @@ export function EventForm({ id, legend, events, onChange, initialTitle = "" }: {
       <TextField id={`${id}-title`} label="Title" value={title} onChange={setTitle} autoComplete="off" aria-invalid={invalid("title") || undefined} aria-describedby={describe("title")} />
       <DayPicker idPrefix={`${id}-day`} legend="Days" value={days} onChange={setDays} invalid={invalid("days")} describedBy={describe("days")} />
       <div className="grid grid-cols-2 gap-2">
-        <Field id={`${id}-start`} label="Start"><Input id={`${id}-start`} type="time" value={start} onChange={(e) => setStart(e.target.value)} className={cn(FIELD_BORDER, "pointer-coarse:h-11")} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
-        <Field id={`${id}-end`} label="End"><Input id={`${id}-end`} type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={cn(FIELD_BORDER, "pointer-coarse:h-11")} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
+        <Field id={`${id}-start`} label="Start"><Input id={`${id}-start`} type="time" value={start} onChange={(e) => setStart(e.target.value)} className={INPUT_CLASS} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
+        <Field id={`${id}-end`} label="End"><Input id={`${id}-end`} type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={INPUT_CLASS} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
       </div>
       <p className={HINT_CLASS}>Repeats every week on the chosen days.</p>
       {error && <p id={errId} role="alert" className="text-sm text-danger">{error.msg}</p>}

@@ -10,13 +10,18 @@ const hm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:$
 export const getSeries = (db: Db, userId: string, kind?: string): Series[] => {
   const r = db.prepare("SELECT prefs FROM user_settings WHERE user_id = ?").get(userId) as { prefs: string } | undefined;
   let l: Series[] = [];
-  try { l = (JSON.parse(r?.prefs || "{}") as { wizardSeries?: Series[] }).wizardSeries ?? []; } catch { /* corrupt prefs: no series */ }
+  try {
+    const raw = (JSON.parse(r?.prefs || "{}") as { wizardSeries?: unknown } | null)?.wizardSeries;
+    const num = (v: unknown) => Number.isInteger(v);
+    l = (Array.isArray(raw) ? raw : []).filter((s): s is Series => !!s && typeof s.id === "string" && (s.kind === "event" || s.kind === "obligation") && typeof s.title === "string"
+      && Array.isArray(s.days) && s.days.every(num) && num(s.startMin) && num(s.endMin));
+  } catch { /* corrupt prefs: no series */ }
   return kind ? l.filter((s) => s.kind === kind) : l;
 };
 export function setSeries(db: Db, userId: string, kind: string, mine: Series[]): void {
   const keep = getSeries(db, userId).filter((s) => s.kind !== kind);
   db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), userId);
-  db.prepare("UPDATE user_settings SET prefs = json_set(CASE WHEN json_valid(prefs) THEN prefs ELSE '{}' END, '$.wizardSeries', json(?)) WHERE user_id = ?").run(JSON.stringify([...keep, ...mine]), userId);
+  db.prepare("UPDATE user_settings SET prefs = json_set(CASE WHEN json_valid(prefs) AND json_type(prefs) = 'object' THEN prefs ELSE '{}' END, '$.wizardSeries', json(?)) WHERE user_id = ?").run(JSON.stringify([...keep, ...mine]), userId);
 }
 
 const MAX_WEEKS = 8;

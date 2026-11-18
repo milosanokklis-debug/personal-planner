@@ -4,8 +4,11 @@ import { createGoal, updateGoal } from "@/lib/goals";
 import { parseFrequency, type GoalKind } from "@/lib/goals/schema";
 import { getProfile, getStoredProfile, setProfile } from "@/lib/memory/profile";
 import { normalizeTitle } from "@/lib/triage/store";
+import { loadSettings } from "@/lib/planner/context";
+import { addDays, localDate, weekday, zonedToUtc } from "@/lib/planner/slots";
 import { getSeries, materializeWizardSeries, setSeries, type Series } from "./weekly";
 
+// Used by tests and the calendar page via this entry point.
 export { materializeWizardSeries };
 
 export const STEPS = ["essentials", "meals-sleep", "tasks", "obligations", "goals"] as const;
@@ -39,8 +42,12 @@ const GOAL_KINDS: GoalKind[] = ["personal", "necessity", "homework", "gym", "oth
 function ensureRow(db: Db, userId: string): void {
   db.prepare("INSERT OR IGNORE INTO wizard_progress(user_id) VALUES(?)").run(userId);
 }
-const replaceEvents = (db: Db, userId: string, kind: "event" | "obligation", evs: Ev[]) => {
-  db.prepare("DELETE FROM events WHERE user_id = ? AND source = 'wizard' AND kind = ?").run(userId, kind);
+const replaceEvents = (db: Db, userId: string, kind: "event" | "obligation", evs: Ev[], now?: Date) => {
+  // Series instances from past weeks stay (history); one-offs (raw NULL) and this week onward are replaced.
+  // Without `now` everything is replaced.
+  const tz = loadSettings(db, userId).tz, today = localDate((now ?? new Date()).getTime(), tz);
+  const cutoff = now ? new Date(zonedToUtc(addDays(today, -((weekday(today) + 6) % 7)), "00:00", tz)).toISOString() : "";
+  db.prepare(`DELETE FROM events WHERE user_id = ? AND source = 'wizard' AND kind = ? AND (raw IS NULL OR "start" >= ?)`).run(userId, kind, cutoff);
   const ins = db.prepare(`INSERT INTO events(id,user_id,source,external_id,title,"start","end",kind) VALUES(?,?,'wizard',?,?,?,?,?)`);
   const mine: Series[] = [];
   for (const e of evs) {
@@ -52,7 +59,7 @@ const replaceEvents = (db: Db, userId: string, kind: "event" | "obligation", evs
 };
 
 /** Validates fully, then returns the writer: nothing is saved when the input is invalid. */
-function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
+function plan(step: Step, payload: unknown): (db: Db, userId: string, now?: Date) => void {
   const p = isObj(payload) ? payload : bad("payload must be an object");
   if (step === "essentials") {
     const rules = list(p.rules, "rules").map((r, i) => {
@@ -63,11 +70,11 @@ function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
       return { kind: o.kind as string, value: o.kind === "title" ? normalizeTitle(value) : value, calendarId, essential: o.essential ? 1 : 0 };
     });
     const evs = events(p.events, "events");
-    return (db, uid) => {
+    return (db, uid, now) => {
       db.prepare("DELETE FROM essential_rules WHERE user_id = ?").run(uid);
       const ins = db.prepare("INSERT INTO essential_rules(id,user_id,calendar_id,match_kind,match_value,essential) VALUES(?,?,?,?,?,?)");
       for (const r of rules) ins.run(randomUUID(), uid, r.calendarId, r.kind, r.value, r.essential);
-      replaceEvents(db, uid, "event", evs);
+      replaceEvents(db, uid, "event", evs, now);
     };
   }
   if (step === "meals-sleep") {
@@ -107,7 +114,7 @@ function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
   }
   if (step === "obligations") {
     const evs = events(p.events, "events");
-    return (db, uid) => replaceEvents(db, uid, "obligation", evs);
+    return (db, uid, now) => replaceEvents(db, uid, "obligation", evs, now);
   }
   const goals = list(p.goals, "goals", 50).map((g, i) => {
     const o = isObj(g) ? g : bad(`goals[${i}]`);
@@ -136,7 +143,7 @@ export function saveStep(db: Db, userId: string, step: Step, payload: unknown, n
   if (!n) bad("unknown step");
   const write = plan(step, payload);
   db.transaction(() => {
-    write(db, userId);
+    write(db, userId, now);
     if (now && (step === "essentials" || step === "obligations")) materializeWizardSeries(db, userId, now);
     ensureRow(db, userId);
     const r = db.prepare("SELECT current_step, steps_done FROM wizard_progress WHERE user_id = ?").get(userId) as { current_step: number; steps_done: string };
