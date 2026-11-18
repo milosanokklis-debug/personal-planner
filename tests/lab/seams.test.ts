@@ -11,7 +11,7 @@ import { childEnv, spawnClaude } from "@/lib/agent/cli";
 import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { addUser } from "../fixtures/judgment/week";
+import { addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 const h = vi.hoisted(() => ({ write: vi.fn() }));
 vi.mock("@/lib/integrations", () => ({
@@ -46,6 +46,7 @@ function setup() {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, U);
+  seedWizardDone(db, U);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), U, "America/New_York", "{}");
   upsertSourceTodo(db, U, { source: "canvas", sourceRef: "cv-p", title: "Paper", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 120, area: "school" });
   return db;
@@ -142,8 +143,8 @@ describe("AC-1.5 placement config", () => {
     // Module does not exist yet: a missing module becomes an assertion failure on the undefined export, not a crash.
     const m = (await import("@/lib/planner/place/config" as string).catch(() => ({}))) as Loose;
     expect(m.DEFAULT_PLACEMENT_CONFIG).toMatchObject({
-      travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMax: 90, mergedMaxMin: 180,
-      maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 45,
+      travelMin: 15, floorMin: 60, weeklyMin: 120, chunkMax: 90, mergedMaxMin: 180,
+      freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 45,
     });
   });
 });

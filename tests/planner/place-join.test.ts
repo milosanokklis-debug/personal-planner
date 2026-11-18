@@ -16,6 +16,8 @@ function mk(days: number, over: Partial<PlaceInput> = {}, start = "2026-03-02"):
     profile: { bestHours: { start: "09:00", end: "12:00" }, freeFloorMin: 60 },
     priorityRank: {}, estimateRatios: {}, bufferMin: 10,
     config: placementConfig({ blockTitleItems: 0 }),
+    // Task work only lands in task blocks: one all-day block of kind "task" (cap 180) on every day.
+    taskBlocks: [{ kind: "task", days: [0, 1, 2, 3, 4, 5, 6], startMin: 0, endMin: 1440, maxBlockMin: 180 }],
     ...over,
   };
 }

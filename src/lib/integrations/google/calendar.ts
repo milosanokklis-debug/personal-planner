@@ -28,6 +28,10 @@ type GEvent = {
   location?: string;
   start?: GTime;
   end?: GTime;
+  eventType?: string;
+  transparency?: string;
+  organizer?: { self?: boolean };
+  attendees?: { self?: boolean; responseStatus?: string }[];
 };
 type Page<T> = { items?: T[]; nextPageToken?: string; nextSyncToken?: string };
 
@@ -145,7 +149,11 @@ export async function syncCalendars(
               location: e.location ?? null,
               description: e.description ?? null,
               calendarId: cal.id,
-              raw: JSON.stringify({ htmlLink: e.htmlLink ?? null }),
+              raw: JSON.stringify({
+                htmlLink: e.htmlLink ?? null, ...(e.status && e.status !== "confirmed" ? { status: e.status } : {}), eventType: e.eventType, transparency: e.transparency,
+                organizer: e.organizer && { self: !!e.organizer.self },
+                attendees: e.attendees?.filter((a) => a.self).map((a) => ({ self: true, responseStatus: a.responseStatus })),
+              }),
             })
           ]++;
         }

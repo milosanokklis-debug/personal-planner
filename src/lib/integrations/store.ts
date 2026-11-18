@@ -97,7 +97,7 @@ export function removeEvent(db: Db, userId: string, source: string, externalId: 
 export function removeMissing(db: Db, userId: string, source: string, prefix: string, keepIds: string[]): number {
   return db
     .prepare(
-      `DELETE FROM events WHERE user_id = ? AND source = ? AND substr(external_id, 1, length(?)) = ?
+      `DELETE FROM events WHERE user_id = ? AND source = ? AND source != 'wizard' AND substr(external_id, 1, length(?)) = ?
        AND external_id NOT IN (SELECT value FROM json_each(?))`,
     )
     .run(userId, source, prefix, prefix, JSON.stringify(keepIds)).changes;

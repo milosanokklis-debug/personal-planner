@@ -9,7 +9,7 @@ import { place } from "@/lib/planner/place";
 import type { PlaceInput, PlaceResult, Routine } from "@/lib/planner/place";
 import { addDays, zonedToUtc } from "@/lib/planner/slots";
 import { upsertTriage } from "@/lib/triage/store";
-import { addAccount, addEvent, addUser } from "../fixtures/judgment/week";
+import { addAccount, addEvent, addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 const h = vi.hoisted(() => ({ ext: vi.fn(), rev: vi.fn() }));
 vi.mock("@/lib/agent/extractor", async (orig) => ({
@@ -39,6 +39,7 @@ function setup() {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   addAccount(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, TZ, "{}");
   storeDefaultRoutines(db, A);

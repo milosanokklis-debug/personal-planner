@@ -39,6 +39,8 @@ const WATCHED: [string, string, string][] = [
   ["user_profile", "data", "user_id"],
   ["priorities", "id, area, weight, rank", "id"],
   ["task_log", "id, kind, estimate_min, actual_min", "id"],
+  ["wizard_progress", "steps_done, status", "user_id"],
+  ["essential_rules", "id, calendar_id, match_kind, match_value, essential", "id"],
 ];
 /** Triage answers and rules (kept is derived by the planner and left out on purpose). They change the plan only on some dates. */
 const TRIAGE: [string, string, string][] = [

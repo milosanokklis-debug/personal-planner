@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { place, validate } from "@/lib/planner/place";
-import type { PlaceInput, PlacedBlock } from "@/lib/planner/place";
+import { place } from "@/lib/planner/place";
+import type { PlaceInput } from "@/lib/planner/place";
 import { addDays, zonedToUtc } from "@/lib/planner/slots";
 
 // Calendar merge finish: F4 night bound is not free time. Pure placement, no model, no network.
@@ -19,20 +19,15 @@ const mk = (over: Partial<PlaceInput> = {}): PlaceInput => ({
   night: { start: "23:00", end: "07:00" },
   ...over,
 });
-// Day is busy 07:00-22:30; only 30 min of waking time is left, below the 60 min floor. The 8 h night is not free time.
-const busyDay = () => mk({ fixed: [{ ref: "f", title: "All day class", start: L(D, "07:00"), end: L(D, "22:30") }] });
 
-describe("finish: F4 night bound and free-time accounting", () => {
-  it("F4 no free block is placed inside the night bound", () => {
-    const r = place(mk());
-    const night = (b: PlacedBlock) => ms(b.start) < ms(L(D, "07:00")) || ms(b.end) > ms(L(D, "23:00"));
-    expect(r.blocks.filter((b) => b.category === "free" && night(b))).toEqual([]);
+describe("finish: F4 night bound", () => {
+  it("F4 nothing is placed inside the night bound, even with an all-day task block", () => {
+    const r = place(mk({
+      tasks: [{ ref: "t", title: "Essay", deadline: L(D, "23:59"), estimateMin: 600, priority: 3 }],
+      taskBlocks: [{ kind: "task", days: [0, 1, 2, 3, 4, 5, 6], startMin: 0, endMin: 1440 }],
+    }));
+    expect(r.blocks.length).toBeGreaterThan(0);
+    expect(r.blocks.filter((b) => ms(b.start) < ms(L(D, "07:00")) || ms(b.end) > ms(L(D, "23:00")))).toEqual([]);
   });
 
-  it("F4 a day with only 30 waking minutes free warns below-free-floor (the night is not counted)", () => {
-    const input = busyDay();
-    const r = place(input);
-    expect(r.warnings.map((w) => w.code)).toContain("below-free-floor");
-    expect(validate(r, input).filter((v) => v.code === "below-free-floor")).toHaveLength(1);
-  });
 });

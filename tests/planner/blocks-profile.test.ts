@@ -11,7 +11,7 @@ import { place } from "@/lib/planner/place";
 import type { PlaceResult } from "@/lib/planner/place";
 import { zonedToUtc } from "@/lib/planner/slots";
 import { storeDefaultRoutines } from "../fixtures/judgment/routines";
-import { addAccount, addUser } from "../fixtures/judgment/week";
+import { addAccount, addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 // Red tests (step 4): profile feed, long-term goals as Projects, blockKey on every block.
 vi.mock("@/lib/integrations", () => ({ runSync: async () => ({ status: "skipped" }), writePlannedSessions: async () => ({ errors: [] }) }));
@@ -32,6 +32,7 @@ function setup() {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   addAccount(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, TZ, "{}");
   return db;

@@ -10,7 +10,7 @@ import { localDate } from "@/lib/planner/slots";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { createQuestion, answerQuestion } from "@/lib/triage/questions";
 import { addRule, getTriage, markAnswered } from "@/lib/triage/store";
-import { EXTRACTION, addEmail, addUser, seedWeek } from "../fixtures/judgment/week";
+import { EXTRACTION, addEmail, addUser, seedWeek, seedWizardDone } from "../fixtures/judgment/week";
 
 // Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
@@ -69,6 +69,7 @@ function setup(tz = NY): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, tz, "{}");
   return db;
 }
@@ -167,7 +168,7 @@ describe("AC-5.2 failures degrade to warnings", () => {
     const r = await run(db);
     expect(r.status).toBe("ok");
     expect(r.summary.warnings?.join(" ")).toMatch(/review/i);
-    expect(sessions(db).length).toBeGreaterThan(5);
+    expect(sessions(db).filter((x) => x.category === "free")).toEqual([]); // no routines or to-dos stored: nothing to place, gaps stay empty
     expect(h.write).toHaveBeenCalledTimes(1);
   });
 });
@@ -175,6 +176,7 @@ describe("AC-5.2 failures degrade to warnings", () => {
 describe("AC-5.3 answered question re-places only its dates", () => {
   it("AC-5.3 Skip all like this on 'Office hours': rule applied, event hidden, other days keep ids and times", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A); // routines fill the affected day now that gaps stay empty
     seedWeek(db, A);
     expect((await run(db)).status).toBe("ok");
     const before = sessions(db);

@@ -7,7 +7,7 @@ import { localDate } from "@/lib/planner/slots";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { answerQuestion } from "@/lib/triage/questions";
 import { upsertTriage } from "@/lib/triage/store";
-import { addAccount, addEvent, addUser } from "../fixtures/judgment/week";
+import { addAccount, addEvent, addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 // Red tests for three defects in the planner run (D1 split-task double count, D2 re-opened overflow questions,
 // D3 weekly copy surviving a blocked run). Extractor, reviewer and Google writer are fakes; placement is real.
@@ -56,6 +56,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, NY, "{}");
   return db;
 }

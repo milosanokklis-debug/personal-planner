@@ -7,7 +7,7 @@ import { runPlanner } from "@/lib/planner";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 import { buildPlanFrame } from "@/lib/planner/inputs";
 import { upsertTriage } from "@/lib/triage/store";
-import { addAccount, addEvent, addUser } from "../fixtures/judgment/week";
+import { addAccount, addEvent, addUser, seedTaskBlocks, seedWizardDone } from "../fixtures/judgment/week";
 
 // Calendar merge, no default routines: a routine is placed only when the user stored it (setProfile / set_routine).
 // Defaults from DEFAULT_PROFILE never create sleep, meal, shower or workout blocks. The night bound stays a bound.
@@ -47,6 +47,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   addAccount(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, TZ, "{}");
   const ev = addEvent(db, A, { key: "meet", title: "Team meeting", start: "2026-02-03T15:00:00Z", end: "2026-02-03T16:00:00Z" });
@@ -75,6 +76,7 @@ describe("calendar merge: no default routines", () => {
   it("AC-4.1 new user with no stored routines, one event and one goal: no sleep, meal, shower or workout block or routine", async () => {
     const db = setup();
     goal(db, "personal", "Write report", { deadline: "2026-02-06T22:00:00.000Z", duration: 60 });
+    seedTaskBlocks(db, A, ["personal"]); // the goal is task work, so it needs a task block of its kind
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     const s = sessions(db);
     expect(s.length, "the goal is planned").toBeGreaterThan(0);
@@ -109,6 +111,7 @@ describe("calendar merge: no default routines", () => {
       },
     });
     goal(db, "personal", "Write report", { deadline: "2026-02-06T22:00:00.000Z", duration: 60 });
+    seedTaskBlocks(db, A, ["personal"]); // the goal is task work, so it needs a task block of its kind
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     const refs = frameRoutines(db).map((r) => r.ref);
     expect(refs).toEqual(expect.arrayContaining(["routine:lunch", "routine:shower", "routine:workout"]));

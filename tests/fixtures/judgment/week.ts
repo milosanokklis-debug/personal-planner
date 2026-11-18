@@ -110,3 +110,15 @@ export const EMAIL_TASKS: Task[] = [
 ];
 /** Task for the email about a Canvas assignment; sender is a human TA (not automated noise). */
 export const CANVAS_DUP_TASK: Task = emailTask("em-canvasdup", "ENGL 201 Essay 2", "2026-02-06T23:59:00Z", 2);
+
+/** A user who finished the setup wizard: the planner plans everything (no wizard_progress row = only essentials), with one all-day task block. */
+export function seedWizardDone(db: Db, userId: string): void {
+  db.prepare("INSERT OR REPLACE INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(userId);
+  seedTaskBlocks(db, userId);
+}
+
+/** Task blocks from the wizard's tasks step: one all-day block per kind on every day (task work only lands in them). A to-do with no kind uses the only kind. */
+export function seedTaskBlocks(db: Db, userId: string, kinds: string[] = ["school"]): void {
+  const ins = db.prepare("INSERT OR REPLACE INTO task_blocks(id,user_id,kind,label,days,start_min,end_min,max_block_min,sources) VALUES(?,?,?,?,?,?,?,?,?)");
+  for (const kind of kinds) ins.run(`tb-${userId}-${kind}`, userId, kind, kind, "[0,1,2,3,4,5,6]", 0, 1440, 90, "[]");
+}

@@ -28,6 +28,21 @@ export function AssistantLauncher() {
   const btnRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
+  const [behindSheet, setBehindSheet] = React.useState(false);
+
+  // The setup wizard's mobile bottom sheet sets data-wizard-sheet on <html>; keep this button out of the tab order behind it.
+  React.useEffect(() => {
+    // jsdom has no matchMedia; without it we cannot tell mobile, so treat as not behind the sheet.
+    if (typeof window.matchMedia !== "function") return;
+    const el = document.documentElement;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setBehindSheet(el.dataset.wizardSheet === "open" && mq.matches);
+    sync();
+    const mo = new MutationObserver(sync);
+    mo.observe(el, { attributes: true, attributeFilter: ["data-wizard-sheet"] });
+    mq.addEventListener("change", sync);
+    return () => { mo.disconnect(); mq.removeEventListener("change", sync); };
+  }, []);
 
   React.useEffect(() => {
     if (!open) return;
@@ -110,6 +125,7 @@ export function AssistantLauncher() {
         aria-label="Open assistant"
         aria-haspopup="dialog"
         aria-expanded={open}
+        inert={behindSheet}
         onClick={() => setOpen(true)}
         className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-12 rounded-full shadow-lg outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas motion-safe:active:scale-95 pointer-coarse:h-11 pointer-coarse:w-11"
       >

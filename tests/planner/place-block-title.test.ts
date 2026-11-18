@@ -15,11 +15,13 @@ function mk(over: Partial<PlaceInput> = {}, start = "2026-03-02"): PlaceInput {
     frozen: [], fixed: [], soft: [], routines: [], tasks: [], projects: [], periods: [],
     profile: { bestHours: { start: "09:00", end: "12:00" }, freeFloorMin: 60 },
     priorityRank: {}, estimateRatios: {}, bufferMin: 10,
+    // Task work only lands in task blocks: one all-day block per kind on every day (cap 180).
+    taskBlocks: ["homework", "job"].map((kind) => ({ kind, days: [0, 1, 2, 3, 4, 5, 6], startMin: 0, endMin: 1440, maxBlockMin: 180 })),
     ...over,
   };
 }
 const task = (o: Partial<PlaceTask> & { ref: string }): PlaceTask => ({ title: o.ref, deadline: L("2026-03-06", "17:00"), estimateMin: 60, priority: 3, ...o });
-const school = (ref: string, estimateMin: number, o: Partial<PlaceTask> = {}) => task({ ref, estimateMin, area: "school", ...o });
+const school = (ref: string, estimateMin: number, o: Partial<PlaceTask> = {}) => task({ ref, estimateMin, area: "school", kind: "homework", ...o });
 const taskBlocks = (r: PlaceResult) => r.blocks.filter((b) => b.category === "task");
 
 describe("blockTitle", () => {

@@ -38,6 +38,9 @@ export type PlaceProject = { ref: string; title: string; deadline?: string; week
 
 export type PlaceProfile = { bestHours: { start: string; end: string }; freeFloorMin?: number };
 
+/** A weekly time window for one kind of task work (days: 0 = Sunday .. 6 = Saturday; minutes from local midnight). */
+export type TaskBlock = { kind: string; days: number[]; startMin: number; endMin: number; maxBlockMin?: number };
+
 export type PlaceInput = {
   window: { start: string; end: string };
   tz?: string;
@@ -55,6 +58,10 @@ export type PlaceInput = {
   bufferMin: number;
   /** Night bound (local "HH:MM"; start > end wraps midnight). Nothing is placed in it, and no sleep block is made for it. Set only when no sleep routine is stored. */
   night?: { start: string; end: string };
+  /** Where task work may go; without any, no task work is placed. */
+  taskBlocks?: TaskBlock[];
+  /** Weekly free-time goal in minutes; defaults to 7 x the profile floor. */
+  freeGoalMin?: number;
   /** Tunable placement numbers; defaults apply when absent. */
   config?: PlacementConfig;
 };
@@ -76,7 +83,7 @@ export type PlacedBlock = {
 
 export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };
 export type AtRisk = { ref: string; deadline: string };
-export type Cut = { stage: "free" | "project" | "routine"; ref?: string; minutes: number };
+export type Cut = { stage: "project" | "routine"; ref?: string; minutes: number };
 
 export type PlaceResult = {
   blocks: PlacedBlock[];
@@ -86,7 +93,7 @@ export type PlaceResult = {
   softNeedsAnswer: string[];
 };
 
-export type ViolationCode = "overlap" | "task-past-deadline" | "routine-missing" | "no-free-after-task" | "below-free-floor";
+export type ViolationCode = "overlap" | "task-past-deadline" | "routine-missing";
 export type ViolationSeverity = "error" | "warning";
 export type Violation = {
   code: ViolationCode;

@@ -7,7 +7,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { MIGRATIONS_DIR, migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { addUser } from "../fixtures/judgment/week";
+import { addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 // Red tests (step 2): merged blocks persist items + block_key, link every to-do, replan credits frozen items.
 const h = vi.hoisted(() => ({ ext: vi.fn(), rev: vi.fn(), write: vi.fn() }));
@@ -44,9 +44,10 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-p", title: "Paper", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 60, area: "school" });
-  upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-q", title: "Quiz prep", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 45, area: "school" });
+  upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-q", title: "Quiz prep", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 30, area: "school" });
   return db;
 }
 const ctx = (db: Db, now = NOW) => ({ runId: randomUUID(), trigger: "manual" as const, now, db });
@@ -120,9 +121,9 @@ describe("AC-2.3 frozen merged block", () => {
     expect(after.find((s) => s.id === block.id), "frozen block kept").toBeDefined();
     const taskMin = after.filter((s) => s.category === "task" && ms(s.end) > inside.getTime()).reduce((s, x) => s + mins(x), 0);
     expect(taskMin).toBe(mins(block) + (after.filter((s) => s.category === "task" && s.id !== block.id && ms(s.end) > inside.getTime()).reduce((s, x) => s + mins(x), 0)));
-    // Paper (60) + Quiz prep (45) credited from the frozen block: nothing more than the remainder is placed
+    // Paper (60) + Quiz prep (30) credited from the frozen block: nothing more than the remainder is placed
     const placedFor = (ref: string) => after.filter((s) => s.category === "task").flatMap(items).filter((i) => i.ref === ref).reduce((s, i) => s + i.minutes, 0);
-    for (const t of todoIds(db).filter((x) => x.title !== "Unrelated")) expect(placedFor(t.id)).toBe(t.title === "Paper" ? 60 : 45);
+    for (const t of todoIds(db).filter((x) => x.title !== "Unrelated")) expect(placedFor(t.id)).toBe(t.title === "Paper" ? 60 : 30);
     const tasks = sessions(db).filter((s) => s.category === "task");
     for (const a of tasks) for (const b of tasks) if (String(a.id) < String(b.id)) expect(overlap(a, b), `${a.title} vs ${b.title}`).toBe(false);
     expect(sessions(db).map((s) => s.id).filter((id) => before.includes(id)).length).toBeGreaterThan(0);

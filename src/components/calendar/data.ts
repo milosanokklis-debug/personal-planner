@@ -1,13 +1,16 @@
 import type { Db } from "@/lib/db";
 import type { SlottedItem } from "@/components/calendar/format";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
+import { resolveClass } from "@/lib/triage/class-like";
+import { ruleClass } from "@/lib/triage";
+import { wizardRuleMap } from "@/lib/wizard/rules";
 import { eventLink } from "@/lib/planner/links";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string; category?: string | null };
 type EventRow = Row & {
   kind: string | null; source: string; calendar_id: string | null; calendar_name: string | null;
-  location: string | null; raw: string | null;
-  triage_class: string | null; triage_reason: string | null; kept: number | null;
+  location: string | null; raw: string | null; external_id: string; cal_included: number | null;
+  triage_class: string | null; answered: number | null; triage_reason: string | null; kept: number | null;
 };
 
 export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO: string, layer: CalLayer = "plan"): SlottedItem[] {
@@ -16,8 +19,8 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   );
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name,
-              t.class AS triage_class, t.reason AS triage_reason, t.kept AS kept
+      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.external_id, e.calendar_id, e.location, e.raw, c.name AS calendar_name, c.included AS cal_included,
+              t.class AS triage_class, t.answered AS answered, t.reason AS triage_reason, t.kept AS kept
        FROM events e LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
        LEFT JOIN event_triage t ON t.event_id = e.id AND t.user_id = e.user_id
        WHERE e.user_id = ? AND e."start" < ? AND e."end" > ? ORDER BY e."start", e.id`,
@@ -28,10 +31,15 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
     .all(userId, toISO, fromISO) as (Row & { locked: number | null; source: string | null })[];
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
+  const picks = wizardRuleMap(db, userId, events);
+  const rules = ruleClass(db, userId, events);
   for (const r of events) {
-    const triageClass = r.triage_class ?? "ask";
+    const eff = resolveClass({ ...r, cls: r.source === "wizard" ? "essential" : r.triage_class }, picks, rules); // user-made wizard events are fixed, as the planner treats them
+    if (layer === "plan" && (eff === "hidden" || r.cal_included === 0)) continue;
+    const triageClass = eff === "hidden" ? "noise" : eff ?? "ask";
     const kept = !!r.kept;
-    if (layer === "plan" && (triageClass === "noise" || (triageClass === "optional" && !kept))) continue;
+    // Only a stored triage row drops an event: an untriaged pick or rule keeps it on the calendar as non-essential.
+    if (layer === "plan" && r.triage_class && (triageClass === "noise" || (triageClass === "optional" && !kept))) continue;
     const cal = r.calendar_id ? { id: r.calendar_id, name: r.calendar_name ?? r.calendar_id } : null;
     const key = cal && r.source.startsWith("google") ? JSON.stringify([r.title, r.start, r.end, !!r.all_day]) : null;
     const seen = key && cal ? merged.get(key)?.find((i) => !i.calendars!.some((c) => c.id === cal.id)) : undefined;

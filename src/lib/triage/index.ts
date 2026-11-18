@@ -3,13 +3,15 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
+import { isClassLike } from "@/lib/triage/class-like";
 import { loadUserEvents, seriesEvents, setEventClass, type UserEvent } from "@/lib/triage/actions";
 import { upsertNote } from "@/lib/planner/notes";
+import { wizardRuleMap } from "@/lib/wizard/rules";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
 
 export type EventRow = {
   id: string; title: string | null; start: string; end: string; location: string | null;
-  calendar_id: string | null; kind: string; source: string; raw: string | null; description: string | null;
+  calendar_id: string | null; kind: string; source: string; external_id: string; raw: string | null; description: string | null;
 };
 export type ExtractorContext = {
   events: EventRow[]; emails: Record<string, unknown>[]; assignments: EventRow[];
@@ -41,7 +43,7 @@ function hashOf(e: EventRow): string {
 }
 
 const userEvents = (db: Db, userId: string) =>
-  db.prepare(`SELECT * FROM events WHERE user_id=? AND kind != 'assignment' ORDER BY "start", id`).all(userId) as EventRow[];
+  db.prepare(`SELECT * FROM events WHERE user_id=? AND kind != 'assignment' AND source != 'wizard' ORDER BY "start", id`).all(userId) as EventRow[];
 
 /** Events new or materially changed since the last triage (D4), capped at maxEvents. */
 export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: number; now?: string } = {}): EventRow[] {
@@ -58,7 +60,7 @@ export function selectForExtraction(db: Db, userId: string, opts: { maxEvents?: 
   return out.slice(0, opts.maxEvents ?? MAX_EVENTS);
 }
 
-function ruleClass(db: Db, userId: string, events: EventRow[]): Map<string, Cls> {
+export function ruleClass(db: Db, userId: string, events: Pick<EventRow, "id" | "title" | "calendar_id">[]): Map<string, Cls> {
   const rules = listRules(db, userId).filter((r) => r.calendarId || r.titleNorm);
   const m = new Map<string, Cls>();
   for (const e of events) {
@@ -70,6 +72,16 @@ function ruleClass(db: Db, userId: string, events: EventRow[]): Map<string, Cls>
 }
 const writeRule = (db: Db, userId: string, e: EventRow, cls: Cls) =>
   upsertTriage(db, userId, { eventId: e.id, class: cls, reason: "matches a triage rule", confidence: 1, contentHash: hashOf(e) });
+
+/** True when the user answered this event and it has not materially changed since (a legacy hash without ":" counts as unchanged). */
+function answerStands(db: Db, userId: string, e: EventRow): boolean {
+  const t = getTriage(db, userId, e.id);
+  return !!t?.answered && (!t.content_hash.includes(":") || t.content_hash.split(":")[1] === hashOf(e).split(":")[1]);
+}
+const writePick = (db: Db, userId: string, e: EventRow, essential: boolean) => {
+  if (answerStands(db, userId, e)) return;
+  upsertTriage(db, userId, { eventId: e.id, class: essential ? "essential" : "optional", reason: "your pick in setup", confidence: 1, contentHash: hashOf(e) });
+};
 
 /** Applies triage rules first: writes event_triage for matches, returns the rest for the LLM. */
 export function applyRules(db: Db, userId: string, events: EventRow[]): { matched: EventRow[]; remaining: EventRow[] } {
@@ -93,9 +105,11 @@ function inheritSeries(db: Db, userId: string, e: EventRow, all: UserEvent[]): b
 export function applyExtraction(db: Db, userId: string, output: Extraction, events: EventRow[], now: Date = new Date()): void {
   const byId = new Map(events.map((e) => [e.id, e]));
   let all: UserEvent[] | undefined;
+  const picks = wizardRuleMap(db, userId, events);
   for (const o of output.events) {
     const e = byId.get(o.event_id);
     if (!e) continue;
+    if (picks.has(e.id)) { writePick(db, userId, e, picks.get(e.id)!); continue; } // the user's own pick beats the model
     const doubtful = o.class === "ask" || (o.class === "essential" && (o.confidence < CONFIDENCE_FLOOR || e.source === "email"));
     // Only a doubtful (assumed) event takes its series' answer; a confident one stands.
     if (doubtful && inheritSeries(db, userId, e, (all ??= loadUserEvents(db, userId)))) continue;
@@ -115,16 +129,19 @@ function jobOrg(profile: Record<string, unknown>): string | null {
 /** Rule-based classification when the extractor failed (D6). */
 export function fallbackClassify(db: Db, userId: string, events: EventRow[], now: Date = new Date()): void {
   const hits = ruleClass(db, userId, events);
+  const picks = wizardRuleMap(db, userId, events);
   const org = jobOrg(getProfile(db, userId));
   const seen = new Set<string>();
   let all: UserEvent[] | undefined;
   const writes: (() => void)[] = [];
   const sorted = [...events].sort((a, b) => (a.id < b.id ? -1 : 1));
   for (const e of sorted) {
-    if (hits.has(e.id)) { writes.push(() => writeRule(db, userId, e, hits.get(e.id)!)); continue; }
-    const r = parseRaw(e);
     const title = normalizeTitle(e.title ?? "");
     const key = `${title}|${e.start}|${e.end}`;
+    if (picks.has(e.id)) { writes.push(() => writePick(db, userId, e, picks.get(e.id)!)); seen.add(key); continue; }
+    if (answerStands(db, userId, e)) { seen.add(key); continue; } // an answer is never overwritten by a guess
+    if (hits.has(e.id)) { writes.push(() => writeRule(db, userId, e, hits.get(e.id)!)); continue; }
+    const r = parseRaw(e);
     const dup = seen.has(key);
     seen.add(key);
     const theirs = r.organizer?.self === false;
@@ -134,6 +151,7 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
     if (r.status === "cancelled") pick("noise", "cancelled", 0.8);
     else if (myResponse(r) === "declined") pick("noise", "you declined", 0.8);
     else if (dup) pick("noise", "duplicate of an event on another calendar", 0.8);
+    else if (isClassLike(e)) pick("essential", "class, lecture or lab", 0.7);
     else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) pick("noise", "someone else's out-of-office or hold", 0.8);
     else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) pick("essential", "matches your job (profile) shift", 0.7);
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) pick("essential", "class, work or exam", 0.7);

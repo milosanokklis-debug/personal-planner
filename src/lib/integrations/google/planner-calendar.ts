@@ -20,7 +20,7 @@ export type WriteResult = {
 };
 
 // The single push rule (assistant rows and anything the user touched go to Google). Use it as SQL via PUSH_SQL.
-export const PUSH_SQL = `(category IS NULL OR category IN ('task','project') OR source = 'user')`;
+export const PUSH_SQL = `(source != 'wizard' AND (category IS NULL OR category IN ('task','project') OR source = 'user'))`;
 
 const API = "https://www.googleapis.com/calendar/v3";
 type GEvent = {

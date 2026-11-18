@@ -1,13 +1,19 @@
 import type { Db } from "@/lib/db";
 import { DEFAULT_PROFILE, getProfile, getStoredProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { estimateRatios } from "@/lib/triage";
+import { estimateRatios, ruleClass } from "@/lib/triage";
+import { wizardScope } from "@/lib/wizard/gate";
+import { scanFeeds } from "@/lib/wizard/feeds";
+import { materializeWizardSeries } from "@/lib/wizard/weekly";
+import { wizardRuleMap } from "@/lib/wizard/rules";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
 import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
 import { DEFAULT_PLACEMENT_CONFIG, placementConfig, type PlacementConfig } from "./place/config";
 import { localDate, zonedToUtc } from "./slots";
 import { settledAnswer } from "@/lib/triage/questions";
+import { isClassLike, resolveClass } from "@/lib/triage/class-like";
+import { normalizeTitle } from "@/lib/triage/store";
 import { isAnchorKind } from "./weekly";
 import { getWizardGoalIds } from "@/lib/profile";
 
@@ -61,7 +67,7 @@ type GoalRow = {
   id: string; kind: string; title: string; duration_min: number | null; frequency: string | null;
   preferred_times: string | null; deadline: string | null; priority: number;
 };
-type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string; kept: number };
+type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string | null; kept: number; kind: string; answered: number | null; calendar_id: string | null; source: string; external_id: string };
 
 const mine = (raw: string | null): boolean => {
   try {
@@ -109,22 +115,24 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const profile = getProfile(db, userId);
   const priorities = listPriorities(db, userId);
   const periods = loadPeriods(db, userId).map((p) => ({ ...p, start: p.start.slice(0, 10), end: p.end.slice(0, 10) }));
-  const goals = db
+  // The setup wizard decides what may be planned: only the parts of steps already done (everything once completed).
+  const scope = wizardScope(db, userId);
+  const goals = scope.goals ? db
     .prepare(`SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority FROM goals WHERE user_id = ? AND active = 1 ORDER BY created_at, id`)
-    .all(userId) as GoalRow[];
+    .all(userId) as GoalRow[] : [];
 
   // Routines (D7): only what the user stored (sleep, meals, shower, workout) plus workouts from gym/personal goals.
   const st = getStoredProfile(db, userId);
   const stRoutines = (st.routines ?? {}) as Record<string, unknown>;
-  const hasSleep = Boolean(st.sleep);
+  const hasSleep = scope.mealsSleep && Boolean(st.sleep);
   const routines: Routine[] = [];
   if (hasSleep) {
     routines.push({ ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) });
   }
   for (const k of ["breakfast", "lunch", "dinner"] as const) {
-    if (k in stRoutines) routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
+    if (scope.mealsSleep && k in stRoutines) routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
   }
-  if ("shower" in stRoutines) {
+  if (scope.goals && "shower" in stRoutines) {
     const sh = profile.routines.shower;
     routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
   }
@@ -169,20 +177,21 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
   }
 
-  if ("workout" in stRoutines && !goals.some((g) => g.kind === "gym")) {
+  if (scope.goals && "workout" in stRoutines && !goals.some((g) => g.kind === "gym")) {
     const wo = profile.routines.workout;
     routines.push({ ref: "routine:workout", kind: "workout", title: "Workout", windowStart: wo.start, windowEnd: wo.end, minMin: wo.minMin, targetMin: wo.minMin, perWeek: wo.perWeek ?? 3 });
   }
 
   // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
-  const todos = db
+  if (scope.tasks) try { scanFeeds(db, userId); } catch { /* feed scan must not block planning */ } // tags to-dos the extractor just created
+  const todos = !scope.tasks ? [] : db
     .prepare(
-      `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, priority FROM todos
+      `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, block_kind, priority FROM todos
        WHERE user_id = ? AND done_at IS NULL AND (estimate_min IS NULL OR estimate_min > 0)
          AND NOT EXISTS (SELECT 1 FROM todos c WHERE c.user_id = todos.user_id AND c.carried_from = todos.id)
        ORDER BY created_at, id`,
     )
-    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number | null; area: string | null; priority: number | null }[];
+    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number | null; area: string | null; block_kind: string | null; priority: number | null }[];
   const todoIds = new Set<string>();
   const lastDay = localDate(windowEnd - 1, tz);
   for (const t of todos) {
@@ -199,29 +208,45 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
     tasks.push({
       ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min ?? pc.defaultEstimateMin, priority,
-      area: t.area ?? undefined, kind: t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
+      area: t.area ?? undefined, kind: t.block_kind ?? t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
     });
     todoIds.add(t.id);
   }
 
-  // Calendar events by triage class (D2): essential -> fixed, kept optional, ask and untriaged (tentative) -> soft.
+  materializeWizardSeries(db, userId, now, { fromMs: windowStart, toMs: windowEnd });
+  // Calendar events by triage class (D2): essential (incl. ask and class-like) -> fixed, kept optional and untriaged (tentative) -> soft.
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, t.class AS cls, t.kept FROM events e
+      `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, e.kind, e.calendar_id, e.source, e.external_id, t.answered,
+         CASE WHEN e.source = 'wizard' THEN 'essential' ELSE t.class END AS cls, t.kept FROM events e
+       LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
        LEFT JOIN event_triage t ON t.user_id = e.user_id AND t.event_id = e.id
-       WHERE e.user_id = ? AND e.all_day = 0 AND e.kind != 'assignment' AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
+       WHERE e.user_id = ? AND (c.id IS NULL OR c.included = 1) AND e.all_day = 0 AND e.kind != 'assignment' AND (? OR NOT (e.source = 'wizard' AND e.kind = 'obligation')) AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
     )
-    .all(userId, startIso, endIso) as EventRow[];
+    .all(userId, scope.obligations ? 1 : 0, startIso, endIso) as EventRow[];
+  const picks = wizardRuleMap(db, userId, events);
+  const rules = ruleClass(db, userId, events);
   const words = [...priorities.flatMap((p) => [p.name, p.area]), ...goals.map((g) => g.title)].map((w) => w.toLowerCase());
   const keepStmt = db.prepare("UPDATE event_triage SET kept = 1 WHERE user_id = ? AND event_id = ? AND kept = 0");
   const fixed: TimedItem[] = [];
   const soft: TimedItem[] = [];
-  for (const e of events) {
+  const seenClass = new Set<string>();
+  for (const ev of events) {
+    const cls = resolveClass(ev, picks, rules);
+    if (cls === "hidden") continue;
+    if (settledAnswer(db, userId, "overflow", "event", ev.id) === "skip") continue;
+    const e = { ...ev, cls };
+    let seenKey = "";
+    if (isClassLike(e)) {
+      const key = `${normalizeTitle(e.title ?? "")}|${e.start}|${e.end}`;
+      if (seenClass.has(key)) continue; // same class on several calendars is one block
+      seenKey = key;
+    }
     if (o.hiddenEventIds?.has(e.id)) continue;
-    if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
+    if (seenKey) seenClass.add(seenKey);
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
-    else if (e.cls === "ask" || e.cls == null) soft.push(item); // untriaged = tentative, never planned over
+    else if (e.cls == null) soft.push(item); // untriaged = tentative, never planned over
     else if (e.cls === "optional" && keepsOptional(e, words)) {
       keepStmt.run(userId, e.id);
       soft.push(item);
@@ -277,7 +302,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const jobRows = db.prepare(`SELECT id, title, constraints FROM goals WHERE user_id = ? AND active = 1 AND kind = 'job' AND constraints IS NOT NULL`).all(userId) as { id: string; title: string; constraints: string }[];
   const sameTitleOverlap = (title: string, s: number, e: number) =>
     [...fixed, ...frozen].some((x) => x.title === title && Date.parse(x.start) < e && Date.parse(x.end) > s);
-  for (const jr of jobRows) {
+  for (const jr of scope.obligations ? jobRows : []) {
     if (routines.some((r) => r.ref === `work:${jr.id}`)) continue;
     let cs: { type?: string; days?: number[]; from?: string; to?: string }[] = [];
     try { cs = JSON.parse(jr.constraints); } catch { continue; }
@@ -298,9 +323,13 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const priorityRank: Record<string, number> = {};
   for (const p of priorities) priorityRank[p.area] ??= p.rank;
 
+  // Task blocks from the wizard's tasks step: the only places task work may go.
+  const taskBlocks = (!scope.tasks ? [] : db.prepare("SELECT kind, days, start_min, end_min, max_block_min FROM task_blocks WHERE user_id = ? ORDER BY rowid").all(userId) as { kind: string; days: string; start_min: number; end_min: number; max_block_min: number }[])
+    .map((b) => ({ kind: b.kind, days: JSON.parse(b.days) as number[], startMin: b.start_min, endMin: b.end_min, maxBlockMin: b.max_block_min }));
+  const floor = o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin;
   const input: PlaceInput = {
     window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
-    periods, profile: { bestHours: profile.bestHours, freeFloorMin: o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin }, priorityRank,
+    periods, profile: { bestHours: profile.bestHours, freeFloorMin: floor }, priorityRank, taskBlocks, freeGoalMin: floor * 7,
     estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin, config: pc,
     ...(hasSleep ? {} : { night: { start: boundaries.sleepStart, end: boundaries.sleepEnd } }),
   };

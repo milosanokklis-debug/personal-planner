@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getDb, type Db } from "@/lib/db";
 import { runSync as defaultSync } from "@/lib/integrations";
 import { runPlanner as defaultPlanner } from "@/lib/planner";
+import { wizardScope } from "@/lib/wizard/gate";
+import { scanFeeds } from "@/lib/wizard/feeds";
 import type { RunPlanner, RunSync, SchedulerUser, SyncResult } from "./contracts";
 
 export type RunDeps = { runSync: RunSync; runPlanner: RunPlanner; db: Db; now: () => Date };
@@ -58,6 +60,7 @@ export async function runForUser(
   let status = "error";
   try {
     s = await step(() => sync(user, ctx));
+    await step(async () => { if (wizardScope(db, user.id).tasks) scanFeeds(db, user.id); return { status: "ok" }; });
     p = await step(() => plan(user, ctx));
     if (errors.length) status = "error";
     else if (s.status === "skipped" && p.status === "skipped") status = "skipped";

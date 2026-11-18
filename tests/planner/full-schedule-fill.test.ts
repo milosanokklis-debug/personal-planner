@@ -43,6 +43,7 @@ const setup = () => {
   const db = openDb(":memory:");
   migrate(db);
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)").run(A, "g-a", "a@x.test", "a", "p");
+  db.prepare("INSERT INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(A); // finished setup wizard: plan everything
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   storeDefaultRoutines(db, A);
   return db;
@@ -78,7 +79,7 @@ const OK = /sleep|meal|breakfast|lunch|dinner|shower|workout|free|task|routine|w
 const ms = (r: Row, k: string) => Date.parse(r[k] as string);
 const label = (r: Row) => `${r.title} ${r.category}`;
 
-/** Non-vacuous well-formedness: known kinds, no overlaps, sleep + meal daily, no huge free block, no gaps. */
+/** Non-vacuous well-formedness: known kinds, no overlaps, sleep + meal daily, and no filler: gaps stay empty. */
 function wellFormed(db: Db, from: number, to: number) {
   const s = sessions(db);
   expect(s.length, "sessions written").toBeGreaterThan(20);
@@ -91,12 +92,12 @@ function wellFormed(db: Db, from: number, to: number) {
     expect(day.some((x) => /sleep/i.test(label(x))), `sleep on ${d}`).toBe(true);
     expect(day.some((x) => /meal|breakfast|lunch|dinner/i.test(label(x))), `meal on ${d}`).toBe(true);
   }
-  for (const x of s.filter((y) => /free/i.test(label(y)))) expect(ms(x, "end") - ms(x, "start"), `free block ${x.start}`).toBeLessThanOrEqual(4 * 3600e3);
-  expect(gaps(db, from, to)).toEqual([]);
+  expect(s.filter((y) => /free|wellbeing|social|recovery/i.test(label(y))).map(label), "filler blocks").toEqual([]);
+  expect(gaps(db, from, to).length, "unscheduled time stays empty").toBeGreaterThan(0);
 }
 
 describe("full schedule fill", () => {
-  it("AC-1.1 a bare user with three events this week has every minute from now to NOW+7d covered", async () => {
+  it("AC-1.1 a bare user with three events this week gets sleep and meals daily and no filler blocks", async () => {
     const db = setup();
     event(db, "2026-11-12T18:00:00.000Z", "2026-11-12T19:00:00.000Z");
     event(db, "2026-11-13T14:00:00.000Z", "2026-11-13T15:30:00.000Z");
@@ -105,7 +106,7 @@ describe("full schedule fill", () => {
     wellFormed(db, NOW.getTime(), WEND);
   });
 
-  it("AC-1.2 an event 22:30-01:00 does not fail the run: sleep placed around it and the whole window covered", async () => {
+  it("AC-1.2 an event 22:30-01:00 does not fail the run: sleep placed around it, no filler", async () => {
     const db = setup();
     event(db, "2026-11-13T03:30:00.000Z", "2026-11-13T06:00:00.000Z", "Late event"); // Thu 22:30 - Fri 01:00 ET
     const r = await run(db, NOW);
@@ -117,11 +118,10 @@ describe("full schedule fill", () => {
     expect(sleep.some((x) => ms(x, "start") < fri[1] && ms(x, "end") > fri[0])).toBe(true);
     const evS = Date.parse("2026-11-13T03:30:00.000Z"), evE = Date.parse("2026-11-13T06:00:00.000Z");
     for (const x of sleep) expect(ms(x, "start") < evE && ms(x, "end") > evS, `sleep ${x.start} overlaps event`).toBe(false);
-    expect(gaps(db, NOW.getTime(), WEND)).toEqual([]);
     wellFormed(db, NOW.getTime(), WEND);
   });
 
-  it("AC-1.3 on Sunday 10:00 the next 7 days are fully covered", async () => {
+  it("AC-1.3 on Sunday 10:00 each of the next 7 days gets sessions and none is filler", async () => {
     const db = setup();
     await run(db, SUN);
     const end = Date.parse("2026-11-23T05:00:00.000Z"); // end of ET day 2026-11-22
@@ -129,7 +129,8 @@ describe("full schedule fill", () => {
     for (const d of ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21"]) {
       expect(days.has(d), `no session on ${d}`).toBe(true);
     }
-    expect(gaps(db, SUN.getTime(), end)).toEqual([]);
+    expect(sessions(db).filter((x) => x.category === "free")).toEqual([]);
+    expect(gaps(db, SUN.getTime(), end).length).toBeGreaterThan(0);
   });
 
   it("AC-1.4 a manual to-do with a due date and no estimate, and one with no due date, both get task blocks inside the window", async () => {
@@ -137,6 +138,8 @@ describe("full schedule fill", () => {
     const base = { goal_id: null, session_id: null, priority: null, explainer: null, link_url: null };
     const dated = createTodo(db, A, { ...base, title: "Dated chore", due: "2026-11-14" })!;
     const undated = createTodo(db, A, { ...base, title: "Undated chore", due: null })!;
+    // Task work only lands in a task block: one all-day block on every day.
+    db.prepare("INSERT INTO task_blocks(id,user_id,kind,label,days,start_min,end_min,max_block_min,sources) VALUES(?,?,?,?,?,?,?,?,?)").run(randomUUID(), A, "task", "Chores", "[0,1,2,3,4,5,6]", 0, 1440, 90, "[]");
     await run(db, NOW);
     const blocks = (id: string) => all(db, "SELECT ps.start, ps.end FROM planned_sessions ps JOIN todos t ON t.session_id = ps.id WHERE ps.user_id=? AND t.id=?", A, id);
     const d = blocks(dated.id), u = blocks(undated.id);

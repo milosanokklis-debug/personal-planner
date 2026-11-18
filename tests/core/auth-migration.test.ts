@@ -41,6 +41,9 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO academic_periods(id,user_id,linked_account_id,kind,title,\"start\",\"end\",created_at,updated_at) VALUES('r19','u','r6','term','t',?,?,?,?)", NOW, NOW, NOW, NOW);
     run("INSERT INTO event_triage(user_id,event_id,class,content_hash,updated_at) VALUES('u','r7','essential','h',?)", NOW);
     run("INSERT INTO questions(id,user_id,kind,ref_type,ref_id,prompt,created_at) VALUES('r20','u','event','event','r7','p',?)", NOW);
+    run("INSERT INTO wizard_progress(user_id,current_step,status,steps_done) VALUES('u',5,'completed','[1,2,3,4,5]')");
+    run("INSERT INTO essential_rules(id,user_id,match_kind,match_value,essential) VALUES('r29','u','title','t',1)");
+    run("INSERT INTO task_blocks(id,user_id,kind,label,start_min,end_min) VALUES('r30','u','homework','h',600,700)");
     run("INSERT INTO plan_notes(id,user_id,ref,note) VALUES('r28','u','event:r7','n')");
     run("INSERT INTO conflict_decisions(user_id,key,choice,reason,decided_at) VALUES('u','k','event:r7','r',?)", NOW);
     run("INSERT INTO triage_rules(id,user_id,calendar_id,class,origin,created_at) VALUES('r21','u','r10','noise','user',?)", NOW);
