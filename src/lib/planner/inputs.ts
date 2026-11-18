@@ -182,7 +182,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   }
 
   // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
-  if (scope.tasks) scanFeeds(db, userId); // tags to-dos the extractor just created
+  if (scope.tasks) try { scanFeeds(db, userId); } catch { /* feed scan must not block planning */ } // tags to-dos the extractor just created
   const todos = !scope.tasks ? [] : db
     .prepare(
       `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, block_kind, priority FROM todos

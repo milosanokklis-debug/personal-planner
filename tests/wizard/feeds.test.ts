@@ -87,6 +87,7 @@ describe("AC-4.1 per-kind feed scan", () => {
     expect(kindOf(db, "t-canvas2")).toBeNull();
   });
   it("AC-4.1 ics and calendar events become to-dos (source agent, ref event:<id>) with the kind", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z"));
     const { db } = setup();
     ev(db, "ev-ics", null, "ics", "acc-ics:uid-1");
     ev(db, "ev-main", "cal-main-" + U, "google");
@@ -100,6 +101,7 @@ describe("AC-4.1 per-kind feed scan", () => {
     expect(db.prepare("SELECT COUNT(*) n FROM todos WHERE user_id=?").get(U)).toEqual({ n: 2 });
   });
   it("AC-4.1 the real wizard tasks step persists object sources that scanFeeds understands", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z"));
     const { db, gmailA } = setup();
     ev(db, "ev-ics", null, "ics", "acc-ics:uid-1");
     ev(db, "ev-main", "cal-main-" + U, "google");
@@ -138,7 +140,7 @@ describe("AC-4.1 per-kind feed scan", () => {
 
 describe("AC-4.3 scan runs in the scheduler run path before planning", () => {
   it.each(["cron", "manual"] as const)("AC-4.3 %s run: sync -> scan -> plan, one to-do already tagged at plan time", async (trigger) => {
-    const { db, gmailA } = setup();
+    const { db, gmailA } = setup(); seedWizardDone(db, U);
     block(db, "school", [{ type: "gmail", linked_account_id: gmailA }]);
     const order: string[] = []; let atPlan: unknown[] = [];
     await runForUser({ id: U, email: "u1@x.test" }, trigger, {
