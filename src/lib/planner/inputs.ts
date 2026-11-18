@@ -12,7 +12,7 @@ import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, Sessi
 import { DEFAULT_PLACEMENT_CONFIG, placementConfig, type PlacementConfig } from "./place/config";
 import { localDate, zonedToUtc } from "./slots";
 import { settledAnswer } from "@/lib/triage/questions";
-import { effectiveClass, isClassLike } from "@/lib/triage/class-like";
+import { isClassLike, resolveClass } from "@/lib/triage/class-like";
 import { normalizeTitle } from "@/lib/triage/store";
 import { isAnchorKind } from "./weekly";
 import { getWizardGoalIds } from "@/lib/profile";
@@ -232,15 +232,9 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const soft: TimedItem[] = [];
   const seenClass = new Set<string>();
   for (const ev of events) {
-    let cls = effectiveClass(ev);
+    const cls = resolveClass(ev, picks, rules);
     if (cls === "hidden") continue;
-    // Explicit choices first: overflow skip, an answered triage row, the wizard pick, a triage rule; then class-like, then the classifier.
     if (settledAnswer(db, userId, "overflow", "event", ev.id) === "skip") continue;
-    if (ev.source !== "wizard") {
-      if (ev.answered && ev.cls) cls = ev.cls;
-      else if (picks.has(ev.id)) cls = picks.get(ev.id) ? "essential" : "optional";
-      else if (rules.has(ev.id)) cls = rules.get(ev.id)!;
-    }
     const e = { ...ev, cls };
     let seenKey = "";
     if (isClassLike(e)) {

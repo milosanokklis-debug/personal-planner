@@ -84,7 +84,8 @@ export function SetupWizard() {
   }, [open]);
 
   if (!wizard) return null;
-  if (wizard.status === "completed" && !open) return null;
+  // The live region stays mounted after completion so the message is announced while the panel closes.
+  if (wizard.status === "completed" && !open) return <><p role="status" aria-live="polite" className="sr-only">{status}</p></>;
 
   const idx = stepIndex(step);
   const last = next(step) === null;
@@ -130,6 +131,7 @@ export function SetupWizard() {
   // The panel stays mounted while collapsed (hidden, not unmounted) so unsaved edits in the step form survive.
   return (
     <>
+      <p role="status" aria-live="polite" className="sr-only">{status}</p>
       {!open && (
         <Button ref={launcher} variant="outline" aria-expanded={false} onClick={() => { focusAfter.current = "heading"; setOpen(true); }} className="min-h-9 shrink-0 self-start pointer-coarse:min-h-11 max-md:self-stretch">
           <ListChecks aria-hidden="true" />
@@ -196,7 +198,7 @@ export function SetupWizard() {
       </div>
 
       <footer className="flex flex-col gap-2 border-t border-border p-4 md:pr-20">
-        <p role="status" aria-live="polite" className="min-h-4 text-sm text-muted">{status}</p>
+        <p aria-hidden="true" className="min-h-4 text-sm text-muted">{status}</p>
         <div className="flex items-center justify-between gap-2">
           <Button variant="outline" disabled={busy || back(step) === null} onClick={() => go(back(step))} className="pointer-coarse:h-11">
             <ChevronLeft aria-hidden="true" /> Back
