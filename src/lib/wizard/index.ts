@@ -76,7 +76,7 @@ function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
       if (!days.length || endMin <= startMin) bad(`blocks[${i}] window`);
       return {
         kind: str(o.kind, `blocks[${i}].kind`, 40), label: str(o.label, `blocks[${i}].label`, 120), days: [...new Set(days)], startMin, endMin,
-        maxBlockMin: o.maxBlockMin === undefined ? 90 : int(o.maxBlockMin, `blocks[${i}].maxBlockMin`, 5, 720),
+        maxBlockMin: o.maxBlockMin === undefined ? 90 : int(o.maxBlockMin, `blocks[${i}].maxBlockMin`, 15, 180),
         sources: list(o.sources ?? [], `blocks[${i}].sources`, 20).map((s, j) => {
           const p = `blocks[${i}].sources[${j}]`, so = isObj(s) ? s : bad(p);
           const type = str(so.type, p, 20);

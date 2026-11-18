@@ -9,7 +9,7 @@ async function defaultRun(db: Db, userId: string): Promise<void> {
   await runForUser(u, "manual", { db });
 }
 
-/** Runs one planner run when the user has no planned sessions or runs and onboarding is not in progress. In-process guarded; never throws. */
+/** Runs one planner run when the user has no planned sessions or runs. In-process guarded; never throws. */
 export async function ensureFirstPlan(db: Db, userId: string, run?: (userId: string) => Promise<unknown>): Promise<void> {
   if (inFlight.has(userId)) return;
   inFlight.add(userId);
@@ -18,8 +18,6 @@ export async function ensureFirstPlan(db: Db, userId: string, run?: (userId: str
     if (has) return;
     // "Once" is persisted: any earlier run (even a failed one) means we already tried.
     if (db.prepare("SELECT 1 FROM agent_runs WHERE user_id = ? LIMIT 1").get(userId)) return;
-    const ob = db.prepare("SELECT status FROM onboarding_profile WHERE user_id = ?").get(userId) as { status: string } | undefined;
-    if (ob?.status === "in_progress") return;
     await (run ? run(userId) : defaultRun(db, userId));
   } catch {
     // fire-and-forget: a failed first plan must not break rendering

@@ -117,7 +117,7 @@ describe("auto-open and escape (AC-5.7, AC-5.8)", () => {
 });
 
 describe("run after save (AC-5.6)", () => {
-  const mk = () => vi.fn(async () => new Response("{}", { status: 200 }));
+  const mk = () => vi.fn(async (..._a: unknown[]) => new Response("{}", { status: 200 }));
   it("AC-5.6 afterSave requests a run then refreshes once", async () => {
     const f = mk(), refresh = vi.fn();
     await L.afterSave(f as never, "tasks", refresh);

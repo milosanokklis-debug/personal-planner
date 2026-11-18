@@ -1,3 +1,4 @@
+import { SetupWizard } from "@/components/wizard/setup-wizard";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
 import { loadCalendarItems } from "@/components/calendar/data";
@@ -31,8 +32,11 @@ export default async function CalendarPage({
   const sessions = view === "day" ? getSessionsWithTodos(getDb(), user.id, date) : [];
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden p-2 md:p-3">
-      <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} notes={notes} />
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 md:flex-row md:gap-3 md:p-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} notes={notes} />
+      </div>
+      <SetupWizard />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 
 const h = vi.hoisted(() => ({ pathname: "/todo" }));
-vi.mock("next/navigation", () => ({ usePathname: () => h.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => h.pathname, useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u1", email: "u1@x.test", name: "U1", picture: null }),
   getCurrentUser: async () => ({ id: "u1", email: "u1@x.test", name: "U1", picture: null }),

@@ -1,4 +1,4 @@
-// STUB (red phase): every export returns a wrong/empty value until implemented.
+// Pure wizard helpers: no React, no server imports.
 export const STEPS = ["essentials", "meals-sleep", "tasks", "obligations", "goals"] as const;
 export type Step = (typeof STEPS)[number];
 export type Series = { key: string; kind: "series" | "title"; title: string; count: number; essential: boolean | null };
@@ -6,23 +6,68 @@ export type Calendar = { id: string; name: string; series: Series[] };
 export type Result<T> = { ok: true; body: T } | { ok: false; error: string };
 export type WizardState = { currentStep: number; status: "in_progress" | "completed"; stepsDone: number[] } | null;
 
-export const stepIndex = (_s: Step): number => -1;
-export const next = (_s: Step): Step | null => null;
-export const back = (_s: Step): Step | null => null;
-export const progress = (_currentStep: number, _stepsDone: number[]): { current: number; total: number; done: number } => ({ current: 0, total: 0, done: 0 });
-export const resumeStep = (_state: WizardState): Step => "goals";
-export const clampMaxBlock = (_n: unknown): number => 0;
-export const hoursToMin = (_h: number): number => 0;
-export const weeklyToFreeFloor = (_weeklyMin: number): number => 0;
-export const keywordPicks = (_text: string, _calendars: Calendar[]): { calendarId: string; kind: "series" | "title"; value: string }[] => [{ calendarId: "?", kind: "title", value: "?" }];
-export const preCheckedSeries = (_calendars: Calendar[]): { calendarId: string; kind: "series" | "title"; value: string }[] => [];
-export type Selection = { calendarId: string; kind: "series" | "title"; value: string; checked: boolean; saved: boolean | null }[];
-export type NewEvent = { title: string; start: string; end: string };
-export const buildEssentialsPayload = (_sel: Selection, _newEvent?: NewEvent): Result<{ rules: { kind: string; value: string; calendarId?: string; essential: boolean }[]; events: NewEvent[] }> => ({ ok: true, body: {} as never });
+export const stepIndex = (s: Step): number => STEPS.indexOf(s);
+export const next = (s: Step): Step | null => STEPS[stepIndex(s) + 1] ?? null;
+export const back = (s: Step): Step | null => STEPS[stepIndex(s) - 1] ?? null;
+export const progress = (currentStep: number, stepsDone: number[]) => ({ current: currentStep, total: STEPS.length, done: stepsDone.length });
+export const resumeStep = (state: WizardState): Step => STEPS[Math.min(Math.max((state?.currentStep ?? 1) - 1, 0), STEPS.length - 1)];
+
+export const clampMaxBlock = (n: unknown): number => {
+  const v = n === "" || n === null ? NaN : Number(n);
+  return Number.isFinite(v) ? Math.min(180, Math.max(15, v)) : 90;
+};
+export const hoursToMin = (h: number): number => Math.round(h * 60);
+export const weeklyToFreeFloor = (weeklyMin: number): number => Math.round(weeklyMin / 7);
+
+export type Pick = { calendarId: string; kind: "series" | "title"; value: string };
+const CLASS_RE = /\b(class|classes|lecture|lab|course|seminar|section|tutorial|lesson)\b/i;
+const key = (c: Calendar, s: Series): Pick => ({ calendarId: c.id, kind: s.kind, value: s.key });
+
+export const keywordPicks = (text: string, calendars: Calendar[]): Pick[] => {
+  if (!/\b(class|classes|lectures?|labs?|courses?|lessons?)\b/i.test(text)) return [];
+  const t = text.toLowerCase();
+  const named = calendars.filter((c) => t.includes(c.name.toLowerCase()));
+  return (named.length ? named : calendars).flatMap((c) => c.series.filter((s) => CLASS_RE.test(s.title)).map((s) => key(c, s)));
+};
+export const preCheckedSeries = (calendars: Calendar[]): Pick[] => calendars.flatMap((c) => c.series.filter((s) => CLASS_RE.test(s.title)).map((s) => key(c, s)));
+
+export type Selection = (Pick & { checked: boolean; saved: boolean | null })[];
+type NewEvent = { title: string; start: string; end: string };
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+export const buildEssentialsPayload = (sel: Selection, ev?: NewEvent): Result<{ rules: { kind: string; value: string; calendarId?: string; essential: boolean }[]; events: NewEvent[] }> => {
+  if (ev && !(Date.parse(ev.end) > Date.parse(ev.start))) return fail("The event must end after it starts.");
+  const rules = sel.filter((s) => s.checked || s.saved === true).map((s) => ({ kind: s.kind, value: s.value, calendarId: s.calendarId, essential: s.checked }));
+  return { ok: true, body: { rules, events: ev ? [ev] : [] } };
+};
+
 export type TaskKind = { kind: string; label: string; days: number[]; startMin: number; endMin: number; maxBlockMin: unknown; sources: { type: string; linked_account_id?: string; calendar_id?: string }[] };
-export const buildTaskBlockPayload = (_kinds: TaskKind[]): Result<{ blocks: unknown[] }> => ({ ok: true, body: {} as never });
-export const buildMealsSleepPayload = (_v: { sleep?: { start: string; end: string; minHours: number }; routines?: Record<string, { start: string; end: string; minMin: number }> }): Result<unknown> => ({ ok: true, body: {} as never });
-export const shouldAutoOpen = (_s: WizardState): boolean => false;
-export const afterSave = async (_f: typeof fetch, _step: Step, _refresh: () => void): Promise<void> => {};
-export const finish = async (_f: typeof fetch, _refresh: () => void): Promise<void> => {};
-export const collapseOnEscape = (_key: string, _open: boolean): boolean => false;
+export const buildTaskBlockPayload = (kinds: TaskKind[]): Result<{ blocks: unknown[] }> => {
+  for (const k of kinds) {
+    if (!k.label.trim()) return fail("Give each block a label.");
+    if (!k.days.length) return fail("Pick at least one day.");
+    if (!(k.startMin < k.endMin)) return fail("A block must end after it starts.");
+  }
+  return { ok: true, body: { blocks: kinds.map((k) => ({ ...k, maxBlockMin: clampMaxBlock(k.maxBlockMin) })) } };
+};
+
+type Routine = { start: string; end: string; minMin: number };
+export const buildMealsSleepPayload = (v: { sleep?: { start: string; end: string; minHours: number }; routines?: Record<string, Routine> }): Result<unknown> => {
+  for (const r of Object.values(v.routines ?? {})) if (!(r.start < r.end)) return fail("A meal must end after it starts.");
+  return { ok: true, body: v };
+};
+
+export const shouldAutoOpen = (s: WizardState): boolean => s?.status !== "completed";
+export const collapseOnEscape = (k: string, open: boolean): boolean => k === "Escape" && open;
+
+export async function afterSave(f: typeof fetch, _step: Step, refresh: () => void): Promise<boolean> {
+  const ok = await f("/api/runs", { method: "POST" }).then((r) => r.ok, () => false);
+  refresh();
+  return ok;
+}
+/** Throws when completion is not saved; the plan run is best-effort. Returns false when that run failed. */
+export async function finish(f: typeof fetch, refresh: () => void): Promise<boolean> {
+  const r = await f("/api/wizard/complete", { method: "POST" });
+  if (!r.ok) throw new Error("complete failed");
+  return afterSave(f, "goals", refresh);
+}

@@ -5,7 +5,7 @@ import { RunNowButton } from "@/components/shell/run-now-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { redoSetup } from "@/app/onboarding/actions";
+import { RerunSetupButton } from "./rerun-setup-button";
 
 type Run = { id: string; kind: string; trigger: string; status: string; started_at: string; finished_at: string | null };
 
@@ -41,9 +41,7 @@ export default async function SettingsPage() {
             <Link href="/settings/security" className="w-fit text-accent underline-offset-4 hover:underline">
               Security &amp; devices
             </Link>
-            <form action={redoSetup}>
-              <button type="submit" className="w-fit text-accent underline-offset-4 hover:underline">Redo setup</button>
-            </form>
+            <RerunSetupButton />
           </CardContent>
         </Card>
         <Card>
