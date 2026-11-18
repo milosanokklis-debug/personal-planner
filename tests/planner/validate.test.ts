@@ -54,18 +54,6 @@ describe("AC-3.8 validator violations", () => {
     const i = mk(1, { routines: [lunchR] });
     expect(codes(res([blk("routine", D, "12:00", "12:10", "lunch"), blk("free", D, "13:00", "14:30")]), i)).toContain("routine-missing");
   });
-  it("AC-3.8 reports a task block with no free block right after it", () => {
-    const i = mk(1, { tasks: [{ ref: "t", title: "t", deadline: L("2026-03-05", "17:00"), estimateMin: 60, priority: 3 }] });
-    const v = validate(res([blk("task", D, "10:00", "11:00", "t"), blk("fixed", D, "11:00", "12:00", "x"), blk("free", D, "13:00", "14:30")]), i);
-    expect(v.find((x) => x.code === "no-free-after-task")).toMatchObject({ ref: "t", severity: "error" });
-  });
-  it("AC-3.8 a day below the free floor yields below-free-floor", () => {
-    const v = validate(res([blk("fixed", D, "10:00", "11:00", "a"), blk("free", D, "12:00", "12:30")]), mk(1));
-    expect(v.find((x) => x.code === "below-free-floor")).toMatchObject({ date: D, severity: "warning" });
-  });
-  it("AC-3.8 a day at or above the free floor has no below-free-floor", () => {
-    expect(codes(res([blk("free", D, "12:00", "13:30")]), mk(1))).not.toContain("below-free-floor");
-  });
 });
 
 describe("AC-3.8 validator accepts place() output", () => {

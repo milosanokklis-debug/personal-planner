@@ -325,9 +325,13 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const priorityRank: Record<string, number> = {};
   for (const p of priorities) priorityRank[p.area] ??= p.rank;
 
+  // Task blocks from the wizard's tasks step: the only places task work may go.
+  const taskBlocks = (!scope.tasks ? [] : db.prepare("SELECT kind, days, start_min, end_min, max_block_min FROM task_blocks WHERE user_id = ? ORDER BY rowid").all(userId) as { kind: string; days: string; start_min: number; end_min: number; max_block_min: number }[])
+    .map((b) => ({ kind: b.kind, days: JSON.parse(b.days) as number[], startMin: b.start_min, endMin: b.end_min, maxBlockMin: b.max_block_min }));
+  const floor = o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin;
   const input: PlaceInput = {
     window: { start: startIso, end: endIso }, tz, now: now.toISOString(), frozen, fixed, soft, routines, tasks, projects,
-    periods, profile: { bestHours: profile.bestHours, freeFloorMin: o.placement?.floorMin !== undefined && o.placement.floorMin !== DEFAULT_PLACEMENT_CONFIG.floorMin ? o.placement.floorMin : profile.freeFloorMin }, priorityRank,
+    periods, profile: { bestHours: profile.bestHours, freeFloorMin: floor }, priorityRank, taskBlocks, freeGoalMin: floor * 7,
     estimateRatios: estimateRatios(db, userId), bufferMin: boundaries.bufferMin, config: pc,
     ...(hasSleep ? {} : { night: { start: boundaries.sleepStart, end: boundaries.sleepEnd } }),
   };

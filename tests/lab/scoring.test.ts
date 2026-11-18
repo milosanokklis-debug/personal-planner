@@ -208,6 +208,7 @@ describe("AC-5.5 seams", () => {
     sdb.prepare("INSERT INTO user_settings (user_id, timezone) VALUES (?,?)").run("u1", "America/New_York");
     sdb.prepare("INSERT INTO linked_accounts (id, user_id, provider, external_id, access_token_enc, refresh_token_enc, expires_at) VALUES (?,?,?,?,?,?,?)").run("la1", "u1", "google", "g-1", encrypt("t"), encrypt("r"), "2099-01-01T00:00:00Z");
     sdb.prepare("INSERT INTO todos (id, user_id, title, due_at, estimate_min) VALUES (?,?,?,?,?)").run("t1", "u1", "Task one", "2026-11-17T17:00:00Z", 60);
+    sdb.prepare("INSERT INTO task_blocks(id,user_id,kind,label,days,start_min,end_min,max_block_min,sources) VALUES(?,?,?,?,?,?,?,?,?)").run("tb1", "u1", "task", "Tasks", "[0,1,2,3,4,5,6]", 0, 1440, 90, "[]"); // task work only lands in a task block
     sdb.close();
     writeFileSync(join(scDir, "scenario.json"), JSON.stringify({ id: "sc1", now: "2026-11-15T15:00:00Z" }));
     const load = (rel: string) => import(/* @vite-ignore */ join(PW, rel));

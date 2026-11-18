@@ -1,7 +1,7 @@
 import { DEFAULT_PLACEMENT_CONFIG } from "./config";
 import { addDays, localDate, parseInstant, zonedToUtc } from "../slots";
 import type { Interval } from "../slots";
-import type { Cut, PlaceInput, PlaceProject, PlacedBlock, Routine } from "./types";
+import type { Cut, PlaceInput, PlaceProject, Routine } from "./types";
 
 export const MIN = 60_000;
 export const DAY = 86_400_000;
@@ -36,30 +36,13 @@ export function routineWindow(r: Routine, date: string, tz: string): [number, nu
   return [zonedToUtc(date, r.windowStart, tz), zonedToUtc(wraps ? addDays(date, 1) : date, r.windowEnd, tz)];
 }
 
-/** Days whose free time, measured over [max(dayStart, from), min(dayEnd, to)), is under the floor. */
-export function lowFreeDays(blocks: PlacedBlock[], days: string[], tz: string, floor: number, from: number, to: number) {
-  const out: { date: string; free: number }[] = [];
-  for (const date of days) {
-    const [ds, de] = dayBounds(date, tz);
-    const free = freeMinutesOn(blocks, date, tz, Math.max(ds, from), Math.min(de, to));
-    if (free < floor) out.push({ date, free });
-  }
-  return out;
-}
-
 /**
  * Overflow levels, each placing tasks then projects (base minimums first, then deadline extra), tried in order
  * until every task fits and every project base is met:
- * 0 = full free time after chunks and routines at target, 1 = free tails cut to 10 min (never below the daily floor),
- * 2 = routines cut down to their minimum. Project extra that does not fit is cut; a base that still does not fit warns.
+ * 0 = routines at target, 2 = routines cut down to their minimum (1 is unused). Project extra that does not fit is cut; a base that still does not fit warns.
  */
 export type Level = 0 | 1 | 2;
 export const LEVELS: Level[] = [0, 1, 2];
-
-/** Free block after a task chunk: 15 min per hour, rounded up to 5, at least 10. */
-export function freeAfterMin(chunkMin: number, freeMin = FREE_MIN): number {
-  return Math.max(freeMin, Math.ceil(chunkMin / 4 / 5) * 5);
-}
 
 /** Split minutes into near-equal chunks of 45-90 min in 5 min steps (a total under 45 stays one chunk). */
 export function splitChunks(total: number, chunkMax = CHUNK_MAX): number[] {
@@ -87,20 +70,6 @@ export function localDays(start: number, end: number, tz: string): string[] {
 
 export function dayBounds(date: string, tz: string): Interval {
   return [zonedToUtc(date, "00:00", tz), zonedToUtc(addDays(date, 1), "00:00", tz)];
-}
-
-export function freeMinutesOn(blocks: PlacedBlock[], date: string, tz: string, from?: number, to?: number): number {
-  const [bs, be] = dayBounds(date, tz);
-  const ds = from ?? bs;
-  const de = to ?? be;
-  let total = 0;
-  for (const b of blocks) {
-    if (b.category !== "free") continue;
-    const s = Math.max(Date.parse(b.start), ds);
-    const e = Math.min(Date.parse(b.end), de);
-    if (e > s) total += (e - s) / MIN;
-  }
-  return total;
 }
 
 const STAGE_ORDER = { free: 0, project: 1, routine: 2 } as const;

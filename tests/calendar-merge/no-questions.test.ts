@@ -12,6 +12,7 @@ import { getEvent, setEventClass } from "@/lib/triage/actions";
 import { listNotes, upsertNote } from "@/lib/planner/notes";
 import { addRule, getTriage, upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents, seedWizardDone } from "../fixtures/judgment/week";
+import { setProfile } from "@/lib/memory/profile";
 import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge, no questions: the planner and triage decide by rule and leave a plan note instead of asking.
@@ -53,6 +54,7 @@ function setup(): Db {
   seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   storeDefaultRoutines(db, A);
+  setProfile(db, A, { freeFloorMin: 0 }); // overflow here is about slots: the free-time floor would cap the packed evenings
   return db;
 }
 const ctx = (db: Db) => ({ runId: randomUUID(), trigger: "manual" as const, now: NOW, db });
@@ -241,10 +243,10 @@ describe("calendar merge: follow-ups", () => {
     const db = setup();
     addAccount(db, A);
     packWeek(db);
-    // 130 min fits only if one of the two 60 min soft commitments is left off the plan (measured with the same slots as fixed events).
+    // 340 min fits only if one of the two 60 min soft commitments is left off the plan (measured with the same slots as fixed events).
     const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
     const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
-    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 340, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db)).toEqual([`event:${s2}`]);
     expect(String(noteFor(db, `event:${s2}`)?.note)).toMatch(/^Dropped: /);
@@ -281,7 +283,7 @@ describe("calendar merge: follow-ups", () => {
     const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
     const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
     const late = addSoft(db, "s3", "2026-02-07T00:45:00Z", "2026-02-07T01:45:00Z");
-    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 340, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db)).toEqual([`event:${s2}`]);
     expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
@@ -307,7 +309,7 @@ describe("calendar merge: follow-ups", () => {
     addFixed(db, "fx", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
     // 02:00-03:00 ET (inside the night bound): dropping it frees nothing usable, and it starts before the deadline.
     const night = addSoft(db, "s2", "2026-02-05T07:00:00Z", "2026-02-05T08:00:00Z");
-    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 380, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db)).toEqual([`event:${s1}`]);
     expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
@@ -318,9 +320,9 @@ describe("calendar merge: follow-ups", () => {
     const db = setup();
     addAccount(db, A);
     packWeek(db);
-    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
+    const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T02:45:00Z");
     const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
-    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 190, area: "school" });
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 470, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db).sort()).toEqual([`event:${s1}`, `event:${s2}`].sort());
     for (const s of [s1, s2]) {
@@ -337,7 +339,7 @@ describe("calendar merge: follow-ups", () => {
     const s1 = addSoft(db, "s1", "2026-02-03T00:45:00Z", "2026-02-03T01:45:00Z");
     const s2 = addSoft(db, "s2", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
     const s3 = addSoft(db, "s3", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
-    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 190, area: "school" });
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 380, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db).sort()).toEqual([`event:${s2}`, `event:${s3}`].sort());
     expect(noteFor(db, `todo:${todo}`), "deadline no longer at risk").toBeUndefined();
@@ -351,7 +353,7 @@ describe("calendar merge: follow-ups", () => {
     // B starts earlier and frees 2h alone; A starts latest and frees only 30 min, not enough alone.
     const b = addSoft(db, "sb", "2026-02-04T00:45:00Z", "2026-02-04T02:45:00Z");
     const a = addSoft(db, "sa", "2026-02-05T00:45:00Z", "2026-02-05T01:15:00Z");
-    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 150, area: "school" });
+    const todo = upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 380, area: "school" });
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(droppedNotes(db)).toEqual([`event:${b}`]);
     expect(String(noteFor(db, `event:${b}`)?.note)).toMatch(/^Dropped: /);

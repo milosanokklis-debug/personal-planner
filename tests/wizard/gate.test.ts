@@ -33,6 +33,7 @@ const setup = () => {
   storeDefaultRoutines(db, U); // sleep + meals + shower + workout stored
   addEvent(db, U, { key: "lec", title: "CS 101 Lecture", start: "2026-02-02T16:00:00Z" });
   db.prepare("INSERT INTO todos(id,user_id,title,source,due_at,estimate_min) VALUES('t1',?,?,?,?,?)").run(U, "Write essay", "manual", "2026-02-04T20:00:00Z", 60);
+  db.prepare("INSERT INTO task_blocks(id,user_id,kind,label,days,start_min,end_min,max_block_min,sources) VALUES('tb1',?,?,?,?,?,?,?,?)").run(U, "task", "Tasks", "[0,1,2,3,4,5,6]", 0, 1440, 90, "[]"); // task work only lands in a task block
   db.prepare("INSERT INTO goals(id,user_id,kind,title,duration_min,frequency) VALUES('g1',?,?,?,?,?)").run(U, "gym", "Gym", 60, "3x/week");
   db.prepare(`INSERT INTO events(id,user_id,source,external_id,title,"start","end",kind) VALUES('ob1',?,?,?,?,?,?,?)`).run(U, "wizard", "ob1", "Night shift", "2026-02-03T22:00:00Z", "2026-02-04T02:00:00Z", "obligation");
   return db;

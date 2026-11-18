@@ -84,6 +84,8 @@ describe("planner push rule", () => {
   });
 
   it("AC-1.2 a plan run does not push deterministic routine/free rows", async () => {
+    // Precondition only: routines are planned once the wizard is done (gaps are no longer filled with free rows).
+    db().prepare("INSERT OR REPLACE INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(U);
     mk("a-null", { source: "user", category: null, start: iso("03", 15), end: iso("03", 16), locked: 1 }); // eligible today and after row so the Google call happens
     await plan();
     const det = (db().prepare("SELECT id FROM planned_sessions WHERE source != 'user' AND category IN ('routine','free')").all() as { id: string }[]).map((r) => r.id);

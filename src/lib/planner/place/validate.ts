@@ -1,4 +1,4 @@
-import { DEFAULT_FLOOR_MIN, MIN, instant, localDays, lowFreeDays, routineWindow, tzOf } from "./overflow";
+import { MIN, instant, localDays, routineWindow, tzOf } from "./overflow";
 import type { PlaceInput, PlaceResult, PlacedBlock, Violation } from "./types";
 
 const ms = (iso: string) => Date.parse(iso);
@@ -56,37 +56,11 @@ function findMissingRoutines(result: PlaceResult, input: PlaceInput): Violation[
   return out;
 }
 
-function findTasksWithoutFree(result: PlaceResult, input: PlaceInput): Violation[] {
-  const frozen = new Set(input.frozen.map((f) => `${f.ref}|${ms(f.start)}|${ms(f.end)}`));
-  const freeStarts = new Set(result.blocks.filter((b) => b.category === "free").map((b) => ms(b.start)));
-  const out: Violation[] = [];
-  for (const b of result.blocks) {
-    if (b.category !== "task" || frozen.has(`${b.ref}|${ms(b.start)}|${ms(b.end)}`)) continue;
-    if (!freeStarts.has(ms(b.end))) {
-      out.push({ code: "no-free-after-task", severity: "error", text: `"${b.title}" has no free block right after it`, ref: b.ref });
-    }
-  }
-  return out;
-}
-
-function findLowFreeDays(result: PlaceResult, input: PlaceInput): Violation[] {
-  const tz = tzOf(input);
-  const floor = input.profile.freeFloorMin ?? input.config?.floorMin ?? DEFAULT_FLOOR_MIN;
-  const start = instant(input, input.window.start);
-  const end = instant(input, input.window.end);
-  const from = Math.max(start, instant(input, input.now));
-  return lowFreeDays(result.blocks, localDays(start, end, tz), tz, floor, from, end).map(({ date, free }) => ({
-    code: "below-free-floor" as const, severity: "warning" as const, text: `${date}: ${free} min of free time, floor is ${floor}`, date,
-  }));
-}
-
-/** Hard-rule check of a placement: overlaps, deadlines, routines, free-after-task, plus the free-time floor. */
+/** Hard-rule check of a placement: overlaps, deadlines and routines. */
 export function validate(result: PlaceResult, input: PlaceInput): Violation[] {
   return [
     ...findOverlaps(result.blocks, input),
     ...findPastDeadline(result, input),
     ...findMissingRoutines(result, input),
-    ...findTasksWithoutFree(result, input),
-    ...findLowFreeDays(result, input),
   ];
 }

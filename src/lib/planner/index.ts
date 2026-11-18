@@ -16,7 +16,7 @@ import { wizardScope } from "@/lib/wizard/gate";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
 import { placementConfig } from "./place/config";
-import { fillGaps, place, validate, type PlacementConfig, type PlaceInput, type SessionCategory, type Violation } from "./place";
+import { place, validate, type PlacementConfig, type PlaceInput, type SessionCategory, type Violation } from "./place";
 import { buildNextWeek, weekInfo } from "./weekly";
 
 type State = { snapshot: string; last_weekly_week: string | null };
@@ -295,13 +295,12 @@ function placeAndValidate(input: PlaceInput) {
     if (!changed) break;
     result = place(cur);
   }
-  result = { ...result, blocks: [...result.blocks, ...fillGaps(cur, result.blocks)].sort((a, b) => Date.parse(a.start) - Date.parse(b.start)) };
   const all = validate(result, cur);
   // An error among only frozen, fixed or user-made blocks is not the planner's to fix: it must not block planning.
   const blocking = (v: Violation) => v.severity === "error" && (v.code !== "overlap" || v.placed === true);
   const errors = all.filter(blocking);
   // A routine that cannot fully fit is a warning (the longest feasible part is written), as are errors that are not the planner's to fix.
-  const notes = all.filter((v) => !blocking(v) && v.code !== "below-free-floor");
+  const notes = all.filter((v) => !blocking(v));
   return { result, errors, notes, widened: [...widened], input: cur, all };
 }
 

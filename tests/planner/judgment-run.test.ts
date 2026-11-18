@@ -168,7 +168,7 @@ describe("AC-5.2 failures degrade to warnings", () => {
     const r = await run(db);
     expect(r.status).toBe("ok");
     expect(r.summary.warnings?.join(" ")).toMatch(/review/i);
-    expect(sessions(db).length).toBeGreaterThan(5);
+    expect(sessions(db).filter((x) => x.category === "free")).toEqual([]); // no routines or to-dos stored: nothing to place, gaps stay empty
     expect(h.write).toHaveBeenCalledTimes(1);
   });
 });
@@ -176,6 +176,7 @@ describe("AC-5.2 failures degrade to warnings", () => {
 describe("AC-5.3 answered question re-places only its dates", () => {
   it("AC-5.3 Skip all like this on 'Office hours': rule applied, event hidden, other days keep ids and times", async () => {
     const db = setup();
+    storeDefaultRoutines(db, A); // routines fill the affected day now that gaps stay empty
     seedWeek(db, A);
     expect((await run(db)).status).toBe("ok");
     const before = sessions(db);

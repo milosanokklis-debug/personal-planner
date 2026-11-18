@@ -7,6 +7,7 @@ import { upsertSourceTodo } from "@/lib/todos/store";
 import { applyExtraction } from "@/lib/triage";
 import { upsertTriage } from "@/lib/triage/store";
 import { addAccount, addEvent, addUser, loadEvents, seedWizardDone } from "../fixtures/judgment/week";
+import { setProfile } from "@/lib/memory/profile";
 import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge finish F1: a model drop pick is accepted only if its replan has no validation errors; else the rule pick is used.
@@ -64,6 +65,7 @@ function setup(): Db {
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   addAccount(db, A);
   storeDefaultRoutines(db, A);
+  setProfile(db, A, { freeFloorMin: 0 }); // overflow here is about slots: the free-time floor would cap the packed evenings
   return db;
 }
 const ctx = (db: Db) => ({ runId: randomUUID(), trigger: "manual" as const, now: NOW, db });
@@ -130,7 +132,7 @@ describe("calendar merge finish: F1 overflow pick must replan without errors", (
     packWeek(db);
     const s1 = addSoft(db, "s1", "2026-02-04T00:45:00Z", "2026-02-04T01:45:00Z");
     const s2 = addSoft(db, "s2", "2026-02-05T00:45:00Z", "2026-02-05T01:45:00Z");
-    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 130, area: "school" });
+    upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv", title: "Essay", dueAt: "2026-02-06T12:00:00.000Z", estimateMin: 340, area: "school" });
     h.judge.mockImplementation(picks(s1)); // helps as much as the rule (which drops s2), but its replan has an error
     expect((await runPlanner(USER, ctx(db))).status).toBe("ok");
     expect(h.judge).toHaveBeenCalled();

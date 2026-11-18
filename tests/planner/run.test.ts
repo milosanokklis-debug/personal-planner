@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { runForUser } from "@/lib/scheduler/run";
+import { seedTaskBlocks } from "../fixtures/judgment/week";
 
 // runPlanner end to end through runForUser with the fake claude CLI (never the real one). The extractor and reviewer
 // fail in these tests (exit-nonzero), so the rule-based fallback path runs; the judgment path itself is covered by
@@ -44,6 +45,7 @@ const setup = () => {
   migrate(db);
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)").run(A, `g-${A}`, `${A}@x.test`, A, "p");
   db.prepare("INSERT INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(A); // finished setup wizard: plan everything
+  seedTaskBlocks(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   return db;
 };
