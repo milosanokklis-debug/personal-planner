@@ -30,7 +30,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
   for (const r of events) {
-    const eff = effectiveClass({ ...r, cls: r.triage_class });
+    const eff = effectiveClass({ ...r, cls: r.source === "wizard" ? "essential" : r.triage_class }); // user-made wizard events are fixed, as the planner treats them
     if (layer === "plan" && (eff === "hidden" || r.cal_included === 0)) continue;
     const triageClass = eff === "hidden" ? "noise" : eff ?? "ask";
     const kept = !!r.kept;

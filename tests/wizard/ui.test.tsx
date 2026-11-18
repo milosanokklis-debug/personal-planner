@@ -52,6 +52,9 @@ describe("essentials (AC-5.2)", () => {
       { calendarId: "c1", kind: "series", value: "u-lab" },
     ]);
   });
+  it("AC-5.2 keywordPicks finds a series named outright, without a class word (offline fallback)", () => {
+    expect(L.keywordPicks("pep rally is essential", cals)).toEqual([{ calendarId: "c1", kind: "series", value: "u-pep" }]);
+  });
   it("AC-5.2 keywordPicks returns [] for unrelated text", () => {
     expect(L.keywordPicks("what is the weather", cals)).toEqual([]);
   });

@@ -24,10 +24,17 @@ const CLASS_RE = /\b(class|classes|lecture|lab|course|seminar|section|tutorial|l
 const key = (c: Calendar, s: Series): Pick => ({ calendarId: c.id, kind: s.kind, value: s.key });
 
 export const keywordPicks = (text: string, calendars: Calendar[]): Pick[] => {
-  if (!/\b(class|classes|lectures?|labs?|courses?|lessons?)\b/i.test(text)) return [];
   const t = text.toLowerCase();
+  const wantsClasses = /\b(class|classes|lectures?|labs?|courses?|lessons?)\b/i.test(text);
   const named = calendars.filter((c) => t.includes(c.name.toLowerCase()));
-  return (named.length ? named : calendars).flatMap((c) => c.series.filter((s) => CLASS_RE.test(s.title)).map((s) => key(c, s)));
+  const pool = named.length ? named : calendars;
+  const seen = new Set<string>();
+  const out: Pick[] = [];
+  const add = (c: Calendar, s: Series) => { const p = key(c, s); const k = `${p.calendarId}|${p.kind}|${p.value}`; if (!seen.has(k)) { seen.add(k); out.push(p); } };
+  if (wantsClasses) for (const c of pool) for (const s of c.series) if (CLASS_RE.test(s.title)) add(c, s);
+  // Offline fallback for a request that names an event outright ("chess club is essential").
+  for (const c of calendars) for (const s of c.series) if (s.title.trim().length >= 3 && t.includes(s.title.trim().toLowerCase())) add(c, s);
+  return out;
 };
 export const preCheckedSeries = (calendars: Calendar[]): Pick[] => calendars.flatMap((c) => c.series.filter((s) => CLASS_RE.test(s.title)).map((s) => key(c, s)));
 

@@ -7,6 +7,7 @@ import { Field, INPUT_CLASS, hm, toMin, type StepProps } from "@/components/wiza
 import { buildMealsSleepPayload } from "@/components/wizard/logic";
 
 const MEALS = ["breakfast", "lunch", "dinner"] as const;
+const DEFAULT_START = { breakfast: "08:00", lunch: "12:30", dinner: "18:30" } as const;
 const label = (m: string) => m[0].toUpperCase() + m.slice(1);
 
 export function MealsSleepStep({ wizard, onSubmit, errorId, formId }: StepProps) {
@@ -15,7 +16,7 @@ export function MealsSleepStep({ wizard, onSubmit, errorId, formId }: StepProps)
   const [meals, setMeals] = useState(() =>
     Object.fromEntries(MEALS.map((m) => {
       const r = wizard.data.mealsSleep.routines[m] ?? wizard.prefill.routines[m];
-      return [m, { start: r?.start ?? "12:00", dur: String(r?.minMin ?? 30) }];
+      return [m, { start: r?.start ?? DEFAULT_START[m], dur: String(r?.minMin ?? 30) }];
     })) as Record<(typeof MEALS)[number], { start: string; dur: string }>,
   );
 

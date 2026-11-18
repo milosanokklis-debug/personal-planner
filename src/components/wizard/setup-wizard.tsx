@@ -195,7 +195,7 @@ export function SetupWizard() {
         <p id={ERROR_ID} role="alert" className={cn("rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-md text-danger", !error && "sr-only")}>{error ?? ""}</p>
       </div>
 
-      <footer className="flex flex-col gap-2 border-t border-border p-4">
+      <footer className="flex flex-col gap-2 border-t border-border p-4 md:pr-20">
         <p role="status" aria-live="polite" className="min-h-4 text-sm text-muted">{status}</p>
         <div className="flex items-center justify-between gap-2">
           <Button variant="outline" disabled={busy || back(step) === null} onClick={() => go(back(step))} className="pointer-coarse:h-11">

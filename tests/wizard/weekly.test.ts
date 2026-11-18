@@ -10,6 +10,7 @@ import { removeMissing } from "@/lib/integrations/store";
 import { PUSH_SQL } from "@/lib/integrations/google/planner-calendar";
 import { parseBoundaries } from "@/lib/planner/boundaries";
 import { buildPlanFrame } from "@/lib/planner/inputs";
+import { loadCalendarItems } from "@/components/calendar/data";
 import { addUser } from "../fixtures/judgment/week";
 
 const NOW = new Date("2026-11-11T15:00:00Z"); // Wednesday
@@ -112,5 +113,30 @@ describe("plan run materializes the week (AC-A3)", () => {
     const f = buildPlanFrame(db, "u1", { now: NOW, boundaries: parseBoundaries({}), windowEnd: NOW.getTime() + 3 * 86400000 }).input;
     const fixed = (f as unknown as { fixed: { title: string }[] }).fixed ?? [];
     expect(fixed.filter((x) => x.title === "Practice").length).toBeGreaterThan(0);
+  });
+});
+
+describe("calendar shows wizard events as fixed", () => {
+  it("a weekly wizard event has no triage row yet is essential, not tentative (ask), on the calendar", () => {
+    const db = setup();
+    save(db, "essentials", { rules: [], events: [WEEKLY] });
+    mat(db, NOW);
+    const items = loadCalendarItems(db, "u1", "2026-11-09T00:00:00Z", "2026-11-16T00:00:00Z", "plan").filter((i) => i.title === "Practice");
+    expect(items.length).toBe(2);
+    expect(items.every((i) => i.triageClass === "essential")).toBe(true);
+  });
+});
+
+describe("later weeks (calendar range)", () => {
+  it("materializes a viewed future week, never past weeks, from the stored series", () => {
+    const db = setup();
+    save(db, "essentials", { rules: [], events: [WEEKLY] });
+    const W2 = W as unknown as { materializeWizardSeries: (d: unknown, u: string, n: Date, r?: { fromMs: number; toMs: number }) => void };
+    W2.materializeWizardSeries(db, "u1", NOW, { fromMs: Date.parse("2026-11-16T00:00:00Z"), toMs: Date.parse("2026-11-23T00:00:00Z") });
+    W2.materializeWizardSeries(db, "u1", NOW, { fromMs: Date.parse("2026-11-02T00:00:00Z"), toMs: Date.parse("2026-11-04T00:00:00Z") });
+    const d = rows(db).map((x) => x.start.slice(0, 10));
+    expect(d).toContain("2026-11-16");
+    expect(d).toContain("2026-11-18");
+    expect(d.some((x) => x < "2026-11-09")).toBe(false);
   });
 });

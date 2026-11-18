@@ -46,7 +46,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         </noscript>
       )}
       {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2 md:flex-nowrap">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2">
         <Link
           href={calHref(view, today, layer)}
           className={cn(buttonVariants({ variant: "outline" }), "min-h-9 rounded-pill pointer-coarse:min-h-11")}
@@ -68,7 +68,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
           <ChevronRight aria-hidden="true" />
         </Link>
         <h1 className="min-w-0 truncate text-lg font-semibold">{view === "day" ? longDay(date) : rangeLabel(view, date)}</h1>
-        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
         {(view === "day" || view === "week") && <CalendarActions date={date} today={today} />}
         <LayerToggle layer={layer} view={view} date={date} />
         <nav

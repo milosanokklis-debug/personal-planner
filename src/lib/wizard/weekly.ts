@@ -19,23 +19,30 @@ export function setSeries(db: Db, userId: string, kind: string, mine: Series[]):
   db.prepare("UPDATE user_settings SET prefs = json_set(CASE WHEN json_valid(prefs) THEN prefs ELSE '{}' END, '$.wizardSeries', json(?)) WHERE user_id = ?").run(JSON.stringify([...keep, ...mine]), userId);
 }
 
-/** Makes the current Mon-Sun week's events rows for every stored weekly series (idempotent). Wizard rows are never pushed or synced away. */
-export function materializeWizardSeries(db: Db, userId: string, now: Date): void {
+const MAX_WEEKS = 8;
+
+/** Makes the Mon-Sun weeks' events rows for every stored weekly series (idempotent): the current week, plus up to MAX_WEEKS-1 later weeks that overlap [fromMs, toMs) when given. Wizard rows are never pushed or synced away. */
+export function materializeWizardSeries(db: Db, userId: string, now: Date, range?: { fromMs: number; toMs: number }): void {
   const series = getSeries(db, userId);
   if (!series.length) return;
   const tz = loadSettings(db, userId).tz;
   const today = localDate(now.getTime(), tz);
-  const monday = addDays(today, -((weekday(today) + 6) % 7));
+  const thisMonday = addDays(today, -((weekday(today) + 6) % 7));
+  const from = range ? localDate(range.fromMs, tz) : thisMonday, to = range ? localDate(range.toMs, tz) : thisMonday;
   const ins = db.prepare(`INSERT OR IGNORE INTO events(id,user_id,source,external_id,title,"start","end",kind,raw) VALUES(?,?,'wizard',?,?,?,?,?,?)`);
-  for (const s of series) {
-    const { days } = s;
-    const raw = JSON.stringify({ series: s.id, days, startMin: s.startMin, endMin: s.endMin });
-    for (let i = 0; i < 7; i++) {
-      const date = addDays(monday, i);
-      if (!days.includes(weekday(date))) continue;
-      const at = (m: number) => new Date(m >= 1440 ? zonedToUtc(addDays(date, 1), hm(m - 1440), tz) : zonedToUtc(date, hm(m), tz)).toISOString();
-      const ext = `${s.id}:${date}`;
-      ins.run(ext, userId, ext, s.title, at(s.startMin), at(s.endMin), s.kind, raw);
+  for (let k = 0; k < MAX_WEEKS; k++) {
+    const monday = addDays(thisMonday, 7 * k);
+    if (k > 0 && (monday > to || addDays(monday, 6) < from)) continue;
+    for (const s of series) {
+      const { days } = s;
+      const raw = JSON.stringify({ series: s.id, days, startMin: s.startMin, endMin: s.endMin });
+      for (let i = 0; i < 7; i++) {
+        const date = addDays(monday, i);
+        if (!days.includes(weekday(date))) continue;
+        const at = (m: number) => new Date(m >= 1440 ? zonedToUtc(addDays(date, 1), hm(m - 1440), tz) : zonedToUtc(date, hm(m), tz)).toISOString();
+        const ext = `${s.id}:${date}`;
+        ins.run(ext, userId, ext, s.title, at(s.startMin), at(s.endMin), s.kind, raw);
+      }
     }
   }
 }

@@ -46,3 +46,14 @@ describe("assistant launcher vs wizard sheet (AC-C)", () => {
     await waitFor(() => expect(btn.hasAttribute("inert")).toBe(false));
   });
 });
+
+describe("meal defaults", () => {
+  it("a new user's meals start at different sensible times, not all at noon", async () => {
+    const s = { ...STATE, currentStep: 2, stepsDone: [1], prefill: { ...STATE.prefill, sleep: { start: "23:00", end: "07:00", minHours: 7 } } };
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => ({ ok: true, json: async () => (String(u).startsWith("/api/wizard") ? s : { accounts: [] }) })));
+    render(<SetupWizard />);
+    await screen.findByText("Breakfast");
+    const t = (m: string) => (document.getElementById(`wz-${m}-start`) as HTMLInputElement).value;
+    expect([t("breakfast"), t("lunch"), t("dinner")]).toEqual(["08:00", "12:30", "18:30"]);
+  });
+});
