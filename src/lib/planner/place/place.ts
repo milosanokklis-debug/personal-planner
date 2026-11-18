@@ -7,7 +7,7 @@ import {
 } from "./overflow";
 import type { Level } from "./overflow";
 import { placementConfig } from "./config";
-import { keyOf, mergeTaskBlocks } from "./merge";
+import { capOf, keyOf, mergeTaskBlocks } from "./merge";
 import { matchBlocks } from "./blocks";
 import type {
   BlockKey, Cut, PlaceInput, PlaceResult, PlaceWarning, PlacedBlock, Routine, SessionCategory, TaskBlock,
@@ -436,11 +436,13 @@ function joinStarts(ctx: Ctx, board: Board, job: Job, len: number, cap: number):
   const out: number[] = [];
   for (const b of chunks) {
     let run = 0;
-    for (let cur: PlacedBlock | undefined = b; cur; cur = byEnd.get(t(cur.start))) run += (t(cur.end) - t(cur.start)) / MIN;
+    let lim = cap; // merge keeps a flush run under the smallest cap of its members, so the join must too
+    const capB = (x: PlacedBlock) => capOf(ctx.input, ctx.input.tasks.find((k) => k.ref === x.ref)?.kind);
+    for (let cur: PlacedBlock | undefined = b; cur; cur = byEnd.get(t(cur.start))) { run += (t(cur.end) - t(cur.start)) / MIN; lim = Math.min(lim, capB(cur)); }
     const after = t(b.end) + len * MIN; // a same-key chunk flush after the new one merges into the run; any other flush block leaves no break
-    for (let cur = byStart.get(after); cur; cur = byStart.get(t(cur.end))) run += (t(cur.end) - t(cur.start)) / MIN;
+    for (let cur = byStart.get(after); cur; cur = byStart.get(t(cur.end))) { run += (t(cur.end) - t(cur.start)) / MIN; lim = Math.min(lim, capB(cur)); }
     const flushOther = tasks.some((x) => t(x.start) === after && !byStart.has(after));
-    if (run + len <= cap && !flushOther && localDate(t(b.end), ctx.tz) === localDate(t(b.start), ctx.tz)) out.push(t(b.end));
+    if (run + len <= lim && !flushOther && localDate(t(b.end), ctx.tz) === localDate(t(b.start), ctx.tz)) out.push(t(b.end));
   }
   return [...new Set(out)].sort((a, b) => a - b);
 }
@@ -480,7 +482,7 @@ function placeJobs(ctx: Ctx, board: Board, jobs: Job[]): Missed[] {
   for (const job of jobs) {
     const mine = new Set(matchBlocks(job.kind, blocks));
     const wins = all.filter((w) => mine.has(w.block));
-    const cap = Math.max(5, Math.min(...[...mine].map((b) => b.maxBlockMin ?? cfg(ctx.input).chunkMax)));
+    const cap = Math.max(5, capOf(ctx.input, job.kind));
     let short = 0;
     for (const len of mine.size ? splitChunks(job.est, cap) : [job.est]) {
       const slot = mine.size ? findTaskSlot(ctx, board, job, len, wins, cap) : undefined;

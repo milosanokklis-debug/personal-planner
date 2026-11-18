@@ -13,6 +13,12 @@ export function keyOf(input: PlaceInput, ref: string | undefined): "homework" | 
   return area === "school" || t?.kind === "school" || t?.kind === "homework" ? "homework" : "task";
 }
 
+/** Max minutes of one task block for a task kind: the smallest maxBlockMin of its blocks (chunkMax when unset), never past mergedMaxMin. Shared by placement joins and merges. */
+export function capOf(input: PlaceInput, kind: string | undefined): number {
+  const c = placementConfig(input.config);
+  return Math.min(c.mergedMaxMin, ...matchBlocks(kind, input.taskBlocks ?? []).map((w) => w.maxBlockMin ?? c.chunkMax));
+}
+
 /**
  * Title of a merged task block. With maxNames 0 it is the generic "Homework time" / "Task time".
  * Otherwise it names the distinct assignments in the block, in order, e.g. "Homework: Essay, Worksheet (+1 more)".
@@ -47,8 +53,8 @@ export function mergeTaskBlocks(blocks: PlacedBlock[], input: PlaceInput): Place
     if (!isChunk(first)) { out.push(first); continue; }
     const key = keyOf(input, first.ref);
     const group = [first];
-    const capOf = (b: PlacedBlock) => Math.min(placementConfig(input.config).mergedMaxMin, ...matchBlocks(input.tasks.find((x) => x.ref === b.ref)?.kind, input.taskBlocks ?? []).map((w) => w.maxBlockMin ?? Infinity));
-    for (let n = sorted[i + 1]; n && isChunk(n) && keyOf(input, n.ref) === key && ms(n.start) === ms(group[group.length - 1].end) && group.reduce((t, g) => t + len(g), len(n)) <= Math.min(capOf(n), ...group.map(capOf)); n = sorted[i + group.length]) group.push(n);
+    const capB = (b: PlacedBlock) => capOf(input, input.tasks.find((x) => x.ref === b.ref)?.kind);
+    for (let n = sorted[i + 1]; n && isChunk(n) && keyOf(input, n.ref) === key && ms(n.start) === ms(group[group.length - 1].end) && group.reduce((t, g) => t + len(g), len(n)) <= Math.min(capB(n), ...group.map(capB)); n = sorted[i + group.length]) group.push(n);
     i += group.length - 1;
     const items = group.map((g) => ({ ref: g.ref ?? "", title: g.title, minutes: len(g) }));
     out.push({ ...first, title: blockTitle(key, items, placementConfig(input.config).blockTitleItems), end: group[group.length - 1].end, items, blockKey: key });
