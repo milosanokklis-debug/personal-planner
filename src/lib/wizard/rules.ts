@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db";
 import { recurId } from "@/lib/triage/actions";
 import { normalizeTitle } from "@/lib/triage/store";
 
-type Ev = { id: string; title: string | null; calendar_id: string | null; raw: string | null; source?: string; external_id?: string };
+type Ev = { id: string; title: string | null; calendar_id: string | null; raw: string | null; source: string; external_id: string };
 export type Rule = { calendar_id: string | null; match_kind: "series" | "title" | "event"; match_value: string; essential: number };
 const RANK = { title: 0, series: 2, event: 4 } as const;
 

@@ -9,7 +9,7 @@ import { eventLink } from "@/lib/planner/links";
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string; category?: string | null };
 type EventRow = Row & {
   kind: string | null; source: string; calendar_id: string | null; calendar_name: string | null;
-  location: string | null; raw: string | null; cal_included: number | null;
+  location: string | null; raw: string | null; external_id: string; cal_included: number | null;
   triage_class: string | null; answered: number | null; triage_reason: string | null; kept: number | null;
 };
 
@@ -19,7 +19,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   );
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name, c.included AS cal_included,
+      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.external_id, e.calendar_id, e.location, e.raw, c.name AS calendar_name, c.included AS cal_included,
               t.class AS triage_class, t.answered AS answered, t.reason AS triage_reason, t.kept AS kept
        FROM events e LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
        LEFT JOIN event_triage t ON t.event_id = e.id AND t.user_id = e.user_id

@@ -11,7 +11,7 @@ import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from 
 
 export type EventRow = {
   id: string; title: string | null; start: string; end: string; location: string | null;
-  calendar_id: string | null; kind: string; source: string; raw: string | null; description: string | null;
+  calendar_id: string | null; kind: string; source: string; external_id: string; raw: string | null; description: string | null;
 };
 export type ExtractorContext = {
   events: EventRow[]; emails: Record<string, unknown>[]; assignments: EventRow[];
