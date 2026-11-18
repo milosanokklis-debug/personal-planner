@@ -316,7 +316,7 @@ function buildJobs(ctx: Ctx): Job[] {
       .reduce((s, f) => s + (f.credits ? f.credits.filter((c) => c.ref === ref).reduce((n, c) => n + c.minutes, 0) : f.ref === ref ? (instant(input, f.end) - instant(input, f.start)) / MIN : 0), 0);
   const jobs: Job[] = [];
   for (const t of input.tasks) {
-    const est = Math.round(t.estimateMin * (input.estimateRatios[t.kind ?? ""] ?? 1)) - frozenMin(t.ref);
+    const est = Math.round(t.estimateMin * (input.estimateRatios[t.area ?? t.kind ?? ""] ?? 1)) - frozenMin(t.ref);
     jobs.push({
       ref: t.ref, title: t.title, deadline: parseInstant(t.deadline, ctx.tz, true), deadlineIso: t.deadline,
       est, priority: t.priority, rank: rank(t.ref, t.area), area: t.area, kind: t.kind, maintenance: t.maintenance,

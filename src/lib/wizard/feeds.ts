@@ -17,7 +17,7 @@ export function scanFeeds(db: Db, userId: string): void {
   const live = `AND "end" >= ? AND COALESCE(json_valid(raw) AND json_extract(raw,'$.status')='cancelled', 0) = 0`;
   const ofAccount = (acc: string, source: string) => db.prepare(`SELECT id, title, start FROM events WHERE user_id=? AND source=? AND external_id LIKE ? ESCAPE '\\' ${source === "ics" ? live : "AND ? IS NOT NULL"}`) // canvas to-dos already exist: tag them whatever the date
     .all(userId, source, `${acc.replace(/[\\%_]/g, "\\$&")}:%`, today) as Ev[];
-  const mk = db.prepare(`INSERT INTO todos(id,user_id,source,source_ref,title,due_at) VALUES(?,?,'agent',?,?,?) ON CONFLICT(user_id,source,source_ref) WHERE source_ref IS NOT NULL DO NOTHING`);
+  const mk = db.prepare(`INSERT INTO todos(id,user_id,source,source_ref,title,due_at) VALUES(?,?,'agent',?,?,?) ON CONFLICT(user_id,source,source_ref) WHERE source_ref IS NOT NULL DO UPDATE SET due_at=excluded.due_at WHERE done_at IS NULL`);
   const idOf = db.prepare("SELECT id FROM todos WHERE user_id=? AND source='agent' AND source_ref=?");
   const todoIds = (source: string, refs: string[]) => refs.length
     ? (db.prepare(`SELECT id FROM todos WHERE user_id=? AND source=? AND source_ref IN (${refs.map(() => "?").join(",")})`).all(userId, source, ...refs) as { id: string }[]).map((r) => r.id) : [];
@@ -37,5 +37,8 @@ export function scanFeeds(db: Db, userId: string): void {
       }
       for (const id of ids) tag.run(kind, id, userId);
     }
+    // Undone event to-dos whose event is gone or cancelled must not keep being planned.
+    db.prepare(`DELETE FROM todos WHERE user_id=? AND source='agent' AND done_at IS NULL AND source_ref LIKE 'event:%' AND NOT EXISTS (
+      SELECT 1 FROM events e WHERE e.user_id=todos.user_id AND e.id=substr(todos.source_ref,7) AND COALESCE(json_valid(e.raw) AND json_extract(e.raw,'$.status')='cancelled', 0)=0)`).run(userId);
   })();
 }

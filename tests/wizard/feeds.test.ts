@@ -191,3 +191,33 @@ describe("AC-4.1 to-dos the extractor creates inside runPlanner are tagged and p
     expect(localMin(at!.start)).toBeGreaterThanOrEqual(780);
   });
 });
+
+describe("event feed to-dos follow their events", () => {
+  const setupIcs = () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z"));
+    const { db } = setup();
+    block(db, "work", [{ type: "ics", linked_account_id: "acc-ics" }]);
+    ev(db, "e1", null, "ics", "acc-ics:e1");
+    return db;
+  };
+  const due = (db: Db) => (db.prepare("SELECT due_at, title FROM todos WHERE source_ref='event:e1'").get() as { due_at: string; title: string } | undefined);
+  it("a moved event updates the to-do", () => {
+    const db = setupIcs(); void scan(db);
+    return scan(db).then(() => {
+      db.prepare(`UPDATE events SET "start"='2026-02-06T10:00:00Z', "end"='2026-02-06T11:00:00Z' WHERE id='e1'`).run();
+      return scan(db);
+    }).then(() => expect(due(db)).toEqual({ due_at: "2026-02-06T10:00:00Z", title: "e1" }));
+  });
+  it("a cancelled or removed event drops its undone to-do, keeps done and manual ones", async () => {
+    const db = setupIcs(); await scan(db);
+    ev(db, "e2", null, "ics", "acc-ics:e2"); await scan(db);
+    db.prepare("UPDATE todos SET done_at='2026-02-01T00:00:00Z' WHERE source_ref='event:e2'").run();
+    todo(db, "m1", "manual", "event:zzz");
+    db.prepare(`UPDATE events SET raw='{"status":"cancelled"}' WHERE id='e1'`).run();
+    db.prepare("DELETE FROM events WHERE id='e2'").run();
+    await scan(db);
+    expect(row(db, "event:e1")).toBeUndefined();
+    expect(row(db, "event:e2")).toBeTruthy();
+    expect(db.prepare("SELECT id FROM todos WHERE id='m1'").get()).toBeTruthy();
+  });
+});
