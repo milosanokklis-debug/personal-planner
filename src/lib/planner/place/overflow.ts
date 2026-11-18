@@ -1,11 +1,10 @@
 import { DEFAULT_PLACEMENT_CONFIG } from "./config";
 import { addDays, localDate, parseInstant, zonedToUtc } from "../slots";
-import type { Interval } from "../slots";
 import type { Cut, PlaceInput, PlaceProject, Routine } from "./types";
 
 export const MIN = 60_000;
 export const DAY = 86_400_000;
-export const { travelMin: TRAVEL_MIN, freeMin: FREE_MIN, floorMin: DEFAULT_FLOOR_MIN, weeklyMin: DEFAULT_WEEKLY_MIN, chunkMax: CHUNK_MAX } = DEFAULT_PLACEMENT_CONFIG;
+export const { chunkMax: CHUNK_MAX } = DEFAULT_PLACEMENT_CONFIG;
 export const DEFAULT_TZ = "America/New_York";
 
 export const tzOf = (input: PlaceInput): string => input.tz ?? DEFAULT_TZ;
@@ -39,10 +38,10 @@ export function routineWindow(r: Routine, date: string, tz: string): [number, nu
 /**
  * Overflow levels, each placing tasks then projects (base minimums first, then deadline extra), tried in order
  * until every task fits and every project base is met:
- * 0 = routines at target, 2 = routines cut down to their minimum (1 is unused). Project extra that does not fit is cut; a base that still does not fit warns.
+ * 0 = routines at target, 2 = routines cut down to their minimum. Project extra that does not fit is cut; a base that still does not fit warns.
  */
-export type Level = 0 | 1 | 2;
-export const LEVELS: Level[] = [0, 1, 2];
+export type Level = 0 | 2;
+export const LEVELS: Level[] = [0, 2];
 
 /** Split minutes into near-equal chunks of 45-90 min in 5 min steps (a total under 45 stays one chunk). */
 export function splitChunks(total: number, chunkMax = CHUNK_MAX): number[] {
@@ -68,13 +67,9 @@ export function localDays(start: number, end: number, tz: string): string[] {
   return days;
 }
 
-export function dayBounds(date: string, tz: string): Interval {
-  return [zonedToUtc(date, "00:00", tz), zonedToUtc(addDays(date, 1), "00:00", tz)];
-}
+const STAGE_ORDER = { project: 0, routine: 1 } as const;
 
-const STAGE_ORDER = { free: 0, project: 1, routine: 2 } as const;
-
-/** Cuts in spec order: free above the floor, project above its minimum, routines to minimum. */
+/** Cuts in spec order: project above its minimum, routines to minimum. */
 export function sortCuts(cuts: Cut[]): Cut[] {
   return cuts.filter((c) => c.minutes > 0).sort((a, b) => STAGE_ORDER[a.stage] - STAGE_ORDER[b.stage]);
 }

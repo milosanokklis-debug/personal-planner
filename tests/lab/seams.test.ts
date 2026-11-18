@@ -143,8 +143,8 @@ describe("AC-1.5 placement config", () => {
     // Module does not exist yet: a missing module becomes an assertion failure on the undefined export, not a crash.
     const m = (await import("@/lib/planner/place/config" as string).catch(() => ({}))) as Loose;
     expect(m.DEFAULT_PLACEMENT_CONFIG).toMatchObject({
-      travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMax: 90, mergedMaxMin: 180,
-      maxFreeMin: 240, freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 45,
+      travelMin: 15, floorMin: 60, weeklyMin: 120, chunkMax: 90, mergedMaxMin: 180,
+      freezeMs: 3 * 3600000, taskHorizonDays: 14, defaultEstimateMin: 45,
     });
   });
 });

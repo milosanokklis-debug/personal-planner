@@ -27,13 +27,13 @@ const taskBlocks = (r: PlaceResult) => r.blocks.filter((b) => b.category === "ta
 const hw = (cfg?: ReturnType<typeof placementConfig>) =>
   mk({ ...(cfg ? { config: cfg } : {}), tasks: [school("a", 60, { title: "Essay" }), school("b", 30, { title: "Maths" })] });
 
-const LITERAL = { travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180, maxFreeMin: 240, freezeMs: 10800000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90, longMealGapMin: 330, blockTitleItems: 3, breakMin: 15 };
+const LITERAL = { travelMin: 15, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180, freezeMs: 10800000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90, longMealGapMin: 330, blockTitleItems: 3, breakMin: 15 };
 
 describe("promoted placement config", () => {
   it("AC-2.1 DEFAULT_PLACEMENT_CONFIG is the full scored placement", () => {
     expect(DEFAULT_PLACEMENT_CONFIG).toEqual({
-      travelMin: 15, freeMin: 10, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180,
-      maxFreeMin: 240, freezeMs: 10800000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90,
+      travelMin: 15, floorMin: 60, weeklyMin: 120, chunkMin: 45, chunkMax: 90, mergedMaxMin: 180,
+      freezeMs: 10800000, taskHorizonDays: 14, defaultEstimateMin: 45, mealGapMin: 90,
       longMealGapMin: 330, blockTitleItems: 3, breakMin: 15,
     });
   });

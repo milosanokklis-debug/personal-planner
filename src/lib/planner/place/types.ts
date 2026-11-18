@@ -83,7 +83,7 @@ export type PlacedBlock = {
 
 export type PlaceWarning = { code: string; text: string; date?: string; ref?: string };
 export type AtRisk = { ref: string; deadline: string };
-export type Cut = { stage: "free" | "project" | "routine"; ref?: string; minutes: number };
+export type Cut = { stage: "project" | "routine"; ref?: string; minutes: number };
 
 export type PlaceResult = {
   blocks: PlacedBlock[];

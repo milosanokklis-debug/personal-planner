@@ -386,7 +386,6 @@ describe("AC-3.6 overfull week", () => {
     expect(r.warnings.some((w) => w.code === "deadline-at-risk")).toBe(true);
     expect(total(r, "T")).toBe(0);
     expectFloor(r);
-    expect(r.warnings.some((w) => w.code === "below-free-floor")).toBe(false);
   });
   it("AC-3.6 soft items are never cut: they stay placed and go to softNeedsAnswer", () => {
     const r = place(mk(1, packed(), "2026-03-03"));

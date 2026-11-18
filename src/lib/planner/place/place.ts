@@ -358,14 +358,14 @@ function candidates(ctx: Ctx, s: number, e: number): number[] {
   return out.sort((a, b) => a - b);
 }
 
-type Fit = { from: number; limit: number; len: number; tail: number; ok: Pred };
+type Fit = { from: number; limit: number; len: number; ok: Pred };
 
-/** Earliest start where `len` (plus a `tail` that must also be free) fits, the item ends by `limit` and ok(start). */
+/** Earliest start where `len` fits, the item ends by `limit` and ok(start). */
 function firstFit(ctx: Ctx, busy: Interval[], fit: Fit): number | undefined {
   for (const [s, e] of freeIn(busy, fit.from, ctx.end)) {
     for (const c of candidates(ctx, s, e)) {
       if (c + fit.len > fit.limit) break;
-      if (c + fit.len + fit.tail <= e && fit.ok(c)) return c;
+      if (c + fit.len <= e && fit.ok(c)) return c;
     }
   }
   return undefined;
@@ -398,8 +398,11 @@ function goalCheck(ctx: Ctx, board: Board): (s: number, e: number) => boolean {
   const wake = (date: string): Interval => { const [ws, we] = waking(ctx, date); return [Math.max(ws, ctx.from), Math.min(we, ctx.end)]; };
   return (s, e) => localDays(s, e, ctx.tz).every((date) => {
     const [ws, we] = wake(date);
+    const used = Math.max(0, Math.min(e, we) - Math.max(s, ws)) / MIN;
+    if (used === 0) return true; // outside waking hours the slot takes no free time
     if (!left.has(date)) left.set(date, freeIn(board.busy, ws, we).reduce((t, [a, b]) => t + (b - a), 0) / MIN);
-    return left.get(date)! - Math.max(0, Math.min(e, we) - Math.max(s, ws)) / MIN >= floor;
+    const [fs, fe] = waking(ctx, date);
+    return left.get(date)! - used >= Math.ceil((floor * (we - ws)) / (fe - fs)); // a partial first day owes a pro-rata floor
   });
 }
 
@@ -411,9 +414,11 @@ function taskWindows(ctx: Ctx): { block: TaskBlock; s: number; e: number }[] {
   const out: { block: TaskBlock; s: number; e: number }[] = [];
   for (const date of ctx.days) {
     for (const block of ctx.input.taskBlocks ?? []) {
-      if (!block.days.includes(dow(date))) continue;
-      const end = block.endMin >= 1440 ? at(ctx, addDays(date, 1), "00:00") : at(ctx, date, hhmm(block.endMin));
-      out.push({ block, s: at(ctx, date, hhmm(block.startMin)), e: end });
+      const day = (d: string, a: number, b: number) => b > a && out.push({ block, s: at(ctx, d, hhmm(a)), e: b >= 1440 ? at(ctx, addDays(d, 1), "00:00") : at(ctx, d, hhmm(b)) });
+      if (block.endMin > block.startMin) { if (block.days.includes(dow(date))) day(date, block.startMin, block.endMin); continue; }
+      // crosses midnight: split into [start, 24:00) today and [00:00, end) on the next day's dow
+      if (block.days.includes(dow(date))) day(date, block.startMin, 1440);
+      if (block.days.includes(dow(addDays(date, -1)))) day(date, 0, block.endMin);
     }
   }
   return out.sort((a, b) => a.s - b.s);
@@ -426,11 +431,16 @@ function joinStarts(ctx: Ctx, board: Board, job: Job, len: number, cap: number):
   const t = (v: string) => Date.parse(v);
   const chunks = board.blocks.filter((b) => b.category === "task" && !frozen.has(`${b.ref}|${t(b.start)}|${t(b.end)}`) && keyOf(ctx.input, b.ref) === key);
   const byEnd = new Map(chunks.map((b) => [t(b.end), b]));
+  const byStart = new Map(chunks.map((b) => [t(b.start), b]));
+  const tasks = board.blocks.filter((b) => b.category === "task");
   const out: number[] = [];
   for (const b of chunks) {
     let run = 0;
     for (let cur: PlacedBlock | undefined = b; cur; cur = byEnd.get(t(cur.start))) run += (t(cur.end) - t(cur.start)) / MIN;
-    if (run + len <= cap && localDate(t(b.end), ctx.tz) === localDate(t(b.start), ctx.tz)) out.push(t(b.end));
+    const after = t(b.end) + len * MIN; // a same-key chunk flush after the new one merges into the run; any other flush block leaves no break
+    for (let cur = byStart.get(after); cur; cur = byStart.get(t(cur.end))) run += (t(cur.end) - t(cur.start)) / MIN;
+    const flushOther = tasks.some((x) => t(x.start) === after && !byStart.has(after));
+    if (run + len <= cap && !flushOther && localDate(t(b.end), ctx.tz) === localDate(t(b.start), ctx.tz)) out.push(t(b.end));
   }
   return [...new Set(out)].sort((a, b) => a - b);
 }
@@ -442,13 +452,13 @@ function findTaskSlot(ctx: Ctx, board: Board, job: Job, len: number, wins: { s: 
   const brk = cfg(ctx.input).breakMin * MIN;
   const work = board.blocks.filter((b) => b.category === "task").map((b): Interval => [Date.parse(b.start), Date.parse(b.end)]);
   const goalOk = goalCheck(ctx, board);
-  const breakOk = (c: number) => work.every(([ws, we]) => c >= we + brk || c + len * MIN + brk <= ws);
+  const breakOk = (c: number, w?: Interval) => (w ? [w] : work).every(([ws, we]) => c >= we + brk || c + len * MIN + brk <= ws);
   // A short chunk first tries to join a same-key block (flush, no break), so homework does not end up in slivers.
   const joins = len < cfg(ctx.input).chunkMin ? joinStarts(ctx, board, job, len, cap) : [];
   for (const limit of [dayBefore, job.deadline]) {
     const preds = taskPreds(ctx, job);
     for (const ok of preds) {
-      const joined = joins.find((c) => c >= ctx.from && c + len * MIN <= limit && wins.some((w) => w.s <= c && c + len * MIN <= w.e) && freeIn(board.busy, c, c + len * MIN).length === 1 && ok(c) && goalOk(c, c + len * MIN));
+      const joined = joins.find((c) => c >= ctx.from && c + len * MIN <= limit && wins.some((w) => w.s <= c && c + len * MIN <= w.e) && freeIn(board.busy, c, c + len * MIN).length === 1 && ok(c) && goalOk(c, c + len * MIN) && work.every(([ws, we]) => we === c || ws === c + len * MIN || breakOk(c, [ws, we])));
       if (joined !== undefined) return joined;
       for (const win of wins) {
         for (const [s, e] of freeIn(board.busy, Math.max(win.s, ctx.from), Math.min(win.e, limit))) {
@@ -470,7 +480,7 @@ function placeJobs(ctx: Ctx, board: Board, jobs: Job[]): Missed[] {
   for (const job of jobs) {
     const mine = new Set(matchBlocks(job.kind, blocks));
     const wins = all.filter((w) => mine.has(w.block));
-    const cap = Math.min(...[...mine].map((b) => b.maxBlockMin ?? cfg(ctx.input).chunkMax));
+    const cap = Math.max(5, Math.min(...[...mine].map((b) => b.maxBlockMin ?? cfg(ctx.input).chunkMax)));
     let short = 0;
     for (const len of mine.size ? splitChunks(job.est, cap) : [job.est]) {
       const slot = mine.size ? findTaskSlot(ctx, board, job, len, wins, cap) : undefined;
@@ -511,7 +521,7 @@ function placeProjects(ctx: Ctx, board: Board): ProjectShort {
         const spread = used.get(key) ?? new Set<string>();
         used.set(key, spread);
         for (const len of splitChunks(need, cfg(ctx.input).chunkMax)) {
-          const fit = { from: Math.max(ctx.from, at(ctx, days[0], "00:00")), limit: to, len: len * MIN, tail: 0 };
+          const fit = { from: Math.max(ctx.from, at(ctx, days[0], "00:00")), limit: to, len: len * MIN };
           const goalOk = goalCheck(ctx, board);
           const notFinals: Pred = (c) => !inPeriod(ctx, localDate(c, ctx.tz), ["finals"]) && goalOk(c, c + len * MIN);
           const slot =
@@ -540,11 +550,11 @@ function runLevel(ctx: Ctx, base: Base, jobs: Job[], level: Level): Run {
 const sum = (o: Record<string, number>) => Object.values(o).reduce((t, v) => t + v, 0);
 const missedMin = (r: Run) => r.missed.reduce((t, m) => t + m.minutes, 0);
 const shortN = (r: Run) => r.warnings.filter((w) => w.code === "routine-short").length;
-/** The extra only ranks levels 0 and 1; a level-2 run never wins by improving it (the routine cut is not made for the extra). */
+/** The extra only ranks level 0; a level-2 run never wins by improving it (the routine cut is not made for the extra). */
 const key = (r: Run, level: Level) => [missedMin(r), shortN(r), sum(r.projects.base), level < 2 ? sum(r.projects.extra) : 0];
 const worse = (a: number[], b: number[]) => a.find((v, i) => v !== b[i])! > b.find((v, i) => v !== a[i])!;
-/** Another level only helps if tasks or bases miss; the extra alone may escalate to level 1 (free cut) but never to the routine cut. */
-const needsMore = (r: Run, level: Level, canShrink: boolean) => missedMin(r) > 0 || (level < 2 && canShrink && shortN(r) > 0) || sum(r.projects.base) > 0 || (level < 1 && sum(r.projects.extra) > 0);
+/** Another level only helps if tasks or bases miss; the extra alone never escalates to the routine cut. */
+const needsMore = (r: Run, level: Level, canShrink: boolean) => missedMin(r) > 0 || (level < 2 && canShrink && shortN(r) > 0) || sum(r.projects.base) > 0;
 
 const ROUTINE_KEY: Record<string, BlockKey> = { sleep: "sleep", meal: "meal", shower: "shower", workout: "exercise" };
 
@@ -583,7 +593,7 @@ export function place(input: PlaceInput): PlaceResult {
     if (!needsMore(runs[runs.length - 1], level, canShrink)) break;
   }
   const first = runs[0];
-  const run = runs.reduce((best, r, i) => (worse(key(best.r, best.i as Level), key(r, i as Level)) ? { r, i } : best), { r: runs[0], i: 0 }).r;
+  const run = runs.reduce((best, r, i) => (worse(key(best.r, LEVELS[best.i]), key(r, LEVELS[i])) ? { r, i } : best), { r: runs[0], i: 0 }).r;
 
   const cuts: Cut[] = [];
   for (const [ref, min] of Object.entries(first.routineMin)) cuts.push({ stage: "routine", ref, minutes: min - run.routineMin[ref] });
@@ -609,7 +619,7 @@ export function place(input: PlaceInput): PlaceResult {
 
   run.board.blocks = mergeTaskBlocks(run.board.blocks, input);
   const sorted = sortCuts(cuts);
-  const softNeedsAnswer = [...base.softAsk, ...(atRisk.length > 0 || sorted.some((c) => c.stage !== "free") ? base.softPlaced : [])];
+  const softNeedsAnswer = [...base.softAsk, ...(atRisk.length > 0 || sorted.length > 0 ? base.softPlaced : [])];
   const blocks = withBlockKeys(ctx, run.board.blocks).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { blocks, warnings, atRisk, cuts: sorted, softNeedsAnswer };
 }
