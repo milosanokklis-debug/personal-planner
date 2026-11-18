@@ -2,12 +2,12 @@
 
 import type { ReactNode } from "react";
 
-import type { Calendar, Result } from "@/components/wizard/logic";
+import type { Calendar, Result, SavedEvent, WeeklyEvent } from "@/components/wizard/logic";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-export type SavedEvent = { title: string; start: string; end: string };
+export type { SavedEvent, WeeklyEvent };
 export type SavedGoal = { id?: string; title: string; kind: string; durationMin: number | null; frequency: string | null };
 type SavedBlock = { kind: string; label: string; days: number[]; startMin: number; endMin: number; maxBlockMin: number; sources: { type: string; linked_account_id?: string; calendar_id?: string }[] };
 type Routine = { start: string; end: string; minMin: number };
@@ -38,6 +38,8 @@ export type StepProps = {
   onSubmit: (result: Result<unknown>) => void;
   /** Id of the element that shows this step's error, for aria-describedby. */
   errorId: string;
+  /** Id for this step's <form>; the panel's submit button targets it. */
+  formId: string;
 };
 
 export const FORM_ID = "wizard-step-form";
@@ -52,6 +54,8 @@ export const toMin = (t: string): number => {
 
 /** Input border with >=3:1 contrast on --surface; ui/input's default border-input is too faint for a control. */
 export const FIELD_BORDER = "border-[#6b7490]";
+/** Class for a text, number or time Input in the wizard. */
+export const INPUT_CLASS = cn(FIELD_BORDER, "pointer-coarse:h-11");
 export const HINT_CLASS = "text-sm text-[#8a90a3]";
 
 export const SELECT_CLASS =
@@ -114,7 +118,7 @@ export function DayPicker({ idPrefix, legend, value, onChange, describedBy, inva
 }
 
 /** Next occurrence (today or later, within 7 days) of each chosen weekday, as an ISO start/end in the browser's time zone. */
-export function eventsForDays(title: string, days: number[], start: string, end: string, now = new Date()): SavedEvent[] {
+export function eventsForDays(title: string, days: number[], start: string, end: string, now = new Date()): { title: string; start: string; end: string }[] {
   return days.map((d) => {
     const at = (offset: number, time: string) => {
       const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, Number(time.slice(0, 2)), Number(time.slice(3, 5)));
@@ -126,7 +130,16 @@ export function eventsForDays(title: string, days: number[], start: string, end:
   });
 }
 
+/** One weekly event (repeats every week on `days`, 0=Sun..6=Sat). */
+export const weeklyEvent = (title: string, days: number[], start: string, end: string): WeeklyEvent => ({
+  title: title.trim(), days: [...days].sort((a, b) => a - b), startMin: toMin(start), endMin: toMin(end),
+});
+
 export const fmtEvent = (e: SavedEvent): string => {
+  if ("days" in e) {
+    const days = DAY_ORDER.filter((d) => e.days.includes(d)).map((d) => DAY_LABELS[d]).join(", ");
+    return `${days} ${hm(e.startMin)}-${hm(e.endMin)}`;
+  }
   const s = new Date(e.start), t = new Date(e.end);
   const day = s.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   const time = (x: Date) => x.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });

@@ -4,13 +4,13 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { DayPicker, Field, FIELD_BORDER, HINT_CLASS, TextField, eventsForDays, fmtEvent, type SavedEvent } from "@/components/wizard/fields";
+import { DayPicker, Field, FIELD_BORDER, HINT_CLASS, TextField, fmtEvent, weeklyEvent, type SavedEvent } from "@/components/wizard/fields";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type Invalid = "title" | "days" | "times";
 
-/** Add one-off events (title, days, start/end) to `events`; also lists and removes them. Held in the parent so the step can save them. */
+/** Add weekly events (title, days, start/end) to `events`; also lists and removes them. Held in the parent so the step can save them. */
 /** `initialTitle` seeds the title field; remount (change `key`) to apply a new one. */
 export function EventForm({ id, legend, events, onChange, initialTitle = "" }: { id: string; legend: string; events: SavedEvent[]; onChange: (e: SavedEvent[]) => void; initialTitle?: string }) {
   const [title, setTitle] = useState(initialTitle);
@@ -30,7 +30,7 @@ export function EventForm({ id, legend, events, onChange, initialTitle = "" }: {
     if (!days.length) return fail("days", "Pick at least one day.", `${id}-day-1`);
     if (!start || !end || end <= start) return fail("times", "The end time must be after the start time.", `${id}-start`);
     setError(null);
-    onChange([...events, ...eventsForDays(title, days, start, end)]);
+    onChange([...events, weeklyEvent(title, days, start, end)]);
     setTitle("");
   };
 
@@ -43,7 +43,7 @@ export function EventForm({ id, legend, events, onChange, initialTitle = "" }: {
       {events.length > 0 && (
         <ul className="flex flex-col gap-1" aria-label={`${legend}: added`}>
           {events.map((e, i) => (
-            <li key={`${e.start}-${i}`} className="flex items-center justify-between gap-2 rounded-md bg-surface-2 px-2 py-1 text-md">
+            <li key={`${e.title}-${i}`} className="flex items-center justify-between gap-2 rounded-md bg-surface-2 px-2 py-1 text-md">
               <span className="min-w-0"><span className="font-medium">{e.title}</span> <span className="text-sm text-muted">{fmtEvent(e)}</span></span>
               <Button variant="ghost" size="icon" className="size-8 shrink-0 pointer-coarse:size-11" aria-label={`Remove ${e.title}, ${fmtEvent(e)}`} onClick={() => onChange(events.filter((_, j) => j !== i))}>
                 <X aria-hidden="true" />
@@ -58,7 +58,7 @@ export function EventForm({ id, legend, events, onChange, initialTitle = "" }: {
         <Field id={`${id}-start`} label="Start"><Input id={`${id}-start`} type="time" value={start} onChange={(e) => setStart(e.target.value)} className={cn(FIELD_BORDER, "pointer-coarse:h-11")} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
         <Field id={`${id}-end`} label="End"><Input id={`${id}-end`} type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={cn(FIELD_BORDER, "pointer-coarse:h-11")} aria-invalid={invalid("times") || undefined} aria-describedby={describe("times")} /></Field>
       </div>
-      <p className={HINT_CLASS}>Adds one event on the next chosen day(s).</p>
+      <p className={HINT_CLASS}>Repeats every week on the chosen days.</p>
       {error && <p id={errId} role="alert" className="text-sm text-danger">{error.msg}</p>}
       <Button variant="outline" size="sm" className="self-start pointer-coarse:h-11" onClick={add}>
         <Plus aria-hidden="true" /> Add event

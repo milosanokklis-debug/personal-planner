@@ -11,7 +11,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ step: string }>
   if (!STEPS.includes(step as Step)) return json({ error: "unknown step" }, 400);
   const body = await req.json().catch(() => undefined);
   try {
-    saveStep(getDb(), user.id, step as Step, body);
+    saveStep(getDb(), user.id, step as Step, body, new Date());
   } catch (e) {
     if (e instanceof WizardInputError) return json({ error: e.message }, 400);
     return json({ error: "Save failed" }, 500);

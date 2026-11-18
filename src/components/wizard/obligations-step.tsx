@@ -3,10 +3,11 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { eventError } from "@/components/wizard/logic";
 import { EventForm } from "@/components/wizard/event-form";
-import { Field, FORM_ID, SELECT_CLASS, type SavedEvent, type StepProps } from "@/components/wizard/fields";
+import { Field, SELECT_CLASS, type SavedEvent, type StepProps } from "@/components/wizard/fields";
 
-export function ObligationsStep({ wizard, onSubmit, errorId }: StepProps) {
+export function ObligationsStep({ wizard, onSubmit, errorId, formId }: StepProps) {
   const { calendars } = wizard;
   const [events, setEvents] = useState<SavedEvent[]>(wizard.data.obligations.events);
   const [tpl, setTpl] = useState({ n: 0, title: "" });
@@ -16,12 +17,12 @@ export function ObligationsStep({ wizard, onSubmit, errorId }: StepProps) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (events.some((x) => Date.parse(x.end) <= Date.parse(x.start))) return onSubmit({ ok: false, error: "Every obligation must end after it starts." });
+    if (events.some((x) => eventError(x))) return onSubmit({ ok: false, error: "Every obligation must end after it starts." });
     onSubmit({ ok: true, body: { events } });
   };
 
   return (
-    <form id={FORM_ID} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
       <p className="text-md text-muted">Fixed commitments the planner works around: practice, work shifts, appointments.</p>
       {calendars.length > 0 && (
         <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">

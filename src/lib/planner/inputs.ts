@@ -4,6 +4,7 @@ import { listPriorities } from "@/lib/memory/priorities";
 import { estimateRatios, ruleClass } from "@/lib/triage";
 import { wizardScope } from "@/lib/wizard/gate";
 import { scanFeeds } from "@/lib/wizard/feeds";
+import { materializeWizardSeries } from "@/lib/wizard/weekly";
 import { wizardRuleMap } from "@/lib/wizard/rules";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
@@ -212,6 +213,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     todoIds.add(t.id);
   }
 
+  materializeWizardSeries(db, userId, now);
   // Calendar events by triage class (D2): essential (incl. ask and class-like) -> fixed, kept optional and untriaged (tentative) -> soft.
   const events = db
     .prepare(

@@ -4,6 +4,9 @@ import { createGoal, updateGoal } from "@/lib/goals";
 import { parseFrequency, type GoalKind } from "@/lib/goals/schema";
 import { getProfile, getStoredProfile, setProfile } from "@/lib/memory/profile";
 import { normalizeTitle } from "@/lib/triage/store";
+import { getSeries, materializeWizardSeries, setSeries, type Series } from "./weekly";
+
+export { materializeWizardSeries };
 
 export const STEPS = ["essentials", "meals-sleep", "tasks", "obligations", "goals"] as const;
 export type Step = (typeof STEPS)[number];
@@ -17,9 +20,14 @@ const int = (v: unknown, path: string, lo: number, hi: number): number => (Numbe
 const list = (v: unknown, path: string, max = 200): unknown[] => (Array.isArray(v) && v.length <= max ? v : bad(path));
 const iso = (v: unknown, path: string): string => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : bad(path));
 
-type Ev = { title: string; start: string; end: string };
+type Ev = { title: string; start: string; end: string } | { title: string; days: number[]; startMin: number; endMin: number };
 const events = (v: unknown, path: string): Ev[] => list(v, path).map((e, i) => {
   const o = isObj(e) ? e : bad(`${path}[${i}]`);
+  if (o.days !== undefined) {
+    const days = list(o.days, `${path}[${i}].days`, 7).map((d) => int(d, `${path}[${i}].days`, 0, 6));
+    const startMin = int(o.startMin, `${path}[${i}].startMin`, 0, 1439), endMin = int(o.endMin, `${path}[${i}].endMin`, 1, 1440);
+    return days.length && endMin > startMin ? { title: str(o.title, `${path}[${i}].title`, 200), days: [...new Set(days)].sort(), startMin, endMin } : bad(`${path}[${i}] window`);
+  }
   const start = iso(o.start, `${path}[${i}].start`), end = iso(o.end, `${path}[${i}].end`);
   return Date.parse(end) > Date.parse(start) ? { title: str(o.title, `${path}[${i}].title`, 200), start, end } : bad(`${path}[${i}] end before start`);
 });
@@ -34,7 +42,13 @@ function ensureRow(db: Db, userId: string): void {
 const replaceEvents = (db: Db, userId: string, kind: "event" | "obligation", evs: Ev[]) => {
   db.prepare("DELETE FROM events WHERE user_id = ? AND source = 'wizard' AND kind = ?").run(userId, kind);
   const ins = db.prepare(`INSERT INTO events(id,user_id,source,external_id,title,"start","end",kind) VALUES(?,?,'wizard',?,?,?,?,?)`);
-  for (const e of evs) { const id = randomUUID(); ins.run(id, userId, id, e.title, e.start, e.end, kind); }
+  const mine: Series[] = [];
+  for (const e of evs) {
+    const id = randomUUID();
+    if ("days" in e) mine.push({ id, kind, title: e.title, days: e.days, startMin: e.startMin, endMin: e.endMin });
+    else ins.run(id, userId, id, e.title, e.start, e.end, kind);
+  }
+  setSeries(db, userId, kind, mine);
 };
 
 /** Validates fully, then returns the writer: nothing is saved when the input is invalid. */
@@ -117,12 +131,13 @@ function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
 }
 
 /** Saves one step (replacing that step's earlier data) and records it as done; throws WizardInputError and saves nothing on bad input. */
-export function saveStep(db: Db, userId: string, step: Step, payload: unknown): void {
+export function saveStep(db: Db, userId: string, step: Step, payload: unknown, now?: Date): void {
   const n = STEPS.indexOf(step) + 1;
   if (!n) bad("unknown step");
   const write = plan(step, payload);
   db.transaction(() => {
     write(db, userId);
+    if (now && (step === "essentials" || step === "obligations")) materializeWizardSeries(db, userId, now);
     ensureRow(db, userId);
     const r = db.prepare("SELECT current_step, steps_done FROM wizard_progress WHERE user_id = ?").get(userId) as { current_step: number; steps_done: string };
     const done = [...new Set([...(JSON.parse(r.steps_done) as number[]), n])].sort();
@@ -148,7 +163,10 @@ export const listGoals = (db: Db, userId: string) =>
 export function getWizardState(db: Db, userId: string) {
   const r = db.prepare("SELECT current_step, status, steps_done FROM wizard_progress WHERE user_id = ?").get(userId) as { current_step: number; status: "in_progress" | "completed"; steps_done: string } | undefined;
   const st = getStoredProfile(db, userId);
-  const evs = (kind: string) => db.prepare(`SELECT title, "start", "end" FROM events WHERE user_id = ? AND source = 'wizard' AND kind = ? ORDER BY "start", id`).all(userId, kind);
+  const evs = (kind: string) => [
+    ...getSeries(db, userId, kind).map(({ title, days, startMin, endMin }) => ({ title, days, startMin, endMin })),
+    ...db.prepare(`SELECT title, "start", "end" FROM events WHERE user_id = ? AND source = 'wizard' AND kind = ? AND raw IS NULL ORDER BY "start", id`).all(userId, kind),
+  ];
   return {
     currentStep: r?.current_step ?? 1,
     status: r?.status ?? "in_progress",

@@ -36,10 +36,16 @@ export function SetupWizard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  // Steps shown at least once stay mounted (hidden when not current) so their unsaved drafts survive Back and the step tabs.
+  const [visited, setVisited] = useState<Step[]>([]);
+  // Bumped per step after a save so it remounts from the refreshed saved data instead of keeping stale state.
+  const [saves, setSaves] = useState<Record<string, number>>({});
   const launcher = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const wasOpen = useRef(false);
   const focusAfter = useRef<"heading" | "main" | null>(null);
+
+  const show = useCallback((s: Step) => { setStep(s); setVisited((v) => (v.includes(s) ? v : [...v, s])); }, []);
 
   const load = useCallback(async (initial: boolean) => {
     const [w, a] = await Promise.all([
@@ -50,11 +56,11 @@ export function SetupWizard() {
     setWizard(w);
     if (a) setAccounts(a.accounts);
     if (initial) {
-      setStep(resumeStep(w));
+      show(resumeStep(w));
       setOpen(shouldAutoOpen(w));
     }
     return true;
-  }, []);
+  }, [show]);
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => { void load(true); }, [load]);
@@ -69,13 +75,21 @@ export function SetupWizard() {
     wasOpen.current = open;
   }, [open]);
 
+  // Tells the assistant launcher a bottom sheet is open so it can go inert behind it (mobile).
+  useEffect(() => {
+    if (!open) return;
+    const el = document.documentElement;
+    el.dataset.wizardSheet = "open";
+    return () => { delete el.dataset.wizardSheet; };
+  }, [open]);
+
   if (!wizard) return null;
   if (wizard.status === "completed" && !open) return null;
 
   const idx = stepIndex(step);
   const last = next(step) === null;
   const prog = progress(idx + 1, wizard.stepsDone);
-  const { title, blurb, Body } = META[step];
+  const { title, blurb } = META[step];
 
   const save = async (res: Result<unknown>) => {
     if (!res.ok) { setError(res.error); setStatus(""); return; }
@@ -101,7 +115,8 @@ export function SetupWizard() {
       const planned = await afterSave(fetch, step, refresh);
       await load(false);
       setStatus(planned ? `${title} saved. Calendar updated.` : `${title} saved, but the plan could not be refreshed.`);
-      setStep(next(step) ?? step);
+      setSaves((v) => ({ ...v, [step]: (v[step] ?? 0) + 1 }));
+      show(next(step) ?? step);
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
       setStatus("");
@@ -110,7 +125,7 @@ export function SetupWizard() {
     }
   };
 
-  const go = (s: Step | null) => { if (s) { setError(null); setStatus(""); setStep(s); } };
+  const go = (s: Step | null) => { if (s) { setError(null); setStatus(""); show(s); } };
 
   // The panel stays mounted while collapsed (hidden, not unmounted) so unsaved edits in the step form survive.
   return (
@@ -169,7 +184,14 @@ export function SetupWizard() {
           <h3 className="text-md font-semibold">{title}</h3>
           <p className="text-sm text-muted">{blurb}</p>
         </div>
-        <Body key={step} wizard={wizard} accounts={accounts} onSubmit={(r) => void save(r)} errorId={ERROR_ID} />
+        {STEPS.filter((s) => s === step || visited.includes(s)).map((s) => {
+          const Body = META[s].Body;
+          return (
+            <div key={`${s}-${saves[s] ?? 0}`} hidden={s !== step}>
+              <Body wizard={wizard} accounts={accounts} onSubmit={(r) => void save(r)} errorId={ERROR_ID} formId={`${FORM_ID}-${s}`} />
+            </div>
+          );
+        })}
         <p id={ERROR_ID} role="alert" className={cn("rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-md text-danger", !error && "sr-only")}>{error ?? ""}</p>
       </div>
 
@@ -179,7 +201,7 @@ export function SetupWizard() {
           <Button variant="outline" disabled={busy || back(step) === null} onClick={() => go(back(step))} className="pointer-coarse:h-11">
             <ChevronLeft aria-hidden="true" /> Back
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={busy} className="pointer-coarse:h-11">
+          <Button type="submit" form={`${FORM_ID}-${step}`} disabled={busy} className="pointer-coarse:h-11">
             {busy ? "Saving…" : last ? "Finish" : "Save and next"}
             {!busy && !last && <ChevronRight aria-hidden="true" />}
           </Button>

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EventForm } from "@/components/wizard/event-form";
-import { Check, FORM_ID, type SavedEvent, type StepProps } from "@/components/wizard/fields";
+import { Check, INPUT_CLASS, type SavedEvent, type StepProps } from "@/components/wizard/fields";
 import { buildEssentialsPayload, keywordPicks, preCheckedSeries, type Calendar, type Pick, type Selection } from "@/components/wizard/logic";
 
 const same = (a: Pick, b: Pick) => a.calendarId === b.calendarId && a.kind === b.kind && a.value === b.value;
@@ -21,7 +21,7 @@ function initialSelection(calendars: Calendar[]): Selection {
   );
 }
 
-export function EssentialsStep({ wizard, onSubmit, errorId }: StepProps) {
+export function EssentialsStep({ wizard, onSubmit, errorId, formId }: StepProps) {
   const { calendars } = wizard;
   const [sel, setSel] = useState<Selection>(() => initialSelection(calendars));
   const [events, setEvents] = useState<SavedEvent[]>(wizard.data.essentials.events);
@@ -76,12 +76,12 @@ export function EssentialsStep({ wizard, onSubmit, errorId }: StepProps) {
   };
 
   return (
-    <form id={FORM_ID} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
       <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-md font-medium">Ask the assistant</legend>
         <Label htmlFor="wz-chat">What should count as essential?</Label>
         <div className="flex gap-2">
-          <Input id="wz-chat" value={text} placeholder="add my classes from School" autoComplete="off" onChange={(e) => setText(e.target.value)}
+          <Input id="wz-chat" className={INPUT_CLASS} value={text} placeholder="add my classes from School" autoComplete="off" onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void ask(); } }} />
           <Button variant="secondary" disabled={asking || !text.trim()} onClick={() => void ask()}>{asking ? "Asking…" : "Ask"}</Button>
         </div>

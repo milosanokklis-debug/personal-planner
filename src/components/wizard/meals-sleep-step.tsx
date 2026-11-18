@@ -3,13 +3,13 @@
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Field, FORM_ID, hm, toMin, type StepProps } from "@/components/wizard/fields";
+import { Field, INPUT_CLASS, hm, toMin, type StepProps } from "@/components/wizard/fields";
 import { buildMealsSleepPayload } from "@/components/wizard/logic";
 
 const MEALS = ["breakfast", "lunch", "dinner"] as const;
 const label = (m: string) => m[0].toUpperCase() + m.slice(1);
 
-export function MealsSleepStep({ wizard, onSubmit, errorId }: StepProps) {
+export function MealsSleepStep({ wizard, onSubmit, errorId, formId }: StepProps) {
   const sleep0 = wizard.data.mealsSleep.sleep ?? wizard.prefill.sleep;
   const [sleep, setSleep] = useState({ start: sleep0.start, end: sleep0.end });
   const [meals, setMeals] = useState(() =>
@@ -33,18 +33,18 @@ export function MealsSleepStep({ wizard, onSubmit, errorId }: StepProps) {
   };
 
   return (
-    <form id={FORM_ID} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
       {MEALS.map((m) => (
         <fieldset key={m} className="grid grid-cols-2 gap-2 rounded-lg border border-border p-3">
           <legend className="px-1 text-md font-medium">{label(m)}</legend>
-          <Field id={`wz-${m}-start`} label="Time"><Input id={`wz-${m}-start`} type="time" required value={meals[m].start} onChange={(e) => setMeals({ ...meals, [m]: { ...meals[m], start: e.target.value } })} /></Field>
-          <Field id={`wz-${m}-dur`} label="Duration (minutes)"><Input id={`wz-${m}-dur`} type="number" inputMode="numeric" min={5} max={240} step={5} required value={meals[m].dur} onChange={(e) => setMeals({ ...meals, [m]: { ...meals[m], dur: e.target.value } })} /></Field>
+          <Field id={`wz-${m}-start`} label="Time"><Input className={INPUT_CLASS} id={`wz-${m}-start`} type="time" required value={meals[m].start} onChange={(e) => setMeals({ ...meals, [m]: { ...meals[m], start: e.target.value } })} /></Field>
+          <Field id={`wz-${m}-dur`} label="Duration (minutes)"><Input className={INPUT_CLASS} id={`wz-${m}-dur`} type="number" inputMode="numeric" min={5} max={240} step={5} required value={meals[m].dur} onChange={(e) => setMeals({ ...meals, [m]: { ...meals[m], dur: e.target.value } })} /></Field>
         </fieldset>
       ))}
       <fieldset className="grid grid-cols-2 gap-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-md font-medium">Sleep</legend>
-        <Field id="wz-sleep-start" label="Bedtime"><Input id="wz-sleep-start" type="time" required value={sleep.start} onChange={(e) => setSleep({ ...sleep, start: e.target.value })} /></Field>
-        <Field id="wz-sleep-end" label="Wake up"><Input id="wz-sleep-end" type="time" required value={sleep.end} onChange={(e) => setSleep({ ...sleep, end: e.target.value })} /></Field>
+        <Field id="wz-sleep-start" label="Bedtime"><Input className={INPUT_CLASS} id="wz-sleep-start" type="time" required value={sleep.start} onChange={(e) => setSleep({ ...sleep, start: e.target.value })} /></Field>
+        <Field id="wz-sleep-end" label="Wake up"><Input className={INPUT_CLASS} id="wz-sleep-end" type="time" required value={sleep.end} onChange={(e) => setSleep({ ...sleep, end: e.target.value })} /></Field>
       </fieldset>
     </form>
   );

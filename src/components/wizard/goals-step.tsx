@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Check, Field, FORM_ID, SELECT_CLASS, type SavedGoal, type StepProps } from "@/components/wizard/fields";
+import { Check, Field, INPUT_CLASS, SELECT_CLASS, type SavedGoal, type StepProps } from "@/components/wizard/fields";
 import { hoursToMin, weeklyToFreeFloor } from "@/components/wizard/logic";
 
 type Preset = { title: string; kind: string; label: string; dur: number; perWeek: number | "daily" };
@@ -17,7 +17,7 @@ type Row = { on: boolean; dur: string; perWeek: string };
 const freqOf = (n: number) => (n >= 7 ? "daily" : n === 1 ? "weekly" : `${n}x/week`);
 const perWeekOf = (f: string | null): number | null => (f === "daily" ? 7 : f === "weekly" ? 1 : /^(\d+)x\/week$/.test(f ?? "") ? Number(/^(\d+)/.exec(f ?? "")![1]) : null);
 
-export function GoalsStep({ wizard, onSubmit, errorId }: StepProps) {
+export function GoalsStep({ wizard, onSubmit, errorId, formId }: StepProps) {
   const existing: SavedGoal[] = wizard.data.goals.goals.length ? wizard.data.goals.goals : wizard.prefill.goals;
   const floor = wizard.data.goals.freeFloorMin ?? wizard.prefill.freeFloorMin;
   const weekly = floor * 7;
@@ -52,12 +52,12 @@ export function GoalsStep({ wizard, onSubmit, errorId }: StepProps) {
   };
 
   return (
-    <form id={FORM_ID} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
       <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-3">
         <legend className="px-1 text-md font-medium">Weekly free time</legend>
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <Field id="wz-free" label="Time to keep free each week" hint="Spread evenly across the week.">
-            <Input id="wz-free" type="number" inputMode="decimal" min={0} step="any" required value={free} aria-describedby="wz-free-hint" onChange={(e) => setFree(e.target.value)} />
+            <Input className={INPUT_CLASS} id="wz-free" type="number" inputMode="decimal" min={0} step="any" required value={free} aria-describedby="wz-free-hint" onChange={(e) => setFree(e.target.value)} />
           </Field>
           <Field id="wz-free-unit" label="Unit">
             <select id="wz-free-unit" className={SELECT_CLASS} value={unit} onChange={(e) => {
@@ -77,10 +77,10 @@ export function GoalsStep({ wizard, onSubmit, errorId }: StepProps) {
           <Check id={`wz-goal-${i}-on`} label={`Plan time for ${p.title.toLowerCase()}`} checked={rows[i].on} onChange={(v) => patch(i, { on: v })} />
           {rows[i].on && (
             <div className="grid grid-cols-2 gap-2">
-              <Field id={`wz-goal-${i}-dur`} label="Minutes per session"><Input id={`wz-goal-${i}-dur`} type="number" inputMode="numeric" min={5} max={720} step={5} value={rows[i].dur} onChange={(e) => patch(i, { dur: e.target.value })} /></Field>
+              <Field id={`wz-goal-${i}-dur`} label="Minutes per session"><Input className={INPUT_CLASS} id={`wz-goal-${i}-dur`} type="number" inputMode="numeric" min={5} max={720} step={5} value={rows[i].dur} onChange={(e) => patch(i, { dur: e.target.value })} /></Field>
               {p.perWeek === "daily"
                 ? <p className="self-end pb-2 text-md text-muted">Every day</p>
-                : <Field id={`wz-goal-${i}-per`} label="Sessions per week"><Input id={`wz-goal-${i}-per`} type="number" inputMode="numeric" min={1} max={7} value={rows[i].perWeek} onChange={(e) => patch(i, { perWeek: e.target.value })} /></Field>}
+                : <Field id={`wz-goal-${i}-per`} label="Sessions per week"><Input className={INPUT_CLASS} id={`wz-goal-${i}-per`} type="number" inputMode="numeric" min={1} max={7} value={rows[i].perWeek} onChange={(e) => patch(i, { perWeek: e.target.value })} /></Field>}
             </div>
           )}
         </fieldset>

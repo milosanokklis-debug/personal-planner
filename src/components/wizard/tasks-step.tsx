@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Check, DayPicker, Field, FORM_ID, TextField, hm, toMin, type Account, type StepProps } from "@/components/wizard/fields";
+import { Check, DayPicker, Field, INPUT_CLASS, TextField, hm, toMin, type Account, type StepProps } from "@/components/wizard/fields";
 import { buildTaskBlockPayload, clampMaxBlock } from "@/components/wizard/logic";
 
 type Source = { type: string; linked_account_id?: string; calendar_id?: string };
@@ -25,7 +25,7 @@ function feedsOf(accounts: Account[]): Feed[] {
   return out;
 }
 
-export function TasksStep({ wizard, accounts, onSubmit, errorId }: StepProps) {
+export function TasksStep({ wizard, accounts, onSubmit, errorId, formId }: StepProps) {
   const feeds = useMemo(() => feedsOf(accounts), [accounts]);
   const [rows, setRows] = useState<Row[]>(() =>
     wizard.data.tasks.blocks.map((b, i) => ({ uid: i, kind: b.kind, label: b.label, days: b.days, start: hm(b.startMin), end: hm(b.endMin), maxBlock: String(clampMaxBlock(b.maxBlockMin)), sources: b.sources })),
@@ -51,7 +51,7 @@ export function TasksStep({ wizard, accounts, onSubmit, errorId }: StepProps) {
   };
 
   return (
-    <form id={FORM_ID} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} aria-describedby={errorId} className="flex flex-col gap-4">
       {rows.length === 0 && <p className="text-md text-muted">No task kinds yet. A kind is a recurring block of time for a type of work, like homework or applications.</p>}
       {rows.map((r, i) => {
         const id = `wz-task-${r.uid}`;
@@ -61,11 +61,11 @@ export function TasksStep({ wizard, accounts, onSubmit, errorId }: StepProps) {
             <TextField id={`${id}-label`} label="Label" value={r.label} onChange={(v) => patch(r.uid, { label: v })} placeholder="Homework" maxLength={120} required autoComplete="off" />
             <DayPicker idPrefix={`${id}-day`} legend="Days" value={r.days} onChange={(d) => patch(r.uid, { days: d })} />
             <div className="grid grid-cols-2 gap-2">
-              <Field id={`${id}-start`} label="Start"><Input id={`${id}-start`} type="time" required value={r.start} onChange={(e) => patch(r.uid, { start: e.target.value })} /></Field>
-              <Field id={`${id}-end`} label="End"><Input id={`${id}-end`} type="time" required value={r.end} onChange={(e) => patch(r.uid, { end: e.target.value })} /></Field>
+              <Field id={`${id}-start`} label="Start"><Input className={INPUT_CLASS} id={`${id}-start`} type="time" required value={r.start} onChange={(e) => patch(r.uid, { start: e.target.value })} /></Field>
+              <Field id={`${id}-end`} label="End"><Input className={INPUT_CLASS} id={`${id}-end`} type="time" required value={r.end} onChange={(e) => patch(r.uid, { end: e.target.value })} /></Field>
             </div>
             <Field id={`${id}-max`} label="Max block length (minutes)" hint="15 to 180. Longer tasks are split.">
-              <Input id={`${id}-max`} type="number" inputMode="numeric" min={15} max={180} step={5} value={r.maxBlock} aria-describedby={`${id}-max-hint`}
+              <Input className={INPUT_CLASS} id={`${id}-max`} type="number" inputMode="numeric" min={15} max={180} step={5} value={r.maxBlock} aria-describedby={`${id}-max-hint`}
                 onChange={(e) => patch(r.uid, { maxBlock: e.target.value })} onBlur={() => patch(r.uid, { maxBlock: String(clampMaxBlock(r.maxBlock)) })} />
             </Field>
             <fieldset className="flex flex-col gap-0.5">
