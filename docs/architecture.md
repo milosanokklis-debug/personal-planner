@@ -45,7 +45,7 @@ timestamps are ISO-8601 UTC strings (`strftime('%Y-%m-%dT%H:%M:%fZ','now')` defa
 | `events` | imported events: `source`, `external_id`, `calendar_id`, `title`, `"start"`, `"end"`, `all_day`, `location`, `description`, `raw`; unique `(user_id, source, external_id)` | sync (upsert via `upsertEvent` in `src/lib/db/index.ts`) |
 | `email_items` | `message_id`, `thread_id`, `sender`, `subject`, `received_at`, `snippet`, `extracted` (JSON of candidate deadlines); unique `(linked_account_id, message_id)` | sync |
 | `goals` | `kind` (`personal necessity job work homework gym other`), `title`, `notes`, `duration_min`, `frequency`, `preferred_times`, `constraints`, `deadline`, `priority`, `active` | goals (UI/CRUD); read by planner |
-| `planned_sessions` | `goal_id`, `title`, `"start"`, `"end"`, `status` (`planned done skipped moved`), `locked`, `source` (`agent user deterministic`), `external_event_id` (the Planner-calendar event id, set by sync) | planner writes rows; goals/todo UI updates `status`/`locked`; sync sets `external_event_id` |
+| `planned_sessions` | `goal_id`, `title`, `"start"`, `"end"`, `status` (`planned done skipped moved`), `locked`, `source` (`agent user deterministic`), `external_event_id` (the Planner-calendar event id, set by the planner calendar writer) | planner writes rows; goals/todo UI updates `status`/`locked`; `writePlannedSessions` (planner calendar writer) sets `external_event_id` |
 | `todos` | `session_id`, `goal_id`, `title`, `done_at`, `due`, `carried_from`, `explainer`, `link_url`, `priority`; see "todos columns" below | planner creates; goals/todo UI updates |
 | `streaks` | per goal: `"current"`, `best`, `last_day`, `freeze_used_week` | goals |
 | `memories` | `kind` (`decision boundary preference`), `content`, `pinned`, `source` (`user agent`), `status` (`active proposed rejected`) | user via memory UI; planner inserts `source='agent'`, `status='proposed'` |
@@ -109,12 +109,28 @@ Stubs to replace (keep the export names; both currently return `status: "skipped
 
 `runForUser` imports them from those two paths; do not move them.
 
-`writePlannedSessions(user, sessions)`: exported by sync (owns `src/lib/integrations/**`), called by planner
-after it saves `planned_sessions`. It does not exist in code yet; this is the agreed contract from
-`docs/handoff/sync.md` and `docs/handoff/planner.md`. It writes the sessions to the dedicated "Planner"
-Google calendar and records the event ids in `planned_sessions.external_event_id`. Planner must call it
-"if available" and treat failure as non-fatal (return `ok` with a warning in `summary`). Sync owns the final
-signature; export it from `src/lib/integrations/index.ts`.
+`writePlannedSessions(user, sessions, ctx?: { db?, sweep?: { from, to } })` is in code. It is exported from
+`src/lib/integrations/index.ts` and implemented in `src/lib/integrations/google/planner-calendar.ts`. The planner calls it
+after it saves `planned_sessions` (`writeSessions` in `src/lib/planner/index.ts`) and when one session is edited
+(`src/app/api/planner/sessions/[id]/route.ts`).
+
+- It writes to the dedicated "Planner" Google calendar on the planner host account. It finds that calendar by name in
+  calendarList and caches its id in the account's `meta.plannerCalendarId`. If no such calendar exists, it tries to create one.
+  The granted scopes do not allow creating calendars. If that create call returns HTTP 403, it throws a clear
+  "cannot be created with the granted scopes" error. Other create errors surface as `create calendar failed: HTTP <status>`.
+  See `docs/setup-google.md` section 11.
+- It sets `planned_sessions.external_event_id` for each row it writes.
+- Push rule (`PUSH_SQL`): `category IS NULL OR category IN ('task','project') OR source = 'user'`.
+  Routine and free rows are never pushed. Imported events are never pushed.
+- Deletes:
+  - A skipped row passed in deletes its event by `external_event_id`.
+  - A stale pass then deletes the event of every skipped session for the user. It ignores the span.
+  - Only the orphan pass uses `extendedProperties.private.plannerSessionId`. It deletes Planner events whose session is gone or skipped.
+    It covers the span of the rows plus the sweep span. For plan runs the sweep span is the plan window.
+    For single edits it is the session's old position.
+- The edit route (`src/app/api/planner/sessions/[id]/route.ts`) also writes a skipped row that still has an `external_event_id`, so its Google event is deleted.
+- Plan runs log one line per write result: `planner calendar write: <status> created=N updated=N deleted=N`,
+  or `planner calendar write: error <message>`.
 
 ## 4. Scheduler and agent_runs
 
