@@ -3,6 +3,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { listContextMemories } from "@/lib/memory";
 import { getProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
+import { isClassLike } from "@/lib/triage/class-like";
 import { loadUserEvents, seriesEvents, setEventClass, type UserEvent } from "@/lib/triage/actions";
 import { upsertNote } from "@/lib/planner/notes";
 import { contentHash, getTriage, listRules, normalizeTitle, upsertTriage } from "@/lib/triage/store";
@@ -134,6 +135,7 @@ export function fallbackClassify(db: Db, userId: string, events: EventRow[], now
     if (r.status === "cancelled") pick("noise", "cancelled", 0.8);
     else if (myResponse(r) === "declined") pick("noise", "you declined", 0.8);
     else if (dup) pick("noise", "duplicate of an event on another calendar", 0.8);
+    else if (isClassLike(e)) pick("essential", "class, lecture or lab", 0.7);
     else if (theirs && (r.eventType === "outOfOffice" || r.transparency === "transparent")) pick("noise", "someone else's out-of-office or hold", 0.8);
     else if (org && new RegExp(`\\b${org.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(title)) pick("essential", "matches your job (profile) shift", 0.7);
     else if (["class", "work", "exam", "assignment", "deadline"].includes(e.kind) || WORK.test(e.title ?? "")) pick("essential", "class, work or exam", 0.7);

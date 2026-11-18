@@ -1,12 +1,13 @@
 import type { Db } from "@/lib/db";
 import type { SlottedItem } from "@/components/calendar/format";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
+import { effectiveClass } from "@/lib/triage/class-like";
 import { eventLink } from "@/lib/planner/links";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string; category?: string | null };
 type EventRow = Row & {
   kind: string | null; source: string; calendar_id: string | null; calendar_name: string | null;
-  location: string | null; raw: string | null;
+  location: string | null; raw: string | null; cal_included: number | null;
   triage_class: string | null; triage_reason: string | null; kept: number | null;
 };
 
@@ -16,7 +17,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   );
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name,
+      `SELECT e.id, e.title, e."start", e."end", e.all_day, e.kind, e.source, e.calendar_id, e.location, e.raw, c.name AS calendar_name, c.included AS cal_included,
               t.class AS triage_class, t.reason AS triage_reason, t.kept AS kept
        FROM events e LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
        LEFT JOIN event_triage t ON t.event_id = e.id AND t.user_id = e.user_id
@@ -29,7 +30,9 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   const merged = new Map<string, SlottedItem[]>();
   const evItems: SlottedItem[] = [];
   for (const r of events) {
-    const triageClass = r.triage_class ?? "ask";
+    const eff = effectiveClass({ ...r, cls: r.triage_class });
+    if (layer === "plan" && (eff === "hidden" || r.cal_included === 0)) continue;
+    const triageClass = eff ?? r.triage_class ?? "ask";
     const kept = !!r.kept;
     if (layer === "plan" && (triageClass === "noise" || (triageClass === "optional" && !kept))) continue;
     const cal = r.calendar_id ? { id: r.calendar_id, name: r.calendar_name ?? r.calendar_id } : null;
