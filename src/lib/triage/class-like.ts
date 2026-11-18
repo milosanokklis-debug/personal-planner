@@ -8,6 +8,6 @@ export function isClassLike(e: { title?: string | null; kind?: string | null }):
 export function effectiveClass(e: { title?: string | null; kind?: string | null; raw?: string | null; cls?: string | null }): string | null {
   let r: { status?: string; attendees?: { self?: boolean; responseStatus?: string }[] } = {};
   try { r = JSON.parse(e.raw ?? "{}") ?? {}; } catch { /* unparsable raw: treat as plain */ }
-  if (r.status === "cancelled" || r.attendees?.some((a) => a.self && a.responseStatus === "declined")) return "hidden";
+  if (r.status === "cancelled" || Array.isArray(r.attendees) && r.attendees.some((a) => a.self && a.responseStatus === "declined")) return "hidden";
   return e.cls === "ask" || isClassLike(e) ? "essential" : e.cls ?? null;
 }

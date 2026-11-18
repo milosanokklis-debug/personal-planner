@@ -150,8 +150,8 @@ export async function syncCalendars(
               description: e.description ?? null,
               calendarId: cal.id,
               raw: JSON.stringify({
-                htmlLink: e.htmlLink ?? null, status: e.status, eventType: e.eventType, transparency: e.transparency,
-                organizer: e.organizer && { self: e.organizer.self },
+                htmlLink: e.htmlLink ?? null, ...(e.status && e.status !== "confirmed" ? { status: e.status } : {}), eventType: e.eventType, transparency: e.transparency,
+                organizer: e.organizer && { self: !!e.organizer.self },
                 attendees: e.attendees?.filter((a) => a.self).map((a) => ({ self: true, responseStatus: a.responseStatus })),
               }),
             })

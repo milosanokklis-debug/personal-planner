@@ -32,7 +32,7 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   for (const r of events) {
     const eff = effectiveClass({ ...r, cls: r.triage_class });
     if (layer === "plan" && (eff === "hidden" || r.cal_included === 0)) continue;
-    const triageClass = eff ?? r.triage_class ?? "ask";
+    const triageClass = eff === "hidden" ? "noise" : eff ?? "ask";
     const kept = !!r.kept;
     if (layer === "plan" && (triageClass === "noise" || (triageClass === "optional" && !kept))) continue;
     const cal = r.calendar_id ? { id: r.calendar_id, name: r.calendar_name ?? r.calendar_id } : null;

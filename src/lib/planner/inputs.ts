@@ -63,7 +63,7 @@ type GoalRow = {
   id: string; kind: string; title: string; duration_min: number | null; frequency: string | null;
   preferred_times: string | null; deadline: string | null; priority: number;
 };
-type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string; kept: number; kind: string };
+type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string | null; kept: number; kind: string };
 
 const mine = (raw: string | null): boolean => {
   try {
@@ -223,14 +223,16 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   for (const ev of events) {
     const cls = effectiveClass(ev);
     if (cls === "hidden") continue;
-    const e = { ...ev, cls: cls as string };
+    const e = { ...ev, cls };
+    let seenKey = "";
     if (isClassLike(e)) {
       const key = `${normalizeTitle(e.title ?? "")}|${e.start}|${e.end}`;
       if (seenClass.has(key)) continue; // same class on several calendars is one block
-      seenClass.add(key);
+      seenKey = key;
     }
     if (o.hiddenEventIds?.has(e.id)) continue;
     if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
+    if (seenKey) seenClass.add(seenKey);
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
     else if (e.cls == null) soft.push(item); // untriaged = tentative, never planned over
