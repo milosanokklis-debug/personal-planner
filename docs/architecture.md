@@ -120,7 +120,7 @@ after it saves `planned_sessions` (`writeSessions` in `src/lib/planner/index.ts`
   "cannot be created with the granted scopes" error. Other create errors surface as `create calendar failed: HTTP <status>`.
   See `docs/setup-google.md` section 11.
 - It sets `planned_sessions.external_event_id` for each row it writes.
-- Push rule (`PUSH_SQL` and `isPushable`): `category IS NULL OR category IN ('task','project') OR source = 'user'`.
+- Push rule (`PUSH_SQL`): `category IS NULL OR category IN ('task','project') OR source = 'user'`.
   Routine and free rows are never pushed. Imported events are never pushed.
 - Deletes:
   - A skipped row passed in deletes its event by `external_event_id`.

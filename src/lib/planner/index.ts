@@ -1,6 +1,6 @@
 import { PUSH_SQL } from "@/lib/integrations/google/planner-calendar";
 import { randomUUID } from "node:crypto";
-import { writePlannedSessions } from "@/lib/integrations";
+import { writePlannedSessions, type WriteResult } from "@/lib/integrations";
 import { runExtractor, type Extraction, type StageModel } from "@/lib/agent/extractor";
 import type { Usage } from "@/lib/agent/cli";
 import { runReviewer } from "@/lib/agent/reviewer";
@@ -394,13 +394,13 @@ async function writeSessions(user: SchedulerUser, ctx: RunContext, from: string,
     )
     .all(user.id, from, to) as { id: string; title: string; start: string; end: string }[];
   try {
-    const res = (await writePlannedSessions(user, rows, { db: ctx.db, sweep: { from, to } })) as
-      | { errors?: unknown; status?: string; created?: number; updated?: number; deleted?: number; error?: string }
-      | undefined;
+    const res: WriteResult | undefined = await writePlannedSessions(user, rows, { db: ctx.db, sweep: { from, to } });
     console.log(
-      res?.status === "error"
-        ? `planner calendar write: error ${String(res.error ?? "").slice(0, 300)}`
-        : `planner calendar write: ${res?.status} created=${res?.created} updated=${res?.updated} deleted=${res?.deleted}`,
+      !res
+        ? "planner calendar write: no result"
+        : res.status === "error"
+          ? `planner calendar write: error ${String(res.error ?? "").slice(0, 300)}`
+          : `planner calendar write: ${res.status} created=${res.created} updated=${res.updated} deleted=${res.deleted}`,
     );
     if (res && Array.isArray(res.errors) && res.errors.length) {
       return `writePlannedSessions reported ${res.errors.length} error(s): ${res.errors.slice(0, 3).join("; ").slice(0, 300)}`;
