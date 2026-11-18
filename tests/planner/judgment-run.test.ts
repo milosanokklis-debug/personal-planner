@@ -10,7 +10,7 @@ import { localDate } from "@/lib/planner/slots";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { createQuestion, answerQuestion } from "@/lib/triage/questions";
 import { addRule, getTriage, markAnswered } from "@/lib/triage/store";
-import { EXTRACTION, addEmail, addUser, seedWeek } from "../fixtures/judgment/week";
+import { EXTRACTION, addEmail, addUser, seedWeek, seedWizardDone } from "../fixtures/judgment/week";
 
 // Fixtures are dated Feb 2026; pin the wall clock so stale-question checks see them as upcoming.
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-02-02T09:00:00.000Z")); });
@@ -69,6 +69,7 @@ function setup(tz = NY): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, tz, "{}");
   return db;
 }

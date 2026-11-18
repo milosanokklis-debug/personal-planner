@@ -1,7 +1,9 @@
 import type { Db } from "@/lib/db";
 import { DEFAULT_PROFILE, getProfile, getStoredProfile } from "@/lib/memory/profile";
 import { listPriorities } from "@/lib/memory/priorities";
-import { estimateRatios } from "@/lib/triage";
+import { estimateRatios, ruleClass } from "@/lib/triage";
+import { wizardScope } from "@/lib/wizard/gate";
+import { wizardRuleMap } from "@/lib/wizard/rules";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
 import type { FrozenSession, PlaceInput, PlaceProject, PlaceTask, Routine, SessionCategory, TimedItem } from "./place";
@@ -63,7 +65,7 @@ type GoalRow = {
   id: string; kind: string; title: string; duration_min: number | null; frequency: string | null;
   preferred_times: string | null; deadline: string | null; priority: number;
 };
-type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string | null; kept: number; kind: string };
+type EventRow = { id: string; title: string | null; start: string; end: string; location: string | null; raw: string | null; cls: string | null; kept: number; kind: string; answered: number | null; calendar_id: string | null; source: string; external_id: string };
 
 const mine = (raw: string | null): boolean => {
   try {
@@ -111,22 +113,24 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const profile = getProfile(db, userId);
   const priorities = listPriorities(db, userId);
   const periods = loadPeriods(db, userId).map((p) => ({ ...p, start: p.start.slice(0, 10), end: p.end.slice(0, 10) }));
-  const goals = db
+  // The setup wizard decides what may be planned: only the parts of steps already done (everything once completed).
+  const scope = wizardScope(db, userId);
+  const goals = scope.goals ? db
     .prepare(`SELECT id, kind, title, duration_min, frequency, preferred_times, deadline, priority FROM goals WHERE user_id = ? AND active = 1 ORDER BY created_at, id`)
-    .all(userId) as GoalRow[];
+    .all(userId) as GoalRow[] : [];
 
   // Routines (D7): only what the user stored (sleep, meals, shower, workout) plus workouts from gym/personal goals.
   const st = getStoredProfile(db, userId);
   const stRoutines = (st.routines ?? {}) as Record<string, unknown>;
-  const hasSleep = Boolean(st.sleep);
+  const hasSleep = scope.mealsSleep && Boolean(st.sleep);
   const routines: Routine[] = [];
   if (hasSleep) {
     routines.push({ ref: "routine:sleep", kind: "sleep", title: "Sleep", windowStart: boundaries.sleepStart, windowEnd: boundaries.sleepEnd, minMin: Math.round(profile.sleep.minHours * 60) });
   }
   for (const k of ["breakfast", "lunch", "dinner"] as const) {
-    if (k in stRoutines) routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
+    if (scope.mealsSleep && k in stRoutines) routines.push(mealRoutine(k, profile.routines[k], boundaries.sleepEnd));
   }
-  if ("shower" in stRoutines) {
+  if (scope.goals && "shower" in stRoutines) {
     const sh = profile.routines.shower;
     routines.push({ ref: "routine:shower", kind: "shower", title: "Shower", windowStart: sh.start, windowEnd: sh.end, minMin: sh.minMin });
   }
@@ -171,13 +175,13 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
   }
 
-  if ("workout" in stRoutines && !goals.some((g) => g.kind === "gym")) {
+  if (scope.goals && "workout" in stRoutines && !goals.some((g) => g.kind === "gym")) {
     const wo = profile.routines.workout;
     routines.push({ ref: "routine:workout", kind: "workout", title: "Workout", windowStart: wo.start, windowEnd: wo.end, minMin: wo.minMin, targetMin: wo.minMin, perWeek: wo.perWeek ?? 3 });
   }
 
   // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
-  const todos = db
+  const todos = !scope.tasks ? [] : db
     .prepare(
       `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, priority FROM todos
        WHERE user_id = ? AND done_at IS NULL AND (estimate_min IS NULL OR estimate_min > 0)
@@ -209,20 +213,30 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   // Calendar events by triage class (D2): essential (incl. ask and class-like) -> fixed, kept optional and untriaged (tentative) -> soft.
   const events = db
     .prepare(
-      `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, e.kind, t.class AS cls, t.kept FROM events e
+      `SELECT e.id, e.title, e."start", e."end", e.location, e.raw, e.kind, e.calendar_id, e.source, e.external_id, t.answered,
+         CASE WHEN e.source = 'wizard' THEN 'essential' ELSE t.class END AS cls, t.kept FROM events e
        LEFT JOIN calendars c ON c.id = e.calendar_id AND c.user_id = e.user_id
        LEFT JOIN event_triage t ON t.user_id = e.user_id AND t.event_id = e.id
-       WHERE e.user_id = ? AND (c.id IS NULL OR c.included = 1) AND e.all_day = 0 AND e.kind != 'assignment' AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
+       WHERE e.user_id = ? AND (c.id IS NULL OR c.included = 1) AND e.all_day = 0 AND e.kind != 'assignment' AND (? OR NOT (e.source = 'wizard' AND e.kind = 'obligation')) AND e."end" > ? AND e."start" < ? ORDER BY e."start", e.id`,
     )
-    .all(userId, startIso, endIso) as EventRow[];
+    .all(userId, scope.obligations ? 1 : 0, startIso, endIso) as EventRow[];
+  const picks = wizardRuleMap(db, userId, events);
+  const rules = ruleClass(db, userId, events);
   const words = [...priorities.flatMap((p) => [p.name, p.area]), ...goals.map((g) => g.title)].map((w) => w.toLowerCase());
   const keepStmt = db.prepare("UPDATE event_triage SET kept = 1 WHERE user_id = ? AND event_id = ? AND kept = 0");
   const fixed: TimedItem[] = [];
   const soft: TimedItem[] = [];
   const seenClass = new Set<string>();
   for (const ev of events) {
-    const cls = effectiveClass(ev);
+    let cls = effectiveClass(ev);
     if (cls === "hidden") continue;
+    // Explicit choices first: overflow skip, an answered triage row, the wizard pick, a triage rule; then class-like, then the classifier.
+    if (settledAnswer(db, userId, "overflow", "event", ev.id) === "skip") continue;
+    if (ev.source !== "wizard") {
+      if (ev.answered && ev.cls) cls = ev.cls;
+      else if (picks.has(ev.id)) cls = picks.get(ev.id) ? "essential" : "optional";
+      else if (rules.has(ev.id)) cls = rules.get(ev.id)!;
+    }
     const e = { ...ev, cls };
     let seenKey = "";
     if (isClassLike(e)) {
@@ -231,7 +245,6 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
       seenKey = key;
     }
     if (o.hiddenEventIds?.has(e.id)) continue;
-    if (e.cls !== "essential" && settledAnswer(db, userId, "overflow", "event", e.id) === "skip") continue;
     if (seenKey) seenClass.add(seenKey);
     const item: TimedItem = { ref: e.id, title: e.title ?? "Event", start: e.start, end: e.end, ...(e.location ? { location: e.location } : {}) };
     if (e.cls === "essential") fixed.push(item);
@@ -291,7 +304,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   const jobRows = db.prepare(`SELECT id, title, constraints FROM goals WHERE user_id = ? AND active = 1 AND kind = 'job' AND constraints IS NOT NULL`).all(userId) as { id: string; title: string; constraints: string }[];
   const sameTitleOverlap = (title: string, s: number, e: number) =>
     [...fixed, ...frozen].some((x) => x.title === title && Date.parse(x.start) < e && Date.parse(x.end) > s);
-  for (const jr of jobRows) {
+  for (const jr of scope.obligations ? jobRows : []) {
     if (routines.some((r) => r.ref === `work:${jr.id}`)) continue;
     let cs: { type?: string; days?: number[]; from?: string; to?: string }[] = [];
     try { cs = JSON.parse(jr.constraints); } catch { continue; }

@@ -1,6 +1,7 @@
 /** A lecture, lab, seminar or course-coded event: always fixed, whatever triage stored. */
 export function isClassLike(e: { title?: string | null; kind?: string | null }): boolean {
   const t = e.title ?? "";
+  if (e.kind !== "academic" && /\bwebinars?\b|-class\b/i.test(t)) return false; // "world-class", "AWS 101 webinar"
   return e.kind === "academic" || /\b(class(es)?|lectures?|labs?|seminars?|recitations?)\b/i.test(t) || /\b[A-Z]{2,4} ?\d{3}[A-Z]?\b/.test(t);
 }
 

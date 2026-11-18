@@ -22,6 +22,7 @@ beforeEach(() => {
   db = openDb(":memory:");
   migrate(db);
   db.prepare("INSERT INTO users(id,google_sub,email,name,picture,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").run(U, "g", "u@x.test", "N", "p", T0, T0);
+  db.prepare("INSERT INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(U); // finished setup wizard: plan everything
   db.prepare("INSERT INTO user_settings(id,user_id,timezone) VALUES('s1',?,?)").run(U, TZ);
   db.prepare("INSERT INTO linked_accounts(id,user_id,provider,external_id,created_at,updated_at) VALUES('acc',?,'google','x',?,?)").run(U, T0, T0);
   const g = upsertGrant(db, U, { linkedAccountId: "acc", scopes: "s", accessTokenEnc: "a", refreshTokenEnc: "r", expiresAt: "2099-01-01T00:00:00.000Z" });

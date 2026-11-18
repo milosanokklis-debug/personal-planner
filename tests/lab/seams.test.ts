@@ -11,7 +11,7 @@ import { childEnv, spawnClaude } from "@/lib/agent/cli";
 import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { addUser } from "../fixtures/judgment/week";
+import { addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 const h = vi.hoisted(() => ({ write: vi.fn() }));
 vi.mock("@/lib/integrations", () => ({
@@ -46,6 +46,7 @@ function setup() {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, U);
+  seedWizardDone(db, U);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), U, "America/New_York", "{}");
   upsertSourceTodo(db, U, { source: "canvas", sourceRef: "cv-p", title: "Paper", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 120, area: "school" });
   return db;

@@ -4,7 +4,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { addUser } from "../fixtures/judgment/week";
+import { addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 // Red tests: placed blocks must not overwrite user sessions created while the run is going.
 const h = vi.hoisted(() => ({ ext: vi.fn(), rev: vi.fn(), write: vi.fn(), failValidate: false }));
@@ -51,6 +51,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-p", title: "Paper", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 120, area: "school" });
   return db;

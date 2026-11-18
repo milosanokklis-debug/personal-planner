@@ -110,3 +110,8 @@ export const EMAIL_TASKS: Task[] = [
 ];
 /** Task for the email about a Canvas assignment; sender is a human TA (not automated noise). */
 export const CANVAS_DUP_TASK: Task = emailTask("em-canvasdup", "ENGL 201 Essay 2", "2026-02-06T23:59:00Z", 2);
+
+/** A user who finished the setup wizard: the planner plans everything (no wizard_progress row = only essentials). */
+export function seedWizardDone(db: Db, userId: string): void {
+  db.prepare("INSERT OR REPLACE INTO wizard_progress(user_id,current_step,status,steps_done) VALUES(?,5,'completed','[1,2,3,4,5]')").run(userId);
+}

@@ -12,6 +12,7 @@ import { applyRules, applyExtraction, buildExtractorContext, fallbackClassify, s
 import { clearStaleNotes, upsertNote } from "./notes";
 import { type ConflictRun, decide, hideConflictingEvents, newConflictRun, clean } from "./conflicts";
 import { applyPlacement } from "./apply";
+import { wizardScope } from "@/lib/wizard/gate";
 import { changeHash, loadPeriods, loadSettings, sourceHash } from "./context";
 import { buildPlanFrame } from "./inputs";
 import { placementConfig } from "./place/config";

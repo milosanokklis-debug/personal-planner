@@ -6,7 +6,7 @@ import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
 import { applyExtraction } from "@/lib/triage";
 import { upsertTriage } from "@/lib/triage/store";
-import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
+import { addAccount, addEvent, addUser, loadEvents, seedWizardDone } from "../fixtures/judgment/week";
 import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge, AI conflict resolver: the model is a fake (judge); placement, validation and rules are real.
@@ -50,6 +50,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   addAccount(db, A);
   storeDefaultRoutines(db, A);

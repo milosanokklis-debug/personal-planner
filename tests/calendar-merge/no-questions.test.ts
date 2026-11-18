@@ -11,7 +11,7 @@ import { applyExtraction, fallbackClassify } from "@/lib/triage";
 import { getEvent, setEventClass } from "@/lib/triage/actions";
 import { listNotes, upsertNote } from "@/lib/planner/notes";
 import { addRule, getTriage, upsertTriage } from "@/lib/triage/store";
-import { addAccount, addEvent, addUser, loadEvents } from "../fixtures/judgment/week";
+import { addAccount, addEvent, addUser, loadEvents, seedWizardDone } from "../fixtures/judgment/week";
 import { storeDefaultRoutines } from "../fixtures/judgment/routines";
 
 // Calendar merge, no questions: the planner and triage decide by rule and leave a plan note instead of asking.
@@ -50,6 +50,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   storeDefaultRoutines(db, A);
   return db;

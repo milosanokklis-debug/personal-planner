@@ -7,7 +7,7 @@ import type { Extraction } from "@/lib/agent/extractor";
 import { MIGRATIONS_DIR, migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { upsertSourceTodo } from "@/lib/todos/store";
-import { addUser } from "../fixtures/judgment/week";
+import { addUser, seedWizardDone } from "../fixtures/judgment/week";
 
 // Red tests (step 2): merged blocks persist items + block_key, link every to-do, replan credits frozen items.
 const h = vi.hoisted(() => ({ ext: vi.fn(), rev: vi.fn(), write: vi.fn() }));
@@ -44,6 +44,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-p", title: "Paper", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 60, area: "school" });
   upsertSourceTodo(db, A, { source: "canvas", sourceRef: "cv-q", title: "Quiz prep", dueAt: "2026-02-06T22:00:00.000Z", estimateMin: 45, area: "school" });

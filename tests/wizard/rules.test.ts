@@ -1,6 +1,6 @@
 // Interfaces pinned: essential_rules are written by saveStep("essentials", {rules:[{kind:"series"|"title"|"event", value, calendarId?, essential:boolean}]}) from @/lib/wizard.
 // series value = Google recurringEventId or ICS UID (ics external_id is `${uid}:${iso}`). Existing fallbackClassify / applyExtraction / buildPlanFrame must honour them.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate, openDb } from "@/lib/db";
 import { isClassLike } from "@/lib/triage/class-like";
 import { fallbackClassify, applyExtraction } from "@/lib/triage";
@@ -35,6 +35,8 @@ describe("isClassLike (AC-2.2)", () => {
 });
 
 describe("essential rules (AC-2.2)", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
   it("AC-2.2 a series pick applies to every instance, including ones synced later", async () => {
     const { db, pick } = await setup();
     const a = addEvent(db, U, { key: "a", title: "Study hall", start: "2026-02-02T20:00:00Z", raw: { recurringEventId: "rec-1", status: "cancelled" } });
@@ -118,6 +120,7 @@ describe("essential rules (AC-2.2)", () => {
   it("AC-2.2 picks are scoped by user and survive resync (event rows re-upserted)", async () => {
     const { db, pick } = await setup();
     addUser(db, "other");
+    addAccount(db, "other");
     const mine = addEvent(db, U, { key: "m", title: "Weekly sync", start: "2026-02-02T14:00:00Z", raw: { recurringEventId: "rec-s", status: "cancelled" } });
     const theirs = addEvent(db, "other", { key: "o", title: "Weekly sync", start: "2026-02-02T14:00:00Z", raw: { recurringEventId: "rec-s", status: "cancelled" } });
     pick([{ kind: "series", value: "rec-s", essential: true }]);
@@ -131,6 +134,8 @@ describe("essential rules (AC-2.2)", () => {
 });
 
 describe("explicit choice beats class-like (AC-2.2, decision B: explicit > class-like > classifier)", () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
   const LEC = { key: "lec", title: "CS 101 Lecture", start: "2026-02-02T14:00:00Z" };
   const store = () => import("@/lib/triage/store");
   const cases: [string, (db: ReturnType<typeof openDb>, id: string) => Promise<void>][] = [

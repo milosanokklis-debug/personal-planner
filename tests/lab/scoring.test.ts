@@ -9,7 +9,7 @@ import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { encrypt } from "@/lib/crypto";
 import { runJudgment } from "@/lib/agent/extractor";
-import { EXTRACTION, addUser } from "../fixtures/judgment/week";
+import { EXTRACTION, addUser, seedWizardDone } from "../fixtures/judgment/week";
 import { gate, type CalBlock, type GateInputs, type GateRun } from "../../lab/score/gate";
 import { metrics } from "../../lab/score/metrics";
 import { loadRubric } from "../../lab/rubric";
@@ -180,6 +180,7 @@ describe("AC-5.5 seams", () => {
     const db = openDb(":memory:");
     migrate(db);
     addUser(db, "u-a");
+    seedWizardDone(db, "u-a");
     db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), "u-a", "America/New_York", "{}");
     // A user-made session is frozen: the planner must plan around it.
     db.prepare("INSERT INTO planned_sessions(id,user_id,title,start,end,status,source) VALUES(?,?,?,?,?,?,?)").run("ps-keep", "u-a", "Keep me", "2026-02-03T15:00:00.000Z", "2026-02-03T16:00:00.000Z", "planned", "user");
@@ -203,6 +204,7 @@ describe("AC-5.5 seams", () => {
     const sdb = openDb(join(scDir, "db.sqlite"));
     migrate(sdb);
     sdb.prepare("INSERT INTO users (id, google_sub, email, name) VALUES (?,?,?,?)").run("u1", "sub-u1", "d@x.test", "D");
+    sdb.prepare("INSERT INTO wizard_progress(user_id,current_step,status,steps_done) VALUES('u1',5,'completed','[1,2,3,4,5]')").run();
     sdb.prepare("INSERT INTO user_settings (user_id, timezone) VALUES (?,?)").run("u1", "America/New_York");
     sdb.prepare("INSERT INTO linked_accounts (id, user_id, provider, external_id, access_token_enc, refresh_token_enc, expires_at) VALUES (?,?,?,?,?,?,?)").run("la1", "u1", "google", "g-1", encrypt("t"), encrypt("r"), "2099-01-01T00:00:00Z");
     sdb.prepare("INSERT INTO todos (id, user_id, title, due_at, estimate_min) VALUES (?,?,?,?,?)").run("t1", "u1", "Task one", "2026-11-17T17:00:00Z", 60);

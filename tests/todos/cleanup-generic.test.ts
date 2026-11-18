@@ -6,7 +6,7 @@ import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
 import { createEmailTodos } from "@/lib/todos/email";
 import { EMPTY, useFakeCli } from "../fixtures/judgment/fake-run";
-import { addAccount, addEmail, addUser, emailTask } from "../fixtures/judgment/week";
+import { addAccount, addEmail, addUser, emailTask, seedWizardDone } from "../fixtures/judgment/week";
 
 vi.mock("@/lib/integrations", () => ({
   runSync: async () => ({ status: "skipped" }),
@@ -25,6 +25,7 @@ function setup(): Db {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   return db;
 }

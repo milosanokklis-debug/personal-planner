@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type { Extraction } from "@/lib/agent/extractor";
 import { migrate, openDb } from "@/lib/db";
 import { runPlanner } from "@/lib/planner";
-import { addUser } from "./week";
+import { addUser, seedWizardDone } from "./week";
 
 export const FAKE_BIN = resolve(__dirname, "../planner/fake-claude.mjs");
 export const EMPTY: Extraction = { events: [], tasks: [], questions: [], profile_suggestions: [] };
@@ -38,6 +38,7 @@ export function setupDb() {
   const db = openDb(":memory:");
   migrate(db);
   addUser(db, A);
+  seedWizardDone(db, A);
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES(?,?,?,?)").run(randomUUID(), A, "America/New_York", "{}");
   return db;
 }
