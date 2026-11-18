@@ -35,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const TASKS = { blocks: [{ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, sources: ["canvas"] }] };
+const TASKS = { blocks: [{ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, sources: [{ type: "canvas", linked_account_id: "acc1" }] }] };
 
 describe("GET /api/wizard (AC-2.1)", () => {
   it("AC-2.1 401 without a session", async () => {

@@ -65,12 +65,12 @@ describe("wizard store (AC-2.1)", () => {
     expect(s.stepsDone).toEqual([1, 2]);
     expect(s.data.essentials.rules).toEqual([expect.objectContaining({ kind: "title", value: "standup", essential: true })]);
     expect(s.data.mealsSleep.sleep).toMatchObject({ start: "23:00", end: "07:00" });
-    saveStep(db, "u1", "tasks", { blocks: [{ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, sources: ["canvas"] }] });
+    saveStep(db, "u1", "tasks", { blocks: [{ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, sources: [{ type: "canvas", linked_account_id: "acc1" }] }] });
     saveStep(db, "u1", "obligations", { events: [{ title: "Shift", start: "2026-11-12T13:00:00Z", end: "2026-11-12T17:00:00Z" }] });
     saveStep(db, "u1", "goals", { goals: [{ title: "Learn piano", kind: "personal", durationMin: 30, frequency: "weekly" }], freeFloorMin: 90 });
     const done = getWizardState(db, "u1");
     expect(done.stepsDone).toEqual([1, 2, 3, 4, 5]);
-    expect(done.data.tasks.blocks[0]).toMatchObject({ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, maxBlockMin: 90, sources: ["canvas"] });
+    expect(done.data.tasks.blocks[0]).toMatchObject({ kind: "homework", label: "HW", days: [1, 3], startMin: 600, endMin: 720, maxBlockMin: 90, sources: [{ type: "canvas", linked_account_id: "acc1" }] });
     expect(done.data.obligations.events[0]).toMatchObject({ title: "Shift" });
     expect(done.data.goals).toMatchObject({ freeFloorMin: 90 });
     expect(done.data.goals.goals[0]).toMatchObject({ title: "Learn piano" });
