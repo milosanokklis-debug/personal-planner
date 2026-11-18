@@ -27,7 +27,7 @@ describe("wizard migration (AC-2.4)", () => {
   it("AC-2.4 wizard-* migration runs after every other migration", () => {
     const db = fresh();
     const names = (db.prepare("SELECT name FROM _migrations ORDER BY rowid").all() as { name: string }[]).map((r) => r.name);
-    expect(names.at(-1)).toBe("wizard-0001-setup.sql");
+    expect(names.at(-1)).toBe("wizard-0002-todo-kind.sql");
   });
 
   it("AC-2.4 a DB at main's schema upgrades without losing data", () => {

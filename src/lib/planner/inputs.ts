@@ -3,6 +3,7 @@ import { DEFAULT_PROFILE, getProfile, getStoredProfile } from "@/lib/memory/prof
 import { listPriorities } from "@/lib/memory/priorities";
 import { estimateRatios, ruleClass } from "@/lib/triage";
 import { wizardScope } from "@/lib/wizard/gate";
+import { scanFeeds } from "@/lib/wizard/feeds";
 import { wizardRuleMap } from "@/lib/wizard/rules";
 import type { Boundaries } from "./boundaries";
 import { loadPeriods } from "./context";
@@ -181,14 +182,15 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
   }
 
   // Open task to-dos (email, Canvas, manual with a due date) and maintenance to-dos (low priority, no deadline).
+  if (scope.tasks) scanFeeds(db, userId); // tags to-dos the extractor just created
   const todos = !scope.tasks ? [] : db
     .prepare(
-      `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, priority FROM todos
+      `SELECT id, title, source, COALESCE(due_at, due) AS due_at, estimate_min, area, block_kind, priority FROM todos
        WHERE user_id = ? AND done_at IS NULL AND (estimate_min IS NULL OR estimate_min > 0)
          AND NOT EXISTS (SELECT 1 FROM todos c WHERE c.user_id = todos.user_id AND c.carried_from = todos.id)
        ORDER BY created_at, id`,
     )
-    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number | null; area: string | null; priority: number | null }[];
+    .all(userId) as { id: string; title: string; source: string; due_at: string | null; estimate_min: number | null; area: string | null; block_kind: string | null; priority: number | null }[];
   const todoIds = new Set<string>();
   const lastDay = localDate(windowEnd - 1, tz);
   for (const t of todos) {
@@ -205,7 +207,7 @@ export function buildPlanFrame(db: Db, userId: string, o: FrameOptions): PlanFra
     }
     tasks.push({
       ref: t.id, title: t.title, deadline, estimateMin: t.estimate_min ?? pc.defaultEstimateMin, priority,
-      area: t.area ?? undefined, kind: t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
+      area: t.area ?? undefined, kind: t.block_kind ?? t.area ?? undefined, ...(maintenance ? { maintenance: true } : {}),
     });
     todoIds.add(t.id);
   }

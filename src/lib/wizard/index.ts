@@ -77,7 +77,12 @@ function plan(step: Step, payload: unknown): (db: Db, userId: string) => void {
       return {
         kind: str(o.kind, `blocks[${i}].kind`, 40), label: str(o.label, `blocks[${i}].label`, 120), days: [...new Set(days)], startMin, endMin,
         maxBlockMin: o.maxBlockMin === undefined ? 90 : int(o.maxBlockMin, `blocks[${i}].maxBlockMin`, 5, 720),
-        sources: list(o.sources ?? [], `blocks[${i}].sources`, 20).map((s) => str(s, `blocks[${i}].sources`, 40)),
+        sources: list(o.sources ?? [], `blocks[${i}].sources`, 20).map((s, j) => {
+          const p = `blocks[${i}].sources[${j}]`, so = isObj(s) ? s : bad(p);
+          const type = str(so.type, p, 20);
+          if (!["gmail", "canvas", "ics", "calendar"].includes(type)) bad(p);
+          return { type, ...(so.linked_account_id === undefined ? {} : { linked_account_id: str(so.linked_account_id, p, 80) }), ...(so.calendar_id === undefined ? {} : { calendar_id: str(so.calendar_id, p, 200) }) };
+        }),
       };
     });
     return (db, uid) => {

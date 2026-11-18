@@ -53,7 +53,7 @@ describe("AC-2.2 cleanup migration", () => {
     db.prepare("UPDATE todos SET source='email' WHERE id='t-other'").run();
     // Re-arm any migration added after this baseline so migrate() applies it to the seeded rows.
     const baseline = ["auth-0001-drop-2fa.sql", "core-0001-init.sql", "docs-0001-documents.sql", "goals-0001-streak-unique.sql", "judgment-0001-judgment.sql",
-      "judgment-0002-question-item-hash.sql", "judgment-0003-email-judged-at.sql", "onboarding-0001-profile.sql", "planner-0001-init.sql", "planner-0002-assistant-chat.sql", "sync-0001-sync.sql", "planner-blocks-0001.sql"];
+      "judgment-0002-question-item-hash.sql", "judgment-0003-email-judged-at.sql", "onboarding-0001-profile.sql", "planner-0001-init.sql", "planner-0002-assistant-chat.sql", "sync-0001-sync.sql", "planner-blocks-0001.sql", "wizard-0002-todo-kind.sql"];
     db.prepare(`DELETE FROM _migrations WHERE name NOT IN (${baseline.map(() => "?").join(",")})`).run(...baseline);
     migrate(db);
     const ids = (db.prepare("SELECT id FROM todos WHERE user_id=? ORDER BY id").all(A) as { id: string }[]).map((r) => r.id);

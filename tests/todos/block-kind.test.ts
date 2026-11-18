@@ -31,8 +31,9 @@ function setup() {
 const todo = (db: ReturnType<typeof openDb>, id: string, title: string, area: string | null, kind: string | null, est = 60) =>
   db.prepare("INSERT INTO todos(id,user_id,title,source,area,block_kind,estimate_min,due_at) VALUES(?,?,?,?,?,?,?,?)")
     .run(id, A, title, "manual", area, kind, est, "2026-02-06T17:00:00Z");
-const plan = async (db: ReturnType<typeof openDb>) => {
-  useFakeCli(EMPTY);
+const fakeCli = useFakeCli; // not a React hook; alias avoids rules-of-hooks
+const runPlan = async (db: ReturnType<typeof openDb>) => {
+  fakeCli(EMPTY);
   await runPlanner({ id: A, email: "a@x.test" }, { runId: randomUUID(), trigger: "manual" as const, now: NOW, db });
   return db.prepare("SELECT title, \"start\", items FROM planned_sessions WHERE user_id=? AND items IS NOT NULL").all(A) as S[];
 };
@@ -49,7 +50,7 @@ describe("AC-4.2 to-dos carry block_kind", () => {
   it("AC-4.2 block_kind work lands in the work window (780-1440), not school's (0-600)", async () => {
     const db = setup();
     todo(db, "t1", "Quarterly report", null, "work");
-    const rows = await plan(db);
+    const rows = await runPlan(db);
     const r = rows.find((x) => names(x).includes("Quarterly report"));
     expect(r, "Quarterly report not in any block").toBeDefined();
     expect(localMin(r!.start)).toBeGreaterThanOrEqual(780);
@@ -58,7 +59,7 @@ describe("AC-4.2 to-dos carry block_kind", () => {
     const db = setup();
     todo(db, "t1", "Quarterly report", "school", "work");
     todo(db, "t2", "Lab write-up", "work", "school");
-    const rows = await plan(db);
+    const rows = await runPlan(db);
     const at = (n: string) => localMin(rows.find((x) => names(x).includes(n))!.start);
     expect(at("Quarterly report")).toBeGreaterThanOrEqual(780);
     expect(at("Lab write-up")).toBeLessThan(600);
@@ -66,10 +67,10 @@ describe("AC-4.2 to-dos carry block_kind", () => {
   it("AC-4.2 stored title is 'Homework: ' + up to 3 names + (+N more) for >3 to-dos", async () => {
     const db = setup();
     for (const [i, n] of ["A", "B", "C", "D", "E"].entries()) todo(db, `t${i}`, n, null, "school", 15);
-    const rows = (await plan(db)).filter((r) => names(r).length > 3);
+    const rows = (await runPlan(db)).filter((r) => names(r).length > 3);
     expect(rows.length, "expected one merged block of 5").toBe(1);
     expect(rows[0].title).toMatch(/^Homework: [A-E], [A-E], [A-E] \(\+2 more\)$/);
     const two = setup(); todo(two, "x", "A", null, "school", 15); todo(two, "y", "B", null, "school", 15);
-    expect((await plan(two)).map((r) => r.title)).toContain("Homework: A, B");
+    expect((await runPlan(two)).map((r) => r.title)).toContain("Homework: A, B");
   });
 });
