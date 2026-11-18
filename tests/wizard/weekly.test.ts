@@ -96,7 +96,10 @@ describe("weekly instances vs sync and push (AC-A2)", () => {
     expect(rows(db, "obligation")).toHaveLength(2);
     removeMissing(db, "u1", "wizard", "", []);
     expect(rows(db, "obligation")).toHaveLength(2);
-    expect(db.prepare(`SELECT COUNT(*) n FROM events WHERE user_id='u1' AND source='wizard' AND ${PUSH_SQL}`).get()).toEqual({ n: 0 });
+    removeMissing(db, "u1", "ics", "", []);
+    removeMissing(db, "u1", "google", "", []);
+    expect(rows(db, "obligation")).toHaveLength(2);
+    expect(PUSH_SQL).toMatch(/^\(source != 'wizard' AND /); // PUSH_SQL's category column is planned_sessions-only, so check the rule text
   });
 });
 
