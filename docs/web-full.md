@@ -1,0 +1,116 @@
+# web-full: the full ops website
+
+web-full builds on [ops-web](ops-web.md). The planner is the owner's only notification surface this round: there is
+no phone app and no push. It talks to the hub through contract v2 (`/v1`, client `@ops-hub/client` 0.2.0). The site
+uses no model and never calls the Claude API. Only the server talks to the hub or the concierge, never the browser.
+
+## Pages
+
+| Page | What it does |
+|---|---|
+| `/ops/inbox` (Inbox) | The hub's notifications from the last 7 days, newest first: summaries, check-ins, progress prompts, warnings and proposals. Progress items have Done, Partly (minutes left) and Not started. Proposal items have Approve and Reject. One-tap link URLs are never shown. |
+| `/ops/chat` (Concierge) | A chat with the PC's concierge. Dictation uses the browser's speech recognition. Quick-answer buttons (Today, Next, Due) come from the hub and work while the PC is off. Messages are stored first and wait in an outbox while the concierge is unreachable. |
+| `/ops/approvals` (Approvals) | Pending calendar proposals (for example email invites). Approve puts the event on the Planner calendar once; Reject only records the decision. |
+| `/ops/schedule` (Work plan) | Plan my week, the schedule goals (working hours, protected time, hours per course per week, sleep, latest block time) with a report of each course goal, and the estimates table (first estimate, actual minutes, per-course multiplier). |
+| `/ops/activity` (Activity) | The hub's event log, newest first, 100 per page, with an Older link and a type filter. Device actors show the device name. |
+| `/ops/settings` (Ops settings) | Summary and check-in times, quiet hours, the warning thresholds, and the speech engine. |
+| `/calendar`, `/ops/tasks`, `/ops/jobs` | `?lane=work` or `?lane=personal` filters ops items by lane. Job blocks are work; task and course blocks are personal. Other calendar events always show. |
+
+## Routes
+
+Every route checks the session. Every state-changing route also checks the Origin. Hub failures answer as in ops-web
+(503 `hub_unavailable`, `hub_not_configured`, `hub_unauthorized`; other hub errors pass through or become 502).
+
+| Route | Hub or other call |
+|---|---|
+| `GET /api/ops/inbox` | `GET /v1/notifications?since=<7 days ago>` |
+| `POST /api/ops/inbox/progress` `{task_id, answer: done/partly/not_started, minutes_left?}` | `POST /v1/tasks/:id/progress` |
+| `GET /api/ops/proposals` | `GET /v1/proposals?state=pending` |
+| `POST /api/ops/proposals/:id/decide` `{decision: approve/reject}` | `POST /v1/proposals/:id/decide`; on approve, one event on the Planner calendar (found again by the private property `opsProposalId`, so it is never made twice). 200 `applied: "pending"` when the calendar write failed: the minute loop retries it. |
+| `GET, POST /api/ops/chat` `{id, text}` | `POST <CONCIERGE_URL>/v1/message` (below). 200 when the concierge answered, 202 when queued, 409 when the id belongs to another user. |
+| `GET /api/ops/quick/:which` (today, next, due) | `GET /v1/quick/:which` |
+| `GET, PUT /api/ops/settings` | `GET /v1/settings`, `PUT /v1/settings` with only the fields the page edits. The speech engine is stored locally. 400 `{error: "invalid", field}` for a bad value. |
+| `GET /api/ops/activity?before=&type=` | `GET /v1/events` (`since` 7 days ago for the first page, `since=before-101` after) and `GET /v1/devices` |
+| `POST /api/ops/replan` | None from the browser: the hub's optional signed replan push (below). |
+
+## Background loops
+
+`src/instrumentation.ts` starts a minute ticker (`src/lib/ops/tick.ts`) in the server process. The loops act for the
+owner: the `LOCAL_USER_EMAIL` account, else the only user. With several users and no `LOCAL_USER_EMAIL` they skip.
+
+- **Replan.** `GET /v1/events?type=replan.requested&since=<cursor>`. The first run only stores the cursor. Each request
+  replans once, with the fewest moves: blocks that clash with busy time move in place, surplus is trimmed from the
+  latest block, and a shortfall is placed in the rest of today first, then the week. Then the schedule is pushed
+  with `PUT /v1/schedule`.
+- **Actuals.** The minutes of blocks that already started are recorded per task. A course's multiplier is its done tasks'
+  total actual minutes over their total first estimate (kept within 0.5 to 3; 1 with no done task), and the scheduler applies it to new estimates.
+- **Proposals.** Approved proposals from the last 7 days that are not on the calendar yet are applied.
+- **Chat.** The outbox is delivered oldest first. An unreachable or busy concierge (network error, timeout, 5xx,
+  408, 409, 425, 429) keeps every message queued however long the PC is off. A refused token (3xx, 401, 403) or a
+  garbled reply is retried 60 times, then the message is marked failed so the next one can go. Another 4xx fails the
+  message at once.
+
+Local tables (migrations `ops-0002` to `ops-0006`): `ops_blocks` (rebuilt to allow kind `course`),
+`ops_task_estimates`, `ops_state`, `ops_replan_seen`, `ops_applied_proposals`, `ops_chat_messages`.
+
+## Concierge message shape
+
+Contract v2 has no concierge route, so the planner defines it. pc-agents-more builds the concierge to match.
+
+- `POST <CONCIERGE_URL>/v1/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
+- Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
+- `message_id` is the browser's id for the message. A retry sends the same id, so the concierge should answer a
+  repeated id once.
+- Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
+- `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
+
+## Sign-in: Cloudflare Access
+
+With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, every request that is not local mode must carry a valid
+`Cf-Access-Jwt-Assertion`, or it gets 403 and no session is made. The JWT must be RS256 and signed by a key from
+`https://<team>/cdn-cgi/access/certs`. Its `aud` must hold `ACCESS_AUD`, its `iss` must be `https://<team>`, it
+must be inside `exp`/`nbf`, and its email must be in `ALLOWED_EMAILS` and belong to a user row. Pages are checked
+in `src/proxy.ts`, APIs in `requireApiUser`, and the Google sign-in routes check it themselves. A request carrying
+Cloudflare's headers (`cf-connecting-ip`, `cf-ray`, the JWT) never gets local mode, even when the tunnel sends
+`Host: localhost`. With the two variables unset, sign-in works exactly as before.
+
+## Settings (the planner's `.env`)
+
+The owner puts these in the planner's `.env`. Agents never read or write that file.
+
+| Variable | Needed for | Value |
+|---|---|---|
+| `ACCESS_TEAM_DOMAIN` | Access sign-in | The team domain, e.g. `<team>.cloudflareaccess.com` |
+| `ACCESS_AUD` | Access sign-in | The Access application's Audience (AUD) tag |
+| `CONCIERGE_URL` | Chat | `https://concierge.<domain>` (http is allowed only for localhost) |
+| `CONCIERGE_ACCESS_CLIENT_ID`, `CONCIERGE_ACCESS_CLIENT_SECRET` | Chat | The Access service token for the concierge application |
+| `REPLAN_SECRET` | Optional replan push | The same value as the hub Worker's `REPLAN_SECRET` |
+| `LOCAL_USER_EMAIL` | The loops' owner | Already set for local mode |
+
+Without `CONCIERGE_URL`, the chat page says the concierge is not configured, and messages still queue.
+
+## Owner steps (blockers)
+
+Agents cannot do these: they need the Cloudflare dashboard or secrets.
+
+1. **Access application for the planner** (only if the planner is served through the tunnel). In Zero Trust, go to
+   Access, then Applications, then Add an application, then Self-hosted. Set the application domain to
+   `planner.<domain>`. Add a policy with action Allow, include Emails, and give the owner's email. Save, then copy the
+   **Application Audience (AUD) Tag** from the application's overview.
+   - In the tunnel's Public Hostnames, add `planner.<domain>` pointing to `http://localhost:3000`.
+   - In `.env`, set `ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com`, `ACCESS_AUD=<AUD tag>` and
+     `APP_URL=https://planner.<domain>`. State-changing requests must come from `APP_URL`'s origin.
+   - With a public `APP_URL`, local mode is off, so use the site through `planner.<domain>`. Add the Google OAuth
+     redirect `https://planner.<domain>/api/auth/google/callback` in the Google Cloud console if Google sign-in is still wanted.
+   - Restart the container.
+2. **Concierge token.** pc-agents-more puts the concierge behind Access at `concierge.<domain>`. In Zero Trust, go to
+   Access, then Service Auth, then Create Service Token, named `planner-concierge`. Add a policy with action Service
+   Auth that includes that token to the concierge application. Put `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID` and
+   `CONCIERGE_ACCESS_CLIENT_SECRET` in `.env`.
+3. **Speech engine.** Hub Settings has no speech field, so the planner sends `speech_engine` with each chat message.
+   The concierge must read it, or ignore it. Pick the engine on `/ops/settings`.
+4. **Replan push (optional).** The poller is the main path and needs nothing.
+   - For pushes instead of a minute's delay: set `REPLAN_SECRET` on the hub Worker and in the planner's `.env`.
+   - Set the hub setting `replan_url` to `https://planner.<domain>/api/ops/replan` (it must be https).
+   - Add an Access policy with action Bypass for the path `/api/ops/replan` on the planner application. The route
+     checks the `X-Ops-Hub-Signature-256` HMAC itself.
