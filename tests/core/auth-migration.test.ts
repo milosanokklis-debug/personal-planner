@@ -55,6 +55,7 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO documents(id,user_id,grant_id,file_id,title,created_at) VALUES('r25','u','r24','f','T',?)", NOW);
     run("INSERT INTO doc_extractions(id,document_id,status,created_at) VALUES('r26','r25','ready',?)", NOW);
     run("INSERT INTO doc_items(id,extraction_id,document_id,key,kind,payload,change) VALUES('r27','r26','r25','k','todo','{}','new')");
+    run("INSERT INTO ops_blocks(id,user_id,kind,ref_id,title,\"start\",\"end\") VALUES('r31','u','task','t','T',?,?)", NOW, NOW);
     const names = () =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_migrations'").all() as { name: string }[]).map((r) => r.name);
     const counts = () =>
