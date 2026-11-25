@@ -119,4 +119,23 @@ describe("inbox", () => {
     expect(b.notifications[0].id).toBe("k449");
     expect(b.notifications).toHaveLength(450);
   });
+
+  it("AC-14.3 notes sharing the last timestamp of a full page are all shown once, newest first", async () => {
+    hubPages = true;
+    const base = Date.now() - 2 * 86_400_000;
+    const at = (m: number) => new Date(base + m * 60_000).toISOString();
+    // 199 distinct times, then 5 notes at one time: the first page ends inside that group
+    notifications = [
+      ...Array.from({ length: 199 }, (_, i) => note(`a${i}`, "summary", at(i))),
+      ...Array.from({ length: 5 }, (_, i) => note(`same${i}`, "warning", at(300))),
+      note("last", "summary", at(400)),
+    ];
+    const { GET } = await import("@/app/api/ops/inbox/route");
+    const b = (await (await GET(req("GET", "/api/ops/inbox"))).json()) as { notifications: { id: string }[] };
+    const ids = b.notifications.map((n) => n.id);
+    expect(ids[0]).toBe("last");
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(205);
+    for (let i = 0; i < 5; i++) expect(ids).toContain(`same${i}`);
+  });
 });
