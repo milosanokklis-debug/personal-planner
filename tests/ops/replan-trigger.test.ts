@@ -8,9 +8,12 @@ process.env.APP_URL = "https://planner.example.com";
 process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), "opstrig-")), "t.db");
 process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
 
-const h = vi.hoisted(() => ({ replans: [] as { taskId: string; reason: string }[] }));
+const h = vi.hoisted(() => ({ replans: [] as { taskId: string; reason: string }[], next: [] as ("busy" | "throw")[] }));
 vi.mock("@/lib/ops/replan", () => ({
   runReplan: vi.fn(async (_db: unknown, _u: unknown, o: { taskId: string; reason: string }) => {
+    const n = h.next.shift();
+    if (n === "busy") return { status: "busy" };
+    if (n === "throw") throw new Error("boom");
     h.replans.push({ taskId: o.taskId, reason: o.reason });
     return { status: "ok", taskId: o.taskId, deleted: 0, created: 0, moved: 0, shortened: 0, unplaced: [], synced: true };
   }),
@@ -38,6 +41,7 @@ beforeAll(async () => {
 afterAll(() => db?.close());
 beforeEach(() => {
   h.replans = [];
+  h.next = [];
   Object.assign(process.env, HUB, { LOCAL_USER_EMAIL: "u1@x.test", REPLAN_SECRET: SECRET });
   const have = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name));
   for (const t of ["ops_state", "ops_replan_seen", "users"]) if (have.has(t)) db.prepare(`DELETE FROM ${t}`).run();
@@ -130,5 +134,60 @@ describe("replan poller", () => {
     hubEvents = [ev(7, "replan.requested", "t7")];
     await pollReplanRequests(db);
     expect(h.replans).toEqual([{ taskId: "t7", reason: "partly" }]);
+  });
+
+  it("AC-5.2 a body over 16 KB is refused before the signature is checked", async () => {
+    const { POST } = await import("@/app/api/ops/replan/route");
+    const big = JSON.stringify({ task_id: "t1", reason: "partly", event_id: 9, pad: "x".repeat(20_000) });
+    expect((await POST(post(big, sign(big)))).status).toBe(413);
+    const wide = JSON.stringify({ task_id: "t1", reason: "partly", event_id: 9, pad: "é".repeat(9_000) }); // 18 KB in bytes
+    expect((await POST(post(wide, sign(wide)))).status).toBe(413);
+    await settle();
+    expect(h.replans).toEqual([]);
+  });
+
+  it("AC-5.5 a replan the route could not run (plan busy, or an error) is retried by the poller", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    const { POST } = await import("@/app/api/ops/replan/route");
+    hubEvents = [ev(1, "x", "x")];
+    await pollReplanRequests(db); // cursor 1
+    hubEvents.push(ev(8, "replan.requested", "t8"), ev(9, "replan.requested", "t9"));
+    await pollReplanRequests(db); // both replanned, cursor 9
+    expect(h.replans).toHaveLength(2);
+    h.next = ["busy"];
+    const body = JSON.stringify({ task_id: "t10", reason: "partly", event_id: 10 });
+    expect((await POST(post(body, sign(body)))).status).toBe(202);
+    await settle();
+    hubEvents.push(ev(10, "replan.requested", "t10"));
+    await pollReplanRequests(db);
+    expect(h.replans.map((r) => r.taskId)).toEqual(["t8", "t9", "t10"]);
+    await pollReplanRequests(db);
+    expect(h.replans).toHaveLength(3);
+  });
+
+  it("AC-5.3 a replan that throws in the poller is tried again next poll, once", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    await pollReplanRequests(db);
+    hubEvents = [ev(1, "replan.requested", "t1")];
+    h.next = ["throw"];
+    await pollReplanRequests(db).catch(() => undefined);
+    expect(h.replans).toEqual([]);
+    await pollReplanRequests(db);
+    expect(h.replans).toEqual([{ taskId: "t1", reason: "partly" }]);
+    await pollReplanRequests(db);
+    expect(h.replans).toHaveLength(1);
+  });
+
+  it("AC-5.3 a hub that ignores since does not make the poller loop for ever", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    await pollReplanRequests(db);
+    const page = Array.from({ length: 1000 }, (_, i) => ev(i + 1, "task.progress", "x"));
+    hubEvents = page;
+    await pollReplanRequests(db);
+    let n = 0;
+    // the same full page whatever since says; after 50 calls an empty page, so a looping poller still ends
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(++n > 50 ? [] : page), { status: 200, headers: { "content-type": "application/json" } }));
+    await pollReplanRequests(db);
+    expect(n).toBeLessThanOrEqual(5);
   });
 });
