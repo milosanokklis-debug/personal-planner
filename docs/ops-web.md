@@ -18,8 +18,9 @@ extension keeps it), the settings ops-web needs, and where sign-in stands.
   `personal-planner_planner-data`. Migrations in `src/lib/db/migrations/` run at container start. Per-user settings
   live in `user_settings.prefs` (JSON).
 - **Sign-in.** Google OAuth (arctic, scopes `openid email profile`) for users listed in `ALLOWED_EMAILS`, then
-  an httpOnly `session` cookie (30-day sliding expiry). The login redirect is `APP_URL` + `/api/auth/google/callback`.
-  Every state-changing API route checks that `Origin` equals `APP_URL`'s origin (`src/lib/auth/origin.ts`).
+  an httpOnly `session` cookie (30-day sliding expiry, capped at 90 days from sign-in). The login redirect is `APP_URL` + `/api/auth/google/callback`.
+  Every state-changing API route checks that `Origin` equals `APP_URL`'s origin, or, with no `Origin` header, that
+  `Sec-Fetch-Site` is `same-origin` (`src/lib/auth/origin.ts`).
 - **Google data access.** Accounts are linked separately (`/api/integrations/google/callback`) with
   `gmail.readonly`, `calendar.readonly` and `calendar.events`. Tokens are stored encrypted (`TOKEN_ENCRYPTION_KEY`).
   Those scopes cannot create calendars, so the owner made the "Planner" calendar by hand (`docs/setup-google.md`
@@ -74,8 +75,9 @@ state-changing route checks the Origin. Only the server talks to the hub.
 
 No hub route was missing from contract v1.
 
-When the hub is down, the hub pages say "Hub unavailable". The ops API routes answer 503 `{"error":"hub_unavailable"}`, and Plan
-my week changes nothing. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
+When the hub is down, the hub pages say "Hub unavailable". The ops API routes answer 503 `{"error":"hub_unavailable"}`
+(or `hub_not_configured` / `hub_unauthorized`), and Plan my week changes nothing. Other hub errors pass through as 400, 404,
+409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
 another origin. It shows as "Hub refused the planner".
 
 ## Plan my week
@@ -93,8 +95,9 @@ another origin. It shows as "Hub refused the planner".
   `plannerSessionId`. A run deletes only events with `opsScheduler=1` that start in the future, then creates the new
   ones. The planner's own pushed sessions, past or started blocks, and hand-made events are never touched. The
   planner's orphan sweep only acts on `plannerSessionId` events, so it never deletes scheduler events.
-- A second press while a run is going gets 409. The local rows in `ops_blocks` always match the Google events. If a
-  run fails midway, the error says the plan was partly written, and the next run replaces whatever is there.
+- A second press while a run is going gets 409. The local rows in `ops_blocks` are kept in step with the Google events,
+  one at a time. If a run fails midway, the error says the plan was partly written, and the next run replaces
+  whatever is there.
 - Print-only mode: "Preview (writes nothing)" (`POST /api/ops/plan {"dryRun":true}`) returns the blocks without
   touching Google or the database.
 - No model is used anywhere in this path. It does not go through the planner's plan runs or `claude -p`.
@@ -105,27 +108,34 @@ The target is Google sign-in through Cloudflare Access for the whole site. Tonig
 own Google OAuth, because:
 
 - The owner decided the site is local only (published on `127.0.0.1:3000`, no Tailscale, no public hostname).
-  An Access application needs a public hostname on the Cloudflare tunnel, which would make the site public.
+  An Access application needs a hostname on the Cloudflare tunnel, which goes against that decision (Access would
+  still gate it).
 - The planner has one origin, `APP_URL`. Google's login redirect and every Origin check use it. Moving it to a
   Cloudflare hostname would break sign-in on `localhost`, and Google would refuse the new redirect until the OAuth
   client lists it.
 
 Owner steps for later, to put the planner behind Access (about 15 minutes; Cloudflare and Google dashboard only):
 
-1. **Tunnel hostname.** Zero Trust → Networks → Tunnels → the host's existing remotely-managed tunnel → Public
+1. **Tunnel hostname.** Zero Trust → Networks → Tunnels → the host's existing tunnel (the one `cloudflared.service`
+   runs with `--token-file`; check it is listed as remotely managed, so dashboard hostnames apply) → Public
    hostnames → Add. Subdomain `planner`, domain `milovonklis.cc`, service `HTTP` → `127.0.0.1:3000`. Do not create a
    new tunnel or edit `/etc/cloudflared`.
 2. **Access application.** Zero Trust → Access → Applications → Add → Self-hosted. Name `planner`, domain
-   `planner.milovonklis.cc`, identity provider Google only. Policy `planner owner`: Allow, Include → Emails → the same
-   addresses as `ALLOWED_EMAILS`. Keep it separate from the `ops-hub` apps.
+   `planner.milovonklis.cc`, login method Google only. The Google login method already exists in Zero Trust →
+   Settings → Authentication, because the `ops-hub` apps use it. If it ever goes missing, add it there with its own
+   Google OAuth client whose redirect is `https://little-heart-1c6e.cloudflareaccess.com/cdn-cgi/access/callback`.
+   Policy `planner owner`: Allow, Include → Emails → the same addresses as `ALLOWED_EMAILS`. Keep it separate from
+   the `ops-hub` apps.
 3. **Google OAuth client.** Google Cloud Console → APIs & Services → Credentials → the planner's OAuth client →
    Authorized redirect URIs. Add `https://planner.milovonklis.cc/api/auth/google/callback`,
    `https://planner.milovonklis.cc/api/integrations/google/callback` and
-   `https://planner.milovonklis.cc/api/documents/google/callback`. Keep the localhost ones.
+   `https://planner.milovonklis.cc/api/documents/google/callback`. Keep the localhost ones. Then open the Picker API
+   key (`GOOGLE_PICKER_API_KEY`, `docs/setup-google.md`) → Website restrictions → add `https://planner.milovonklis.cc/*`,
+   or Documents picking breaks. If the consent screen is published, add `milovonklis.cc` under Authorized domains.
 4. **Planner settings.** In the planner's `.env`, set `APP_URL=https://planner.milovonklis.cc`. Then recreate the
    container: `sg docker -c "docker compose up -d --no-build --force-recreate"` from
    `/home/agent/code/new_ai_setup/projects/personal-planner`. The session cookie becomes `Secure`. Sign-in then works only
-   through the new hostname, not `localhost:3000`.
+   through the new hostname, not `localhost:3000`. Existing sessions and localhost bookmarks stop working; sign in again.
 5. **Check.** In a private window, `https://planner.milovonklis.cc` should show the Access Google login first, then
    the planner's own login.
 
