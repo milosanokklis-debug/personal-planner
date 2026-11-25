@@ -12,11 +12,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   await requireUser();
   const { id } = await params;
   const r = await loadJobs();
-  if (r.ok && !r.value.some((j) => j.id === id)) notFound();
+  const job = r.ok ? r.value.find((j) => j.id === id) : undefined;
+  if (r.ok && !job) notFound();
+  // A new key remounts the live view when the server render differs (after Submit/Approve/Reject), so the polled copy never hides it.
+  const version = job ? `${job.state}:${(job.progress ?? []).length}:${(job.questions ?? []).filter((q) => q.answer !== null).length}:${(job.flags ?? []).filter((f) => f.cleared_at === null).length}` : "";
   return (
     <>
       <PageHeader title="Job" />
-      <PageBody>{r.ok ? <JobLive initial={r.value.find((j) => j.id === id)!} /> : <HubNotice reason={r.reason} />}</PageBody>
+      <PageBody>{r.ok ? <JobLive key={version} initial={job!} /> : <HubNotice reason={r.reason} />}</PageBody>
     </>
   );
 }

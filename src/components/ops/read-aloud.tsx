@@ -13,7 +13,9 @@ export function ReadAloud({ text, label = "Read aloud" }: { text: string; label?
       const res = await fetch("/api/ops/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
       if (!res.ok) throw new Error("speech_unavailable");
       const url = URL.createObjectURL(await res.blob());
-      await new Audio(url).play();
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      await audio.play();
     } catch {
       if (typeof speechSynthesis !== "undefined") {
         speechSynthesis.cancel();
