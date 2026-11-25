@@ -15,7 +15,7 @@ export type ConciergeResult = { ok: true; reply: string } | { ok: false; retry: 
 const TIMEOUT_MS = 60_000;
 const BUSY = [408, 409, 425, 429];
 
-function config(): { url: string; headers: Record<string, string> } | null {
+export function conciergeConfig(): { url: string; headers: Record<string, string> } | null {
   const raw = process.env.CONCIERGE_URL?.trim();
   if (!raw) return null;
   try {
@@ -30,10 +30,10 @@ function config(): { url: string; headers: Record<string, string> } | null {
   return { url: raw.replace(/\/+$/, ""), headers: id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {} };
 }
 
-export const conciergeConfigured = () => config() !== null;
+export const conciergeConfigured = () => conciergeConfig() !== null;
 
 export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeResult> {
-  const c = config();
+  const c = conciergeConfig();
   if (!c) return { ok: false, retry: "always", reason: "not_configured" };
   let res: Response;
   try {

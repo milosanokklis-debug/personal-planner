@@ -47,7 +47,7 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.2.0 (contract v2) is vendored as `vendor/ops-hub-client-0.2.0.tgz`. The release is on a private repo, so CI
+`@ops-hub/client` 0.4.0 (contract v3) is vendored as `vendor/ops-hub-client-0.4.0.tgz`. The release is on a private repo, so CI
 and the Docker build cannot download it. To update it:
 
 ```bash
@@ -82,6 +82,28 @@ When the hub is down, the hub pages say "Hub unavailable". The ops API routes an
 (or `hub_not_configured` / `hub_unauthorized`), and Plan my week changes nothing. Other hub errors pass through as 400, 404,
 409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
 another origin. It shows as "Hub refused the planner".
+
+## Coding jobs (web-jobs, hub contract v3)
+
+Built on `@ops-hub/client` 0.4.0. The site uses no model; the browser never calls the hub.
+
+| Page | What it does |
+|---|---|
+| `/ops/jobs` | "New coding task" form (lane, repo, title, description) makes a v3 **draft** job (path "."). Board filters HELPMEE, Question, Stalled, Devops (a flag filter shows only jobs with that active flag; with none, HELPMEE jobs come first). The lane filter applies. |
+| `/ops/jobs/:id` | State, flags, progress log (step x of y, issue and PR links, refreshed every 10 s), questions with who answered, and for a draft a **Submit to Qualifier** button. In `awaiting_approval`: the brief (Read aloud), the full handoff, agent, tier and reasoning, a note, Approve and Reject (reject needs a note). |
+| `/ops/inbox` | A "Needs you" section first: jobs with an active HELPMEE flag, their reason, the open owner questions and an answer box. |
+
+| Route | Hub call |
+|---|---|
+| `POST /api/ops/coding` | `POST /v1/jobs` with `flow: "v3"` |
+| `POST /api/ops/jobs/:id/submit` | `POST /v1/jobs/:id/submit` |
+| `POST /api/ops/jobs/:id/approve` `{note?}`, `/reject` `{note}` | `POST /v1/jobs/:id/approve`, `/reject` |
+| `POST /api/ops/questions/:id/answer` | `POST /v1/questions/:id/answer` (a person's answer clears the question or HELPMEE flag on the hub) |
+| `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/v1/speak` |
+
+**Speak shape (assumed, like the message route).** `POST <CONCIERGE_URL>/v1/speak` with `{text, speech_engine?}` (the engine saved
+on `/ops/settings`) answers 200 with audio (`audio/*`). Any failure gives 503 `speech_unavailable`, and the Read aloud button
+then uses the browser's `speechSynthesis`. pc-agents-more should match this shape or the browser voice is always used.
 
 ## Plan my week
 
