@@ -18,10 +18,16 @@ export type ProposalView = {
 export type Applied = "created" | "manual" | "none";
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+// Untrusted detail: only full ISO 8601 times with Z or an offset, from a day ago to two years ahead.
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 const iso = (v: unknown) => {
   const s = str(v);
-  return s && !Number.isNaN(Date.parse(s)) ? new Date(s).toISOString() : null;
+  if (!s || !ISO.test(s)) return null;
+  const t = Date.parse(s);
+  const now = Date.now();
+  return Number.isFinite(t) && t >= now - 86_400_000 && t <= now + 730 * 86_400_000 ? new Date(t).toISOString() : null;
 };
+const DAY = 86_400_000;
 
 /** The times and place in a proposal's free-form detail (detail.start_at/end_at, or detail.event.*), when usable. */
 export function viewOf(p: Proposal): ProposalView {
@@ -43,8 +49,17 @@ export async function loadPending(): Promise<HubResult<ProposalView[]>> {
   return r.ok ? { ok: true, value: r.value.map(viewOf) } : r;
 }
 
+// One apply at a time in this process, so a click and the sweep never both pass the "not on Google yet" check.
+let chain: Promise<unknown> = Promise.resolve();
+
 /** Applies an approved proposal once. "created": the event is on the Planner calendar; "manual": the owner applies it. */
-export async function applyProposal(db: Db, userId: string, p: Proposal): Promise<Applied> {
+export function applyProposal(db: Db, userId: string, p: Proposal): Promise<Applied> {
+  const run = chain.then(() => applyNow(db, userId, p));
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+async function applyNow(db: Db, userId: string, p: Proposal): Promise<Applied> {
   const done = db.prepare("SELECT outcome FROM ops_applied_proposals WHERE user_id=? AND proposal_id=?").get(userId, p.id) as { outcome: Applied } | undefined;
   if (done) return done.outcome;
   const v = viewOf(p);
@@ -61,9 +76,8 @@ export async function applyProposal(db: Db, userId: string, p: Proposal): Promis
     new URLSearchParams({ privateExtendedProperty: `opsProposalId=${p.id}`, maxResults: "5" }));
   let eventId = existing.items?.[0]?.id ?? null;
   if (!eventId) {
-    const d = (p.detail ?? {}) as Record<string, unknown>;
     const ev = await target.call<{ id: string }>("create proposal event", "POST", path, {
-      summary: (str(d.title) ?? p.title).slice(0, 300),
+      summary: p.title.slice(0, 300), // the title the owner approved
       ...(v.location ? { location: v.location } : {}),
       start: { dateTime: v.start_at },
       end: { dateTime: v.end_at },
@@ -99,12 +113,14 @@ export async function sweepApprovedProposals(db: Db): Promise<void> {
   if (!userId) return;
   const r = await withHub((c) => c.listProposals({ state: "approved" }));
   if (!r.ok) return;
-  for (const p of r.value) {
+  // Only recent decisions: the first run must not replay every old approval onto the calendar.
+  const since = Date.now() - 7 * DAY;
+  for (const p of r.value.filter((x) => Date.parse(x.decided_at ?? x.created_at) >= since)) {
     try {
       await applyProposal(db, userId, p);
     } catch (e) {
+      // One failing proposal must not block the others; it is tried again next minute.
       console.error(`ops proposals: apply ${p.id} failed: ${e instanceof Error ? e.message : e}`);
-      return; // e.g. Google down: try again next minute
     }
   }
 }

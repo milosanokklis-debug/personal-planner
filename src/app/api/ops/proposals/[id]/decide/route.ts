@@ -16,6 +16,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (decision !== "approve" && decision !== "reject") return json({ error: "decision must be approve or reject" }, 400);
   const r = await decide(getDb(), user.id, id, decision);
   if (r.status === "hub") return hubFailureResponse(r.failure);
-  if (r.status === "apply_failed") return json({ ...r.proposal, applied: "pending", error: r.error }, 502);
+  // The hub holds the approval; the calendar write is retried by the sweep, so this is not an error for the page.
+  if (r.status === "apply_failed") return json({ ...r.proposal, applied: "pending" });
   return json({ ...r.proposal, applied: r.applied });
 }
