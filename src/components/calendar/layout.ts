@@ -13,6 +13,8 @@ export type CalItem = {
   source?: string;
   calendarId?: string | null;
   calendars?: { id: string; name: string }[];
+  /** Ops blocks only: work for a job block, else personal. */
+  lane?: "work" | "personal";
   url?: string | null;
   location?: string | null;
   triageClass?: string;

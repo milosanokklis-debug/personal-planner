@@ -16,7 +16,7 @@ const OPTIONS: { layer: CalLayer; label: string }[] = [
 ];
 
 /** Switches between the triaged plan and every event; keeps view and date, "My plan" drops ?layer. */
-export function LayerToggle({ layer, view, date }: { layer: CalLayer; view: string; date: string }) {
+export function LayerToggle({ layer, view, date, lane }: { layer: CalLayer; view: string; date: string; lane?: string | null }) {
   return (
     <div
       role="group"
@@ -28,7 +28,7 @@ export function LayerToggle({ layer, view, date }: { layer: CalLayer; view: stri
         return (
           <Link
             key={o.layer}
-            href={calHref(view, date, o.layer)}
+            href={calHref(view, date, o.layer, lane)}
             aria-current={active ? "true" : undefined}
             className={cn(
               PILL_LINK,

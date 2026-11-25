@@ -6,6 +6,7 @@ import { ruleClass } from "@/lib/triage";
 import { wizardRuleMap } from "@/lib/wizard/rules";
 import { eventLink } from "@/lib/planner/links";
 import { OPS_SOURCE } from "@/lib/ops/labels";
+import { laneOfBlockKind } from "@/lib/ops/lane";
 
 type Row = { id: string; title: string | null; start: string; end: string; all_day?: number; status?: string; category?: string | null };
 type EventRow = Row & {
@@ -63,13 +64,14 @@ export function loadCalendarItems(db: Db, userId: string, fromISO: string, toISO
   }
   // "Plan my week" blocks: local mirror of the scheduler's Planner-calendar events (the Planner calendar itself is not imported).
   const opsBlocks = db
-    .prepare(`SELECT id, title, "start", "end" FROM ops_blocks WHERE user_id = ? AND "start" < ? AND "end" > ? ORDER BY "start", id`)
-    .all(userId, toISO, fromISO) as Row[];
+    .prepare(`SELECT id, kind, title, "start", "end" FROM ops_blocks WHERE user_id = ? AND "start" < ? AND "end" > ? ORDER BY "start", id`)
+    .all(userId, toISO, fromISO) as (Row & { kind: string })[];
   const out: SlottedItem[] = [
     ...evItems,
     ...opsBlocks.map((r): SlottedItem => ({
       id: `ops:${r.id}`, kind: "event", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false,
       eventKind: "event", source: OPS_SOURCE, calendarId: null, calendars: [{ id: "ops-planner", name: "Planner" }],
+      lane: laneOfBlockKind(r.kind),
     })),
     ...sessions.map((r): SlottedItem => ({
       id: r.id, kind: "session", title: r.title ?? "(untitled)", start: r.start, end: r.end, allDay: false, status: r.status, category: r.category, locked: !!r.locked, source: r.source ?? undefined,
