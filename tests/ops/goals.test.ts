@@ -51,6 +51,10 @@ describe("schedule goals", () => {
       },
       protected: [],
       dailyCeilingHours: 4,
+      // web-full (AC-2.1): the new goals come back with their defaults
+      courseHours: [],
+      sleep: null,
+      latestBlockTime: null,
     });
   });
 
@@ -59,10 +63,11 @@ describe("schedule goals", () => {
     const res = await PUT(req("PUT", valid));
     expect(res.status).toBe(200);
     const p = prefs();
-    expect(p.ops.schedule).toEqual(valid);
+    const filled = { ...valid, courseHours: [], sleep: null, latestBlockTime: null }; // web-full defaults (AC-2.1)
+    expect(p.ops.schedule).toEqual(filled);
     expect(p.ops.other).toBe(1);
     expect(p.planner).toEqual({ assistantModel: "haiku" });
-    expect(await (await GET(req("GET", undefined, null))).json()).toEqual(valid);
+    expect(await (await GET(req("GET", undefined, null))).json()).toEqual(filled);
   });
 
   it.each([
