@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import type { Job, Lane } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LANES, safeHref } from "@/lib/ops/labels";
 import { filterByLane } from "@/lib/ops/lane";
+import { CodingForm } from "./coding-form";
 import { usePoll } from "./use-poll";
 
 const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
@@ -116,7 +118,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
   return (
     <li className="border-b border-border py-3 last:border-b-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{job.title}</span>
+        <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-medium underline">{job.title}</Link>
         <span className="rounded-pill bg-surface-2 px-2 text-xs" data-testid={`state-${job.id}`}>{job.state}</span>
         <span className="text-sm text-muted">{job.lane} · {job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
@@ -137,7 +139,14 @@ export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lan
   const jobs = filterByLane(data, lane);
   return (
     <div className="flex flex-col gap-4">
-      <CreateJob onCreated={() => void reload()} />
+      <section aria-labelledby="coding-heading" className="flex flex-col gap-2">
+        <h2 id="coding-heading" className="text-lg font-semibold">New coding task</h2>
+        <CodingForm />
+      </section>
+      <details>
+        <summary className="cursor-pointer text-sm text-muted">Queue a job directly (v1)</summary>
+        <div className="mt-2"><CreateJob onCreated={() => void reload()} /></div>
+      </details>
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       <section aria-labelledby="jobs-heading">
         <h2 id="jobs-heading" className="mb-2 text-lg font-semibold">Jobs</h2>
