@@ -2,16 +2,18 @@ import { getDb } from "@/lib/db";
 import { recordActuals } from "./estimates";
 import { hubConfigured, withHub } from "./hub";
 import { opsOwnerId } from "./owner";
+import { sweepApprovedProposals } from "./proposals";
 import { pollReplanRequests } from "./replan-trigger";
 
 /**
  * The ops loops, once a minute in the server process: replan requests from the hub, and actual minutes for tasks the
  * hub now lists as done (recorded within a minute of the task being done, so later planned blocks are not counted).
- * Later steps add the proposal sweep and the concierge outbox. A failing loop is logged and never stops the others.
+ * Also applies approved calendar proposals (the sweep); later steps add the concierge outbox. A failing loop is logged and never stops the others.
  */
 type Loop = { name: string; run: () => Promise<unknown> };
 const loops: Loop[] = [
   { name: "replan", run: () => pollReplanRequests(getDb()) },
+  { name: "proposals", run: () => sweepApprovedProposals(getDb()) },
   {
     name: "actuals",
     run: async () => {
