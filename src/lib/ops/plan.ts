@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { HttpError } from "@/lib/integrations/http";
 import { openPlannerCalendar } from "@/lib/integrations/google/planner-calendar";
 import { busyFor } from "./busy";
+import { courseMultipliers, multiplierFor, noteEstimates, recordActuals } from "./estimates";
 import { readGoals } from "./goals";
 import { withHub, type HubFailure } from "./hub";
 import { planWeek, type GoalReport, type PlannedBlock, type Unplaced } from "./schedule";
@@ -58,11 +59,20 @@ export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?:
 
 async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<PlanOutcome> {
   const hub = await withHub(async (c) => {
-    const [open, doing, jobs] = await Promise.all([c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listJobs()]);
-    return { tasks: [...open, ...doing], jobs };
+    const [open, doing, done, jobs] = await Promise.all([
+      c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listTasks({ status: "done" }), c.listJobs(),
+    ]);
+    return { tasks: [...open, ...doing], done, jobs };
   });
   if (!hub.ok) return { status: "hub", failure: hub };
 
+  const tasks = hub.value.tasks.map((t) => ({ ...t, course: typeof t.meta?.course === "string" ? t.meta.course : null }));
+  if (!dryRun) {
+    // Estimates: keep each task's first estimate, and record actual minutes for tasks the hub now reports done.
+    noteEstimates(db, userId, tasks);
+    recordActuals(db, userId, hub.value.done.map((t) => t.id), now);
+  }
+  const mult = courseMultipliers(db, userId);
   const nowIso = now.toISOString();
   const to = new Date(now.getTime() + DAYS * 86_400_000).toISOString();
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
@@ -76,7 +86,7 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
     days: DAYS,
     tz: timezoneOf(db, userId),
     goals: readGoals(db, userId),
-    tasks: hub.value.tasks.map((t) => ({ ...t, course: typeof t.meta?.course === "string" ? t.meta.course : null })),
+    tasks: tasks.map((t) => ({ ...t, estimate_min: t.estimate_min ? Math.round(t.estimate_min * multiplierFor(mult, t.course)) : t.estimate_min })),
     jobs: hub.value.jobs,
     busy: busyFor(db, userId, nowIso, to),
     kept,
