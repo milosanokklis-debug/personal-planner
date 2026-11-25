@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { sendToConcierge } from "./concierge";
 import { opsOwnerId } from "./owner";
+import { speechEngineOf } from "./settings";
 
 /**
  * Chat with the concierge through a local outbox: a message is stored first, then delivered; while the concierge is
@@ -38,14 +39,15 @@ const getMessage = (db: Db, userId: string, id: string) =>
 const g = globalThis as unknown as { __opsChatFlush?: Map<string, Promise<void>> };
 const flushing = (g.__opsChatFlush ??= new Map<string, Promise<void>>());
 
-export function flushUser(db: Db, userId: string, speechEngine?: string): Promise<void> {
+export function flushUser(db: Db, userId: string): Promise<void> {
   const prev = flushing.get(userId) ?? Promise.resolve();
-  const next = prev.then(() => deliverQueued(db, userId, speechEngine)).catch((e: unknown) => console.error(`ops chat: ${e instanceof Error ? e.message : e}`));
+  const next = prev.then(() => deliverQueued(db, userId)).catch((e: unknown) => console.error(`ops chat: ${e instanceof Error ? e.message : e}`));
   flushing.set(userId, next);
   return next;
 }
 
-async function deliverQueued(db: Db, userId: string, speechEngine?: string): Promise<void> {
+async function deliverQueued(db: Db, userId: string): Promise<void> {
+  const speechEngine = speechEngineOf(db, userId);
   const queued = db.prepare("SELECT id, text, attempts FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid").all(userId) as { id: string; text: string; attempts: number }[];
   for (const q of queued) {
     const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: q.text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
@@ -64,19 +66,19 @@ async function deliverQueued(db: Db, userId: string, speechEngine?: string): Pro
 }
 
 /** Stores the message (once per client id), then tries to deliver the queue. */
-export async function postMessage(db: Db, userId: string, id: string, text: string, speechEngine?: string): Promise<ChatMessage> {
+export async function postMessage(db: Db, userId: string, id: string, text: string): Promise<ChatMessage> {
   const existing = getMessage(db, userId, id);
   if (!existing) {
     const taken = db.prepare("SELECT 1 FROM ops_chat_messages WHERE id=?").get(id);
     if (taken) throw new Error("id_taken");
     db.prepare("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text,created_at) VALUES(?,?,?,?,?)").run(id, userId, CONVERSATION_ID, text, new Date().toISOString());
   }
-  if (!existing || existing.state === "queued") await flushUser(db, userId, speechEngine);
+  if (!existing || existing.state === "queued") await flushUser(db, userId);
   return getMessage(db, userId, id)!;
 }
 
 /** The minute loop: deliver the owner's queued messages. */
-export async function flushChatOutbox(db: Db, speechEngine?: string): Promise<void> {
+export async function flushChatOutbox(db: Db): Promise<void> {
   const userId = opsOwnerId(db);
-  if (userId) await flushUser(db, userId, speechEngine);
+  if (userId) await flushUser(db, userId);
 }

@@ -22,3 +22,7 @@ export function setState(db: Db, userId: string, key: string, value: string): vo
   db.prepare("INSERT INTO ops_state(user_id,key,value,updated_at) VALUES(?,?,?,?) ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
     .run(userId, key, value, new Date().toISOString());
 }
+
+export function clearState(db: Db, userId: string, key: string): void {
+  db.prepare("DELETE FROM ops_state WHERE user_id=? AND key=?").run(userId, key);
+}
