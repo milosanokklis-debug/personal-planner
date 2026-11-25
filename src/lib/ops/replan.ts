@@ -33,8 +33,11 @@ const MIN = 60_000;
 const DAYS = 7;
 const MIN_BLOCK_MIN = 15;
 
-export async function runReplan(db: Db, user: { id: string }, opts: { taskId: string; reason: ReplanReason | string; now?: Date }): Promise<ReplanOutcome> {
-  return withPlanLock(user.id, () => run(db, user.id, opts.taskId, opts.reason, opts.now ?? new Date()));
+const REASONS: ReplanReason[] = ["partly", "new_due_soon", "estimate_changed", "rollover"];
+
+export async function runReplan(db: Db, user: { id: string }, opts: { taskId: string; reason: string; now?: Date }): Promise<ReplanOutcome> {
+  const reason = (REASONS as string[]).includes(opts.reason) ? opts.reason : "other";
+  return withPlanLock(user.id, () => run(db, user.id, opts.taskId, reason, opts.now ?? new Date()));
 }
 
 async function run(db: Db, userId: string, taskId: string, reason: string, now: Date): Promise<ReplanOutcome> {
@@ -89,12 +92,29 @@ async function run(db: Db, userId: string, taskId: string, reason: string, now: 
     return cal;
   };
   const evPath = (calId: string, id?: string) => `/calendars/${encodeURIComponent(calId)}/events${id ? `/${encodeURIComponent(id)}` : ""}`;
-  const patch = async (r: Row, start: string, end: string) => {
+  const dropLocal = (r: Row) => {
+    db.prepare("DELETE FROM ops_blocks WHERE id=?").run(r.id);
+    rows.splice(rows.indexOf(r), 1);
+    deleted++;
+  };
+  /** Moves or resizes a block; false when its Google event is gone (deleted by hand), and the local row is dropped. */
+  const patch = async (r: Row, start: string, end: string): Promise<boolean> => {
     const { calId, call } = await calendar();
-    if (r.external_event_id) await call("move scheduler event", "PATCH", evPath(calId, r.external_event_id), { start: { dateTime: start }, end: { dateTime: end } });
+    if (r.external_event_id) {
+      try {
+        await call("move scheduler event", "PATCH", evPath(calId, r.external_event_id), { start: { dateTime: start }, end: { dateTime: end } });
+      } catch (err) {
+        if (err instanceof HttpError && (err.status === 404 || err.status === 410)) {
+          dropLocal(r);
+          return false;
+        }
+        throw err;
+      }
+    }
     db.prepare(`UPDATE ops_blocks SET "start"=?, "end"=? WHERE id=?`).run(start, end, r.id);
     r.start = start;
     r.end = end;
+    return true;
   };
   const remove = async (r: Row) => {
     const { calId, call } = await calendar();
@@ -105,9 +125,7 @@ async function run(db: Db, userId: string, taskId: string, reason: string, now: 
         if (!(err instanceof HttpError && (err.status === 404 || err.status === 410))) throw err;
       }
     }
-    db.prepare("DELETE FROM ops_blocks WHERE id=?").run(r.id);
-    rows.splice(rows.indexOf(r), 1);
-    deleted++;
+    dropLocal(r);
   };
 
   try {
@@ -116,8 +134,7 @@ async function run(db: Db, userId: string, taskId: string, reason: string, now: 
     for (const r of rows.filter((x) => future(x) && clash(x))) {
       const spot = place(len(r), r.kind === "task" ? (tasks.get(r.ref_id)?.due_at ?? null) : null, rows.filter((x) => x !== r), true);
       if (spot.length === 1) {
-        await patch(r, spot[0].start, spot[0].end);
-        moved++;
+        if (await patch(r, spot[0].start, spot[0].end)) moved++;
       } else {
         unplaced.push({ kind: r.kind, ref_id: r.ref_id, title: r.title, minutes: len(r) });
         await remove(r);
@@ -127,15 +144,18 @@ async function run(db: Db, userId: string, taskId: string, reason: string, now: 
     // 2. fit the task's own future blocks to its minutes left
     const t = tasks.get(taskId);
     const course = typeof t?.meta?.course === "string" ? t.meta.course : null;
-    const needed = t?.estimate_min && t.estimate_min > 0 ? Math.round(t.estimate_min * multiplierFor(courseMultipliers(db, userId), course)) : 0;
+    // Not in the open list: done or dropped, so its future blocks go. Open without an estimate: left as they are.
+    const unknownSize = !!t && !(t.estimate_min && t.estimate_min > 0);
+    const needed = t && !unknownSize ? Math.round(t.estimate_min! * multiplierFor(courseMultipliers(db, userId), course)) : 0;
     const mine = () => rows.filter((x) => future(x) && x.kind === "task" && x.ref_id === taskId);
-    let surplus = mine().reduce((s, x) => s + len(x), 0) - needed;
+    let surplus = unknownSize ? 0 : mine().reduce((s, x) => s + len(x), 0) - needed;
     for (const r of mine().sort((a, b) => Date.parse(b.start) - Date.parse(a.start))) {
       if (surplus <= 0) break;
       const l = len(r);
-      if (l - surplus >= MIN_BLOCK_MIN) {
-        await patch(r, r.start, new Date(Date.parse(r.start) + (l - surplus) * MIN).toISOString());
-        shortened++;
+      // Shorten rather than delete and recreate (a new event id would repeat the hub's progress check); a block is
+      // never cut under 15 minutes, so a few minutes of surplus may stay.
+      if (l > surplus) {
+        if (await patch(r, r.start, new Date(Date.parse(r.start) + Math.max(Math.min(l, MIN_BLOCK_MIN), l - surplus) * MIN).toISOString())) shortened++;
         surplus = 0;
       } else {
         surplus -= l;
@@ -162,7 +182,9 @@ async function run(db: Db, userId: string, taskId: string, reason: string, now: 
     }
   } catch (e) {
     const error = e instanceof Error ? e.message : "unknown error";
-    console.error(`ops replan: error ${error} task=${taskId} reason=${reason}`);
+    console.error(`ops replan: error ${error} task=${taskId} reason=${reason} (moved=${moved} deleted=${deleted} created=${created})`);
+    // What was changed before the failure still reaches the hub.
+    await syncSchedule(db, userId, now);
     return { status: "error", error };
   }
 

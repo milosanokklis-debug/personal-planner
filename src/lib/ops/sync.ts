@@ -36,6 +36,7 @@ export async function syncSchedule(db: Db, userId: string, now: Date): Promise<b
     .filter((it) => !it.allDay && it.source !== OPS_SOURCE && inWindow(it.start, it.end))
     .slice(0, MAX_ITEMS)
     .map((it) => ({ start_at: it.start, end_at: it.end, title: it.title }));
+  if (rows.length > MAX_ITEMS) console.error(`ops schedule sync: ${rows.length} blocks, only the first ${MAX_ITEMS} sent`);
   const r = await withHub((c) => c.putSchedule({ from, to, blocks, events }));
   if (!r.ok) console.error(`ops schedule sync: failed (${r.reason})`);
   return r.ok;
