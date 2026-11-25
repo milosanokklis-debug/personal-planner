@@ -59,6 +59,7 @@ function stub() {
       }
       if (method === "PATCH") {
         const ev = gEvents.find((e) => e.id === m[2]);
+        if (!ev) return ok({ error: { code: 404 } }, 404);
         if (ev) Object.assign(ev, c.body);
         return ok(ev ?? { id: m[2] });
       }
@@ -171,6 +172,32 @@ describe("minimal-move replan", () => {
     expect(overlaps(b1, "2026-11-23T17:30:00.000Z", "2026-11-23T18:00:00.000Z")).toBe(false);
     expect((Date.parse(b1.end) - Date.parse(b1.start)) / 60_000).toBe(90);
     expect(rows().map((x) => x.external_event_id).sort()).toEqual(["ga1", "ga2", "gb1"]);
+  });
+
+  it("AC-4.4 a block to move whose Google event is gone is dropped locally, and the replan still succeeds", async () => {
+    gEvents = gEvents.filter((e) => e.id !== "gb1"); // deleted by hand in Google
+    db.prepare(`INSERT INTO planned_sessions(id,user_id,title,"start","end",status,source) VALUES('ps1',?,'Dentist','2026-11-23T17:30:00.000Z','2026-11-23T18:00:00.000Z','planned','agent')`).run(U);
+    const r = await replan("A");
+    expect(r.status).toBe("ok");
+    expect(rows().map((x) => x.external_event_id).sort()).toEqual(["ga1", "ga2"]);
+    expect(touched("ga1")).toHaveLength(0);
+  });
+
+  it("AC-4.1 a small surplus shortens the latest block instead of deleting and recreating", async () => {
+    hubTasks = [task("A", 100), task("B", 90)];
+    const r = await replan("A");
+    expect(r.status).toBe("ok");
+    expect(googleMutations().map((c) => c.method)).toEqual(["PATCH"]);
+    expect(touched("ga2").map((c) => c.method)).toEqual(["PATCH"]);
+    const a2 = rows().find((x) => x.external_event_id === "ga2")!;
+    expect((Date.parse(a2.end) - Date.parse(a2.start)) / 60_000).toBe(15);
+  });
+
+  it("AC-4.1 a task without an estimate keeps its blocks", async () => {
+    hubTasks = [{ ...task("A", 0), estimate_min: null }, task("B", 90)];
+    const r = await replan("A");
+    expect(r.status).toBe("ok");
+    expect(googleMutations()).toHaveLength(0);
   });
 
   it("AC-4.5 the plan is pushed to the hub with PUT /v1/schedule after a replan", async () => {
