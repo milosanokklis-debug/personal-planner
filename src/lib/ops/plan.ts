@@ -29,7 +29,13 @@ const running = (g.__opsPlanRunning ??= new Set<string>());
 
 function timezoneOf(db: Db, userId: string): string {
   const r = db.prepare("SELECT timezone FROM user_settings WHERE user_id=?").get(userId) as { timezone: string } | undefined;
-  return r?.timezone || "America/New_York";
+  const tz = r?.timezone || "America/New_York";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return "America/New_York"; // a bad stored zone must not break the plan
+  }
 }
 
 export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?: boolean; now?: Date } = {}): Promise<PlanOutcome> {

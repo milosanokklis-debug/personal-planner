@@ -5,7 +5,7 @@ import type { Job, Lane } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LANES } from "@/lib/ops/labels";
+import { LANES, safeHref } from "@/lib/ops/labels";
 import { usePoll } from "./use-poll";
 
 const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
@@ -118,7 +118,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
         <span className="font-medium">{job.title}</span>
         <span className="rounded-pill bg-surface-2 px-2 text-xs" data-testid={`state-${job.id}`}>{job.state}</span>
         <span className="text-sm text-muted">{job.lane} · {job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
-        {job.pr_url ? <a href={job.pr_url} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
+        {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </div>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
       {open.map((q) => (

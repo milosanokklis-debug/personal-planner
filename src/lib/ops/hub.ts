@@ -57,7 +57,10 @@ export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { ti
       return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail.slice(0, 300) };
     }
     // Network failures and timeouts; anything else is a bug and is rethrown.
-    if (e instanceof TypeError || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) return { ok: false, reason: "unavailable" };
+    if (e instanceof TypeError || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) {
+      console.error(`ops hub: unavailable (${e.name}: ${e.message})`);
+      return { ok: false, reason: "unavailable" };
+    }
     throw e;
   }
 }

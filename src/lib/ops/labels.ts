@@ -10,6 +10,9 @@ export const KIND_LABEL: Record<TaskKind, string> = {
   personal: "Personal",
 };
 
+/** Only http(s) links from hub data are rendered (task sources and PR links come from outside). */
+export const safeHref = (u: string | null | undefined): string | null => (u && /^https?:\/\//i.test(u) ? u : null);
+
 /** A due time for display, always in the planner's time zone so server and browser agree. */
 export function formatDue(iso: string | null, tz = "America/New_York"): string {
   if (!iso) return "No due date";

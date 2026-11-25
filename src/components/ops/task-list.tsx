@@ -6,7 +6,7 @@ import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { KIND_LABEL, LANES, TASK_KINDS, formatDue } from "@/lib/ops/labels";
+import { KIND_LABEL, LANES, TASK_KINDS, formatDue, safeHref } from "@/lib/ops/labels";
 import { useOpsCall } from "./use-ops-call";
 
 type Group = { kind: Task["kind"]; tasks: Task[] };
@@ -28,10 +28,10 @@ function TaskRow({ task }: { task: Task }) {
         <p className="text-sm text-muted">
           {formatDue(task.due_at)} · {task.lane} · {task.source}
           {task.status === "in_progress" ? " · in progress" : ""}
-          {task.url ? (
+          {safeHref(task.url) ? (
             <>
               {" · "}
-              <a href={task.url} target="_blank" rel="noreferrer" className="underline">Source</a>
+              <a href={safeHref(task.url)!} target="_blank" rel="noreferrer" className="underline">Source</a>
             </>
           ) : null}
         </p>

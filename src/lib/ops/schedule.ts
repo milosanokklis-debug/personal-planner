@@ -6,6 +6,8 @@ import type { DayKey, ScheduleGoals } from "./goals-shape";
  * "Plan my week": a deterministic, model-free placer. Earliest deadline first, chunks of at most 90 minutes, only in
  * free time inside working hours, never in protected times or busy time, never past a task's due time, and at most the
  * daily ceiling of scheduled work per local day. Active work-lane jobs get one block each after the tasks.
+ * It is separate from the planner's place() (src/lib/planner/place), which places goals, routines and task_blocks
+ * windows for plan runs; this one only follows the three ops-web goals and must not change plan runs.
  */
 export type PlanTask = { id: string; title: string; due_at: string | null; estimate_min: number | null };
 export type PlanJob = { id: string; title: string; lane: Lane; state: JobState };

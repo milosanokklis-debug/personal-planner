@@ -13,7 +13,7 @@ export function validateDevice(b: Record<string, unknown>): Valid<DeviceInput> {
   if (!name || name.length > 100) return { ok: false, error: "name is required (at most 100 characters)" };
   if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal or work" };
   const key = typeof b.public_key === "string" ? b.public_key.trim() : "";
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(key) || Buffer.from(key, "base64").length !== 32)
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(key)) // 43 base64 chars + "=" is exactly 32 bytes
     return { ok: false, error: "public_key must be the base64 of a 32-byte Ed25519 public key" };
   return { ok: true, value: { name, lane: b.lane as Lane, public_key: key } };
 }
