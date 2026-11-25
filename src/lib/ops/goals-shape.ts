@@ -70,7 +70,7 @@ export function validateGoals(b: unknown): { ok: true; value: ScheduleGoals } | 
   if (typeof c !== "number" || !Number.isFinite(c) || c < 0.5 || c > 16) return { ok: false, error: "dailyCeilingHours must be a number from 0.5 to 16" };
   // The fields below came with web-full; goals saved before then lack them and get the defaults.
   const courseHours: CourseGoal[] = [];
-  if (g.courseHours !== undefined) {
+  if (g.courseHours !== undefined && g.courseHours !== null) {
     if (!Array.isArray(g.courseHours) || g.courseHours.length > 30) return { ok: false, error: "courseHours must be a list (at most 30)" };
     const seen = new Set<string>();
     for (const [i, x] of (g.courseHours as Record<string, unknown>[]).entries()) {
