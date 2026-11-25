@@ -1,0 +1,53 @@
+import { getDb } from "@/lib/db";
+import { recordActuals } from "./estimates";
+import { hubConfigured, withHub } from "./hub";
+import { opsOwnerId } from "./owner";
+import { pollReplanRequests } from "./replan-trigger";
+
+/**
+ * The ops loops, once a minute in the server process: replan requests from the hub, and actual minutes for tasks the
+ * hub now lists as done (recorded within a minute of the task being done, so later planned blocks are not counted).
+ * Later steps add the proposal sweep and the concierge outbox. A failing loop is logged and never stops the others.
+ */
+type Loop = { name: string; run: () => Promise<unknown> };
+const loops: Loop[] = [
+  { name: "replan", run: () => pollReplanRequests(getDb()) },
+  {
+    name: "actuals",
+    run: async () => {
+      const db = getDb();
+      const userId = opsOwnerId(db);
+      if (!userId) return;
+      const done = await withHub((c) => c.listTasks({ status: "done" }));
+      if (done.ok) recordActuals(db, userId, done.value.map((t) => t.id), new Date());
+    },
+  },
+];
+
+export function addOpsLoop(loop: Loop): void {
+  loops.push(loop);
+}
+
+let busy = false;
+export async function opsTick(): Promise<void> {
+  if (busy || !hubConfigured()) return;
+  busy = true;
+  try {
+    for (const l of loops) {
+      try {
+        await l.run();
+      } catch (e) {
+        console.error(`ops tick ${l.name}: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  } finally {
+    busy = false;
+  }
+}
+
+const g = globalThis as unknown as { __opsTicker?: ReturnType<typeof setInterval> };
+export function startOpsTicker(): void {
+  if (g.__opsTicker) return;
+  g.__opsTicker = setInterval(() => void opsTick(), 60_000);
+  g.__opsTicker.unref?.();
+}
