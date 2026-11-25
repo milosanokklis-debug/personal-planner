@@ -5,10 +5,12 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const jar = vi.hoisted(() => new Map<string, string>());
+const host = vi.hoisted(() => ({ value: "localhost:3000" }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (n: string) => (jar.has(n) ? { name: n, value: jar.get(n)! } : undefined),
   }),
+  headers: async () => new Headers({ host: host.value }),
 }));
 
 // Local single-user mode: LOCAL_USER_EMAIL names the one account, and only an APP_URL on localhost turns it on.
@@ -31,6 +33,7 @@ describe("local single-user mode", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     jar.clear();
+    host.value = "localhost:3000";
   });
 
   const current = async () => (await import("@/lib/auth/session")).getCurrentUser();
@@ -63,6 +66,7 @@ describe("local single-user mode", () => {
     jar.set(SESSION_COOKIE, token);
     vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
     expect((await current())?.id).toBe("u-owner");
+    expect((await (await import("@/lib/auth/session")).getSession())?.id).toBe("local");
     vi.stubEnv("LOCAL_USER_EMAIL", "");
     expect((await current())?.id).toBe("u-other");
   });
@@ -76,5 +80,30 @@ describe("local single-user mode", () => {
     expect(locationOf(proxy(req()))).toBeNull();
     vi.stubEnv("APP_URL", "https://planner.example.com");
     expect(locationOf(proxy(req()))).toBe("https://planner.example.com/login");
+  });
+
+  it("AC-11.7 a request whose Host is not loopback gets no local user and is sent to /login", async () => {
+    vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
+    host.value = "planner.example.com";
+    expect(await current()).toBeNull();
+    const { proxy } = await import("@/proxy");
+    const req = new NextRequest("http://localhost:3000/calendar", { headers: { host: "planner.example.com" } });
+    expect(proxy(req).headers.get("location")).toBe("http://localhost:3000/login");
+    for (const h of ["127.0.0.1:3000", "[::1]:3000"]) {
+      host.value = h;
+      expect((await current())?.id).toBe("u-owner");
+    }
+  });
+
+  it("AC-11.8 with APP_URL unset LOCAL_USER_EMAIL does nothing", async () => {
+    vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
+    vi.stubEnv("APP_URL", "");
+    expect(await current()).toBeNull();
+  });
+
+  it("AC-11.9 an account not in ALLOWED_EMAILS gets no local user", async () => {
+    vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
+    vi.stubEnv("ALLOWED_EMAILS", "other@example.com");
+    expect(await current()).toBeNull();
   });
 });
