@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
+import { localUserEmail } from "@/lib/auth/local";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
@@ -40,7 +41,16 @@ export async function createSession(userId: string, meta: { userAgent?: string }
 
 type Row = { id: string; user_id: string; expires_at: string; created_at: string };
 
+/** The id getSession gives in local single-user mode; no auth_sessions row has it. */
+export const LOCAL_SESSION_ID = "local";
+
 export async function getSession(): Promise<Session | null> {
+  const local = localUserEmail();
+  if (local) {
+    // Only this account, whatever cookie the browser sends.
+    const u = getDb().prepare("SELECT id FROM users WHERE lower(email)=?").get(local) as { id: string } | undefined;
+    return u ? { id: LOCAL_SESSION_ID, userId: u.id } : null;
+  }
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const db = getDb();
