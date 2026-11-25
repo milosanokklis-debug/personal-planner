@@ -22,3 +22,6 @@ export function deviceStale(d: { last_heartbeat: { at: string } | null }, now: n
   const at = d.last_heartbeat ? Date.parse(d.last_heartbeat.at) : Number.NaN;
   return Number.isNaN(at) || now - at > STALE_MS;
 }
+
+/** CalItem source of "Plan my week" blocks in the calendar view. */
+export const OPS_SOURCE = "ops-scheduler";

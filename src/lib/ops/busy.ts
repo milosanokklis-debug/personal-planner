@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db";
 import { loadCalendarItems } from "@/components/calendar/data";
+import { OPS_SOURCE } from "./labels";
 import type { Span } from "./schedule";
 
 /**
@@ -12,6 +13,3 @@ export function busyFor(db: Db, userId: string, fromISO: string, toISO: string):
     .filter((it) => !it.allDay && it.source !== OPS_SOURCE)
     .map((it) => ({ start: it.start, end: it.end }));
 }
-
-/** CalItem source of scheduler blocks in the calendar view. */
-export const OPS_SOURCE = "ops-scheduler";
