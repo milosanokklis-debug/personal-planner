@@ -15,3 +15,10 @@ export function formatDue(iso: string | null, tz = "America/New_York"): string {
   if (!iso) return "No due date";
   return new Date(iso).toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+/** A device is stale when its last heartbeat is more than 5 minutes old, or it never sent one. */
+export const STALE_MS = 5 * 60_000;
+export function deviceStale(d: { last_heartbeat: { at: string } | null }, now: number = Date.now()): boolean {
+  const at = d.last_heartbeat ? Date.parse(d.last_heartbeat.at) : Number.NaN;
+  return Number.isNaN(at) || now - at > STALE_MS;
+}
