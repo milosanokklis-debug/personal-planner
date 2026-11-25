@@ -10,8 +10,10 @@ extension keeps it), the settings ops-web needs, and where sign-in stands.
   components on `radix-ui`. One Node process serves pages and API routes and runs the 6/12/18 ET cron
   (`src/instrumentation.ts`). Details: `docs/architecture.md`.
 - **Host.** A Docker container on the host zeepo, built from the `Dockerfile` and started with `docker compose`
-  from `/home/agent/code/new_ai_setup/projects/personal-planner`. It listens on port 3000: `http://localhost:3000`
-  on the host, `http://100.103.173.60:3000` over Tailscale. It has no public hostname.
+  from `/home/agent/code/new_ai_setup/projects/personal-planner`. Since ops-web it is local only (owner's decision,
+  2026-11-25): compose publishes port 3000 on `127.0.0.1` only, so the site is `http://localhost:3000` on the host.
+  It is not reachable over Tailscale (`100.103.173.60:3000` worked before) and has no public hostname. `APP_URL` in
+  `.env` must be `http://localhost:3000`, or Google login and the Origin check fail.
 - **Storage.** One SQLite file (`better-sqlite3`, WAL) at `/data/planner.db` inside the named volume
   `personal-planner_planner-data`. Migrations in `src/lib/db/migrations/` run at container start. Per-user settings
   live in `user_settings.prefs` (JSON).
