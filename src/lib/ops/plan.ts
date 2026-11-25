@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { HttpError } from "@/lib/integrations/http";
 import { openPlannerCalendar } from "@/lib/integrations/google/planner-calendar";
 import { busyFor } from "./busy";
+import { syncSchedule } from "./sync";
 import { courseMultipliers, multiplierFor, noteEstimates, recordActuals } from "./estimates";
 import { readGoals } from "./goals";
 import { withHub, type HubFailure } from "./hub";
@@ -15,13 +16,13 @@ import { planWeek, type GoalReport, type PlannedBlock, type Unplaced } from "./s
  * No model is involved.
  */
 export type PlanOutcome =
-  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; goals: GoalReport[]; created: number; deleted: number }
+  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; goals: GoalReport[]; created: number; deleted: number; synced?: boolean }
   | { status: "busy" }
   | { status: "hub"; failure: HubFailure }
   | { status: "error"; error: string };
 
 const DAYS = 7;
-const DESCRIPTION: Record<PlannedBlock["kind"], string> = {
+export const DESCRIPTION: Record<PlannedBlock["kind"], string> = {
   task: "Work block from Plan my week (hub task).",
   job: "Work block from Plan my week (work-lane job).",
   course: "Study block from Plan my week (course-hours goal).",
@@ -29,14 +30,14 @@ const DESCRIPTION: Record<PlannedBlock["kind"], string> = {
 /** The private properties that tie a Google event to what it is for. */
 export const refProps = (b: Pick<PlannedBlock, "kind" | "ref_id">): Record<string, string> =>
   b.kind === "task" ? { opsTaskId: b.ref_id } : b.kind === "job" ? { opsJobId: b.ref_id } : { opsCourse: b.ref_id.replace(/^course:/, "") };
-const MARK = "opsScheduler";
+export const MARK = "opsScheduler";
 type GEvent = { id: string; start?: { dateTime?: string; date?: string }; extendedProperties?: { private?: Record<string, string> } };
 
 // One server process per DB (docs/architecture.md), so an in-process lock is enough to stop a double press.
 const g = globalThis as unknown as { __opsPlanRunning?: Set<string> };
 const running = (g.__opsPlanRunning ??= new Set<string>());
 
-function timezoneOf(db: Db, userId: string): string {
+export function timezoneOf(db: Db, userId: string): string {
   const r = db.prepare("SELECT timezone FROM user_settings WHERE user_id=?").get(userId) as { timezone: string } | undefined;
   const tz = r?.timezone || "America/New_York";
   try {
@@ -47,14 +48,19 @@ function timezoneOf(db: Db, userId: string): string {
   }
 }
 
-export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?: boolean; now?: Date } = {}): Promise<PlanOutcome> {
-  if (running.has(user.id)) return { status: "busy" };
-  running.add(user.id);
+/** Runs fn unless a plan or replan is already running for this user (then "busy"). */
+export async function withPlanLock<T>(userId: string, fn: () => Promise<T>): Promise<T | { status: "busy" }> {
+  if (running.has(userId)) return { status: "busy" };
+  running.add(userId);
   try {
-    return await run(db, user.id, opts.dryRun ?? false, opts.now ?? new Date());
+    return await fn();
   } finally {
-    running.delete(user.id);
+    running.delete(userId);
   }
+}
+
+export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?: boolean; now?: Date } = {}): Promise<PlanOutcome> {
+  return withPlanLock(user.id, () => run(db, user.id, opts.dryRun ?? false, opts.now ?? new Date()));
 }
 
 async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<PlanOutcome> {
@@ -146,8 +152,9 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
       insert.run(randomUUID(), userId, b.kind, b.ref_id, b.title, b.start, b.end, calId, ev.id);
       created++;
     }
-    console.log(`ops plan week: ok created=${created} deleted=${deleted} unplaced=${plan.unplaced.length}`);
-    return { status: "ok", dryRun, ...plan, created, deleted };
+    const synced = await syncSchedule(db, userId, now);
+    console.log(`ops plan week: ok created=${created} deleted=${deleted} unplaced=${plan.unplaced.length} synced=${synced}`);
+    return { status: "ok", dryRun, ...plan, created, deleted, synced };
   } catch (e) {
     const error = e instanceof Error ? e.message : "unknown error";
     console.error(`ops plan week: error ${error} (created=${created} deleted=${deleted})`);

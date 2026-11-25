@@ -24,6 +24,10 @@ export type PlanInput = {
   busy: Span[];
   /** The scheduler's earlier blocks that stay (already started): busy, and they count toward the ceiling. */
   kept: Span[];
+  /** Optional end of the window (ms), before now + days: a replan first looks only at the rest of today. */
+  until?: number;
+  /** Optional shortest task chunk (default 15): a moved block keeps its length in one piece. */
+  minChunkMin?: number;
 };
 /** kind course: a study block for a course-hours goal; ref_id is "course:<name>". */
 export type BlockKind = "task" | "job" | "course";
@@ -48,7 +52,7 @@ const ms = (iso: string) => Date.parse(iso);
 
 export function planWeek(i: PlanInput): PlanResult {
   const from = Math.ceil(i.now.getTime() / STEP) * STEP;
-  const to = from + i.days * 86_400_000;
+  const to = Math.min(from + i.days * 86_400_000, i.until ?? Infinity);
   const tz = i.tz;
   const sl = i.goals.sleep;
   /** Sleep intervals touching a local date: last night's tail and tonight's start (or one span when it does not cross midnight). */
@@ -111,7 +115,7 @@ export function planWeek(i: PlanInput): PlanResult {
     let rest = Math.round(t.estimate_min!);
     const due = ms(t.due_at!);
     while (rest > 0) {
-      const b = take(Math.min(MAX_CHUNK_MIN, rest), Math.min(MIN_CHUNK_MIN, rest), due);
+      const b = take(Math.min(MAX_CHUNK_MIN, rest), Math.min(i.minChunkMin ?? MIN_CHUNK_MIN, rest), due);
       if (!b) break;
       blocks.push({ kind: "task", ref_id: t.id, title: t.title, start: new Date(b[0]).toISOString(), end: new Date(b[1]).toISOString() });
       rest -= (b[1] - b[0]) / MIN;
