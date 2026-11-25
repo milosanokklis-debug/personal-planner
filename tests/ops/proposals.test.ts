@@ -121,7 +121,7 @@ describe("approvals", () => {
     expect(decideCalls().map((c) => c.body)).toEqual([{ decision: "approve" }]);
     expect(googleCreates()).toHaveLength(1);
     expect(googleCreates()[0].body).toMatchObject({
-      summary: "Study group", location: "Library",
+      summary: "Proposal p1", location: "Library", // the title the approver saw, not detail.title
       start: { dateTime: invite.start_at }, end: { dateTime: invite.end_at },
       extendedProperties: { private: { opsProposalId: "p1" } },
     });
@@ -175,5 +175,47 @@ describe("approvals", () => {
     expect(await mv.json()).toMatchObject({ state: "approved", applied: "manual" });
     expect(googleCreates()).toHaveLength(0);
     expect(decideCalls()).toHaveLength(2);
+  });
+
+  it("AC-6.5 loose or out-of-range dates are not applied: zone-less, non-ISO, years away", async () => {
+    const { viewOf } = await import("@/lib/ops/proposals");
+    const v = (d: Record<string, unknown>) => viewOf(prop("x", "add", d) as never);
+    expect(v({ start_at: "Nov 25", end_at: "Nov 26" }).applicable).toBe(false);
+    expect(v({ start_at: "2026-11-25T20:00", end_at: "2026-11-25T21:00" }).applicable).toBe(false);
+    expect(v({ start_at: "2031-01-01T20:00:00Z", end_at: "2031-01-01T21:00:00Z" }).applicable).toBe(false);
+    expect(v({ start_at: "2020-01-01T20:00:00Z", end_at: "2020-01-01T21:00:00Z" }).applicable).toBe(false);
+    expect(v({ start_at: "+275760-09-13T00:00:00Z", end_at: "+275760-09-13T01:00:00Z" }).applicable).toBe(false);
+    expect(v({ start_at: "2026-11-25T15:00:00-05:00", end_at: "2026-11-25T16:00:00-05:00" })).toMatchObject({ applicable: true, start_at: "2026-11-25T20:00:00.000Z" });
+  });
+
+  it("AC-6.3 a click and the sweep at the same time create one event", async () => {
+    proposals = [prop("p1", "add", invite)];
+    const { POST } = await import("@/app/api/ops/proposals/[id]/decide/route");
+    const { sweepApprovedProposals } = await import("@/lib/ops/proposals");
+    const click = POST(req("POST", "/api/ops/proposals/p1/decide", { decision: "approve" }), ctx("p1"));
+    await new Promise((r) => setTimeout(r, 0));
+    await Promise.all([click, sweepApprovedProposals(db), sweepApprovedProposals(db)]);
+    expect(googleCreates()).toHaveLength(1);
+  });
+
+  it("AC-6.3 one proposal that fails to apply does not block the others; old approvals are skipped", async () => {
+    const old = { ...prop("p0", "add", invite, "approved"), decided_at: "2026-11-01T00:00:00.000Z" };
+    proposals = [old, prop("bad", "add", { start_at: "2026-11-25T20:00:00.000Z", end_at: "2026-11-25T21:00:00.000Z", fail: true }, "approved"), prop("good", "add", invite, "approved")];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if ((init?.method ?? "GET") === "POST" && body?.extendedProperties?.private?.opsProposalId === "bad") return new Response(JSON.stringify({ error: { code: 400 } }), { status: 400 });
+      return real(input, init);
+    });
+    const { sweepApprovedProposals } = await import("@/lib/ops/proposals");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(NOW));
+    try {
+      await sweepApprovedProposals(db);
+    } finally {
+      vi.useRealTimers();
+    }
+    const ids = googleCreates().map((c) => (c.body as { extendedProperties: { private: Record<string, string> } }).extendedProperties.private.opsProposalId);
+    expect(ids).toEqual(["good"]);
   });
 });
