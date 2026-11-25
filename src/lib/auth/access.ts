@@ -1,0 +1,96 @@
+import { createPublicKey, verify, type KeyObject } from "node:crypto";
+import { isAllowedEmail } from "@/lib/auth/google";
+import { localUserEmail } from "@/lib/auth/local";
+
+/**
+ * Cloudflare Access sign-in (docs/web-full.md). With ACCESS_TEAM_DOMAIN and ACCESS_AUD set, every request that is not
+ * local mode must carry a valid Cf-Access-Jwt-Assertion: RS256, signed by a key from https://<team>/cdn-cgi/access/certs,
+ * aud containing ACCESS_AUD, iss https://<team>, inside exp/nbf, and an email in ALLOWED_EMAILS. Anything else fails closed.
+ */
+export const ACCESS_HEADER = "cf-access-jwt-assertion";
+// Cloudflare adds these to every request through the tunnel; one present means the request is not local.
+const CF_HEADERS = [ACCESS_HEADER, "cf-connecting-ip", "cf-ray"];
+const LEEWAY_S = 30;
+const KEYS_TTL_MS = 10 * 60_000;
+const REFETCH_MIN_MS = 30_000; // an unknown kid refetches the keys, at most this often
+const FETCH_TIMEOUT_MS = 5_000;
+
+type Config = { team: string; aud: string };
+type Headers = { get(name: string): string | null };
+
+export function accessConfig(): Config | null {
+  const team = process.env.ACCESS_TEAM_DOMAIN?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "").toLowerCase();
+  const aud = process.env.ACCESS_AUD?.trim();
+  return team && aud && /^[a-z0-9.-]+$/.test(team) ? { team, aud } : null;
+}
+
+let cache: { team: string; keys: Map<string, KeyObject>; at: number } | null = null;
+export const resetAccessCache = () => void (cache = null);
+
+async function keysFor(team: string, kid: string): Promise<KeyObject | null> {
+  const fresh = cache?.team === team && Date.now() - cache.at < KEYS_TTL_MS;
+  if (fresh && cache!.keys.has(kid)) return cache!.keys.get(kid)!;
+  if (cache?.team === team && Date.now() - cache.at < REFETCH_MIN_MS) return cache.keys.get(kid) ?? null;
+  try {
+    const res = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "error" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { keys?: (JsonWebKey & { kid?: string })[] };
+    const keys = new Map<string, KeyObject>();
+    for (const k of body.keys ?? []) {
+      if (k.kty !== "RSA" || typeof k.kid !== "string") continue;
+      try {
+        keys.set(k.kid, createPublicKey({ key: k, format: "jwk" }));
+      } catch {
+        // skip a key we cannot read
+      }
+    }
+    cache = { team, keys, at: Date.now() };
+    return keys.get(kid) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const part = (s: string) => {
+  try {
+    return JSON.parse(Buffer.from(s, "base64url").toString("utf8")) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+};
+
+/** The verified, lower-cased email of an Access JWT, or null. */
+export async function verifyAccessJwt(token: string | null, c: Config): Promise<string | null> {
+  if (!token || token.length > 8192) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [h, p, s] = parts;
+  const head = part(h);
+  const body = part(p);
+  if (!head || !body || head.alg !== "RS256" || typeof head.kid !== "string") return null;
+  const key = await keysFor(c.team, head.kid);
+  if (!key || !verify("RSA-SHA256", Buffer.from(`${h}.${p}`), key, Buffer.from(s, "base64url"))) return null;
+  const t = Math.floor(Date.now() / 1000);
+  const aud = Array.isArray(body.aud) ? body.aud : [body.aud];
+  if (!aud.includes(c.aud) || body.iss !== `https://${c.team}`) return null;
+  if (typeof body.exp !== "number" || body.exp + LEEWAY_S < t) return null;
+  if (body.nbf !== undefined && (typeof body.nbf !== "number" || body.nbf - LEEWAY_S > t)) return null;
+  return typeof body.email === "string" && body.email.includes("@") ? body.email.trim().toLowerCase() : null;
+}
+
+/** Local mode, unless the request came through Cloudflare (cloudflared may rewrite Host to localhost). */
+export function localEmailFor(h: Headers): string | null {
+  if (accessConfig() && CF_HEADERS.some((n) => h.get(n) !== null)) return null;
+  return localUserEmail(h.get("host"));
+}
+
+export type AccessGate = { kind: "off" } | { kind: "local" } | { kind: "ok"; email: string } | { kind: "denied" };
+
+/** What Access says about a request: off (not configured), local mode, a signed-in allowed email, or denied. */
+export async function accessGate(h: Headers): Promise<AccessGate> {
+  const c = accessConfig();
+  if (!c) return { kind: "off" };
+  if (process.env.LOCAL_USER_EMAIL && localEmailFor(h)) return { kind: "local" };
+  const email = await verifyAccessJwt(h.get(ACCESS_HEADER), c);
+  return email && isAllowedEmail(email) ? { kind: "ok", email } : { kind: "denied" };
+}

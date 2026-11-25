@@ -1,16 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { localUserEmail } from "@/lib/auth/local";
+import { accessGate, localEmailFor } from "@/lib/auth/access";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops"];
 const MAX_AGE = 30 * 86_400;
 
-export function proxy(req: NextRequest) {
+// Signed by the hub with REPLAN_SECRET; it cannot pass Access.
+const ACCESS_EXEMPT = ["/api/ops/replan"];
+
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  // Cloudflare Access, when configured: every request but local mode needs a valid JWT for an allowed email.
+  const gate = ACCESS_EXEMPT.includes(pathname) ? null : await accessGate(req.headers);
+  if (gate?.kind === "denied") {
+    return pathname.startsWith("/api/")
+      ? NextResponse.json({ error: "forbidden" }, { status: 403 })
+      : new NextResponse("Forbidden: sign in through Cloudflare Access.", { status: 403, headers: { "content-type": "text/plain" } });
+  }
   const first = pathname.split("/")[1] ?? "";
   const session = req.cookies.get("session");
   const needsSession = PROTECTED.includes(first);
   // Local single-user mode: the page's own requireUser() resolves the account (or sends to /login if it is missing).
-  if (needsSession && !session && !localUserEmail(req.headers.get("host") ?? req.nextUrl.host)) {
+  if (needsSession && !session && gate?.kind !== "ok" && !localEmailFor({ get: (n) => (n === "host" ? (req.headers.get("host") ?? req.nextUrl.host) : req.headers.get(n)) })) {
     return NextResponse.redirect(new URL("/login", process.env.APP_URL ?? req.nextUrl.origin));
   }
   const res = NextResponse.next();
@@ -38,5 +48,7 @@ export const config = {
     "/settings", "/settings/:path*",
     "/documents", "/documents/:path*",
     "/ops", "/ops/:path*",
+    // Every other page, for the Access gate (a no-op when Access is not configured). APIs check it in requireApiUser.
+    "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|2fa).*)",
   ],
 };
