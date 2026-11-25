@@ -19,6 +19,8 @@ const U = "u1";
 const NOW = "2026-11-23T14:00:00.000Z"; // Monday 09:00 New York
 const HUB = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" };
 let hubTasks: unknown[] = [];
+let hubDone: unknown[] = [];
+let doneFails = false;
 
 const block = (id: string, ref: string, start: string, end: string) =>
   db.prepare(`INSERT INTO ops_blocks(id,user_id,kind,ref_id,title,"start","end") VALUES(?,?,'task',?,'T',?,?)`).run(id, U, ref, start, end);
@@ -40,10 +42,16 @@ beforeEach(() => {
   db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(U, "sub-u1", "u1@x.test");
   db.prepare("INSERT INTO user_settings(id,user_id,timezone,prefs) VALUES('s1',?,'America/New_York','{}')").run(U);
   hubTasks = [];
+  hubDone = [];
+  doneFails = false;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } });
-    if (url.host === "hub.test" && url.pathname === "/v1/tasks") return ok(url.searchParams.get("status") === "open" ? hubTasks : []);
+    if (url.host === "hub.test" && url.pathname === "/v1/tasks") {
+      const st = url.searchParams.get("status");
+      if (st === "done" && doneFails) return new Response(JSON.stringify({ error: "internal", detail: "" }), { status: 500, headers: { "content-type": "application/json" } });
+      return ok(st === "open" ? hubTasks : st === "done" ? hubDone : []);
+    }
     if (url.host === "hub.test" && url.pathname === "/v1/jobs") return ok([]);
     return new Response("{}", { status: 404 });
   });
@@ -105,6 +113,40 @@ describe("estimates", () => {
     if (r.status !== "ok") return;
     expect(r.blocks.filter((b) => b.ref_id === "t9").reduce((t, b) => t + mins(b), 0)).toBe(90);
     expect(r.blocks.filter((b) => b.ref_id === "t8").reduce((t, b) => t + mins(b), 0)).toBe(60);
+  });
+
+  it("AC-3.1 a real Plan my week run records actuals for tasks the hub reports done; a dry run writes nothing", async () => {
+    const t = (id: string, status: string, estimate_min: number) =>
+      ({ id, source: "canvas", source_id: id, lane: "personal", kind: "homework", title: id, url: null, due_at: "2026-11-27T22:00:00.000Z", estimate_min, status, important: false, meta: { course: "Bio" } });
+    hubTasks = [t("n1", "open", 30)];
+    const { runPlanWeek } = await import("@/lib/ops/plan");
+    await runPlanWeek(db, { id: U }, { dryRun: true, now: new Date(NOW) });
+    expect(db.prepare("SELECT count(*) AS n FROM ops_task_estimates").get()).toEqual({ n: 0 });
+
+    const e = await import("@/lib/ops/estimates");
+    e.noteEstimates(db, U, [{ id: "d1", estimate_min: 60, course: "Bio" }]);
+    block("p1", "d1", "2026-11-20T14:00:00.000Z", "2026-11-20T14:45:00.000Z");
+    block("p2", "d1", "2026-11-21T14:00:00.000Z", "2026-11-21T14:45:00.000Z");
+    hubDone = [t("d1", "done", 60)];
+    await runPlanWeek(db, { id: U }, { now: new Date(NOW) }); // no Google account here: the calendar write fails, the bookkeeping is done
+    expect(e.readEstimate(db, U, "d1")).toMatchObject({ actual_min: 90 });
+    expect(e.readEstimate(db, U, "n1")).toMatchObject({ first_estimate_min: 30, actual_min: null });
+  });
+
+  it("AC-3.2 the multiplier has a lower clamp of 0.5 and groups non-ASCII course names", async () => {
+    const e = await import("@/lib/ops/estimates");
+    e.noteEstimates(db, U, [{ id: "q", estimate_min: 100, course: "Économie" }]);
+    block("q1", "q", "2026-11-20T14:00:00.000Z", "2026-11-20T14:20:00.000Z");
+    e.recordActuals(db, U, ["q"], new Date(NOW));
+    expect(e.multiplierFor(e.courseMultipliers(db, U), "économie")).toBe(0.5);
+  });
+
+  it("AC-3.3 a failing done-task list does not stop the plan", async () => {
+    doneFails = true;
+    hubTasks = [{ id: "t7", source: "manual", source_id: "m7", lane: "personal", kind: "personal", title: "X", url: null, due_at: "2026-11-27T22:00:00.000Z", estimate_min: 30, status: "open", important: false, meta: {} }];
+    const { runPlanWeek } = await import("@/lib/ops/plan");
+    const r = await runPlanWeek(db, { id: U }, { dryRun: true, now: new Date(NOW) });
+    expect(r.status).toBe("ok");
   });
 
   it("AC-3.4 the estimates migration can run again", async () => {
