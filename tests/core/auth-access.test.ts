@@ -141,4 +141,46 @@ describe("Cloudflare Access sign-in", () => {
     hdr.value = { host: "localhost:3000", "cf-connecting-ip": "203.0.113.9" };
     expect(await current()).toBeNull();
   });
+
+  it("AC-12.2 APIs are gated in requireApiUser: a missing or forged JWT is 403, a valid one gives the user", async () => {
+    const { requireApiUser } = await import("@/lib/auth/session");
+    hdr.value = { host: "planner.example.com" };
+    expect(((await requireApiUser()) as Response).status).toBe(403);
+    hdr.value = { host: "planner.example.com", "cf-access-jwt-assertion": jwt(claims("owner@example.com"), { priv: other.privateKey }) };
+    expect(((await requireApiUser()) as Response).status).toBe(403);
+    hdr.value = { host: "planner.example.com", "cf-access-jwt-assertion": jwt(claims("owner@example.com")) };
+    expect(await requireApiUser()).toMatchObject({ id: "u-owner" });
+    // the proxy never runs for /api/* (its matcher), which is why requireApiUser checks
+    const { config } = await import("@/proxy");
+    const res = config.matcher.map((m: string) => new RegExp(`^${m.replace(/:path\*/g, ".*")}$`));
+    expect(res.some((r: RegExp) => r.test("/api/ops/chat"))).toBe(false);
+    expect(res.some((r: RegExp) => r.test("/2fa-later"))).toBe(true);
+  });
+
+  it("AC-12.2 the Google sign-in routes refuse a request without a valid Access JWT, so no session is made", async () => {
+    const start = (await import("@/app/api/auth/google/route")).GET;
+    const callback = (await import("@/app/api/auth/google/callback/route")).GET;
+    const r = (p: string, h: Record<string, string> = {}) => new NextRequest(`https://planner.example.com${p}`, { headers: { host: "planner.example.com", ...h } });
+    hdr.value = { host: "planner.example.com" };
+    expect((await start(r("/api/auth/google"))).status).toBe(403);
+    expect((await callback(r("/api/auth/google/callback?code=c&state=s"))).status).toBe(403);
+    hdr.value = { host: "planner.example.com", "cf-access-jwt-assertion": jwt(claims("owner@example.com", { exp: now() - 120 })) };
+    expect((await callback(r("/api/auth/google/callback?code=c&state=s"))).status).toBe(403);
+    expect(sessionsCount()).toBe(0);
+  });
+
+  it("AC-12.2 a failed key refresh keeps the cached keys, and concurrent checks share one fetch", async () => {
+    const { verifyAccessJwt, accessConfig } = await import("@/lib/auth/access");
+    const c = accessConfig()!;
+    const t = jwt(claims("owner@example.com"));
+    const all = await Promise.all([verifyAccessJwt(t, c), verifyAccessJwt(t, c), verifyAccessJwt(t, c)]);
+    expect(all).toEqual(["owner@example.com", "owner@example.com", "owner@example.com"]);
+    expect(certCalls).toBe(1);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 11 * 60_000); // past the cache TTL
+    vi.stubGlobal("fetch", async () => new Response("down", { status: 503 }));
+    const late = jwt(claims("owner@example.com"));
+    expect(await verifyAccessJwt(late, c)).toBe("owner@example.com");
+    vi.useRealTimers();
+  });
 });
