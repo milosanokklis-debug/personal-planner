@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { flushChatOutbox } from "./chat";
 import { recordActuals } from "./estimates";
 import { hubConfigured, withHub } from "./hub";
 import { opsOwnerId } from "./owner";
@@ -8,12 +9,13 @@ import { pollReplanRequests } from "./replan-trigger";
 /**
  * The ops loops, once a minute in the server process: replan requests from the hub, and actual minutes for tasks the
  * hub now lists as done (recorded within a minute of the task being done, so later planned blocks are not counted).
- * Also applies approved calendar proposals (the sweep); later steps add the concierge outbox. A failing loop is logged and never stops the others.
+ * Also applies approved calendar proposals (the sweep) and delivers the concierge outbox. A failing loop is logged and never stops the others.
  */
 type Loop = { name: string; run: () => Promise<unknown> };
 const loops: Loop[] = [
   { name: "replan", run: () => pollReplanRequests(getDb()) },
   { name: "proposals", run: () => sweepApprovedProposals(getDb()) },
+  { name: "chat", run: () => flushChatOutbox(getDb()) },
   {
     name: "actuals",
     run: async () => {
@@ -32,7 +34,12 @@ export function addOpsLoop(loop: Loop): void {
 
 let busy = false;
 export async function opsTick(): Promise<void> {
-  if (busy || !hubConfigured()) return;
+  if (busy) return;
+  if (!hubConfigured()) {
+    // The chat outbox does not need the hub.
+    await flushChatOutbox(getDb()).catch(() => undefined);
+    return;
+  }
   busy = true;
   try {
     for (const l of loops) {
