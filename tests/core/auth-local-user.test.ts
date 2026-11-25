@@ -35,29 +35,29 @@ describe("local single-user mode", () => {
 
   const current = async () => (await import("@/lib/auth/session")).getCurrentUser();
 
-  it("AC-12.1 on localhost with LOCAL_USER_EMAIL, no cookie gives that user", async () => {
+  it("AC-11.1 on localhost with LOCAL_USER_EMAIL, no cookie gives that user", async () => {
     vi.stubEnv("LOCAL_USER_EMAIL", "Owner@Example.com");
     const u = await current();
     expect(u?.id).toBe("u-owner");
     expect(u?.email).toBe("owner@example.com");
   });
 
-  it("AC-12.2 off localhost LOCAL_USER_EMAIL does nothing", async () => {
+  it("AC-11.2 off localhost LOCAL_USER_EMAIL does nothing", async () => {
     vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
     vi.stubEnv("APP_URL", "https://planner.example.com");
     expect(await current()).toBeNull();
   });
 
-  it("AC-12.3 an email with no account gives no user", async () => {
+  it("AC-11.3 an email with no account gives no user", async () => {
     vi.stubEnv("LOCAL_USER_EMAIL", "nobody@example.com");
     expect(await current()).toBeNull();
   });
 
-  it("AC-12.4 without LOCAL_USER_EMAIL a request with no cookie has no user", async () => {
+  it("AC-11.4 without LOCAL_USER_EMAIL a request with no cookie has no user", async () => {
     expect(await current()).toBeNull();
   });
 
-  it("AC-12.5 in local mode a cookie for another account still gives only the local user", async () => {
+  it("AC-11.5 in local mode a cookie for another account still gives only the local user", async () => {
     const { createSession, SESSION_COOKIE } = await import("@/lib/auth/session");
     const { token } = await createSession("u-other");
     jar.set(SESSION_COOKIE, token);
@@ -67,7 +67,7 @@ describe("local single-user mode", () => {
     expect((await current())?.id).toBe("u-other");
   });
 
-  it("AC-12.6 the proxy lets a page through without a cookie only in local mode", async () => {
+  it("AC-11.6 the proxy lets a page through without a cookie only in local mode", async () => {
     const { proxy } = await import("@/proxy");
     const req = () => new NextRequest("http://localhost:3000/calendar");
     const locationOf = (r: Response) => r.headers.get("location");
