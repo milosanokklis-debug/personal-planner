@@ -1,4 +1,5 @@
-import type { Flag, FlagKind, Job } from "@ops-hub/client";
+import type { Flag, FlagKind, Job, Lane } from "@ops-hub/client";
+import { filterByLane } from "./lane";
 
 export const BOARD_FILTERS: { key: FlagKind; label: string }[] = [
   { key: "helpmee", label: "HELPMEE" },
@@ -9,3 +10,20 @@ export const BOARD_FILTERS: { key: FlagKind; label: string }[] = [
 
 /** Flags that are still set (the hub keeps cleared ones with cleared_at). */
 export const activeFlags = (job: Pick<Job, "flags">): Flag[] => (job.flags ?? []).filter((f) => f.cleared_at === null);
+
+const hasFlag = (job: Job, kind: FlagKind) => activeFlags(job).some((f) => f.kind === kind);
+
+/** The board list: one flag filter (or none) and the lane. With no flag filter, HELPMEE jobs come first. */
+export function boardJobs(jobs: Job[], flag: FlagKind | null, lane: Lane | null): Job[] {
+  const inLane = filterByLane(jobs, lane);
+  if (flag) return inLane.filter((j) => hasFlag(j, flag));
+  return [...inLane.filter((j) => hasFlag(j, "helpmee")), ...inLane.filter((j) => !hasFlag(j, "helpmee"))];
+}
+
+/** Jobs that need the owner now: an active HELPMEE flag, with the owner questions still open. */
+export const helpmeeJobs = (jobs: Job[]): { job: Job; flags: Flag[]; questions: NonNullable<Job["questions"]> }[] =>
+  jobs.filter((j) => hasFlag(j, "helpmee")).map((job) => ({
+    job,
+    flags: activeFlags(job).filter((f) => f.kind === "helpmee"),
+    questions: (job.questions ?? []).filter((q) => q.answer === null && q.audience === "owner"),
+  }));

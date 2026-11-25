@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import type { Job, Lane } from "@ops-hub/client";
+import type { FlagKind, Job, Lane } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LANES, safeHref } from "@/lib/ops/labels";
-import { filterByLane } from "@/lib/ops/lane";
+import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
 import { CodingForm } from "./coding-form";
 import { usePoll } from "./use-poll";
 
@@ -120,6 +120,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-medium underline">{job.title}</Link>
         <span className="rounded-pill bg-surface-2 px-2 text-xs" data-testid={`state-${job.id}`}>{job.state}</span>
+        {activeFlags(job).map((f) => <span key={f.id} className="rounded-pill bg-danger/10 px-2 text-xs font-semibold uppercase text-danger">{f.kind}</span>)}
         <span className="text-sm text-muted">{job.lane} · {job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </div>
@@ -136,7 +137,8 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
 
 export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lane | null }) {
   const { data, down, reload } = usePoll<Job[]>("/api/ops/jobs", "jobs", initial);
-  const jobs = filterByLane(data, lane);
+  const [flag, setFlag] = React.useState<FlagKind | null>(null);
+  const jobs = boardJobs(data, flag, lane);
   return (
     <div className="flex flex-col gap-4">
       <section aria-labelledby="coding-heading" className="flex flex-col gap-2">
@@ -150,7 +152,12 @@ export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lan
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       <section aria-labelledby="jobs-heading">
         <h2 id="jobs-heading" className="mb-2 text-lg font-semibold">Jobs</h2>
-        {jobs.length === 0 ? <p className="text-muted">No jobs yet.</p> : (
+        <div role="group" aria-label="Board filter" className="mb-2 flex flex-wrap gap-2">
+          {BOARD_FILTERS.map((f) => (
+            <Button key={f.key} size="sm" variant={flag === f.key ? "default" : "outline"} aria-pressed={flag === f.key} onClick={() => setFlag(flag === f.key ? null : f.key)}>{f.label}</Button>
+          ))}
+        </div>
+        {jobs.length === 0 ? <p className="text-muted">{flag ? "No jobs with that flag." : "No jobs yet."}</p> : (
           <ul className="rounded-xl border border-border bg-surface px-4">
             {jobs.map((j) => <JobRow key={j.id} job={j} onChange={() => void reload()} />)}
           </ul>
