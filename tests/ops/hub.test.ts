@@ -123,3 +123,36 @@ describe("GET /api/ops/status", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("hub auth failures (AC-2.6)", () => {
+  it("AC-2.6 a redirect is not followed and returns unauthorized", async () => {
+    stubFetch((_u, init) => {
+      if (init?.redirect !== "manual") return Response.json([]); // a followed redirect would look like success
+      return new Response("", { status: 302, headers: { location: "https://evil.example/login" } });
+    });
+    const { withHub } = await import("@/lib/ops/hub");
+    const r = await withHub((c) => c.listTasks());
+    expect(r).toEqual({ ok: false, reason: "unauthorized" });
+    expect(calls.every((c) => !c.url.startsWith("https://evil.example"))).toBe(true);
+  });
+
+  it.each([401, 403])("AC-2.6 a %i from Access returns unauthorized", async (status) => {
+    stubFetch(() => new Response("<html>Forbidden</html>", { status }));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "unauthorized" });
+  });
+
+  it("AC-2.6 /health behind a login redirect is not reachable", async () => {
+    stubFetch((_u, init) => (init?.redirect === "manual" ? new Response("", { status: 302 }) : new Response("login page", { status: 200 })));
+    const { hubReachable } = await import("@/lib/ops/hub");
+    await expect(hubReachable()).resolves.toBe(false);
+  });
+
+  it("AC-2.6 an http hub URL other than localhost counts as not configured", async () => {
+    process.env.OPS_HUB_URL = "http://hub.test";
+    stubFetch(() => Response.json([]));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "not_configured" });
+    expect(calls).toHaveLength(0);
+  });
+});
