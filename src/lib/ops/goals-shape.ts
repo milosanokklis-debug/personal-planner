@@ -3,10 +3,18 @@ export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type DayKey = (typeof DAYS)[number];
 export type Window = { start: string; end: string };
 export type ProtectedTime = { days: DayKey[]; start: string; end: string; label?: string };
+export type CourseGoal = { course: string; hoursPerWeek: number };
 export type ScheduleGoals = {
   workingHours: Record<DayKey, Window | null>;
   protected: ProtectedTime[];
   dailyCeilingHours: number;
+  /** The three web-full goals are optional so goals saved before them still read; validateGoals always fills them.
+   *  Hours per course in the plan window (the next 7 days). Hard: the plan meets it or says why not. */
+  courseHours?: CourseGoal[];
+  /** Never schedule inside it. start > end crosses midnight (23:00-07:00). */
+  sleep?: Window | null;
+  /** No block ends after this local time. */
+  latestBlockTime?: string | null;
 };
 
 export const DEFAULT_GOALS: ScheduleGoals = {
@@ -16,6 +24,9 @@ export const DEFAULT_GOALS: ScheduleGoals = {
   },
   protected: [],
   dailyCeilingHours: 4,
+  courseHours: [],
+  sleep: null,
+  latestBlockTime: null,
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -57,5 +68,33 @@ export function validateGoals(b: unknown): { ok: true; value: ScheduleGoals } | 
   }
   const c = g.dailyCeilingHours;
   if (typeof c !== "number" || !Number.isFinite(c) || c < 0.5 || c > 16) return { ok: false, error: "dailyCeilingHours must be a number from 0.5 to 16" };
-  return { ok: true, value: { workingHours, protected: prot, dailyCeilingHours: c } };
+  // The fields below came with web-full; goals saved before then lack them and get the defaults.
+  const courseHours: CourseGoal[] = [];
+  if (g.courseHours !== undefined) {
+    if (!Array.isArray(g.courseHours) || g.courseHours.length > 30) return { ok: false, error: "courseHours must be a list (at most 30)" };
+    const seen = new Set<string>();
+    for (const [i, x] of (g.courseHours as Record<string, unknown>[]).entries()) {
+      const course = typeof x?.course === "string" ? x.course.trim().slice(0, 120) : "";
+      const h = x?.hoursPerWeek;
+      if (!course) return { ok: false, error: `courseHours[${i}].course is required` };
+      if (seen.has(course.toLowerCase())) return { ok: false, error: `courseHours[${i}]: ${course} is listed twice` };
+      if (typeof h !== "number" || !Number.isFinite(h) || h <= 0 || h > 80) return { ok: false, error: `courseHours[${i}].hoursPerWeek must be a number above 0 and at most 80` };
+      seen.add(course.toLowerCase());
+      courseHours.push({ course, hoursPerWeek: h });
+    }
+  }
+  let sleep: Window | null = null;
+  if (g.sleep !== undefined && g.sleep !== null) {
+    const sl = g.sleep as Partial<Window>;
+    if (typeof sl !== "object" || typeof sl.start !== "string" || typeof sl.end !== "string" || !TIME.test(sl.start) || !TIME.test(sl.end))
+      return { ok: false, error: "sleep: times must be HH:MM (24-hour)" };
+    if (sl.start === sl.end) return { ok: false, error: "sleep: start and end must differ" };
+    sleep = { start: sl.start, end: sl.end };
+  }
+  let latestBlockTime: string | null = null;
+  if (g.latestBlockTime !== undefined && g.latestBlockTime !== null) {
+    if (typeof g.latestBlockTime !== "string" || !TIME.test(g.latestBlockTime)) return { ok: false, error: "latestBlockTime must be HH:MM (24-hour)" };
+    latestBlockTime = g.latestBlockTime;
+  }
+  return { ok: true, value: { workingHours, protected: prot, dailyCeilingHours: c, courseHours, sleep, latestBlockTime } };
 }

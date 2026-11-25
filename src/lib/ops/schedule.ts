@@ -9,7 +9,8 @@ import type { DayKey, ScheduleGoals } from "./goals-shape";
  * It is separate from the planner's place() (src/lib/planner/place), which places goals, routines and task_blocks
  * windows for plan runs; this one only follows the three ops-web goals and must not change plan runs.
  */
-export type PlanTask = { id: string; title: string; due_at: string | null; estimate_min: number | null };
+/** course: the task's course (hub meta.course, set by the Canvas feed), for the course-hours goals. */
+export type PlanTask = { id: string; title: string; due_at: string | null; estimate_min: number | null; course?: string | null };
 export type PlanJob = { id: string; title: string; lane: Lane; state: JobState };
 export type Span = { start: string; end: string };
 export type PlanInput = {
@@ -24,9 +25,13 @@ export type PlanInput = {
   /** The scheduler's earlier blocks that stay (already started): busy, and they count toward the ceiling. */
   kept: Span[];
 };
-export type PlannedBlock = { kind: "task" | "job"; ref_id: string; title: string; start: string; end: string };
-export type Unplaced = { kind: "task" | "job"; ref_id: string; title: string; minutes: number };
-export type PlanResult = { blocks: PlannedBlock[]; unplaced: Unplaced[] };
+/** kind course: a study block for a course-hours goal; ref_id is "course:<name>". */
+export type BlockKind = "task" | "job" | "course";
+export type PlannedBlock = { kind: BlockKind; ref_id: string; title: string; start: string; end: string };
+export type Unplaced = { kind: BlockKind; ref_id: string; title: string; minutes: number };
+/** One course-hours goal: met, or how far it got and why it stopped. */
+export type GoalReport = { course: string; targetMin: number; placedMin: number; met: boolean; reason?: string };
+export type PlanResult = { blocks: PlannedBlock[]; unplaced: Unplaced[]; goals: GoalReport[] };
 
 export const MAX_CHUNK_MIN = 90;
 const MIN_CHUNK_MIN = 15;
@@ -45,6 +50,16 @@ export function planWeek(i: PlanInput): PlanResult {
   const from = Math.ceil(i.now.getTime() / STEP) * STEP;
   const to = from + i.days * 86_400_000;
   const tz = i.tz;
+  const sl = i.goals.sleep;
+  /** Sleep intervals touching a local date: last night's tail and tonight's start (or one span when it does not cross midnight). */
+  const sleepOn = (date: string): Interval[] => {
+    if (!sl) return [];
+    if (sl.start < sl.end) return [[zonedToUtc(date, sl.start, tz), zonedToUtc(date, sl.end, tz)]];
+    return [
+      [zonedToUtc(addDays(date, -1), sl.start, tz), zonedToUtc(date, sl.end, tz)],
+      [zonedToUtc(date, sl.start, tz), zonedToUtc(addDays(date, 1), sl.end, tz)],
+    ];
+  };
   const blocked: Interval[] = [...i.busy, ...i.kept].map((b) => [ms(b.start), ms(b.end)] as Interval).filter(([s, e]) => e > s);
 
   // Free time per local day, and the minutes of the daily ceiling still open on it.
@@ -55,12 +70,13 @@ export function planWeek(i: PlanInput): PlanResult {
     const key = BY_WEEKDAY[weekday(date)];
     const w = i.goals.workingHours[key];
     if (!w) continue;
-    const base: Interval = [Math.max(from, zonedToUtc(date, w.start, tz)), Math.min(to, zonedToUtc(date, w.end, tz))];
+    const latest = i.goals.latestBlockTime && i.goals.latestBlockTime < w.end ? i.goals.latestBlockTime : w.end;
+    const base: Interval = [Math.max(from, zonedToUtc(date, w.start, tz)), Math.min(to, zonedToUtc(date, latest, tz))];
     if (base[1] <= base[0]) continue;
     const prot = i.goals.protected
       .filter((p) => p.days.includes(key))
       .map((p) => [zonedToUtc(date, p.start, tz), zonedToUtc(date, p.end, tz)] as Interval);
-    for (const [s, e] of subtract([base], [...prot, ...blocked]).sort((a, b) => a[0] - b[0])) {
+    for (const [s, e] of subtract([base], [...prot, ...sleepOn(date), ...blocked]).sort((a, b) => a[0] - b[0])) {
       // Start on a 5-minute mark so blocks line up after odd-ended busy events.
       const s5 = Math.ceil(s / STEP) * STEP;
       if (e - s5 >= MIN_CHUNK_MIN * MIN) slots.push({ date, s: s5, e });
@@ -103,6 +119,27 @@ export function planWeek(i: PlanInput): PlanResult {
     if (rest > 0) unplaced.push({ kind: "task", ref_id: t.id, title: t.title, minutes: rest });
   }
 
+  // Course-hours goals (hard): task blocks of the course count; study blocks top up the rest.
+  const goals: GoalReport[] = [];
+  const courseOf = new Map(i.tasks.map((t) => [t.id, (t.course ?? "").trim().toLowerCase()]));
+  for (const cg of i.goals.courseHours ?? []) {
+    const key = cg.course.trim().toLowerCase();
+    const targetMin = Math.round(cg.hoursPerWeek * 60);
+    let placedMin = blocks.filter((b) => b.kind === "task" && courseOf.get(b.ref_id) === key).reduce((t, b) => t + (ms(b.end) - ms(b.start)) / MIN, 0);
+    while (placedMin < targetMin) {
+      const rest = targetMin - placedMin;
+      const b = take(Math.min(MAX_CHUNK_MIN, rest), Math.min(MIN_CHUNK_MIN, rest), to);
+      if (!b) break;
+      blocks.push({ kind: "course", ref_id: `course:${cg.course}`, title: `${cg.course} study`, start: new Date(b[0]).toISOString(), end: new Date(b[1]).toISOString() });
+      placedMin += (b[1] - b[0]) / MIN;
+    }
+    if (placedMin >= targetMin) goals.push({ course: cg.course, targetMin, placedMin, met: true });
+    else {
+      unplaced.push({ kind: "course", ref_id: `course:${cg.course}`, title: `${cg.course} study`, minutes: targetMin - placedMin });
+      goals.push({ course: cg.course, targetMin, placedMin, met: false, reason: shortReason(cg.course, placedMin, targetMin) });
+    }
+  }
+
   for (const j of i.jobs.filter((x) => x.lane === "work" && ACTIVE_JOB.includes(x.state))) {
     const b = take(MAX_CHUNK_MIN, MIN_JOB_MIN, to);
     if (b) blocks.push({ kind: "job", ref_id: j.id, title: j.title, start: new Date(b[0]).toISOString(), end: new Date(b[1]).toISOString() });
@@ -110,5 +147,18 @@ export function planWeek(i: PlanInput): PlanResult {
   }
 
   blocks.sort((a, b) => ms(a.start) - ms(b.start));
-  return { blocks, unplaced };
+  return { blocks, unplaced, goals };
+
+  /** Why a goal stopped short: the daily ceiling when it ran out before free time did, else free time. */
+  function shortReason(course: string, placed: number, target: number): string {
+    const freeLeft = slots.reduce((t, x) => t + Math.max(0, Math.floor((x.e - x.s) / MIN)), 0);
+    const ceilLeft = [...left.values()].reduce((t, x) => t + x, 0);
+    const head = `${course}: only ${placed} of ${target} minutes fit in the next ${i.days} days.`;
+    if (ceilLeft < MIN_CHUNK_MIN || ceilLeft < freeLeft)
+      return `${head} The daily ceiling of ${i.goals.dailyCeilingHours} h is used up; raise it or lower the goal.`;
+    const limits = ["working hours"];
+    if (i.goals.latestBlockTime) limits.push(`the latest block time ${i.goals.latestBlockTime}`);
+    if (i.goals.sleep) limits.push(`sleep ${i.goals.sleep.start}-${i.goals.sleep.end}`);
+    return `${head} Not enough free time inside ${limits.join(", ")} after busy time, protected times and earlier tasks.`;
+  }
 }

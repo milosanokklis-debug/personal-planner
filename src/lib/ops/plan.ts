@@ -5,7 +5,7 @@ import { openPlannerCalendar } from "@/lib/integrations/google/planner-calendar"
 import { busyFor } from "./busy";
 import { readGoals } from "./goals";
 import { withHub, type HubFailure } from "./hub";
-import { planWeek, type PlannedBlock, type Unplaced } from "./schedule";
+import { planWeek, type GoalReport, type PlannedBlock, type Unplaced } from "./schedule";
 
 /**
  * "Plan my week" end to end: hub tasks and jobs in, blocks out to the Planner calendar only.
@@ -14,12 +14,20 @@ import { planWeek, type PlannedBlock, type Unplaced } from "./schedule";
  * No model is involved.
  */
 export type PlanOutcome =
-  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; created: number; deleted: number }
+  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; goals: GoalReport[]; created: number; deleted: number }
   | { status: "busy" }
   | { status: "hub"; failure: HubFailure }
   | { status: "error"; error: string };
 
 const DAYS = 7;
+const DESCRIPTION: Record<PlannedBlock["kind"], string> = {
+  task: "Work block from Plan my week (hub task).",
+  job: "Work block from Plan my week (work-lane job).",
+  course: "Study block from Plan my week (course-hours goal).",
+};
+/** The private properties that tie a Google event to what it is for. */
+export const refProps = (b: Pick<PlannedBlock, "kind" | "ref_id">): Record<string, string> =>
+  b.kind === "task" ? { opsTaskId: b.ref_id } : b.kind === "job" ? { opsJobId: b.ref_id } : { opsCourse: b.ref_id.replace(/^course:/, "") };
 const MARK = "opsScheduler";
 type GEvent = { id: string; start?: { dateTime?: string; date?: string }; extendedProperties?: { private?: Record<string, string> } };
 
@@ -68,7 +76,7 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
     days: DAYS,
     tz: timezoneOf(db, userId),
     goals: readGoals(db, userId),
-    tasks: hub.value.tasks,
+    tasks: hub.value.tasks.map((t) => ({ ...t, course: typeof t.meta?.course === "string" ? t.meta.course : null })),
     jobs: hub.value.jobs,
     busy: busyFor(db, userId, nowIso, to),
     kept,
@@ -122,8 +130,8 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
         summary: b.title,
         start: { dateTime: b.start },
         end: { dateTime: b.end },
-        description: b.kind === "task" ? "Work block from Plan my week (hub task)." : "Work block from Plan my week (work-lane job).",
-        extendedProperties: { private: { [MARK]: "1", ...(b.kind === "task" ? { opsTaskId: b.ref_id } : { opsJobId: b.ref_id }) } },
+        description: DESCRIPTION[b.kind],
+        extendedProperties: { private: { [MARK]: "1", ...refProps(b) } },
       });
       insert.run(randomUUID(), userId, b.kind, b.ref_id, b.title, b.start, b.end, calId, ev.id);
       created++;
