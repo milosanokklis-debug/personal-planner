@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { localUserEmail } from "@/lib/auth/local";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops"];
 const MAX_AGE = 30 * 86_400;
@@ -8,7 +9,8 @@ export function proxy(req: NextRequest) {
   const first = pathname.split("/")[1] ?? "";
   const session = req.cookies.get("session");
   const needsSession = PROTECTED.includes(first);
-  if (needsSession && !session) {
+  // Local single-user mode: the page's own requireUser() resolves the account (or sends to /login if it is missing).
+  if (needsSession && !session && !localUserEmail(req.headers.get("host") ?? req.nextUrl.host)) {
     return NextResponse.redirect(new URL("/login", process.env.APP_URL ?? req.nextUrl.origin));
   }
   const res = NextResponse.next();

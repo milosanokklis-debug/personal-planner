@@ -17,7 +17,7 @@ extension keeps it), the settings ops-web needs, and where sign-in stands.
 - **Storage.** One SQLite file (`better-sqlite3`, WAL) at `/data/planner.db` inside the named volume
   `personal-planner_planner-data`. Migrations in `src/lib/db/migrations/` run at container start. Per-user settings
   live in `user_settings.prefs` (JSON).
-- **Sign-in.** Google OAuth (arctic, scopes `openid email profile`) for users listed in `ALLOWED_EMAILS`, then
+- **Sign-in.** On localhost: none, see "Sign-in: no login on localhost". Otherwise Google OAuth (arctic, scopes `openid email profile`) for users listed in `ALLOWED_EMAILS`, then
   an httpOnly `session` cookie (30-day sliding expiry, capped at 90 days from sign-in). The login redirect is `APP_URL` + `/api/auth/google/callback`.
   Every state-changing API route checks that `Origin` equals `APP_URL`'s origin, or, with no `Origin` header, that
   `Sec-Fetch-Site` is `same-origin` (`src/lib/auth/origin.ts`).
@@ -102,7 +102,14 @@ another origin. It shows as "Hub refused the planner".
   touching Google or the database.
 - No model is used anywhere in this path. It does not go through the planner's plan runs or `claude -p`.
 
-## Sign-in: unchanged tonight
+## Sign-in: no login on localhost
+
+Since 2026-11-25 (owner's call) `http://localhost:3000` opens without Google login, as the one account
+`LOCAL_USER_EMAIL` names (compose environment block; it must also be in `ALLOWED_EMAILS`). It applies only when
+`APP_URL` and the request's Host are both loopback, so a tunnel hostname or the Access steps below get Google login
+back. Anyone on the host can open the planner. Remove the variable to turn the login back on.
+
+### Before local mode
 
 The target is Google sign-in through Cloudflare Access for the whole site. Tonight sign-in stays as it is, the planner's
 own Google OAuth, because:

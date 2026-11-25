@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 
 import { GolemMark } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { localUserEmail } from "@/lib/auth/local";
+import { getCurrentUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -27,6 +31,8 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  // Local single-user mode: there is nothing to sign in to.
+  if (process.env.LOCAL_USER_EMAIL && localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/calendar");
   const { error } = await searchParams;
   const message = errorMessage(error);
 
