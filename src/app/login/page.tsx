@@ -32,7 +32,7 @@ export default async function LoginPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   // Local single-user mode: there is nothing to sign in to.
-  if (localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/calendar");
+  if (process.env.LOCAL_USER_EMAIL && localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/calendar");
   const { error } = await searchParams;
   const message = errorMessage(error);
 
