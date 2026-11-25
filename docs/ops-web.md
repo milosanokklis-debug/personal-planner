@@ -104,12 +104,10 @@ another origin. It shows as "Hub refused the planner".
 
 ## Sign-in: no login on localhost
 
-Since 2026-11-25 (owner's call) the planner opens on `http://localhost:3000` without Google login, as the one account
-`LOCAL_USER_EMAIL` names (set in `docker-compose.yml`'s environment block). Every request is that account, whatever
-cookie the browser sends; `/login` goes straight to the calendar. It works only while `APP_URL` is a loopback address
-(`localhost`, `127.0.0.1`, `[::1]`), so the Access steps below, which move `APP_URL` to a real hostname, bring Google
-login back by themselves. Anyone with a shell or browser on the host can open the planner. Remove the variable to turn
-the login back on. If the named account is missing from `users`, pages send you to `/login` as before.
+Since 2026-11-25 (owner's call) `http://localhost:3000` opens without Google login, as the one account
+`LOCAL_USER_EMAIL` names (compose environment block; it must also be in `ALLOWED_EMAILS`). It applies only when
+`APP_URL` and the request's Host are both loopback, so a tunnel hostname or the Access steps below get Google login
+back. Anyone on the host can open the planner. Remove the variable to turn the login back on.
 
 ### Before local mode
 

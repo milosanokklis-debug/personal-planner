@@ -10,7 +10,7 @@ export function proxy(req: NextRequest) {
   const session = req.cookies.get("session");
   const needsSession = PROTECTED.includes(first);
   // Local single-user mode: the page's own requireUser() resolves the account (or sends to /login if it is missing).
-  if (needsSession && !session && !localUserEmail()) {
+  if (needsSession && !session && !localUserEmail(req.headers.get("host") ?? req.nextUrl.host)) {
     return NextResponse.redirect(new URL("/login", process.env.APP_URL ?? req.nextUrl.origin));
   }
   const res = NextResponse.next();

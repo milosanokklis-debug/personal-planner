@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
@@ -42,14 +42,14 @@ export async function createSession(userId: string, meta: { userAgent?: string }
 type Row = { id: string; user_id: string; expires_at: string; created_at: string };
 
 /** The id getSession gives in local single-user mode; no auth_sessions row has it. */
-export const LOCAL_SESSION_ID = "local";
+const LOCAL_SESSION_ID = "local";
 
 export async function getSession(): Promise<Session | null> {
-  const local = localUserEmail();
+  const local = process.env.LOCAL_USER_EMAIL ? localUserEmail((await headers()).get("host")) : null;
   if (local) {
     // Only this account, whatever cookie the browser sends.
     const u = getDb().prepare("SELECT id FROM users WHERE lower(email)=?").get(local) as { id: string } | undefined;
-    return u ? { id: LOCAL_SESSION_ID, userId: u.id } : null;
+    return u && isAllowedEmail(local) ? { id: LOCAL_SESSION_ID, userId: u.id } : null;
   }
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;

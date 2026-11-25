@@ -1,15 +1,15 @@
-/**
- * Local single-user mode (owner, 2026-11-25): the container is published on 127.0.0.1 only, so on localhost the
- * planner opens without Google login as the one account LOCAL_USER_EMAIL names. It is on only while APP_URL is a
- * loopback address, so moving APP_URL to a real hostname brings Google login back. No imports: the proxy uses it too.
- */
+// Local single-user mode (docs/ops-web.md): no Google login, only for a loopback APP_URL and request Host.
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
-export function localUserEmail(): string | null {
+const isLoopback = (hostname: string) => LOOPBACK.includes(hostname.toLowerCase());
+
+/** The local account's email, or null. host: the request's Host header; a tunnel or proxy sends its own name. */
+export function localUserEmail(host: string | null): string | null {
   const email = process.env.LOCAL_USER_EMAIL?.trim().toLowerCase();
-  if (!email) return null;
+  const app = process.env.APP_URL?.trim();
+  if (!email || !app || !host) return null;
   try {
-    return LOOPBACK.includes(new URL(process.env.APP_URL || "http://localhost:3000").hostname) ? email : null;
+    return isLoopback(new URL(app).hostname) && isLoopback(new URL(`http://${host}`).hostname) ? email : null;
   } catch {
     return null;
   }
