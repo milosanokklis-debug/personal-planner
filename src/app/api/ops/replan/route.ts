@@ -1,8 +1,7 @@
 import { json } from "@/lib/auth/origin";
 import { getDb } from "@/lib/db";
 import { opsOwnerId } from "@/lib/ops/owner";
-import { runReplan } from "@/lib/ops/replan";
-import { markSeen, replanSignatureOk } from "@/lib/ops/replan-trigger";
+import { markSeen, replanSignatureOk, runClaimed } from "@/lib/ops/replan-trigger";
 
 /**
  * POST /api/ops/replan {task_id, reason, event_id} from the hub (contract v2.3), signed with
@@ -11,9 +10,30 @@ import { markSeen, replanSignatureOk } from "@/lib/ops/replan-trigger";
  */
 const MAX_BODY = 16_384;
 
+/** The body as text, or null past MAX_BODY bytes (checked on Content-Length first, then while reading). */
+async function readCapped(req: Request): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
+
 export async function POST(req: Request) {
-  const raw = await req.text();
-  if (raw.length > MAX_BODY) return json({ error: "too_large" }, 413);
+  const raw = await readCapped(req);
+  if (raw === null) return json({ error: "too_large" }, 413);
   if (!replanSignatureOk(raw, req.headers.get("x-ops-hub-signature-256"), process.env.REPLAN_SECRET)) return json({ error: "unauthorized" }, 401);
   let b: { task_id?: unknown; reason?: unknown; event_id?: unknown };
   try {
@@ -22,18 +42,14 @@ export async function POST(req: Request) {
     return json({ error: "bad_body" }, 422);
   }
   const taskId = typeof b?.task_id === "string" && b.task_id.length <= 200 ? b.task_id : null;
-  const eventId = Number.isSafeInteger(b?.event_id) ? (b.event_id as number) : null;
+  const eventId = Number.isSafeInteger(b?.event_id) && (b.event_id as number) > 0 ? (b.event_id as number) : null;
   if (!taskId || eventId === null) return json({ error: "bad_body" }, 422);
   const db = getDb();
   const userId = opsOwnerId(db);
   if (!userId) return json({ error: "no_owner" }, 503);
-  if (!markSeen(db, userId, eventId, taskId)) return json({ ok: true, duplicate: true }, 202);
-  const reason = typeof b.reason === "string" ? b.reason : "other";
-  void runReplan(db, { id: userId }, { taskId, reason })
-    .then((out) => {
-      // A plan was running: unmark it so the poller replans this event on its next pass.
-      if (out.status === "busy") db.prepare("DELETE FROM ops_replan_seen WHERE user_id=? AND event_id=?").run(userId, eventId);
-    })
-    .catch((e) => console.error(`ops replan route: ${e instanceof Error ? e.message : e}`));
+  const reason = typeof b.reason === "string" ? b.reason.slice(0, 40) : "other";
+  if (!markSeen(db, userId, eventId, taskId, reason)) return json({ ok: true, duplicate: true }, 202);
+  // Busy or failed: the row stays pending and the poller retries it.
+  void runClaimed(db, userId, eventId, taskId, reason);
   return json({ ok: true }, 202);
 }
