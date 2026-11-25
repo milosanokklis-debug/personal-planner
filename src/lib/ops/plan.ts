@@ -52,7 +52,8 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
   const nowIso = now.toISOString();
   const to = new Date(now.getTime() + DAYS * 86_400_000).toISOString();
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
-  // Blocks already started stay: busy for the new plan and counted toward today's ceiling.
+  // Blocks already started stay: busy for the new plan and counted toward today's ceiling. A task's estimate_min is
+  // the owner's "minutes remaining", so started blocks are not subtracted from it again.
   const kept = db
     .prepare(`SELECT "start","end" FROM ops_blocks WHERE user_id=? AND "start" < ? AND "end" > ?`)
     .all(userId, nowIso, dayAgo) as { start: string; end: string }[];
@@ -92,13 +93,16 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
       page = r.nextPageToken;
     } while (page);
 
-    // 2. delete them, then the local future rows
+    // 2. delete them, each local row right after its Google event (a failure midway leaves both sides matching),
+    //    then any future local rows left without an event
+    const dropLocal = db.prepare("DELETE FROM ops_blocks WHERE user_id=? AND external_event_id=?");
     for (const e of mine) {
       try {
         await call("delete scheduler event", "DELETE", `${evPath}/${encodeURIComponent(e.id)}`);
       } catch (err) {
         if (!(err instanceof HttpError && (err.status === 404 || err.status === 410))) throw err;
       }
+      dropLocal.run(userId, e.id);
       deleted++;
     }
     db.prepare(`DELETE FROM ops_blocks WHERE user_id=? AND "start" >= ?`).run(userId, nowIso);
@@ -123,7 +127,10 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
   } catch (e) {
     const error = e instanceof Error ? e.message : "unknown error";
     console.error(`ops plan week: error ${error} (created=${created} deleted=${deleted})`);
-    return { status: "error", error };
+    // Old future blocks may already be gone and only some new ones made; local rows still match Google, and the
+    // next run replaces whatever is there.
+    const partly = deleted || created ? ` (plan partly written: ${deleted} old blocks removed, ${created} new; run it again)` : "";
+    return { status: "error", error: `${error}${partly}` };
   }
 }
 
