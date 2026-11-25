@@ -14,7 +14,7 @@ export * from "./inbox-shape";
 export const ANSWERS: ProgressAnswer[] = ["done", "partly", "not_started"];
 const DAYS = 7;
 const HUB_PAGE = 200; // the hub returns at most this many notifications a call
-const MAX_PAGES = 5;
+const MAX_PAGES = 10;
 
 function linkPayload(url: string): Record<string, unknown> | null {
   try {
@@ -46,8 +46,11 @@ export async function loadInbox(now = new Date()): Promise<HubResult<InboxNote[]
       const page = await c.listNotifications({ since });
       for (const n of page) all.set(n.id, n);
       const last = page.at(-1)?.created_at;
-      if (page.length < HUB_PAGE || !last || last <= since) break;
-      since = last;
+      if (page.length < HUB_PAGE || !last) break;
+      // since is exclusive: step back 1 ms so notes sharing the last timestamp are not skipped (the Map drops repeats)
+      const next = new Date(Date.parse(last) - 1).toISOString();
+      if (next <= since) break;
+      since = next;
     }
     return [...all.values()];
   });
