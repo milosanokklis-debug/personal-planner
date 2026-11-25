@@ -23,6 +23,7 @@ const ENV = {
   LOCAL_USER_EMAIL: "u1@x.test",
 };
 let conciergeUp = true;
+let conciergeStatus = 200;
 let delivered: { headers: Headers; body: Record<string, unknown> }[] = [];
 let hubCalls: URL[] = [];
 
@@ -43,6 +44,7 @@ beforeEach(() => {
   for (const t of ["ops_chat_messages", "users"]) if (have.has(t)) db.prepare(`DELETE FROM ${t}`).run();
   db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(U, "sub-u1", "u1@x.test");
   conciergeUp = true;
+  conciergeStatus = 200;
   delivered = [];
   hubCalls = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,6 +53,7 @@ beforeEach(() => {
     if (url.host === "concierge.test") {
       if (!conciergeUp) throw new TypeError("fetch failed");
       const body = JSON.parse(String(init?.body));
+      if (conciergeStatus !== 200) return ok({ error: "x" }, conciergeStatus);
       delivered.push({ headers: new Headers(init?.headers), body });
       return ok({ reply: `re: ${body.text}` });
     }
@@ -148,5 +151,45 @@ describe("concierge chat", () => {
     h.user = null;
     expect((await POST(req("POST", "/api/ops/chat", { text: "hi" }))).status).toBe(401);
     expect(delivered).toHaveLength(0);
+  });
+
+  it("AC-8.3 busy or rate-limited answers (408, 409, 425, 429) keep the message queued; another 4xx fails it and the queue moves on", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const { flushChatOutbox, listMessages } = await import("@/lib/ops/chat");
+    for (const st of [408, 409, 425, 429]) {
+      conciergeStatus = st;
+      await POST(req("POST", "/api/ops/chat", { id: `r-${st}`, text: `t${st}` }));
+    }
+    expect(listMessages(db, U).every((m) => m.state === "queued")).toBe(true);
+    conciergeStatus = 400;
+    await flushChatOutbox(db);
+    expect(listMessages(db, U).map((m) => m.state)).toEqual(["failed", "failed", "failed", "failed"]);
+  });
+
+  it("AC-8.3 a refused token keeps a message queued, but after 60 tries it fails so later messages can go", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const { flushChatOutbox, listMessages } = await import("@/lib/ops/chat");
+    conciergeStatus = 403;
+    await POST(req("POST", "/api/ops/chat", { id: "s-1", text: "stuck" }));
+    await POST(req("POST", "/api/ops/chat", { id: "s-2", text: "next" }));
+    db.prepare("UPDATE ops_chat_messages SET attempts=59 WHERE id='s-1'").run();
+    await flushChatOutbox(db);
+    expect(listMessages(db, U).map((m) => [m.id, m.state])).toEqual([["s-1", "failed"], ["s-2", "queued"]]);
+    conciergeStatus = 200;
+    await flushChatOutbox(db);
+    expect(delivered.map((d) => d.body.text)).toEqual(["next"]);
+  });
+
+  it("AC-8.3 an unreachable concierge never fails a message, however many tries", async () => {
+    conciergeUp = false;
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const { flushChatOutbox, listMessages } = await import("@/lib/ops/chat");
+    await POST(req("POST", "/api/ops/chat", { id: "n-1", text: "overnight" }));
+    db.prepare("UPDATE ops_chat_messages SET attempts=500 WHERE id='n-1'").run();
+    await flushChatOutbox(db);
+    expect(listMessages(db, U)[0].state).toBe("queued");
+    conciergeUp = true;
+    await flushChatOutbox(db);
+    expect(listMessages(db, U)[0]).toMatchObject({ state: "sent", reply: "re: overnight" });
   });
 });
