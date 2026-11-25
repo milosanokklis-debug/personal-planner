@@ -8,12 +8,14 @@ process.env.APP_URL = "https://planner.example.com";
 process.env.DATABASE_PATH = join(mkdtempSync(join(tmpdir(), "opstrig-")), "t.db");
 process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
 
-const h = vi.hoisted(() => ({ replans: [] as { taskId: string; reason: string }[], next: [] as ("busy" | "throw")[] }));
+const h = vi.hoisted(() => ({ replans: [] as { taskId: string; reason: string }[], next: [] as ("busy" | "throw" | "hub" | "error")[] }));
 vi.mock("@/lib/ops/replan", () => ({
   runReplan: vi.fn(async (_db: unknown, _u: unknown, o: { taskId: string; reason: string }) => {
     const n = h.next.shift();
     if (n === "busy") return { status: "busy" };
     if (n === "throw") throw new Error("boom");
+    if (n === "hub") return { status: "hub", failure: { ok: false, reason: "unavailable" } };
+    if (n === "error") return { status: "error", error: "google 429" };
     h.replans.push({ taskId: o.taskId, reason: o.reason });
     return { status: "ok", taskId: o.taskId, deleted: 0, created: 0, moved: 0, shortened: 0, unplaced: [], synced: true };
   }),
@@ -189,5 +191,28 @@ describe("replan poller", () => {
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify(++n > 50 ? [] : page), { status: 200, headers: { "content-type": "application/json" } }));
     await pollReplanRequests(db);
     expect(n).toBeLessThanOrEqual(5);
+  });
+
+  it("AC-5.3 a replan that failed on the hub or Google stays pending and is retried; after a day it is given up", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    await pollReplanRequests(db);
+    hubEvents = [ev(1, "replan.requested", "t1")];
+    h.next = ["hub"];
+    await pollReplanRequests(db);
+    expect(h.replans).toEqual([]);
+    h.next = ["error"];
+    await pollReplanRequests(db);
+    expect(h.replans).toEqual([]);
+    await pollReplanRequests(db);
+    expect(h.replans).toEqual([{ taskId: "t1", reason: "partly" }]);
+    hubEvents.push(ev(2, "replan.requested", "t2"));
+    h.next = ["error"];
+    await pollReplanRequests(db);
+    db.prepare("UPDATE ops_replan_seen SET at=? WHERE event_id=2").run(new Date(Date.now() - 25 * 3600_000).toISOString());
+    h.next = ["error"];
+    await pollReplanRequests(db);
+    expect((db.prepare("SELECT state FROM ops_replan_seen WHERE event_id=2").get() as { state: string }).state).toBe("done");
+    await pollReplanRequests(db);
+    expect(h.replans.map((r) => r.taskId)).toEqual(["t1"]);
   });
 });

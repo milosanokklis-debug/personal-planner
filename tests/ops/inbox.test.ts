@@ -18,6 +18,7 @@ const note = (id: string, kind: string, created_at: string, extra: Record<string
 let notifications: Record<string, unknown>[] = [];
 let calls: { method: string; url: URL; body: Record<string, unknown> | undefined }[] = [];
 let progressStatus = 200;
+let hubPages = false;
 
 const req = (method: string, path: string, body?: unknown, origin = ORIGIN) =>
   new Request(`${ORIGIN}${path}`, { method, headers: { origin, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -28,13 +29,18 @@ beforeEach(() => {
   notifications = [];
   calls = [];
   progressStatus = 200;
+  hubPages = false;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     const method = (init?.method ?? "GET").toUpperCase();
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, url, body });
     const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
-    if (url.pathname === "/v1/notifications") return ok(notifications);
+    if (url.pathname === "/v1/notifications") {
+      if (!hubPages) return ok(notifications);
+      const since = url.searchParams.get("since") ?? "";
+      return ok(notifications.filter((n) => String(n.created_at) > since).slice(0, 200)); // oldest first, 200 max, like the hub
+    }
     const m = url.pathname.match(/^\/v1\/tasks\/([^/]+)\/progress$/);
     if (m && method === "POST")
       return progressStatus === 409 ? ok({ error: "task_closed", detail: "" }, 409) : ok({ id: m[1], status: body.answer === "done" ? "done" : "in_progress" });
@@ -102,5 +108,15 @@ describe("inbox", () => {
     expect(b.notifications[0]).toMatchObject({ kind: "proposal", proposal_id: "prop-7", actions: ["Approve", "Reject"] });
     const { inboxActionPath } = await import("@/lib/ops/inbox");
     expect(inboxActionPath("prop-7")).toBe("/api/ops/proposals/prop-7/decide");
+  });
+
+  it("AC-7.1 with more than 200 notifications in the week the newest still show (the hub pages oldest first)", async () => {
+    hubPages = true;
+    const base = Date.now() - 3 * 86_400_000;
+    notifications = Array.from({ length: 450 }, (_, i) => note(`k${i}`, "summary", new Date(base + i * 60_000).toISOString()));
+    const { GET } = await import("@/app/api/ops/inbox/route");
+    const b = (await (await GET(req("GET", "/api/ops/inbox"))).json()) as { notifications: { id: string }[] };
+    expect(b.notifications[0].id).toBe("k449");
+    expect(b.notifications).toHaveLength(450);
   });
 });

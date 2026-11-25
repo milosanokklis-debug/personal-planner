@@ -221,4 +221,14 @@ describe("approvals", () => {
     const ids = googleCreates().map((c) => (c.body as { extendedProperties: { private: Record<string, string> } }).extendedProperties.private.opsProposalId);
     expect(ids).toEqual(["good"]);
   });
+
+  it("AC-6.2 an approved event is busy time for the scheduler, so no block is planned over it", async () => {
+    proposals = [prop("p9", "add", invite)];
+    const { POST } = await import("@/app/api/ops/proposals/[id]/decide/route");
+    expect((await POST(req("POST", "/api/ops/proposals/p9/decide", { decision: "approve" }), ctx("p9"))).status).toBe(200);
+    const { busyFor } = await import("@/lib/ops/busy");
+    const uid = (db.prepare("SELECT id FROM users LIMIT 1").get() as { id: string }).id;
+    const spans = busyFor(db, uid, "2026-11-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z");
+    expect(spans.some((s) => Date.parse(s.start) === Date.parse(invite.start_at as string) && Date.parse(s.end) === Date.parse(invite.end_at as string))).toBe(true);
+  });
 });
