@@ -60,6 +60,7 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO ops_state(user_id,key,value) VALUES('u','k','v')");
     run("INSERT INTO ops_replan_seen(user_id,event_id,task_id) VALUES('u',1,'t')");
     run("INSERT INTO ops_applied_proposals(user_id,proposal_id,outcome) VALUES('u','p','created')");
+    run("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text) VALUES('m','u','owner','hi')");
     const names = () =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_migrations'").all() as { name: string }[]).map((r) => r.name);
     const counts = () =>
