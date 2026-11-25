@@ -12,7 +12,6 @@ import { speechEngineOf } from "./settings";
  */
 import type { ChatMessage } from "./chat-shape";
 
-export type { ChatMessage } from "./chat-shape";
 
 export const CONVERSATION_ID = "owner";
 export const MAX_TEXT = 4000;

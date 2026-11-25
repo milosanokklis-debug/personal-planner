@@ -64,7 +64,8 @@ async function applyNow(db: Db, userId: string, p: Proposal): Promise<Applied> {
   if (done) return done.outcome;
   const v = viewOf(p);
   const record = (outcome: Applied, eventId: string | null) =>
-    db.prepare("INSERT OR IGNORE INTO ops_applied_proposals(user_id,proposal_id,outcome,event_id) VALUES(?,?,?,?)").run(userId, p.id, outcome, eventId);
+    db.prepare("INSERT OR IGNORE INTO ops_applied_proposals(user_id,proposal_id,outcome,event_id,start_at,end_at,title) VALUES(?,?,?,?,?,?,?)")
+      .run(userId, p.id, outcome, eventId, outcome === "created" ? new Date(v.start_at!).toISOString() : null, outcome === "created" ? new Date(v.end_at!).toISOString() : null, p.title.slice(0, 300));
   if (!v.applicable) {
     record("manual", null);
     return "manual";

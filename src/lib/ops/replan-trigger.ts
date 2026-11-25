@@ -30,18 +30,34 @@ export function markSeen(db: Db, userId: string, eventId: number, taskId: string
   return db.prepare("INSERT OR IGNORE INTO ops_replan_seen(user_id,event_id,task_id,reason) VALUES(?,?,?,?)").run(userId, eventId, taskId, reason).changes === 1;
 }
 
-/** Runs a claimed replan; done unless the plan was busy or it threw (then it stays pending for the next poll). */
+/** A request still failing after this long is given up, so it cannot hold the queue for ever. */
+const GIVE_UP_MS = 24 * 3600_000;
+
+/**
+ * Runs a claimed replan. Done when it ran; pending (retried next poll) when the plan was busy, the hub or Google
+ * failed, or it threw. A request pending for over a day is marked done (given up) on its next failure.
+ */
 export async function runClaimed(db: Db, userId: string, eventId: number, taskId: string, reason: string): Promise<"done" | "pending"> {
-  let out: Awaited<ReturnType<typeof runReplan>>;
+  let failure: string | null = null;
   try {
-    out = await runReplan(db, { id: userId }, { taskId, reason });
+    const out = await runReplan(db, { id: userId }, { taskId, reason });
+    if (out.status !== "ok") failure = out.status === "hub" ? `hub ${out.failure.reason}` : out.status === "error" ? out.error : out.status;
   } catch (e) {
-    console.error(`ops replan ${eventId}: ${e instanceof Error ? e.message : e} (kept pending)`);
-    return "pending";
+    failure = e instanceof Error ? e.message : String(e);
   }
-  if (out.status === "busy") return "pending";
-  db.prepare("UPDATE ops_replan_seen SET state='done' WHERE user_id=? AND event_id=?").run(userId, eventId);
-  return "done";
+  const done = () => db.prepare("UPDATE ops_replan_seen SET state='done' WHERE user_id=? AND event_id=?").run(userId, eventId);
+  if (!failure) {
+    done();
+    return "done";
+  }
+  const row = db.prepare("SELECT at FROM ops_replan_seen WHERE user_id=? AND event_id=?").get(userId, eventId) as { at: string } | undefined;
+  if (row && Date.now() - Date.parse(row.at) > GIVE_UP_MS) {
+    console.error(`ops replan ${eventId}: ${failure} (given up after a day)`);
+    done();
+    return "done";
+  }
+  if (failure !== "busy") console.error(`ops replan ${eventId}: ${failure} (kept pending)`);
+  return "pending";
 }
 
 /** One poll: pending replans first (oldest first), then new hub events. Never throws for hub errors. */

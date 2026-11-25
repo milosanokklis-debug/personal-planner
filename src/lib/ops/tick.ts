@@ -28,10 +28,6 @@ const loops: Loop[] = [
   },
 ];
 
-export function addOpsLoop(loop: Loop): void {
-  loops.push(loop);
-}
-
 let busy = false;
 export async function opsTick(): Promise<void> {
   if (busy) return;

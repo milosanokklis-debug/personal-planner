@@ -50,6 +50,6 @@ export async function POST(req: Request) {
   const reason = typeof b.reason === "string" ? b.reason.slice(0, 40) : "other";
   if (!markSeen(db, userId, eventId, taskId, reason)) return json({ ok: true, duplicate: true }, 202);
   // Busy or failed: the row stays pending and the poller retries it.
-  void runClaimed(db, userId, eventId, taskId, reason);
+  void runClaimed(db, userId, eventId, taskId, reason).catch((e: unknown) => console.error(`ops replan ${eventId}: ${e instanceof Error ? e.message : e}`));
   return json({ ok: true }, 202);
 }

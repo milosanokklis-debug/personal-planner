@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
-import { accessConfig, accessGate, localEmailFor } from "@/lib/auth/access";
+import { accessConfig, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
@@ -109,6 +109,6 @@ export async function requireUser(): Promise<AuthUser> {
 export async function requireApiUser(): Promise<AuthUser | Response> {
   const u = await getCurrentUser();
   if (u) return u;
-  if (accessConfig() && (await accessGate(await headers())).kind === "denied") return Response.json({ error: "forbidden" }, { status: 403 });
-  return Response.json({ error: "unauthorized" }, { status: 401 });
+  const refused = accessConfig() ? await accessRefusal(await headers()) : null;
+  return refused ?? Response.json({ error: "unauthorized" }, { status: 401 });
 }

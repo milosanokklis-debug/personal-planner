@@ -13,6 +13,8 @@ import type { InboxNote } from "./inbox-shape";
 export * from "./inbox-shape";
 export const ANSWERS: ProgressAnswer[] = ["done", "partly", "not_started"];
 const DAYS = 7;
+const HUB_PAGE = 200; // the hub returns at most this many notifications a call
+const MAX_PAGES = 5;
 
 function linkPayload(url: string): Record<string, unknown> | null {
   try {
@@ -35,8 +37,20 @@ export function noteView(n: HubNotification): InboxNote {
 }
 
 export async function loadInbox(now = new Date()): Promise<HubResult<InboxNote[]>> {
-  const since = new Date(now.getTime() - DAYS * 86_400_000).toISOString();
-  const r = await withHub((c) => c.listNotifications({ since }));
+  const from = new Date(now.getTime() - DAYS * 86_400_000).toISOString();
+  // The hub returns at most 200, oldest first: page forward so the newest are not cut off.
+  const r = await withHub(async (c) => {
+    const all = new Map<string, HubNotification>();
+    let since = from;
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const page = await c.listNotifications({ since });
+      for (const n of page) all.set(n.id, n);
+      const last = page.at(-1)?.created_at;
+      if (page.length < HUB_PAGE || !last || last <= since) break;
+      since = last;
+    }
+    return [...all.values()];
+  });
   if (!r.ok) return r;
   return { ok: true, value: r.value.map(noteView).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id)) };
 }

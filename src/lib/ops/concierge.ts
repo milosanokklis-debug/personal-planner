@@ -48,7 +48,7 @@ export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeRes
     return { ok: false, retry: "always", reason: e instanceof Error ? e.name : "network" };
   }
   // Down (server error, the tunnel's error page) or busy: keep it queued.
-  if (res.status >= 500 || res.status === 0 || BUSY.includes(res.status)) return { ok: false, retry: "always", reason: `http_${res.status}` };
+  if (res.status >= 500 || BUSY.includes(res.status)) return { ok: false, retry: "always", reason: `http_${res.status}` };
   // An Access redirect or refusal: the token is wrong, which the owner fixes; retried for a while.
   if ((res.status >= 300 && res.status < 400) || res.status === 401 || res.status === 403) return { ok: false, retry: "capped", reason: `http_${res.status}` };
   if (!res.ok) return { ok: false, retry: "never", reason: `http_${res.status}` };
