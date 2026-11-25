@@ -231,4 +231,16 @@ describe("approvals", () => {
     const spans = busyFor(db, uid, "2026-11-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z");
     expect(spans.some((s) => Date.parse(s.start) === Date.parse(invite.start_at as string) && Date.parse(s.end) === Date.parse(invite.end_at as string))).toBe(true);
   });
+
+  it("AC-14.2 the hub schedule sync sends an approved event as a calendar event", async () => {
+    proposals = [prop("p10", "add", invite)];
+    const { POST } = await import("@/app/api/ops/proposals/[id]/decide/route");
+    expect((await POST(req("POST", "/api/ops/proposals/p10/decide", { decision: "approve" }), ctx("p10"))).status).toBe(200);
+    const { syncSchedule } = await import("@/lib/ops/sync");
+    await syncSchedule(db, U, new Date(NOW));
+    const put = calls.find((c) => c.method === "PUT" && c.url.pathname === "/v1/schedule");
+    expect(put).toBeDefined();
+    const events = (put!.body as { events: { start_at: string; end_at: string; title: string }[] }).events;
+    expect(events.some((e) => Date.parse(e.start_at) === Date.parse(invite.start_at) && Date.parse(e.end_at) === Date.parse(invite.end_at) && e.title === "Proposal p10")).toBe(true);
+  });
 });
