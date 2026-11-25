@@ -45,15 +45,21 @@ export function listEstimates(db: Db, userId: string): EstimateRow[] {
   return db.prepare("SELECT task_id,course,first_estimate_min,actual_min,done_at FROM ops_task_estimates WHERE user_id=? ORDER BY created_at DESC").all(userId) as EstimateRow[];
 }
 
-/** Per course (lowercase key): clamp(sum actual / sum first estimate) over done tasks with an actual. */
+/** Per course (lowercase key, grouped in JS so non-ASCII names match): clamp(sum actual / sum first estimate) over done tasks with an actual. */
 export function courseMultipliers(db: Db, userId: string): Multipliers {
   const rows = db
-    .prepare(
-      `SELECT lower(trim(course)) AS k, sum(actual_min) AS a, sum(first_estimate_min) AS e FROM ops_task_estimates
-       WHERE user_id=? AND done_at IS NOT NULL AND actual_min > 0 AND course IS NOT NULL AND trim(course) <> '' GROUP BY k`,
-    )
-    .all(userId) as { k: string; a: number; e: number }[];
-  return new Map(rows.filter((r) => r.e > 0).map((r) => [r.k, Math.min(MAX_MULT, Math.max(MIN_MULT, r.a / r.e))]));
+    .prepare("SELECT course, actual_min AS a, first_estimate_min AS e FROM ops_task_estimates WHERE user_id=? AND done_at IS NOT NULL AND actual_min > 0")
+    .all(userId) as { course: string | null; a: number; e: number }[];
+  const sums = new Map<string, { a: number; e: number }>();
+  for (const r of rows) {
+    const k = courseKey(r.course);
+    if (!k) continue;
+    const s = sums.get(k) ?? { a: 0, e: 0 };
+    s.a += r.a;
+    s.e += r.e;
+    sums.set(k, s);
+  }
+  return new Map([...sums].filter(([, s]) => s.e > 0).map(([k, s]) => [k, Math.min(MAX_MULT, Math.max(MIN_MULT, s.a / s.e))]));
 }
 
 export const multiplierFor = (m: Multipliers, course: string | null | undefined): number => m.get(courseKey(course)) ?? 1;

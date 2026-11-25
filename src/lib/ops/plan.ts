@@ -59,18 +59,18 @@ export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?:
 
 async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<PlanOutcome> {
   const hub = await withHub(async (c) => {
-    const [open, doing, done, jobs] = await Promise.all([
-      c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listTasks({ status: "done" }), c.listJobs(),
-    ]);
-    return { tasks: [...open, ...doing], done, jobs };
+    const [open, doing, jobs] = await Promise.all([c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listJobs()]);
+    return { tasks: [...open, ...doing], jobs };
   });
   if (!hub.ok) return { status: "hub", failure: hub };
+  // Done tasks only feed the estimates; a failure there must not stop the plan.
+  const done = dryRun ? null : await withHub((c) => c.listTasks({ status: "done" }));
 
   const tasks = hub.value.tasks.map((t) => ({ ...t, course: typeof t.meta?.course === "string" ? t.meta.course : null }));
   if (!dryRun) {
     // Estimates: keep each task's first estimate, and record actual minutes for tasks the hub now reports done.
     noteEstimates(db, userId, tasks);
-    recordActuals(db, userId, hub.value.done.map((t) => t.id), now);
+    if (done?.ok) recordActuals(db, userId, done.value.map((t) => t.id), now);
   }
   const mult = courseMultipliers(db, userId);
   const nowIso = now.toISOString();
