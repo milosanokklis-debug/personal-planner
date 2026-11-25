@@ -25,7 +25,7 @@ beforeAll(async () => {
   const mod = await import("@/lib/db");
   db = mod.getDb();
   mod.migrate(db);
-  db.prepare("INSERT OR IGNORE INTO users (id, email) VALUES (?, ?)").run("u1", "u1@x.test");
+  db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run("u1", "sub-u1", "u1@x.test");
 });
 afterAll(() => db?.close());
 beforeEach(() => {
