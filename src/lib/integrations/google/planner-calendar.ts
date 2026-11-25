@@ -47,6 +47,71 @@ export function plannerHostAccountId(db: Db, userId: string): string | null {
   return rows.filter((r) => r.status !== "reauth").find((r) => r.id === stored)?.id ?? rows.find((r) => r.status === "active")?.id ?? null;
 }
 
+export type GoogleCall = <T>(label: string, method: string, path: string, body?: unknown, params?: URLSearchParams) => Promise<T>;
+export type PlannerCalendar =
+  | { kind: "none" }
+  | { kind: "error"; error: string }
+  | { kind: "ok"; accountId: string; calId: string; call: GoogleCall };
+
+/**
+ * The planner host account, an authorized Calendar API call helper, and the id of its "Planner" calendar (found by
+ * name in calendarList and cached in the account's meta.plannerCalendarId). "none" when no host account is linked.
+ * Throws the clear "cannot be created with the granted scopes" error when the calendar is missing.
+ */
+export async function openPlannerCalendar(db: Db, userId: string): Promise<PlannerCalendar> {
+  const hostId = plannerHostAccountId(db, userId);
+  const acct = hostId
+    ? (db.prepare("SELECT id,meta FROM linked_accounts WHERE id=? AND user_id=?").get(hostId, userId) as
+        | { id: string; meta: string | null }
+        | undefined)
+    : undefined;
+  if (!acct) return { kind: "none" };
+
+  const tok = await getAccessToken(db, userId, acct.id);
+  if (!tok.ok) return { kind: "error", error: `google token unavailable: ${tok.reason}` };
+
+  const call: GoogleCall = async <T>(label: string, method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
+    const url = new URL(`${API}${path}`);
+    params?.forEach((v, k) => url.searchParams.append(k, v));
+    const res = await googleFetch(db, userId, acct.id, url, {
+      method,
+      headers: { ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    }).catch((e) => {
+      // message carries label and status only, never HttpError.body
+      throw e instanceof HttpError ? new HttpError(e.status, `${label} failed: HTTP ${e.status}`) : e;
+    });
+    return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
+  };
+
+  // find or create the Planner calendar
+  const meta = JSON.parse(acct.meta || "{}") as Record<string, unknown>;
+  let calId = typeof meta.plannerCalendarId === "string" ? meta.plannerCalendarId : "";
+  if (!calId) {
+    let lp: string | undefined;
+    do {
+      const params = new URLSearchParams();
+      if (lp) params.set("pageToken", lp);
+      const list = await call<{ items?: { id: string; summary?: string }[]; nextPageToken?: string }>("list calendars", "GET", "/users/me/calendarList", undefined, params);
+      calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
+      lp = calId ? undefined : list.nextPageToken;
+    } while (lp);
+    if (!calId) {
+      try {
+        calId = (await call<{ id: string }>("create calendar", "POST", "/calendars", { summary: "Planner" })).id;
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 403)
+          throw new Error('Planner calendar not found and cannot be created with the granted scopes: create a calendar named "Planner" in Google Calendar on the planner host account');
+        throw e;
+      }
+    }
+    meta.plannerCalendarId = calId;
+    db.prepare("UPDATE linked_accounts SET meta=?, updated_at=? WHERE id=? AND user_id=?")
+      .run(JSON.stringify(meta), new Date().toISOString(), acct.id, userId);
+  }
+  return { kind: "ok", accountId: acct.id, calId, call };
+}
+
 export async function writePlannedSessions(
   user: { id: string },
   input: PlannedSessionInput[],
@@ -62,66 +127,18 @@ export async function writePlannedSessions(
         | undefined;
       if (r) sessions.push({ ...s, status: r.status, external_event_id: r.external_event_id });
     }
-    const hostId = plannerHostAccountId(db, user.id);
-    const acct = hostId
-      ? (db.prepare("SELECT id,meta FROM linked_accounts WHERE id=? AND user_id=?").get(hostId, user.id) as
-          | { id: string; meta: string | null }
-          | undefined)
-      : undefined;
-    if (!acct) return { ...out, status: "skipped" };
-
-    const tok = await getAccessToken(db, user.id, acct.id);
-    if (!tok.ok) {
-      const m = `google token unavailable: ${tok.reason}`;
-      return { ...out, status: "error", error: m, errors: [m] };
-    }
-
-    const call = async <T>(label: string, method: string, path: string, body?: unknown, params?: URLSearchParams): Promise<T> => {
-      const url = new URL(`${API}${path}`);
-      params?.forEach((v, k) => url.searchParams.append(k, v));
-      const res = await googleFetch(db, user.id, acct.id, url, {
-        method,
-        headers: { ...(body ? { "content-type": "application/json" } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      }).catch((e) => {
-        // message carries label and status only, never HttpError.body
-        throw e instanceof HttpError ? new HttpError(e.status, `${label} failed: HTTP ${e.status}`) : e;
-      });
-      return (res.status === 204 ? {} : await res.json().catch(() => ({}))) as T;
-    };
-    const del = async (calId: string, eventId: string) => {
+    const target = await openPlannerCalendar(db, user.id);
+    if (target.kind === "none") return { ...out, status: "skipped" };
+    if (target.kind === "error") return { ...out, status: "error", error: target.error, errors: [target.error] };
+    const { calId, call } = target;
+    const del = async (cal: string, eventId: string) => {
       try {
-        await call("delete event", "DELETE", `/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(eventId)}`);
+        await call("delete event", "DELETE", `/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(eventId)}`);
       } catch (e) {
         if (!(e instanceof HttpError && (e.status === 404 || e.status === 410))) throw e;
       }
     };
 
-    // find or create the Planner calendar
-    const meta = JSON.parse(acct.meta || "{}") as Record<string, unknown>;
-    let calId = typeof meta.plannerCalendarId === "string" ? meta.plannerCalendarId : "";
-    if (!calId) {
-      let lp: string | undefined;
-      do {
-        const params = new URLSearchParams();
-        if (lp) params.set("pageToken", lp);
-        const list = await call<{ items?: { id: string; summary?: string }[]; nextPageToken?: string }>("list calendars", "GET", "/users/me/calendarList", undefined, params);
-        calId = list.items?.find((c) => c.summary === "Planner")?.id ?? "";
-        lp = calId ? undefined : list.nextPageToken;
-      } while (lp);
-      if (!calId) {
-        try {
-          calId = (await call<{ id: string }>("create calendar", "POST", "/calendars", { summary: "Planner" })).id;
-        } catch (e) {
-          if (e instanceof HttpError && e.status === 403)
-            throw new Error('Planner calendar not found and cannot be created with the granted scopes: create a calendar named "Planner" in Google Calendar on the planner host account');
-          throw e;
-        }
-      }
-      meta.plannerCalendarId = calId;
-      db.prepare("UPDATE linked_accounts SET meta=?, updated_at=? WHERE id=? AND user_id=?")
-        .run(JSON.stringify(meta), new Date().toISOString(), acct.id, user.id);
-    }
     const evPath = `/calendars/${encodeURIComponent(calId)}/events`;
     const setExt = (id: string, ext: string | null) =>
       db.prepare("UPDATE planned_sessions SET external_event_id=? WHERE id=? AND user_id=?").run(ext, id, user.id);
