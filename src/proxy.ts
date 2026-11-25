@@ -49,6 +49,6 @@ export const config = {
     "/documents", "/documents/:path*",
     "/ops", "/ops/:path*",
     // Every other page, for the Access gate (a no-op when Access is not configured). APIs check it in requireApiUser.
-    "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|2fa).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|2fa(?:/|$)).*)",
   ],
 };

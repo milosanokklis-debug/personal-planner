@@ -24,13 +24,32 @@ export function accessConfig(): Config | null {
   return team && aud && /^[a-z0-9.-]+$/.test(team) ? { team, aud } : null;
 }
 
-let cache: { team: string; keys: Map<string, KeyObject>; at: number } | null = null;
-export const resetAccessCache = () => void (cache = null);
+// keys: the last good set (kept when a refresh fails); at: last good fetch; tried: last attempt, good or not.
+let cache: { team: string; keys: Map<string, KeyObject>; at: number; tried: number } | null = null;
+let inflight: Promise<void> | null = null;
+export const resetAccessCache = () => void ((cache = null), (inflight = null));
+
+async function refresh(team: string): Promise<void> {
+  const keys = cache?.team === team ? cache.keys : new Map<string, KeyObject>();
+  const at = cache?.team === team ? cache.at : 0;
+  cache = { team, keys, at, tried: Date.now() };
+  const got = await fetchKeys(team);
+  if (got && cache?.team === team) cache = { team, keys: got, at: Date.now(), tried: cache.tried };
+}
 
 async function keysFor(team: string, kid: string): Promise<KeyObject | null> {
-  const fresh = cache?.team === team && Date.now() - cache.at < KEYS_TTL_MS;
-  if (fresh && cache!.keys.has(kid)) return cache!.keys.get(kid)!;
-  if (cache?.team === team && Date.now() - cache.at < REFETCH_MIN_MS) return cache.keys.get(kid) ?? null;
+  const c = cache?.team === team ? cache : null;
+  const fresh = !!c && Date.now() - c.at < KEYS_TTL_MS;
+  const canTry = !c || Date.now() - c.tried >= REFETCH_MIN_MS;
+  // Refresh when stale, or when the kid is unknown (key rotation); one fetch at a time, failures at most every 30 s.
+  if ((!fresh || !c.keys.has(kid)) && canTry) {
+    inflight ??= refresh(team).finally(() => (inflight = null));
+    await inflight;
+  } else if (inflight) await inflight;
+  return cache?.team === team ? (cache.keys.get(kid) ?? null) : null;
+}
+
+async function fetchKeys(team: string): Promise<Map<string, KeyObject> | null> {
   try {
     const res = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "error" });
     if (!res.ok) return null;
@@ -44,8 +63,7 @@ async function keysFor(team: string, kid: string): Promise<KeyObject | null> {
         // skip a key we cannot read
       }
     }
-    cache = { team, keys, at: Date.now() };
-    return keys.get(kid) ?? null;
+    return keys.size ? keys : null;
   } catch {
     return null;
   }
@@ -93,4 +111,9 @@ export async function accessGate(h: Headers): Promise<AccessGate> {
   if (process.env.LOCAL_USER_EMAIL && localEmailFor(h)) return { kind: "local" };
   const email = await verifyAccessJwt(h.get(ACCESS_HEADER), c);
   return email && isAllowedEmail(email) ? { kind: "ok", email } : { kind: "denied" };
+}
+
+/** For routes outside the proxy that do not use requireApiUser (Google sign-in): a 403 when Access refuses, else null. */
+export async function accessRefusal(h: Headers): Promise<Response | null> {
+  return (await accessGate(h)).kind === "denied" ? Response.json({ error: "forbidden" }, { status: 403 }) : null;
 }
