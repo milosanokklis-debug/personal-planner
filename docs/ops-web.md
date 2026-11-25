@@ -47,7 +47,7 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.2.0 (contract v2) is vendored as `vendor/ops-hub-client-0.2.0.tgz`. The release is on a private repo, so CI
+`@ops-hub/client` 0.4.0 (contract v3) is vendored as `vendor/ops-hub-client-0.4.0.tgz`. The release is on a private repo, so CI
 and the Docker build cannot download it. To update it:
 
 ```bash
