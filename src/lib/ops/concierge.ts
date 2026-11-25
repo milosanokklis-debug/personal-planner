@@ -7,9 +7,13 @@
  * Server only; the browser never calls the concierge.
  */
 export type ConciergeMessage = { conversation_id: string; message_id: string; text: string; speech_engine?: string };
-export type ConciergeResult = { ok: true; reply: string } | { ok: false; retry: boolean; reason: string };
+/** retry "always": the concierge is unreachable (keep it however long the PC is off); "capped": it answered oddly
+ *  (refused token, garbled reply), retried for a while then failed so the queue moves on; "never": a bad request. */
+export type ConciergeResult = { ok: true; reply: string } | { ok: false; retry: "always" | "capped" | "never"; reason: string };
 
-const TIMEOUT_MS = 20_000;
+// A reply goes through the Claude apps on the PC and can take a while.
+const TIMEOUT_MS = 60_000;
+const BUSY = [408, 409, 425, 429];
 
 function config(): { url: string; headers: Record<string, string> } | null {
   const raw = process.env.CONCIERGE_URL?.trim();
@@ -30,7 +34,7 @@ export const conciergeConfigured = () => config() !== null;
 
 export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeResult> {
   const c = config();
-  if (!c) return { ok: false, retry: true, reason: "not_configured" };
+  if (!c) return { ok: false, retry: "always", reason: "not_configured" };
   let res: Response;
   try {
     res = await fetch(`${c.url}/v1/message`, {
@@ -41,13 +45,14 @@ export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeRes
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
-    return { ok: false, retry: true, reason: e instanceof Error ? e.name : "network" };
+    return { ok: false, retry: "always", reason: e instanceof Error ? e.name : "network" };
   }
-  // Down, an Access redirect or refusal, or a server error: keep it queued.
-  if (res.status >= 500 || (res.status >= 300 && res.status < 400) || res.status === 401 || res.status === 403 || res.status === 0)
-    return { ok: false, retry: true, reason: `http_${res.status}` };
-  if (!res.ok) return { ok: false, retry: false, reason: `http_${res.status}` };
+  // Down (server error, the tunnel's error page) or busy: keep it queued.
+  if (res.status >= 500 || res.status === 0 || BUSY.includes(res.status)) return { ok: false, retry: "always", reason: `http_${res.status}` };
+  // An Access redirect or refusal: the token is wrong, which the owner fixes; retried for a while.
+  if ((res.status >= 300 && res.status < 400) || res.status === 401 || res.status === 403) return { ok: false, retry: "capped", reason: `http_${res.status}` };
+  if (!res.ok) return { ok: false, retry: "never", reason: `http_${res.status}` };
   const b = (await res.json().catch(() => null)) as { reply?: unknown } | null;
-  if (!b || typeof b.reply !== "string") return { ok: false, retry: true, reason: "bad_reply" };
+  if (!b || typeof b.reply !== "string") return { ok: false, retry: "capped", reason: "bad_reply" };
   return { ok: true, reply: b.reply.slice(0, 20_000) };
 }
