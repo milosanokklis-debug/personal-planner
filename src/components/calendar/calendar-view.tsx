@@ -10,6 +10,8 @@ import { CalendarShell } from "@/components/calendar/calendar-shell";
 import { LayerToggle, PILL_GROUP, PILL_LINK } from "@/components/calendar/layer-toggle";
 import type { CalLayer } from "@/components/calendar/layer-toggle";
 import { DefaultViewRedirect } from "@/components/calendar/default-view-redirect";
+import { LaneFilter } from "@/components/ops/lane-filter";
+import type { Lane } from "@/lib/ops/lane";
 import { buttonVariants } from "@/components/ui/button";
 import type { DaySession } from "@/lib/todos";
 import { cn } from "@/lib/utils";
@@ -22,6 +24,8 @@ export type CalendarViewProps = {
   sessions?: DaySession[];
   explicitView?: boolean;
   layer?: CalLayer;
+  /** Ops-block lane filter (?lane=); null shows both. */
+  lane?: Lane | null;
   notes?: CalNote[];
 };
 
@@ -32,7 +36,7 @@ const TABS: { view: CalView; label: string }[] = [
   { view: "year", label: "Year" },
 ];
 
-export function CalendarView({ view, date, today, items, sessions = [], explicitView = true, layer = "plan", notes = [] }: CalendarViewProps) {
+export function CalendarView({ view, date, today, items, sessions = [], explicitView = true, layer = "plan", lane = null, notes = [] }: CalendarViewProps) {
   const nav = "size-9 pointer-coarse:size-11";
 
   return (
@@ -48,20 +52,20 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
       {!explicitView && <DefaultViewRedirect date={date} explicitView={false} />}
       <div className="flex shrink-0 flex-wrap items-center gap-2 pb-2">
         <Link
-          href={calHref(view, today, layer)}
+          href={calHref(view, today, layer, lane)}
           className={cn(buttonVariants({ variant: "outline" }), "min-h-9 rounded-pill pointer-coarse:min-h-11")}
         >
           Today
         </Link>
         <Link
-          href={calHref(view, navigate(view, date, -1), layer)}
+          href={calHref(view, navigate(view, date, -1), layer, lane)}
           aria-label={`Previous ${view}`}
           className={cn(buttonVariants({ variant: "ghost", size: "icon" }), nav)}
         >
           <ChevronLeft aria-hidden="true" />
         </Link>
         <Link
-          href={calHref(view, navigate(view, date, 1), layer)}
+          href={calHref(view, navigate(view, date, 1), layer, lane)}
           aria-label={`Next ${view}`}
           className={cn(buttonVariants({ variant: "ghost", size: "icon" }), nav)}
         >
@@ -70,7 +74,8 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
         <h1 className="min-w-0 truncate text-lg font-semibold">{view === "day" ? longDay(date) : rangeLabel(view, date)}</h1>
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
         {(view === "day" || view === "week") && <CalendarActions date={date} today={today} />}
-        <LayerToggle layer={layer} view={view} date={date} />
+        <LayerToggle layer={layer} view={view} date={date} lane={lane} />
+        <LaneFilter lane={lane} hrefs={{ all: calHref(view, date, layer), work: calHref(view, date, layer, "work"), personal: calHref(view, date, layer, "personal") }} />
         <nav
           aria-label="Calendar view"
           className={PILL_GROUP}
@@ -80,7 +85,7 @@ export function CalendarView({ view, date, today, items, sessions = [], explicit
             return (
               <Link
                 key={t.view}
-                href={calHref(t.view, date, layer)}
+                href={calHref(t.view, date, layer, lane)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   PILL_LINK,

@@ -1,0 +1,90 @@
+"use client";
+
+import * as React from "react";
+import type { Settings } from "@ops-hub/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SPEECH_ENGINES, THRESHOLDS, type SpeechEngine } from "@/lib/ops/settings-shape";
+
+type Form = Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | keyof typeof THRESHOLDS> & { speech_engine: SpeechEngine | null };
+
+const THRESHOLD_LABEL: Record<keyof typeof THRESHOLDS, string> = {
+  warn_due_within_hours: "Warn when due within (hours) with no progress",
+  intake_stale_hours: "Intake data counts as stale after (hours)",
+  heartbeat_stale_min: "PC offline warning after (minutes) silent",
+};
+const ENGINE_LABEL: Record<SpeechEngine, string> = { kokoro: "Kokoro (self-hosted)", hosted: "Hosted voice" };
+
+export function SettingsForm({ initial }: { initial: Form }) {
+  const [f, setF] = React.useState<Form>(initial);
+  const [busy, setBusy] = React.useState(false);
+  const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  return (
+    <form
+      aria-label="Settings"
+      className="flex max-w-xl flex-col gap-5 rounded-xl border border-border bg-surface p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          const res = await fetch("/api/ops/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(f) });
+          const b = (await res.json().catch(() => ({}))) as { error?: string; field?: string };
+          setMsg(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: b.field ? `Check ${b.field.replaceAll("_", " ")}.` : (b.error ?? `Save failed (${res.status})`) });
+        } catch {
+          setMsg({ ok: false, text: "Network error" });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 font-semibold">Daily messages</legend>
+        <div className="flex items-center gap-3">
+          <Label htmlFor="set-summary" className="w-40">Morning summary</Label>
+          <Input id="set-summary" type="time" required className="w-32" value={f.summary_time} onChange={(e) => set("summary_time", e.target.value)} />
+        </div>
+        <div className="flex items-center gap-3">
+          <Label htmlFor="set-checkin" className="w-40">Evening check-in</Label>
+          <Input id="set-checkin" type="time" required className="w-32" value={f.checkin_time} onChange={(e) => set("checkin_time", e.target.value)} />
+        </div>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 font-semibold">Quiet hours</legend>
+        <div className="flex flex-wrap items-center gap-3">
+          <Label htmlFor="set-quiet-start" className="sr-only">Quiet hours start</Label>
+          <Input id="set-quiet-start" type="time" required className="w-32" value={f.quiet_hours.start} onChange={(e) => set("quiet_hours", { ...f.quiet_hours, start: e.target.value })} />
+          <span className="text-muted">to</span>
+          <Label htmlFor="set-quiet-end" className="sr-only">Quiet hours end</Label>
+          <Input id="set-quiet-end" type="time" required className="w-32" value={f.quiet_hours.end} onChange={(e) => set("quiet_hours", { ...f.quiet_hours, end: e.target.value })} />
+        </div>
+        <p className="text-sm text-muted">Prompts and warnings wait until quiet hours end. The same start and end means none.</p>
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 font-semibold">Warnings</legend>
+        {(Object.keys(THRESHOLDS) as (keyof typeof THRESHOLDS)[]).map((k) => (
+          <div key={k} className="flex items-center gap-3">
+            <Label htmlFor={`set-${k}`} className="flex-1">{THRESHOLD_LABEL[k]}</Label>
+            <Input id={`set-${k}`} type="number" required className="w-24" min={THRESHOLDS[k][0]} max={THRESHOLDS[k][1]} step={1}
+              value={f[k]} onChange={(e) => set(k, e.target.valueAsNumber)} />
+          </div>
+        ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 font-semibold">Speech engine</legend>
+        <Label htmlFor="set-speech" className="sr-only">Speech engine</Label>
+        <select id="set-speech" className="w-56 rounded-md border border-border bg-surface px-2 py-1.5" value={f.speech_engine ?? ""}
+          onChange={(e) => set("speech_engine", (e.target.value || null) as SpeechEngine | null)}>
+          <option value="">PC default</option>
+          {SPEECH_ENGINES.map((s) => <option key={s} value={s}>{ENGINE_LABEL[s]}</option>)}
+        </select>
+        <p className="text-sm text-muted">The voice the concierge answers in. Sent with each chat message.</p>
+      </fieldset>
+      <div className="flex items-center gap-3">
+        <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>
+        {msg ? <span role="status" className={msg.ok ? "text-muted" : "text-danger"}>{msg.text}</span> : null}
+      </div>
+    </form>
+  );
+}

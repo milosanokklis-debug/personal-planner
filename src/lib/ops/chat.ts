@@ -1,0 +1,83 @@
+import { randomUUID } from "node:crypto";
+import type { Db } from "@/lib/db";
+import { sendToConcierge } from "./concierge";
+import { opsOwnerId } from "./owner";
+import { speechEngineOf } from "./settings";
+
+/**
+ * Chat with the concierge through a local outbox: a message is stored first, then delivered; while the concierge is
+ * unreachable it stays queued, and the outbox (on each new message and once a minute) delivers queued messages one at a
+ * time, oldest first, stopping at the first that still cannot go. So a message dictated while the PC is off arrives,
+ * in order, when it is back. One conversation per owner ("owner"), shared with the phone through the concierge.
+ */
+import type { ChatMessage } from "./chat-shape";
+
+
+export const CONVERSATION_ID = "owner";
+export const MAX_TEXT = 4000;
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** A refused token or garbled reply is retried this many times (about an hour of minute loops), then failed. */
+const MAX_CAPPED_TRIES = 60;
+
+export function validateChat(b: Record<string, unknown>): { ok: true; id: string; text: string } | { ok: false; error: string } {
+  const text = typeof b.text === "string" ? b.text.trim() : "";
+  if (!text) return { ok: false, error: "text is required" };
+  if (text.length > MAX_TEXT) return { ok: false, error: `text is longer than ${MAX_TEXT} characters` };
+  if (b.id !== undefined && (typeof b.id !== "string" || !ID.test(b.id))) return { ok: false, error: "id must be 1-64 letters, digits, - or _" };
+  return { ok: true, id: (b.id as string | undefined) ?? randomUUID(), text };
+}
+
+const COLS = "id, text, state, reply, created_at, sent_at, last_error";
+export function listMessages(db: Db, userId: string, limit = 100): ChatMessage[] {
+  return (db.prepare(`SELECT ${COLS} FROM ops_chat_messages WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(userId, limit) as ChatMessage[]).reverse();
+}
+const getMessage = (db: Db, userId: string, id: string) =>
+  db.prepare(`SELECT ${COLS} FROM ops_chat_messages WHERE user_id=? AND id=?`).get(userId, id) as ChatMessage | undefined;
+
+// One delivery run per user at a time, so the minute loop and a new message never send the same row twice.
+const g = globalThis as unknown as { __opsChatFlush?: Map<string, Promise<void>> };
+const flushing = (g.__opsChatFlush ??= new Map<string, Promise<void>>());
+
+export function flushUser(db: Db, userId: string): Promise<void> {
+  const prev = flushing.get(userId) ?? Promise.resolve();
+  const next = prev.then(() => deliverQueued(db, userId)).catch((e: unknown) => console.error(`ops chat: ${e instanceof Error ? e.message : e}`));
+  flushing.set(userId, next);
+  return next;
+}
+
+async function deliverQueued(db: Db, userId: string): Promise<void> {
+  const speechEngine = speechEngineOf(db, userId);
+  const queued = db.prepare("SELECT id, text, attempts FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid").all(userId) as { id: string; text: string; attempts: number }[];
+  for (const q of queued) {
+    const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: q.text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const now = new Date().toISOString();
+    if (r.ok) {
+      db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
+      continue;
+    }
+    if (r.retry === "never" || (r.retry === "capped" && q.attempts + 1 >= MAX_CAPPED_TRIES)) {
+      db.prepare("UPDATE ops_chat_messages SET state='failed', attempts=attempts+1, last_error=? WHERE id=? AND user_id=?").run(r.reason, q.id, userId);
+      continue;
+    }
+    db.prepare("UPDATE ops_chat_messages SET attempts=attempts+1, last_error=? WHERE id=? AND user_id=?").run(r.reason, q.id, userId);
+    return; // still unreachable or refused: keep this and everything after it queued, in order
+  }
+}
+
+/** Stores the message (once per client id), then tries to deliver the queue. */
+export async function postMessage(db: Db, userId: string, id: string, text: string): Promise<ChatMessage> {
+  const existing = getMessage(db, userId, id);
+  if (!existing) {
+    const taken = db.prepare("SELECT 1 FROM ops_chat_messages WHERE id=?").get(id);
+    if (taken) throw new Error("id_taken");
+    db.prepare("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text,created_at) VALUES(?,?,?,?,?)").run(id, userId, CONVERSATION_ID, text, new Date().toISOString());
+  }
+  if (!existing || existing.state === "queued") await flushUser(db, userId);
+  return getMessage(db, userId, id)!;
+}
+
+/** The minute loop: deliver the owner's queued messages. */
+export async function flushChatOutbox(db: Db): Promise<void> {
+  const userId = opsOwnerId(db);
+  if (userId) await flushUser(db, userId);
+}

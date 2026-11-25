@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
-import { localUserEmail } from "@/lib/auth/local";
+import { accessConfig, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
@@ -44,8 +44,20 @@ type Row = { id: string; user_id: string; expires_at: string; created_at: string
 /** The id getSession gives in local single-user mode; no auth_sessions row has it. */
 const LOCAL_SESSION_ID = "local";
 
+/** The id getSession gives a Cloudflare Access sign-in; no auth_sessions row has it either. */
+const ACCESS_SESSION_ID = "access";
+
 export async function getSession(): Promise<Session | null> {
-  const local = process.env.LOCAL_USER_EMAIL ? localUserEmail((await headers()).get("host")) : null;
+  // Request headers matter only for Access and local mode; without either, sign-in is the cookie alone, as before.
+  const h = accessConfig() || process.env.LOCAL_USER_EMAIL ? await headers() : null;
+  const gate = h ? await accessGate(h) : ({ kind: "off" } as const);
+  if (gate.kind === "denied") return null;
+  if (gate.kind === "ok") {
+    // Access is the sign-in: the JWT's email names the account, whatever cookie the browser sends.
+    const u = getDb().prepare("SELECT id FROM users WHERE lower(email)=?").get(gate.email) as { id: string } | undefined;
+    return u ? { id: ACCESS_SESSION_ID, userId: u.id } : null;
+  }
+  const local = h && process.env.LOCAL_USER_EMAIL ? localEmailFor(h) : null;
   if (local) {
     // Only this account, whatever cookie the browser sends.
     const u = getDb().prepare("SELECT id FROM users WHERE lower(email)=?").get(local) as { id: string } | undefined;
@@ -93,10 +105,10 @@ export async function requireUser(): Promise<AuthUser> {
   redirect("/login");
 }
 
-/** For app APIs: the verified user, or a 401 Response. */
+/** For app APIs: the verified user, or a 401 Response (403 when Cloudflare Access refuses the request). */
 export async function requireApiUser(): Promise<AuthUser | Response> {
-  return (
-    (await getCurrentUser()) ??
-    Response.json({ error: "unauthorized" }, { status: 401 })
-  );
+  const u = await getCurrentUser();
+  if (u) return u;
+  const refused = accessConfig() ? await accessRefusal(await headers()) : null;
+  return refused ?? Response.json({ error: "unauthorized" }, { status: 401 });
 }

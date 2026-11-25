@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { accessRefusal } from "@/lib/auth/access";
 import { cookies } from "next/headers";
 import { decodeIdToken } from "arctic";
 import { STATE_COOKIE, VERIFIER_COOKIE, appRedirect, googleClient, isAllowedEmail } from "@/lib/auth/google";
@@ -15,6 +16,8 @@ function safeEq(a: string, b: string) {
 const reject = (code: string) => NextResponse.redirect(appRedirect(`/login?error=${code}`));
 
 export async function GET(req: NextRequest) {
+  const refused = await accessRefusal(req.headers);
+  if (refused) return refused;
   const jar = await cookies();
   const cookieState = jar.get(STATE_COOKIE)?.value;
   const verifier = jar.get(VERIFIER_COOKIE)?.value;

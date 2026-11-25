@@ -12,7 +12,7 @@ describe("FIX-3", () => {
   const TOKEN = "A".repeat(20) + "b_-" + "9".repeat(20);
   async function run() {
     const { proxy } = await import("@/proxy");
-    const res = proxy(new NextRequest(`${ORIGIN}/calendar`, { headers: { cookie: `session=${TOKEN}` } }));
+    const res = await proxy(new NextRequest(`${ORIGIN}/calendar`, { headers: { cookie: `session=${TOKEN}` } }));
     return res.headers.getSetCookie().find((c) => c.startsWith("session="))!;
   }
 

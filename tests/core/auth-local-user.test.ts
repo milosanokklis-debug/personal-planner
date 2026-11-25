@@ -75,11 +75,11 @@ describe("local single-user mode", () => {
     const { proxy } = await import("@/proxy");
     const req = () => new NextRequest("http://localhost:3000/calendar");
     const locationOf = (r: Response) => r.headers.get("location");
-    expect(locationOf(proxy(req()))).toBe("http://localhost:3000/login");
+    expect(locationOf(await proxy(req()))).toBe("http://localhost:3000/login");
     vi.stubEnv("LOCAL_USER_EMAIL", "owner@example.com");
-    expect(locationOf(proxy(req()))).toBeNull();
+    expect(locationOf(await proxy(req()))).toBeNull();
     vi.stubEnv("APP_URL", "https://planner.example.com");
-    expect(locationOf(proxy(req()))).toBe("https://planner.example.com/login");
+    expect(locationOf(await proxy(req()))).toBe("https://planner.example.com/login");
   });
 
   it("AC-11.7 a request whose Host is not loopback gets no local user and is sent to /login", async () => {
@@ -88,7 +88,7 @@ describe("local single-user mode", () => {
     expect(await current()).toBeNull();
     const { proxy } = await import("@/proxy");
     const req = new NextRequest("http://localhost:3000/calendar", { headers: { host: "planner.example.com" } });
-    expect(proxy(req).headers.get("location")).toBe("http://localhost:3000/login");
+    expect((await proxy(req)).headers.get("location")).toBe("http://localhost:3000/login");
     for (const h of ["127.0.0.1:3000", "[::1]:3000"]) {
       host.value = h;
       expect((await current())?.id).toBe("u-owner");

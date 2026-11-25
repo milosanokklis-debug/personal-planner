@@ -9,6 +9,7 @@ import { materializeWizardSeries } from "@/lib/wizard/weekly";
 import { listNotes } from "@/lib/planner/notes";
 import { ensureFirstPlan } from "./first-plan";
 import { getSessionsWithTodos } from "@/lib/todos";
+import { filterItemsByLane, parseLane } from "@/lib/ops/lane";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,8 @@ export default async function CalendarPage({
   const layer: CalLayer = one(sp.layer) === "all" ? "all" : "plan";
   const { from, to } = viewRange(view, date);
   materializeWizardSeries(getDb(), user.id, new Date(), { fromMs: Date.parse(from), toMs: Date.parse(to) }); // weekly essentials/obligations also show in later weeks
-  const items = loadCalendarItems(getDb(), user.id, from, to, layer);
+  const lane = parseLane(one(sp.lane));
+  const items = filterItemsByLane(loadCalendarItems(getDb(), user.id, from, to, layer), lane);
   void ensureFirstPlan(getDb(), user.id);
   const notes = listNotes(getDb(), user.id).map((n) => ({ ref: n.ref, kind: n.kind, note: n.note }));
   const sessions = view === "day" ? getSessionsWithTodos(getDb(), user.id, date) : [];
@@ -36,7 +38,7 @@ export default async function CalendarPage({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2 md:flex-row md:gap-3 md:p-3">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} notes={notes} />
+        <CalendarView view={view} date={date} today={today} items={items} sessions={sessions} explicitView={explicitView} layer={layer} lane={lane} notes={notes} />
       </div>
       <SetupWizard />
     </div>

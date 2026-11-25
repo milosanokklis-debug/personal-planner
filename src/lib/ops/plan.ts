@@ -3,9 +3,11 @@ import type { Db } from "@/lib/db";
 import { HttpError } from "@/lib/integrations/http";
 import { openPlannerCalendar } from "@/lib/integrations/google/planner-calendar";
 import { busyFor } from "./busy";
+import { syncSchedule } from "./sync";
+import { courseMultipliers, multiplierFor, noteEstimates, recordActuals } from "./estimates";
 import { readGoals } from "./goals";
 import { withHub, type HubFailure } from "./hub";
-import { planWeek, type PlannedBlock, type Unplaced } from "./schedule";
+import { planWeek, type GoalReport, type PlannedBlock, type Unplaced } from "./schedule";
 
 /**
  * "Plan my week" end to end: hub tasks and jobs in, blocks out to the Planner calendar only.
@@ -14,20 +16,28 @@ import { planWeek, type PlannedBlock, type Unplaced } from "./schedule";
  * No model is involved.
  */
 export type PlanOutcome =
-  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; created: number; deleted: number }
+  | { status: "ok"; dryRun: boolean; blocks: PlannedBlock[]; unplaced: Unplaced[]; goals: GoalReport[]; created: number; deleted: number; synced?: boolean }
   | { status: "busy" }
   | { status: "hub"; failure: HubFailure }
   | { status: "error"; error: string };
 
 const DAYS = 7;
-const MARK = "opsScheduler";
+export const DESCRIPTION: Record<PlannedBlock["kind"], string> = {
+  task: "Work block from Plan my week (hub task).",
+  job: "Work block from Plan my week (work-lane job).",
+  course: "Study block from Plan my week (course-hours goal).",
+};
+/** The private properties that tie a Google event to what it is for. */
+export const refProps = (b: Pick<PlannedBlock, "kind" | "ref_id">): Record<string, string> =>
+  b.kind === "task" ? { opsTaskId: b.ref_id } : b.kind === "job" ? { opsJobId: b.ref_id } : { opsCourse: b.ref_id.replace(/^course:/, "") };
+export const MARK = "opsScheduler";
 type GEvent = { id: string; start?: { dateTime?: string; date?: string }; extendedProperties?: { private?: Record<string, string> } };
 
 // One server process per DB (docs/architecture.md), so an in-process lock is enough to stop a double press.
 const g = globalThis as unknown as { __opsPlanRunning?: Set<string> };
 const running = (g.__opsPlanRunning ??= new Set<string>());
 
-function timezoneOf(db: Db, userId: string): string {
+export function timezoneOf(db: Db, userId: string): string {
   const r = db.prepare("SELECT timezone FROM user_settings WHERE user_id=?").get(userId) as { timezone: string } | undefined;
   const tz = r?.timezone || "America/New_York";
   try {
@@ -38,14 +48,19 @@ function timezoneOf(db: Db, userId: string): string {
   }
 }
 
-export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?: boolean; now?: Date } = {}): Promise<PlanOutcome> {
-  if (running.has(user.id)) return { status: "busy" };
-  running.add(user.id);
+/** Runs fn unless a plan or replan is already running for this user (then "busy"). */
+export async function withPlanLock<T>(userId: string, fn: () => Promise<T>): Promise<T | { status: "busy" }> {
+  if (running.has(userId)) return { status: "busy" };
+  running.add(userId);
   try {
-    return await run(db, user.id, opts.dryRun ?? false, opts.now ?? new Date());
+    return await fn();
   } finally {
-    running.delete(user.id);
+    running.delete(userId);
   }
+}
+
+export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?: boolean; now?: Date } = {}): Promise<PlanOutcome> {
+  return withPlanLock(user.id, () => run(db, user.id, opts.dryRun ?? false, opts.now ?? new Date()));
 }
 
 async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<PlanOutcome> {
@@ -54,7 +69,16 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
     return { tasks: [...open, ...doing], jobs };
   });
   if (!hub.ok) return { status: "hub", failure: hub };
+  // Done tasks only feed the estimates; a failure there must not stop the plan.
+  const done = dryRun ? null : await withHub((c) => c.listTasks({ status: "done" }));
 
+  const tasks = hub.value.tasks.map((t) => ({ ...t, course: typeof t.meta?.course === "string" ? t.meta.course : null }));
+  if (!dryRun) {
+    // Estimates: keep each task's first estimate, and record actual minutes for tasks the hub now reports done.
+    noteEstimates(db, userId, tasks);
+    if (done?.ok) recordActuals(db, userId, done.value.map((t) => t.id), now);
+  }
+  const mult = courseMultipliers(db, userId);
   const nowIso = now.toISOString();
   const to = new Date(now.getTime() + DAYS * 86_400_000).toISOString();
   const dayAgo = new Date(now.getTime() - 86_400_000).toISOString();
@@ -68,7 +92,7 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
     days: DAYS,
     tz: timezoneOf(db, userId),
     goals: readGoals(db, userId),
-    tasks: hub.value.tasks,
+    tasks: tasks.map((t) => ({ ...t, estimate_min: t.estimate_min ? Math.round(t.estimate_min * multiplierFor(mult, t.course)) : t.estimate_min })),
     jobs: hub.value.jobs,
     busy: busyFor(db, userId, nowIso, to),
     kept,
@@ -122,14 +146,15 @@ async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<
         summary: b.title,
         start: { dateTime: b.start },
         end: { dateTime: b.end },
-        description: b.kind === "task" ? "Work block from Plan my week (hub task)." : "Work block from Plan my week (work-lane job).",
-        extendedProperties: { private: { [MARK]: "1", ...(b.kind === "task" ? { opsTaskId: b.ref_id } : { opsJobId: b.ref_id }) } },
+        description: DESCRIPTION[b.kind],
+        extendedProperties: { private: { [MARK]: "1", ...refProps(b) } },
       });
       insert.run(randomUUID(), userId, b.kind, b.ref_id, b.title, b.start, b.end, calId, ev.id);
       created++;
     }
-    console.log(`ops plan week: ok created=${created} deleted=${deleted} unplaced=${plan.unplaced.length}`);
-    return { status: "ok", dryRun, ...plan, created, deleted };
+    const synced = await syncSchedule(db, userId, now);
+    console.log(`ops plan week: ok created=${created} deleted=${deleted} unplaced=${plan.unplaced.length} synced=${synced}`);
+    return { status: "ok", dryRun, ...plan, created, deleted, synced };
   } catch (e) {
     const error = e instanceof Error ? e.message : "unknown error";
     console.error(`ops plan week: error ${error} (created=${created} deleted=${deleted})`);

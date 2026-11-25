@@ -1,5 +1,8 @@
 # ops-web: the planner as the system's website
 
+web-full adds the inbox, concierge chat, approvals, replanning, estimates, settings, the work lane, the activity page
+and Cloudflare Access sign-in: see [web-full.md](web-full.md).
+
 The planner now shows hub tasks, creates and tracks coding jobs, answers the controller's questions, registers
 devices and places work blocks on the Planner Google calendar. This page records how the planner is built (so the
 extension keeps it), the settings ops-web needs, and where sign-in stands.
@@ -44,7 +47,7 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.1.1 is vendored as `vendor/ops-hub-client-0.1.1.tgz`. The release is on a private repo, so CI
+`@ops-hub/client` 0.2.0 (contract v2) is vendored as `vendor/ops-hub-client-0.2.0.tgz`. The release is on a private repo, so CI
 and the Docker build cannot download it. To update it:
 
 ```bash

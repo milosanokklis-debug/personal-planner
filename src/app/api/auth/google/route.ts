@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { accessRefusal } from "@/lib/auth/access";
 import { cookies } from "next/headers";
 import { generateCodeVerifier, generateState } from "arctic";
 import { STATE_COOKIE, VERIFIER_COOKIE, googleClient } from "@/lib/auth/google";
 import { authCookieBase } from "@/lib/auth/session";
 
-// The parameter is unused, but tests/core/auth.test.ts calls GET(req) and tsc checks that file.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
+  const refused = await accessRefusal(req.headers);
+  if (refused) return refused;
   const state = generateState();
   const verifier = generateCodeVerifier();
   const url = googleClient().createAuthorizationURL(state, verifier, ["openid", "email", "profile"]);

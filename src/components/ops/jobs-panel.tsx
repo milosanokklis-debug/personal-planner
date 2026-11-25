@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LANES, safeHref } from "@/lib/ops/labels";
+import { filterByLane } from "@/lib/ops/lane";
 import { usePoll } from "./use-poll";
 
 const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
@@ -131,8 +132,9 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
   );
 }
 
-export function JobsPanel({ initial }: { initial: Job[] }) {
-  const { data: jobs, down, reload } = usePoll<Job[]>("/api/ops/jobs", "jobs", initial);
+export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lane | null }) {
+  const { data, down, reload } = usePoll<Job[]>("/api/ops/jobs", "jobs", initial);
+  const jobs = filterByLane(data, lane);
   return (
     <div className="flex flex-col gap-4">
       <CreateJob onCreated={() => void reload()} />

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { formatDue } from "@/lib/ops/labels";
 
-type Block = { kind: "task" | "job"; ref_id: string; title: string; start: string; end: string };
-type Result = { dryRun: boolean; blocks: Block[]; unplaced: { ref_id: string; title: string; minutes: number }[]; created: number; deleted: number };
+type Block = { kind: "task" | "job" | "course"; ref_id: string; title: string; start: string; end: string };
+type Goal = { course: string; targetMin: number; placedMin: number; met: boolean; reason?: string };
+type Result = { dryRun: boolean; blocks: Block[]; unplaced: { ref_id: string; title: string; minutes: number }[]; goals?: Goal[]; created: number; deleted: number };
 
 const ERR: Record<string, string> = {
   hub_unavailable: "Hub unavailable: nothing was changed.",
@@ -42,8 +43,9 @@ export function PlanWeek({ futureBlocks }: { futureBlocks: number }) {
     <section aria-labelledby="plan-heading" className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
       <h2 id="plan-heading" className="text-lg font-semibold">Plan my week</h2>
       <p className="text-muted">
-        Places work blocks for open hub tasks (with a due date and an estimate) and active work-lane jobs on the Planner calendar,
-        inside your working hours, around busy time and protected times, up to the daily ceiling. Running it again replaces only
+        Places work blocks for open hub tasks (with a due date and an estimate), study blocks for your course-hours goals and
+        active work-lane jobs on the Planner calendar, inside your working hours, outside sleep and before the latest block
+        time, around busy time and protected times, up to the daily ceiling. Running it again replaces only
         its own future blocks. {futureBlocks} future block{futureBlocks === 1 ? "" : "s"} now.
       </p>
       <div className="flex flex-wrap gap-3">
@@ -62,6 +64,15 @@ export function PlanWeek({ futureBlocks }: { futureBlocks: number }) {
               </li>
             ))}
           </ul>
+          {res.goals?.length ? (
+            <ul aria-label="Course goals" className="flex flex-col gap-1">
+              {res.goals.map((g) => (
+                <li key={g.course} className={g.met ? "" : "text-danger"}>
+                  {g.met ? `${g.course}: ${g.targetMin / 60} h goal met (${Math.round(g.placedMin)} min planned).` : `Cannot be met. ${g.reason}`}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {res.unplaced.length ? (
             <p className="text-danger">Not placed: {res.unplaced.map((u) => `${u.title} (${u.minutes} min)`).join(", ")}</p>
           ) : null}
