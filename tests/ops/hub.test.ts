@@ -1,0 +1,158 @@
+process.env.DATABASE_PATH = ":memory:";
+process.env.APP_URL = "https://planner.example.com";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string; name: string | null; picture: string | null } }));
+vi.mock("@/lib/auth/session", () => ({
+  getCurrentUser: async () => h.user,
+  requireApiUser: async () => h.user ?? Response.json({ error: "unauthorized" }, { status: 401 }),
+}));
+
+const ENV = {
+  OPS_HUB_URL: "https://hub.test",
+  OPS_HUB_ACCESS_CLIENT_ID: "id-123.access",
+  OPS_HUB_ACCESS_CLIENT_SECRET: "sekret-value-xyz",
+};
+
+let calls: { url: string; init: RequestInit | undefined }[] = [];
+function stubFetch(handler: (url: string, init?: RequestInit) => Promise<Response> | Response) {
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request, init?: RequestInit) => {
+    const url = typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url;
+    calls.push({ url, init });
+    return handler(url, init);
+  }));
+}
+
+beforeEach(() => {
+  h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
+  Object.assign(process.env, ENV);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const k of Object.keys(ENV)) delete process.env[k];
+});
+
+describe("hub module", () => {
+  it("AC-2.1 calls <OPS_HUB_URL>/v1/... with the Access service-token headers", async () => {
+    stubFetch(() => Response.json([]));
+    const { withHub } = await import("@/lib/ops/hub");
+    const r = await withHub((c) => c.listTasks({ status: "open" }));
+    expect(r).toEqual({ ok: true, value: [] });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://hub.test/v1/tasks?status=open");
+    const headers = new Headers(calls[0].init?.headers);
+    expect(headers.get("cf-access-client-id")).toBe("id-123.access");
+    expect(headers.get("cf-access-client-secret")).toBe("sekret-value-xyz");
+  });
+
+  it.each(["OPS_HUB_URL", "OPS_HUB_ACCESS_CLIENT_ID", "OPS_HUB_ACCESS_CLIENT_SECRET"])(
+    "AC-2.2 with %s missing returns not_configured and sends nothing",
+    async (k) => {
+      delete process.env[k];
+      stubFetch(() => Response.json([]));
+      const { withHub } = await import("@/lib/ops/hub");
+      const r = await withHub((c) => c.listTasks());
+      expect(r).toEqual({ ok: false, reason: "not_configured" });
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it("AC-2.3 a refused connection returns unavailable and does not throw", async () => {
+    stubFetch(() => Promise.reject(new TypeError("fetch failed")));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "unavailable" });
+  });
+
+  it("AC-2.3 a hub that never answers times out as unavailable", async () => {
+    stubFetch((_u, init) => new Promise<Response>((_res, rej) => {
+      init?.signal?.addEventListener("abort", () => rej(init.signal?.reason ?? new Error("aborted")));
+    }));
+    const { withHub } = await import("@/lib/ops/hub");
+    const t0 = Date.now();
+    const r = await withHub((c) => c.listTasks(), { timeoutMs: 50 });
+    expect(r).toEqual({ ok: false, reason: "unavailable" });
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it("AC-2.4 a hub error status returns hub_error with status and error, no secret", async () => {
+    stubFetch(() => Response.json({ error: "bad_body", detail: "estimate_min must be an integer" }, { status: 422 }));
+    const { withHub } = await import("@/lib/ops/hub");
+    const r = await withHub((c) => c.patchTask("t1", { estimate_min: 5 }));
+    expect(r).toMatchObject({ ok: false, reason: "hub_error", status: 422, error: "bad_body" });
+    expect(JSON.stringify(r)).not.toContain("sekret-value-xyz");
+    expect(JSON.stringify(r)).not.toContain("id-123.access");
+  });
+});
+
+describe("GET /api/ops/status", () => {
+  it("AC-2.5 reports configured and reachable from /health, with no secret in the reply", async () => {
+    stubFetch((url) => (url === "https://hub.test/health" ? new Response("ok", { status: 200 }) : new Response("", { status: 500 })));
+    const { GET } = await import("@/app/api/ops/status/route");
+    const res = await GET(new Request("https://planner.example.com/api/ops/status"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ configured: true, reachable: true });
+    expect(JSON.stringify(body)).not.toContain("sekret-value-xyz");
+    expect(calls.map((c) => c.url)).toContain("https://hub.test/health");
+  });
+
+  it("AC-2.5 an unreachable hub reports reachable false", async () => {
+    stubFetch(() => Promise.reject(new TypeError("fetch failed")));
+    const { GET } = await import("@/app/api/ops/status/route");
+    const body = await (await GET(new Request("https://planner.example.com/api/ops/status"))).json();
+    expect(body).toMatchObject({ configured: true, reachable: false });
+  });
+
+  it("AC-2.5 not configured reports configured false and calls nothing", async () => {
+    delete process.env.OPS_HUB_URL;
+    stubFetch(() => new Response("ok"));
+    const { GET } = await import("@/app/api/ops/status/route");
+    const body = await (await GET(new Request("https://planner.example.com/api/ops/status"))).json();
+    expect(body).toMatchObject({ configured: false, reachable: false });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("AC-2.5 a signed-out caller gets 401", async () => {
+    h.user = null;
+    stubFetch(() => new Response("ok"));
+    const { GET } = await import("@/app/api/ops/status/route");
+    const res = await GET(new Request("https://planner.example.com/api/ops/status"));
+    expect(res.status).toBe(401);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("hub auth failures (AC-2.6)", () => {
+  it("AC-2.6 a redirect is not followed and returns unauthorized", async () => {
+    stubFetch((_u, init) => {
+      if (init?.redirect !== "manual") return Response.json([]); // a followed redirect would look like success
+      return new Response("", { status: 302, headers: { location: "https://evil.example/login" } });
+    });
+    const { withHub } = await import("@/lib/ops/hub");
+    const r = await withHub((c) => c.listTasks());
+    expect(r).toEqual({ ok: false, reason: "unauthorized" });
+    expect(calls.every((c) => !c.url.startsWith("https://evil.example"))).toBe(true);
+  });
+
+  it.each([401, 403])("AC-2.6 a %i from Access returns unauthorized", async (status) => {
+    stubFetch(() => new Response("<html>Forbidden</html>", { status }));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "unauthorized" });
+  });
+
+  it("AC-2.6 /health behind a login redirect is not reachable", async () => {
+    stubFetch((_u, init) => (init?.redirect === "manual" ? new Response("", { status: 302 }) : new Response("login page", { status: 200 })));
+    const { hubReachable } = await import("@/lib/ops/hub");
+    await expect(hubReachable()).resolves.toBe(false);
+  });
+
+  it("AC-2.6 an http hub URL other than localhost counts as not configured", async () => {
+    process.env.OPS_HUB_URL = "http://hub.test";
+    stubFetch(() => Response.json([]));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "not_configured" });
+    expect(calls).toHaveLength(0);
+  });
+});

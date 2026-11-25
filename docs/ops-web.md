@@ -1,0 +1,142 @@
+# ops-web: the planner as the system's website
+
+The planner now shows hub tasks, creates and tracks coding jobs, answers the controller's questions, registers
+devices and places work blocks on the Planner Google calendar. This page records how the planner is built (so the
+extension keeps it), the settings ops-web needs, and where sign-in stands.
+
+## How the planner is built (unchanged by ops-web)
+
+- **Stack.** Next.js 16 App Router (`output: "standalone"`), React 19, TypeScript, Tailwind 4 and shadcn-style
+  components on `radix-ui`. One Node process serves pages and API routes and runs the 6/12/18 ET cron
+  (`src/instrumentation.ts`). Details: `docs/architecture.md`.
+- **Host.** A Docker container on the host zeepo, built from the `Dockerfile` and started with `docker compose`
+  from `/home/agent/code/new_ai_setup/projects/personal-planner`. Since ops-web it is local only (owner's decision,
+  2026-11-25): compose publishes port 3000 on `127.0.0.1` only, so the site is `http://localhost:3000` on the host.
+  It is not reachable over Tailscale (`100.103.173.60:3000` worked before) and has no public hostname. `APP_URL` in
+  `.env` must be `http://localhost:3000`, or Google login and the Origin check fail.
+- **Storage.** One SQLite file (`better-sqlite3`, WAL) at `/data/planner.db` inside the named volume
+  `personal-planner_planner-data`. Migrations in `src/lib/db/migrations/` run at container start. Per-user settings
+  live in `user_settings.prefs` (JSON).
+- **Sign-in.** Google OAuth (arctic, scopes `openid email profile`) for users listed in `ALLOWED_EMAILS`, then
+  an httpOnly `session` cookie (30-day sliding expiry, capped at 90 days from sign-in). The login redirect is `APP_URL` + `/api/auth/google/callback`.
+  Every state-changing API route checks that `Origin` equals `APP_URL`'s origin, or, with no `Origin` header, that
+  `Sec-Fetch-Site` is `same-origin` (`src/lib/auth/origin.ts`).
+- **Google data access.** Accounts are linked separately (`/api/integrations/google/callback`) with
+  `gmail.readonly`, `calendar.readonly` and `calendar.events`. Tokens are stored encrypted (`TOKEN_ENCRYPTION_KEY`).
+  Those scopes cannot create calendars, so the owner made the "Planner" calendar by hand (`docs/setup-google.md`
+  section 11).
+- **Model use.** The planner's own assistant and plan runs spawn the Claude Code CLI. The ops-web pages and the
+  "Plan my week" scheduler use no model at all.
+
+## Settings ops-web needs
+
+The owner puts these in the planner's `.env` (the compose `env_file`). Agents never read or write that file.
+
+| Variable | Value |
+|---|---|
+| `OPS_HUB_URL` | `https://hub.milovonklis.cc` |
+| `OPS_HUB_ACCESS_CLIENT_ID` | Client id of the Cloudflare Access service token `ops-hub-smoke` |
+| `OPS_HUB_ACCESS_CLIENT_SECRET` | Its client secret |
+
+They are the same names as in `~/.config/ops-hub/access.env`. Without them the ops pages say the hub is not
+configured, and the calendar keeps working.
+
+The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
+`CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
+
+`@ops-hub/client` 0.1.1 is vendored as `vendor/ops-hub-client-0.1.1.tgz`. The release is on a private repo, so CI
+and the Docker build cannot download it. To update it:
+
+```bash
+gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
+npm install ./vendor/ops-hub-client-<version>.tgz
+```
+
+## Pages and routes
+
+All pages need the planner's own sign-in (`src/proxy.ts` gates `/ops/*`). Every route checks the session, and every
+state-changing route checks the Origin. Only the server talks to the hub.
+
+| Page | What it does |
+|---|---|
+| `/ops/tasks` (Hub tasks) | Open and in-progress hub tasks grouped by kind, sorted by due date, with the importance star and the source link. Mark done, change the estimate, add a manual task. |
+| `/ops/jobs` (Jobs) | Create a job (lane, repo, path, title, prompt; the browser makes the idempotency key once per filled-in form). The job list refreshes every 10 s and shows each job's state. Open questions have an answer box. The devices panel registers a device (name, lane, pasted public key) and lists devices with their last heartbeat, marked stale after 5 minutes. |
+| `/ops/schedule` (Work plan) | "Plan my week", "Preview (writes nothing)", and the schedule goals form. |
+| `/calendar` | The existing view. It also shows the Plan my week blocks as items on the Planner calendar, read from the local table `ops_blocks`. It never calls the hub. |
+
+| Route | Hub call |
+|---|---|
+| `GET /api/ops/status` | `GET /health` only. It also returns `configured` and the local count of future blocks, `futureBlocks`. It works without the hub. |
+| `GET, POST /api/ops/tasks`, `PATCH /api/ops/tasks/:id` | `GET /v1/tasks?status=open` and `?status=in_progress`, `POST /v1/tasks/upsert` (source `manual`), `PATCH /v1/tasks/:id` |
+| `GET, POST /api/ops/jobs`, `POST /api/ops/questions/:id/answer` | `GET /v1/jobs`, `POST /v1/jobs`, `POST /v1/questions/:id/answer` |
+| `GET, POST /api/ops/devices` | `GET /v1/devices`, `POST /v1/devices` |
+| `GET, PUT /api/ops/schedule-goals` | none (saved in `user_settings.prefs.ops.schedule`) |
+| `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
+
+No hub route was missing from contract v1.
+
+When the hub is down, the hub pages say "Hub unavailable". The ops API routes answer 503 `{"error":"hub_unavailable"}`
+(or `hub_not_configured` / `hub_unauthorized`), and Plan my week changes nothing. Other hub errors pass through as 400, 404,
+409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
+another origin. It shows as "Hub refused the planner".
+
+## Plan my week
+
+- Input: open and in-progress hub tasks that have a `due_at` and an `estimate_min`, earliest deadline first. After
+  them, one block of up to 90 minutes for each work-lane job in `ready`, `claimed`, `questions` or `running`.
+- Chunks are at most 90 minutes. Each is followed by a 15-minute break, and none is shorter than 15 minutes (30 for a
+  job block). No chunk ends after its task's due time. Minutes that do not fit are listed as "Not placed".
+- Placement: the next 7 days, inside the working hours in the user's time zone (`user_settings.timezone`, DST-safe),
+  never in a protected time, never over busy time, and at most the daily ceiling of scheduled work per local day.
+- Busy time comes from timed events on the calendar's plan layer, which already leaves out declined, cancelled, noise
+  and excluded calendars, plus the planner's own planned sessions. All-day events are not busy.
+- Writes: only to the Planner calendar (the one the planner already writes to; see `docs/setup-google.md` section 11).
+  Each event carries the private properties `opsScheduler=1` and `opsTaskId` or `opsJobId`, and never
+  `plannerSessionId`. A run deletes only events with `opsScheduler=1` that start in the future, then creates the new
+  ones. The planner's own pushed sessions, past or started blocks, and hand-made events are never touched. The
+  planner's orphan sweep only acts on `plannerSessionId` events, so it never deletes scheduler events.
+- A second press while a run is going gets 409. The local rows in `ops_blocks` are kept in step with the Google events,
+  one at a time. If a run fails midway, the error says the plan was partly written, and the next run replaces
+  whatever is there.
+- Print-only mode: "Preview (writes nothing)" (`POST /api/ops/plan {"dryRun":true}`) returns the blocks without
+  touching Google or the database.
+- No model is used anywhere in this path. It does not go through the planner's plan runs or `claude -p`.
+
+## Sign-in: unchanged tonight
+
+The target is Google sign-in through Cloudflare Access for the whole site. Tonight sign-in stays as it is, the planner's
+own Google OAuth, because:
+
+- The owner decided the site is local only (published on `127.0.0.1:3000`, no Tailscale, no public hostname).
+  An Access application needs a hostname on the Cloudflare tunnel, which goes against that decision (Access would
+  still gate it).
+- The planner has one origin, `APP_URL`. Google's login redirect and every Origin check use it. Moving it to a
+  Cloudflare hostname would break sign-in on `localhost`, and Google would refuse the new redirect until the OAuth
+  client lists it.
+
+Owner steps for later, to put the planner behind Access (about 15 minutes; Cloudflare and Google dashboard only):
+
+1. **Tunnel hostname.** Zero Trust → Networks → Tunnels → the host's existing tunnel (the one `cloudflared.service`
+   runs with `--token-file`; check it is listed as remotely managed, so dashboard hostnames apply) → Public
+   hostnames → Add. Subdomain `planner`, domain `milovonklis.cc`, service `HTTP` → `127.0.0.1:3000`. Do not create a
+   new tunnel or edit `/etc/cloudflared`.
+2. **Access application.** Zero Trust → Access → Applications → Add → Self-hosted. Name `planner`, domain
+   `planner.milovonklis.cc`, login method Google only. The Google login method already exists in Zero Trust →
+   Settings → Authentication, because the `ops-hub` apps use it. If it ever goes missing, add it there with its own
+   Google OAuth client whose redirect is `https://little-heart-1c6e.cloudflareaccess.com/cdn-cgi/access/callback`.
+   Policy `planner owner`: Allow, Include → Emails → the same addresses as `ALLOWED_EMAILS`. Keep it separate from
+   the `ops-hub` apps.
+3. **Google OAuth client.** Google Cloud Console → APIs & Services → Credentials → the planner's OAuth client →
+   Authorized redirect URIs. Add `https://planner.milovonklis.cc/api/auth/google/callback`,
+   `https://planner.milovonklis.cc/api/integrations/google/callback` and
+   `https://planner.milovonklis.cc/api/documents/google/callback`. Keep the localhost ones. Then open the Picker API
+   key (`GOOGLE_PICKER_API_KEY`, `docs/setup-google.md`) → Website restrictions → add `https://planner.milovonklis.cc/*`,
+   or Documents picking breaks. If the consent screen is published, add `milovonklis.cc` under Authorized domains.
+4. **Planner settings.** In the planner's `.env`, set `APP_URL=https://planner.milovonklis.cc`. Then recreate the
+   container: `sg docker -c "docker compose up -d --no-build --force-recreate"` from
+   `/home/agent/code/new_ai_setup/projects/personal-planner`. The session cookie becomes `Secure`. Sign-in then works only
+   through the new hostname, not `localhost:3000`. Existing sessions and localhost bookmarks stop working; sign in again.
+5. **Check.** In a private window, `https://planner.milovonklis.cc` should show the Access Google login first, then
+   the planner's own login.
+
+Not built yet: checking the `Cf-Access-Jwt-Assertion` header inside the planner (defence in depth behind Access).

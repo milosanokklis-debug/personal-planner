@@ -1,8 +1,9 @@
 services:
   planner:
     build: .
+    # Local only (owner, 2026-11-25): published on 127.0.0.1, not on 0.0.0.0, Tailscale or a public hostname.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     # APP_URL in .env is http: without TLS in front, the session cookie is not Secure.
     env_file: .env
     # Overrides DATABASE_PATH in .env; the environment block wins over env_file.
