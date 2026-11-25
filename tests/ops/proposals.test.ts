@@ -42,6 +42,8 @@ beforeAll(async () => {
 });
 afterAll(() => db?.close());
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] }); // the proposal date bounds are relative to now
+  vi.setSystemTime(new Date(NOW));
   h.user = { id: U, email: "u1@x.test", name: null, picture: null };
   Object.assign(process.env, HUB, { LOCAL_USER_EMAIL: "u1@x.test" });
   const have = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name));
@@ -92,6 +94,7 @@ beforeEach(async () => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   for (const k of [...Object.keys(HUB), "LOCAL_USER_EMAIL"]) delete process.env[k];
 });
