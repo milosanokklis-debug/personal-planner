@@ -146,7 +146,7 @@ describe("minimal-move replan", () => {
     expect(created[0]).toMatchObject({ kind: "task", ref_id: "A" });
     expect(localDate(created[0].start)).toBe("2026-11-23");
     expect((Date.parse(created[0].end) - Date.parse(created[0].start)) / 60_000).toBe(60);
-    for (const other of rows().filter((x) => x !== created[0])) expect(overlaps(created[0], other.start, other.end)).toBe(false);
+    for (const other of rows().filter((x) => x.external_event_id !== created[0].external_event_id)) expect(overlaps(created[0], other.start, other.end)).toBe(false);
   });
 
   it("AC-4.3 today full: the new block goes later in the week, still with no other change", async () => {
