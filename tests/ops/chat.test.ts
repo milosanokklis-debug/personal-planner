@@ -25,6 +25,7 @@ const ENV = {
 let conciergeUp = true;
 let conciergeStatus = 200;
 let delivered: { headers: Headers; body: Record<string, unknown> }[] = [];
+let paths: string[] = [];
 let hubCalls: URL[] = [];
 
 const req = (method: string, path: string, body?: unknown, origin = ORIGIN) =>
@@ -46,6 +47,7 @@ beforeEach(() => {
   conciergeUp = true;
   conciergeStatus = 200;
   delivered = [];
+  paths = [];
   hubCalls = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
@@ -54,6 +56,7 @@ beforeEach(() => {
       if (!conciergeUp) throw new TypeError("fetch failed");
       const body = JSON.parse(String(init?.body));
       if (conciergeStatus !== 200) return ok({ error: "x" }, conciergeStatus);
+      paths.push(url.pathname);
       delivered.push({ headers: new Headers(init?.headers), body });
       return ok({ reply: `re: ${body.text}` });
     }
@@ -110,6 +113,12 @@ describe("concierge chat", () => {
     await flushChatOutbox(db);
     expect(delivered.map((d) => d.body.text)).toEqual(["first", "second"]);
     expect(listMessages(db, U).map((m) => [m.id, m.state, m.reply])).toEqual([["q-1", "sent", "re: first"], ["q-2", "sent", "re: second"]]);
+  });
+
+  it("a message goes to the concierge's real route, /message (no /v1)", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    await POST(req("POST", "/api/ops/chat", { id: "p-1", text: "hi" }));
+    expect(paths).toEqual(["/message"]);
   });
 
   it("AC-8.3 a new message waits behind older queued ones, so order is kept", async () => {

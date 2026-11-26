@@ -59,8 +59,7 @@ Contract v2 has no concierge route. The route is the one the concierge in ops-pc
 
 - `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
-- `message_id` is the browser's id for the message. A retry sends the same id, so the concierge should answer a
-  repeated id once.
+- `message_id` is the browser's id for the message. A retry sends the same id. The concierge does not dedupe on it yet, so a retry after a lost answer can act twice.
 - Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
