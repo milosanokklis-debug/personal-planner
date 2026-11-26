@@ -3,7 +3,7 @@
  * The route is the one the concierge serves (ops-pc-agents src/concierge/server.ts, docs/web-full.md):
  *   POST <CONCIERGE_URL>/message {conversation_id, message_id, text, source: "web", speech_engine?} -> 200 {reply}
  * with CF-Access-Client-Id / CF-Access-Client-Secret from CONCIERGE_ACCESS_CLIENT_ID / _SECRET when set.
- * message_id is sent so a retry carries the same id; the concierge does not dedupe on it yet. Redirects are never followed, so the token stays there.
+ * A repeated message_id gets the stored reply (the concierge dedupes on it). Redirects are never followed, so the token stays there.
  * Server only; the browser never calls the concierge.
  */
 export type ConciergeMessage = { conversation_id: string; message_id: string; text: string; speech_engine?: string };

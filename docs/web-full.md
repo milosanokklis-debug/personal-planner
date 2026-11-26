@@ -55,11 +55,11 @@ Local tables (migrations `ops-0002` to `ops-0006`): `ops_blocks` (rebuilt to all
 
 ## Concierge message shape
 
-Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `message_id`, `source` and `speech_engine`.
+Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `source` and `speech_engine`; the speech engine is the one set on the PC (`ops-pc speech engine`).
 
 - `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
-- `message_id` is the browser's id for the message. A retry sends the same id. The concierge does not dedupe on it yet, so a retry after a lost answer can act twice.
+- `message_id` is the browser's id for the message. A retry sends the same id, and the concierge returns the stored reply for a repeated id without running again.
 - Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 

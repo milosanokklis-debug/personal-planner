@@ -52,7 +52,7 @@ describe("POST /api/ops/speak", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-    expect(seen).toEqual({ url: "https://concierge.test/v1/speak", body: { text: "Which repo?", speech_engine: "kokoro" } });
+    expect(seen).toEqual({ url: "https://concierge.test/speak", body: { text: "Which repo?", speech_engine: "kokoro" } });
   });
 
   it("AC-3.2 an unconfigured or unreachable concierge gives 503 speech_unavailable", async () => {
