@@ -1,7 +1,8 @@
 services:
   planner:
     build: .
-    # Local only (owner, 2026-11-25): published on 127.0.0.1, not on 0.0.0.0, Tailscale or a public hostname.
+    # Published on 127.0.0.1 only. The public address https://ops.milovonklis.cc reaches it through the cloudflared
+    # ingress rule (docs/web-full.md) and Cloudflare Access; it is not on 0.0.0.0 or Tailscale.
     ports:
       - "127.0.0.1:3000:3000"
     # APP_URL in .env is http: without TLS in front, the session cookie is not Secure.
