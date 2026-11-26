@@ -99,9 +99,9 @@ Built on `@ops-hub/client` 0.4.0. The site uses no model; the browser never call
 | `POST /api/ops/jobs/:id/submit` | `POST /v1/jobs/:id/submit` |
 | `POST /api/ops/jobs/:id/approve` `{note?}`, `/reject` `{note}` | `POST /v1/jobs/:id/approve`, `/reject` |
 | `POST /api/ops/questions/:id/answer` | `POST /v1/questions/:id/answer` (a person's answer clears the question or HELPMEE flag on the hub) |
-| `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/v1/speak` |
+| `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/speak` |
 
-**Speak shape (assumed, like the message route).** `POST <CONCIERGE_URL>/v1/speak` with `{text, speech_engine?}` (the engine saved
+**Speak shape (the concierge serves it).** `POST <CONCIERGE_URL>/speak` with `{text, speech_engine?}` (the engine saved
 on `/ops/settings`) answers 200 with audio (`audio/*`). Any failure gives 503 `speech_unavailable`, and the Read aloud button
 then uses the browser's `speechSynthesis`. pc-agents-more should match this shape or the browser voice is always used.
 
