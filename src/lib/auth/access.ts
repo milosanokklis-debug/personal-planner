@@ -30,7 +30,7 @@ let inflight: Promise<void> | null = null;
 let warnedUnset = false;
 export const resetAccessCache = () => void ((cache = null), (inflight = null), (warnedUnset = false));
 
-export const ACCESS_UNSET_WARNING =
+const ACCESS_UNSET_WARNING =
   "Cloudflare Access is not configured: set ACCESS_TEAM_DOMAIN and ACCESS_AUD (docs/web-full.md). " +
   "Until then the site refuses every request that is not local (localhost, no Cloudflare headers).";
 
