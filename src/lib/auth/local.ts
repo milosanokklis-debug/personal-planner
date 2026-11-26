@@ -3,6 +3,15 @@ const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
 const isLoopback = (hostname: string) => LOOPBACK.includes(hostname.toLowerCase());
 
+/** True when a Host header names this machine (localhost, 127.0.0.1, [::1]), with or without a port. */
+export function isLoopbackHost(host: string | null): boolean {
+  try {
+    return !!host && isLoopback(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** The local account's email, or null. host: the request's Host header; a tunnel or proxy sends its own name. */
 export function localUserEmail(host: string | null): string | null {
   const email = process.env.LOCAL_USER_EMAIL?.trim().toLowerCase();
