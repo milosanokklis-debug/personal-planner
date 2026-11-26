@@ -27,7 +27,7 @@ Every route checks the session. Every state-changing route also checks the Origi
 | `POST /api/ops/inbox/progress` `{task_id, answer: done/partly/not_started, minutes_left?}` | `POST /v1/tasks/:id/progress` |
 | `GET /api/ops/proposals` | `GET /v1/proposals?state=pending` |
 | `POST /api/ops/proposals/:id/decide` `{decision: approve/reject}` | `POST /v1/proposals/:id/decide`; on approve, one event on the Planner calendar (found again by the private property `opsProposalId`, so it is never made twice). 200 `applied: "pending"` when the calendar write failed: the minute loop retries it. |
-| `GET, POST /api/ops/chat` `{id, text}` | `POST <CONCIERGE_URL>/v1/message` (below). 200 when the concierge answered, 202 when queued, 409 when the id belongs to another user. |
+| `GET, POST /api/ops/chat` `{id, text}` | `POST <CONCIERGE_URL>/message` (below). 200 when the concierge answered, 202 when queued, 409 when the id belongs to another user. |
 | `GET /api/ops/quick/:which` (today, next, due) | `GET /v1/quick/:which` |
 | `GET, PUT /api/ops/settings` | `GET /v1/settings`, `PUT /v1/settings` with only the fields the page edits. The speech engine is stored locally. 400 `{error: "invalid", field}` for a bad value. |
 | `GET /api/ops/activity?before=&type=` | `GET /v1/events` (`since` 7 days ago for the first page, `since=before-101` after) and `GET /v1/devices` |
@@ -55,16 +55,18 @@ Local tables (migrations `ops-0002` to `ops-0006`): `ops_blocks` (rebuilt to all
 
 ## Concierge message shape
 
-Contract v2 has no concierge route, so the planner defines it. pc-agents-more builds the concierge to match.
+Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `message_id`, `source` and `speech_engine`.
 
-- `POST <CONCIERGE_URL>/v1/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
+- `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
 - `message_id` is the browser's id for the message. A retry sends the same id, so the concierge should answer a
   repeated id once.
 - Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
-## Sign-in: Cloudflare Access
+## Sign-in: Cloudflare Access (optional)
+
+The default is local only (owner's decision, 2026-11-25, see [ops-web.md](ops-web.md)): `http://localhost:3000`, no tunnel, no Access. Everything below is optional and only for reaching the site from outside.
 
 With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, every request that is not local mode must carry a valid
 `Cf-Access-Jwt-Assertion`, or it gets 403 and no session is made. The JWT must be RS256 and signed by a key from
@@ -93,7 +95,7 @@ Without `CONCIERGE_URL`, the chat page says the concierge is not configured, and
 
 Agents cannot do these: they need the Cloudflare dashboard or secrets.
 
-1. **Access application for the planner** (only if the planner is served through the tunnel). In Zero Trust, go to
+1. **Access application for the planner (optional; skip it to stay local only, the default).** In Zero Trust, go to
    Access, then Applications, then Add an application, then Self-hosted. Set the application domain to
    `planner.<domain>`. Add a policy with action Allow, include Emails, and give the owner's email. Save, then copy the
    **Application Audience (AUD) Tag** from the application's overview.
@@ -106,10 +108,11 @@ Agents cannot do these: they need the Cloudflare dashboard or secrets.
 2. **Concierge token.** pc-agents-more puts the concierge behind Access at `concierge.<domain>`. In Zero Trust, go to
    Access, then Service Auth, then Create Service Token, named `planner-concierge`. Add a policy with action Service
    Auth that includes that token to the concierge application. Put `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID` and
-   `CONCIERGE_ACCESS_CLIENT_SECRET` in `.env`.
+   `CONCIERGE_ACCESS_CLIENT_SECRET` in `.env`. The site calls the hub with the existing `ops-hub-smoke` token
+   (`OPS_HUB_ACCESS_CLIENT_*`, see ops-web.md), and the concierge only with `planner-concierge`.
 3. **Speech engine.** Hub Settings has no speech field, so the planner sends `speech_engine` with each chat message.
    The concierge must read it, or ignore it. Pick the engine on `/ops/settings`.
-4. **Replan push (optional).** The poller is the main path and needs nothing.
+4. **Replan push (optional; needs step 1, the tunnel).** The poller is the main path and needs nothing.
    - For pushes instead of a minute's delay: set `REPLAN_SECRET` on the hub Worker and in the planner's `.env`.
    - Set the hub setting `replan_url` to `https://planner.<domain>/api/ops/replan` (it must be https).
    - Add an Access policy with action Bypass for the path `/api/ops/replan` on the planner application. The route

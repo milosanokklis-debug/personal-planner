@@ -1,7 +1,7 @@
 /**
- * The concierge adapter (the PC's concierge service, reached through the Cloudflare tunnel; built by pc-agents-more).
- * Contract v2 has no concierge route, so this is the planner's assumed shape (docs/web-full.md):
- *   POST <CONCIERGE_URL>/v1/message {conversation_id, message_id, text, source: "web", speech_engine?} -> 200 {reply}
+ * The concierge adapter (the PC's concierge service, reached through the Cloudflare tunnel).
+ * The route is the one the concierge serves (ops-pc-agents src/concierge/server.ts, docs/web-full.md):
+ *   POST <CONCIERGE_URL>/message {conversation_id, message_id, text, source: "web", speech_engine?} -> 200 {reply}
  * with CF-Access-Client-Id / CF-Access-Client-Secret from CONCIERGE_ACCESS_CLIENT_ID / _SECRET when set. A repeat
  * message_id must get the same reply without acting twice. Redirects are never followed, so the token stays there.
  * Server only; the browser never calls the concierge.
@@ -37,7 +37,7 @@ export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeRes
   if (!c) return { ok: false, retry: "always", reason: "not_configured" };
   let res: Response;
   try {
-    res = await fetch(`${c.url}/v1/message`, {
+    res = await fetch(`${c.url}/message`, {
       method: "POST",
       headers: { "content-type": "application/json", ...c.headers },
       body: JSON.stringify({ ...m, source: "web" }),
