@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accessGate, localEmailFor } from "@/lib/auth/access";
+import { appUrl } from "@/lib/auth/google";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops"];
 const MAX_AGE = 30 * 86_400;
@@ -29,7 +30,7 @@ export async function proxy(req: NextRequest) {
     res.cookies.set("session", session.value, {
       httpOnly: true,
       sameSite: "lax",
-      secure: (process.env.APP_URL ?? "").startsWith("https:"),
+      secure: appUrl().protocol === "https:",
       path: "/",
       maxAge: MAX_AGE,
     });
