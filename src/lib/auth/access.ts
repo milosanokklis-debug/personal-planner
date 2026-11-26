@@ -34,6 +34,9 @@ export const ACCESS_UNSET_WARNING =
   "Cloudflare Access is not configured: set ACCESS_TEAM_DOMAIN and ACCESS_AUD (docs/web-full.md). " +
   "Until then the site refuses every request that is not local (localhost, no Cloudflare headers).";
 
+/** Request headers matter when Access is configured, and in production, where the unset case fails closed. */
+export const accessApplies = (): boolean => !!accessConfig() || process.env.NODE_ENV === "production";
+
 /** In production, tell the owner once that Access is missing. */
 export function warnAccessUnset(): void {
   if (warnedUnset) return;
@@ -110,7 +113,7 @@ export async function verifyAccessJwt(token: string | null, c: Config): Promise<
 
 /** Local mode, unless the request came through Cloudflare (cloudflared may rewrite Host to localhost). */
 export function localEmailFor(h: Headers): string | null {
-  if (accessConfig() && CF_HEADERS.some((n) => h.get(n) !== null)) return null;
+  if (CF_HEADERS.some((n) => h.get(n) !== null)) return null;
   return localUserEmail(h.get("host"));
 }
 

@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
-import { accessConfig, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
+import { accessApplies, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
@@ -49,7 +49,7 @@ const ACCESS_SESSION_ID = "access";
 
 export async function getSession(): Promise<Session | null> {
   // Request headers matter only for Access and local mode; without either, sign-in is the cookie alone, as before.
-  const h = accessConfig() || process.env.LOCAL_USER_EMAIL ? await headers() : null;
+  const h = accessApplies() || process.env.LOCAL_USER_EMAIL ? await headers() : null;
   const gate = h ? await accessGate(h) : ({ kind: "off" } as const);
   if (gate.kind === "denied") return null;
   if (gate.kind === "ok") {
@@ -109,6 +109,6 @@ export async function requireUser(): Promise<AuthUser> {
 export async function requireApiUser(): Promise<AuthUser | Response> {
   const u = await getCurrentUser();
   if (u) return u;
-  const refused = accessConfig() ? await accessRefusal(await headers()) : null;
+  const refused = accessApplies() ? await accessRefusal(await headers()) : null;
   return refused ?? Response.json({ error: "unauthorized" }, { status: 401 });
 }
