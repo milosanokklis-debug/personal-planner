@@ -1,7 +1,8 @@
-import { Activity, Bell, Bot, Brain, CalendarDays, CheckSquare, CircleCheck, FileText, Inbox, Landmark, MessageSquare, SlidersHorizontal, Workflow, CalendarClock, ListOrdered, Settings, Target, type LucideIcon } from "lucide-react";
+import { Activity, LayoutDashboard, Bell, Bot, Brain, CalendarDays, CheckSquare, CircleCheck, FileText, Inbox, Landmark, MessageSquare, SlidersHorizontal, Workflow, CalendarClock, ListOrdered, Settings, Target, type LucideIcon } from "lucide-react";
 
 export const NAV_ITEMS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Calendar", href: "/calendar", icon: CalendarDays },
+  { label: "Work mode", href: "/ops/work-mode", icon: LayoutDashboard },
   { label: "Assistant", href: "/questions", icon: Bot },
   { label: "Priorities", href: "/priorities", icon: ListOrdered },
   { label: "To-do", href: "/todo", icon: CheckSquare },
