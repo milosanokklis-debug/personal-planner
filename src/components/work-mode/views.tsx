@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { CircleCheckBig, FolderGit2, Gauge, GitPullRequest } from "lucide-react";
+import { CalendarClock, CircleCheckBig, FolderGit2, Gauge, GitPullRequest, ListTodo } from "lucide-react";
 import { getDb } from "@/lib/db";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import type { Lane } from "@/lib/ops/lane";
@@ -10,6 +10,7 @@ import { TZ } from "@/lib/ops/work-mode-stats";
 import { Card, StatusPill } from "./frame";
 import { ProjectsTable, projectHref } from "./projects-table";
 import { QuestionList } from "./questions";
+import { TaskGroups } from "./task-groups";
 import { BigStat, HubUnavailable, MiniStat, num } from "./stat-cards";
 import {
   CompletionCard, DeadlinesCard, HeatmapCard, OutcomesCard, PrCard, ProgressCard, ProjectProgressCard, QuotaCard, TasksByKindCard,
@@ -116,6 +117,32 @@ export async function WorkContent({ selected }: { selected: string | null }) {
         <ProjectProgressCard projects={v.projects} failed={v.failed.jobs} />
       </WidgetGrid>
       <ProgressCard title="Job activity" activity={v.activity} coveredUntil={v.activityCoveredUntil} failed={v.failed.events} />
+    </div>
+  );
+}
+
+/** The Personal tab: personal-lane hub tasks by kind, with their own charts. */
+export async function PersonalContent() {
+  const v = await load("personal");
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <BigStat icon={<CalendarClock className="size-5 text-wm-amber" aria-hidden="true" />} title="Due in 7 days" value={num(v.stats.dueIn7)}>
+          Open personal tasks due by <b className="font-medium text-wm-text">next week</b>
+        </BigStat>
+        <BigStat icon={<CircleCheckBig className="size-5 text-wm-green" aria-hidden="true" />} title="Done this week" value={num(v.stats.doneThisWeek)}>
+          Personal tasks completed in the <b className="font-medium text-wm-text">last 7 days</b>
+        </BigStat>
+      </div>
+      <Card title="Personal tasks" icon={<ListTodo className="size-4 text-wm-muted" aria-hidden="true" />} actions={v.tasks ? <span className="text-2xs text-wm-subtle">{v.tasks.length} open</span> : null}>
+        {v.tasks ? <TaskGroups tasks={v.tasks} now={v.now} /> : <HubUnavailable reason={v.failed.tasks} />}
+      </Card>
+      <WidgetGrid>
+        <DeadlinesCard deadlines={v.deadlines} now={v.now} failed={v.failed.tasks} />
+        <TasksByKindCard byKind={v.byKind} failed={v.failed.tasks} />
+        <CompletionCard completion={v.completion} failed={v.failed.events} />
+        <TasksByStatusCard byStatus={v.byStatus} failed={v.failed.tasks} />
+      </WidgetGrid>
     </div>
   );
 }

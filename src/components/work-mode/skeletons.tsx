@@ -53,3 +53,15 @@ export function WorkSkeleton() {
     </div>
   );
 }
+
+export function PersonalSkeleton() {
+  return (
+    <div className="flex flex-col gap-5" role="status" aria-label="Loading personal tasks">
+      <StatCardsSkeleton />
+      <ChartCardSkeleton height={260} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => <ChartCardSkeleton key={i} height={160} />)}
+      </div>
+    </div>
+  );
+}
