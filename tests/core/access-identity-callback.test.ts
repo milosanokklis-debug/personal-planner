@@ -160,4 +160,26 @@ describe("Google sign-in under Cloudflare Access", () => {
     expect(loc(off)).toBe(`${ORIGIN}/calendar`);
     expect(count("auth_sessions")).toBe(1);
   });
+
+  it("AC-2.6 a known Google account that is not yet anyone's Access user, signing in with the Access email, takes that email", async () => {
+    seedUser("u-old", "g-old", "stale@gmail.com");
+    const r = await signIn("student@school.edu", { sub: "g-old", email: "student@school.edu" });
+    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect((db.prepare("SELECT email FROM users WHERE id='u-old'").get() as { email: string }).email).toBe("student@school.edu");
+    const { getCurrentUser } = await import("@/lib/auth/session");
+    expect((await getCurrentUser())?.id).toBe("u-old");
+  });
+
+  it("AC-2.6 an Access JWT for an email not in ALLOWED_EMAILS is 403; with Access off a known user's email still follows Google", async () => {
+    const denied = await signIn("nobody@x.com", { sub: "g-n", email: "nobody@x.com" });
+    expect(denied.status).toBe(403);
+    expect(count("auth_sessions")).toBe(0);
+    vi.stubEnv("ACCESS_TEAM_DOMAIN", "");
+    vi.stubEnv("ACCESS_AUD", "");
+    seedUser("u-off", "g-off2", "stale@gmail.com");
+    const off = await signIn("student@school.edu", { sub: "g-off2", email: "owner@gmail.com" });
+    expect(loc(off)).toBe(`${ORIGIN}/calendar`);
+    expect((db.prepare("SELECT email FROM users WHERE id='u-off'").get() as { email: string }).email).toBe("owner@gmail.com");
+  });
 });
+
