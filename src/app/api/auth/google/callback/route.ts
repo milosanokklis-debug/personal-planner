@@ -74,15 +74,17 @@ export async function GET(req: NextRequest) {
     }
     const nm = typeof name === "string" ? name : null;
     const pic = typeof picture === "string" ? picture : null;
+    // Under Access a known user keeps its email: it is how getSession finds the user, not the Google email.
+    const keepEmail = accessEmail ? 1 : 0;
     userId = db.transaction(() => {
       const u = db
         .prepare(
           `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
-           ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
-           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           ON CONFLICT(google_sub) DO UPDATE SET email=CASE WHEN ? THEN users.email ELSE excluded.email END,
+           name=excluded.name,picture=excluded.picture,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
            RETURNING id`,
         )
-        .get(randomUUID(), sub, email, nm, pic) as { id: string };
+        .get(randomUUID(), sub, email, nm, pic, keepEmail) as { id: string };
       db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
       return u.id;
     })();
