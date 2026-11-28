@@ -188,6 +188,8 @@ describe("opsStats", () => {
     const negative = job({ pr_url: "https://gh/pr/x", last_activity_at: "2026-11-19T00:00:00Z", progress: [prog({ at: "2026-11-20T10:00:00Z", text: "builder started" })] });
     expect(opsStats([fallback, noProgress, negative], NOW).buildTime).toEqual({ medianMs: 35 * 60_000, n: 1 });
     expect(opsStats([noProgress, job({})], NOW).buildTime).toEqual({ medianMs: null, n: 0 });
+    const onlyPr = job({ progress: [prog({ at: "2026-11-20T10:00:00Z", text: "PR opened", pr_url: "https://gh/pr/o" })] });
+    expect(opsStats([onlyPr], NOW).buildTime).toEqual({ medianMs: null, n: 0 });
   });
 
   it("pass rate is done over closed jobs with a PR; failed and dead count as not passed", () => {

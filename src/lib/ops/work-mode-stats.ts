@@ -284,13 +284,14 @@ export type OpsStats = {
 const hasActive = (j: Job, kind: string) => activeFlags(j).some((f) => f.kind === kind);
 
 /**
- * When the build started (approx.): the first progress entry whose text starts with "builder", else the first one that
- * is not a qualifier entry. Null when the job has neither.
+ * When the build started (approx.): the first progress entry whose text starts with "builder" (the listener posts
+ * "builder started on ..."), else the first one that is not a qualifier entry or the PR. Null when the job has neither.
  */
 export function buildStartAt(j: Job): string | null {
   const sorted = [...(j.progress ?? [])].sort((a, b) => ms(a.at) - ms(b.at));
   const is = (p: (typeof sorted)[number], word: string) => p.text.trimStart().toLowerCase().startsWith(word);
-  return (sorted.find((p) => is(p, "builder")) ?? sorted.find((p) => !is(p, "qualifier")))?.at ?? null;
+  // The fallback skips the PR entry itself, which would count as a zero build.
+  return (sorted.find((p) => is(p, "builder")) ?? sorted.find((p) => !is(p, "qualifier") && !p.pr_url))?.at ?? null;
 }
 
 const median = (xs: number[]) => {

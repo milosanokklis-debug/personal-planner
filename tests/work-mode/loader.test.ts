@@ -76,6 +76,15 @@ describe("GET /api/ops/work-mode", () => {
     expect(v.questions).toEqual([expect.objectContaining({ id: "q1", repo: "o/a", text: "Which?" })]);
     expect(v.usage.current).toEqual([expect.objectContaining({ lane: "work", state: "near_limit" })]);
     expect(v.activity).toHaveLength(84);
+    expect(v.ops).toMatchObject({ byState: [{ key: "building", count: 1 }, { key: "done", count: 1 }], passRate: { passed: 1, total: 1 }, devops: 0, helpmee: 0 });
+  });
+
+  it("the job statistics are null when the jobs call fails", async () => {
+    status = { jobs: 503 };
+    const { GET } = await import("@/app/api/ops/work-mode/route");
+    const v = await (await GET(get())).json();
+    expect(v.ops).toBeNull();
+    expect(v.failed.jobs).toBeDefined();
   });
 
   it("a failing hub call gives a null block and the reason, still 200", async () => {

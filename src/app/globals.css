@@ -131,6 +131,8 @@
   --radius-xl: 20px;
   --radius-2xl: 22px;
   --radius-pill: 999px;
+  /* Square tiles on the ops pages only (Jobs and devices, Work mode). */
+  --radius-tile: 2px;
 
   --blur-stat: 3px;
 }
