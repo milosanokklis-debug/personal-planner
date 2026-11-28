@@ -19,7 +19,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <>
       <PageHeader title="Job" />
-      <PageBody>{r.ok ? <JobLive key={version} initial={job!} /> : <HubNotice reason={r.reason} />}</PageBody>
+      <PageBody>
+        <div className="ops-dark rounded-tile border border-wm-border p-4 md:p-6">
+          {r.ok ? <JobLive key={version} initial={job!} /> : <HubNotice reason={r.reason} className="rounded-tile" />}
+        </div>
+      </PageBody>
     </>
   );
 }

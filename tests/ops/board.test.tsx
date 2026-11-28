@@ -64,6 +64,38 @@ describe("JobsPanel board", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stalled" }));
     expect(titles()).toEqual(["Job c"]);
   });
+
+  it("shows the job statistics for the lane; the board filter does not change them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ jobs: [] })));
+    const { JobsPanel } = await import("@/components/ops/jobs-panel");
+    render(
+      <JobsPanel
+        lane="personal"
+        now={Date.parse("2026-11-27T17:00:00Z")}
+        initial={[
+          job("d1", { flags: [flag("devops")] }),
+          job("d2", { state: "review", flags: [flag("devops"), flag("helpmee")] }),
+          job("x", { state: "done", pr_url: "https://github.com/o/r/pull/1", last_activity_at: "2026-11-26T15:00:00Z" }),
+          job("y", { state: "failed", pr_url: "https://github.com/o/r/pull/2", last_activity_at: "2026-11-26T15:00:00Z" }),
+          job("c", { flags: [flag("devops", { cleared_at: "2026-11-25T03:00:00.000Z" })] }),
+          job("w", { lane: "work", flags: [flag("devops")] }),
+        ]}
+      />,
+    );
+    const strip = screen.getByRole("region", { name: "Job statistics" });
+    const tile = (label: string) => within(strip).getByText(label, { selector: "dt" }).parentElement!;
+    const check = () => {
+      expect(within(tile("Devops")).getByText("2")).toBeTruthy();
+      expect(within(tile("HELPMEE")).getByText("1")).toBeTruthy();
+      expect(within(tile("PR pass rate")).getByText("50%")).toBeTruthy();
+      expect(within(tile("Last 7 days")).getByText("1 done · 1 failed · 2 PRs")).toBeTruthy();
+      const states = within(tile("Jobs per state")).getAllByRole("listitem").map((li) => li.textContent);
+      expect(states).toEqual(["building2", "review1", "done1", "failed1"]);
+    };
+    check();
+    fireEvent.click(screen.getByRole("button", { name: "Stalled" }));
+    check();
+  });
 });
 
 describe("inbox HELPMEE", () => {

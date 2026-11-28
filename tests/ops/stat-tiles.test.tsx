@@ -51,3 +51,10 @@ describe("StatStrip", () => {
     expect(days[4].textContent).toContain("PRs 3");
   });
 });
+
+describe("cn", () => {
+  it("lets rounded-tile override a shared radius class", async () => {
+    const { cn } = await import("@/lib/utils");
+    expect(cn("rounded-xl border", "rounded-tile")).toBe("border rounded-tile");
+  });
+});

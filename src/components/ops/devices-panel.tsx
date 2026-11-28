@@ -9,7 +9,7 @@ import type { DeviceView } from "@/lib/ops/devices";
 import { LANES, formatDue } from "@/lib/ops/labels";
 import { usePoll } from "./use-poll";
 
-const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
+const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
 function Register({ onDone }: { onDone: () => void }) {
   const [name, setName] = React.useState("");
@@ -20,7 +20,7 @@ function Register({ onDone }: { onDone: () => void }) {
   return (
     <form
       aria-label="Register a device"
-      className="grid gap-3 rounded-xl border border-border bg-surface p-4 md:grid-cols-[1fr_auto_2fr_auto] md:items-end"
+      className="grid gap-3 rounded-tile border border-border bg-surface p-4 md:grid-cols-[1fr_auto_2fr_auto] md:items-end"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -72,18 +72,20 @@ export function DevicesPanel({ initial }: { initial: DeviceView[] }) {
       <Register onDone={() => void reload()} />
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       {devices.length === 0 ? <p className="text-muted">No devices registered.</p> : (
-        <ul className="rounded-xl border border-border bg-surface px-4">
+        <ul className="grid grid-cols-1 gap-px rounded-tile border border-border bg-border sm:grid-cols-2 xl:grid-cols-3">
           {devices.map((d) => (
-            <li key={d.id} className="flex flex-wrap items-center gap-2 border-b border-border py-3 last:border-b-0">
-              <span className="font-medium">{d.name}</span>
-              <span className={d.stale ? "rounded-pill bg-danger/20 px-2 text-xs" : "rounded-pill bg-success/20 px-2 text-xs"}>
-                {d.stale ? "stale" : "fresh"}
-              </span>
+            <li key={d.id} className="flex min-w-0 flex-col gap-1.5 bg-surface p-4">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 truncate font-medium">{d.name}</span>
+                <span className={`ml-auto rounded-tile border px-1.5 font-mono text-2xs uppercase tracking-wide ${d.stale ? "border-danger/50 bg-danger/10 text-danger" : "border-success/50 bg-success/10 text-success"}`}>
+                  {d.stale ? "stale" : "fresh"}
+                </span>
+              </div>
               <span className="text-sm text-muted">
                 {d.lane} · last heartbeat {d.last_heartbeat ? formatDue(d.last_heartbeat.at) : "never"}
                 {d.last_heartbeat?.disk_free_gb != null ? ` · ${d.last_heartbeat.disk_free_gb} GB free` : ""}
               </span>
-              <code className="ml-auto text-xs text-subtle">{d.id}</code>
+              <code className="truncate text-xs text-subtle">{d.id}</code>
             </li>
           ))}
         </ul>

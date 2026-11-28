@@ -162,3 +162,23 @@
     }
   }
 }
+
+/*
+ * The ops pages (Jobs and devices, a job's page): the Work mode surfaces and square controls, scoped to this container.
+ * The app-wide tokens are only re-pointed inside it, so every other page keeps its look. Unlayered, so it wins over
+ * the shared button/input radius utilities without touching their variants.
+ */
+.ops-dark {
+  --surface: var(--wm-card);
+  --surface-2: var(--wm-card-2);
+  --border: var(--wm-border);
+  --border-strong: var(--wm-border-strong);
+  --text: var(--wm-text);
+  --text-muted: var(--wm-muted);
+  --text-subtle: var(--wm-subtle);
+  background-color: var(--wm-panel);
+  color: var(--wm-text);
+}
+.ops-dark :where(button, input, select, textarea, summary) {
+  border-radius: var(--radius-tile);
+}

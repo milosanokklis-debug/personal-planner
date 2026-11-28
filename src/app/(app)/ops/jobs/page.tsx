@@ -11,6 +11,9 @@ import { parseLane } from "@/lib/ops/lane";
 
 export const dynamic = "force-dynamic";
 
+/** The request time, read once per server render (the stats strip buckets days from it). */
+const requestTime = () => Date.now();
+
 export default async function Page({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   await requireUser();
   const lane = parseLane((await searchParams)?.lane);
@@ -20,8 +23,10 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
       <PageHeader title="Jobs and devices" />
       <PageBody className="flex flex-col gap-8">
         <LaneFilter lane={lane} hrefs={laneHrefs("/ops/jobs")} />
-        {jobs.ok ? <JobsPanel initial={jobs.value} lane={lane} /> : <HubNotice reason={jobs.reason} />}
-        {devices.ok ? <DevicesPanel initial={devices.value} /> : null}
+        <div className="ops-dark flex flex-col gap-8 rounded-tile border border-wm-border p-4 md:p-6">
+          {jobs.ok ? <JobsPanel initial={jobs.value} lane={lane} now={requestTime()} /> : <HubNotice reason={jobs.reason} className="rounded-tile" />}
+          {devices.ok ? <DevicesPanel initial={devices.value} /> : null}
+        </div>
       </PageBody>
     </>
   );
