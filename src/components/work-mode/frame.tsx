@@ -42,17 +42,17 @@ export type Tone = keyof typeof TONE;
 
 export function StatusPill({ tone = "green", children }: { tone?: Tone; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 text-2xs font-medium ${TONE[tone]}`}>
+    <span className={`inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-tile border px-1.5 text-2xs font-medium ${TONE[tone]}`}>
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {children}
     </span>
   );
 }
 
-/** A dark rounded card with a title bar, like the reference's Progress and Attribution panels. */
+/** A dark square card with a title bar, like the reference's Progress and Attribution panels. */
 export function Card({ title, icon, actions, children, className = "", id }: { title: string; icon?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} aria-label={title} className={`flex min-w-0 flex-col rounded-xl border border-wm-border bg-wm-card ${className}`}>
+    <section id={id} aria-label={title} className={`flex min-w-0 flex-col rounded-tile border border-wm-border bg-wm-card ${className}`}>
       <div className="flex min-h-12 flex-wrap items-center gap-2 px-4 pt-3">
         {icon}
         <h2 className="text-lg font-medium text-wm-text">{title}</h2>
@@ -65,5 +65,5 @@ export function Card({ title, icon, actions, children, className = "", id }: { t
 
 /** A grey placeholder block for the skeletons; the caller gives it the final size. */
 export function Bone({ className = "" }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-md bg-wm-card-2 motion-reduce:animate-none ${className}`} />;
+  return <div aria-hidden="true" className={`animate-pulse rounded-tile bg-wm-card-2 motion-reduce:animate-none ${className}`} />;
 }

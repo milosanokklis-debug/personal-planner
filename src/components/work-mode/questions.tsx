@@ -13,7 +13,7 @@ export function QuestionList({ questions, showRepo = true, empty = "No questions
   return (
     <ul className="flex flex-col gap-3" aria-label="Pending questions">
       {shown.map((q) => (
-        <li key={q.id} className="rounded-lg border border-wm-border bg-wm-card-2/60 p-3 motion-safe:animate-in motion-safe:fade-in-0">
+        <li key={q.id} className="rounded-tile border border-wm-border bg-wm-card-2/60 p-3 motion-safe:animate-in motion-safe:fade-in-0">
           <p className="flex items-center gap-1.5 text-2xs text-wm-subtle">
             <MessageCircleQuestion className="size-3.5 text-wm-amber" aria-hidden="true" />
             {showRepo ? `${q.repo} · ` : ""}{q.job_title}

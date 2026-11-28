@@ -20,7 +20,7 @@ const STATUS_LABEL = { open: "Open", in_progress: "In progress", done: "Done", d
 function Toggle({ on, color, label, onClick }: { on: boolean; color: string; label: string; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className="inline-flex h-8 items-center gap-2 rounded-md border border-wm-border bg-wm-card-2/60 px-2.5 text-sm text-wm-text transition-colors hover:border-wm-border-strong focus-visible:outline-2 focus-visible:outline-wm-blue">
+      className="inline-flex h-8 items-center gap-2 rounded-tile border border-wm-border bg-wm-card-2/60 px-2.5 text-sm text-wm-text transition-colors hover:border-wm-border-strong focus-visible:outline-2 focus-visible:outline-wm-blue">
       <span aria-hidden="true" className="size-3.5 rounded-[4px] border" style={{ background: on ? color : "transparent", borderColor: on ? color : "var(--wm-border-strong)" }} />
       {label}
     </button>
@@ -32,7 +32,7 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
     <label className="relative inline-flex">
       <span className="sr-only">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as T)}
-        className="h-8 appearance-none rounded-md border border-wm-border bg-wm-card-2/60 pl-2.5 pr-7 text-sm text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+        className="h-8 appearance-none rounded-tile border border-wm-border bg-wm-card-2/60 pl-2.5 pr-7 text-sm text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
       <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-2xs text-wm-muted">▾</span>

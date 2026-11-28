@@ -4,7 +4,7 @@ process.env.APP_URL = "https://planner.example.com";
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Job, Task } from "@ops-hub/client";
+import type { Flag, FlagKind, Job, Task } from "@ops-hub/client";
 
 const h = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -29,10 +29,13 @@ const task = (over: Partial<Task>): Task => ({
   id: "t", source: "manual", source_id: "s", lane: "work", kind: "personal", title: "T", url: null, due_at: null,
   estimate_min: null, status: "open", important: false, meta: {}, ...over,
 });
+const flag = (kind: FlagKind, over: Partial<Flag> = {}): Flag => ({ id: `f-${kind}`, job_id: "j", kind, reason: "r", set_by: "w", set_at: "2026-11-27T00:00:00Z", cleared_at: null, cleared_by: null, ...over });
 const JOBS = [
   job({ id: "j1", repo: "acme/api", title: "Fix login", pr_url: "https://github.com/acme/api/pull/4", last_activity_at: "2026-11-27T12:00:00Z",
     questions: [{ id: "q1", job_id: "j1", text: "Keep the old route?", answer: null, asked_at: "2026-11-27T00:00:00Z", answered_at: null, audience: "owner" }] }),
   job({ id: "j2", repo: "acme/web", title: "New header", state: "done", last_activity_at: "2026-11-26T12:00:00Z" }),
+  job({ id: "j3", repo: "acme/web", title: "Broken CI", state: "failed", pr_url: "https://github.com/acme/ops/pull/9", flags: [flag("devops"), flag("helpmee")] }),
+  job({ id: "j4", repo: "acme/web", title: "Deploy", state: "review", flags: [flag("devops"), flag("helpmee", { cleared_at: "2026-11-27T01:00:00Z" })] }),
 ];
 let answered: string[] = [];
 
@@ -73,8 +76,22 @@ describe("Work tab", () => {
     expect(within(table).getByText("acme/api")).toBeTruthy();
     expect(within(table).getByText("acme/web")).toBeTruthy();
     expect(screen.queryByText("Dentist appointment")).toBeNull();
-    const pr = within(table).getByRole("link", { name: /pull requests/ });
+    const pr = within(within(table).getByText("acme/api").closest("tr")!).getByRole("link", { name: /pull requests/ });
     expect(pr.getAttribute("href")).toBe("https://github.com/acme/api/pull/4");
+  });
+
+  it("shows the job statistics: per state, pass rate, devops and HELPMEE counts, and the last 7 days", async () => {
+    const { WorkContent } = await import("@/components/work-mode/views");
+    render(await WorkContent({ selected: null }));
+    const strip = screen.getByRole("region", { name: "Job statistics" });
+    const tile = (label: string) => within(strip).getByText(label, { selector: "dt" }).parentElement!;
+    expect(within(tile("Jobs per state")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["building1", "review1", "done1", "failed1"]);
+    expect(within(tile("PR pass rate")).getByText("0%")).toBeTruthy();
+    expect(within(tile("PR pass rate")).getByText(/0 of 1 closed PRs/)).toBeTruthy();
+    expect(within(tile("Devops")).getByText("2")).toBeTruthy();
+    expect(within(tile("HELPMEE")).getByText("1")).toBeTruthy();
+    const days = within(screen.getByRole("list", { name: "Per day, last 7 days" })).getAllByRole("listitem");
+    expect(days).toHaveLength(7);
   });
 
   it("Enter or a click on a project row opens its thread", async () => {

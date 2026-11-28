@@ -8,7 +8,7 @@ import dynamic from "next/dynamic";
  */
 const box = (h: number) =>
   function ChartLoading() {
-    return <div aria-hidden="true" style={{ height: h }} className="rounded-lg bg-wm-card-2/50 motion-safe:animate-pulse" />;
+    return <div aria-hidden="true" style={{ height: h }} className="rounded-tile bg-wm-card-2/50 motion-safe:animate-pulse" />;
   };
 
 export const DotMatrix = dynamic(() => import("./charts").then((m) => m.DotMatrix), { loading: box(200) });
