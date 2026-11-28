@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Mic } from "lucide-react";
+import { AttachButton, AttachmentChips, AttachmentDropZone, AttachmentLinks, useAttachments } from "@/components/attachments/attachment-picker";
 import { Button } from "@/components/ui/button";
 import { stateLabel, type ChatMessage } from "@/lib/ops/chat-shape";
 import { usePoll } from "./use-poll";
@@ -60,21 +61,24 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
   const dictation = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)), setError);
   // One client id per message: a retry after a lost answer reuses it, so the server stores and sends it once.
   const pendingId = React.useRef<string | null>(null);
+  const files = useAttachments({ scope: "concierge", onChange: () => { pendingId.current = null; } });
+  const canSend = !busy && !files.busy && (!!text.trim() || files.ids.length > 0);
 
   const send = async () => {
     const body = text.trim();
-    if (!body) return;
+    if (!canSend) return;
     setBusy(true);
     setError(null);
     try {
       pendingId.current ??= crypto.randomUUID();
-      const res = await fetch("/api/ops/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: pendingId.current, text: body }) });
+      const res = await fetch("/api/ops/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: pendingId.current, text: body, ...(files.ids.length ? { attachments: files.ids } : {}) }) });
       if (!res.ok && res.status !== 202) {
         setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Send failed (${res.status})`);
         return;
       }
       pendingId.current = null;
       setText("");
+      files.clear();
       await reload();
     } catch {
       setError("The planner did not answer; your text is still in the box.");
@@ -110,27 +114,32 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
           const label = stateLabel(m);
           return (
           <li key={m.id} className="flex flex-col gap-1">
-            <p className="self-end rounded-xl bg-accent/10 px-3 py-2">{m.text}</p>
+            {m.text ? <p className="self-end rounded-xl bg-accent/10 px-3 py-2">{m.text}</p> : null}
+            <AttachmentLinks items={m.attachments} className="self-end" />
             {label ? <p className="self-end text-xs text-muted">{label}</p> : null}
             {m.reply ? <p className="self-start whitespace-pre-line rounded-xl border border-border bg-surface px-3 py-2">{m.reply}</p> : null}
           </li>
           );
         })}
       </ol>
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <label htmlFor="chat-text" className="sr-only">Message to the concierge</label>
-        <textarea id="chat-text" rows={3} maxLength={4000} value={text} onChange={(e) => { setText(e.target.value); pendingId.current = null; }}
-          className="rounded-md border border-border bg-background px-3 py-2" placeholder="Type or dictate a message" />
-        <div className="flex items-center gap-2">
-          <Button type="submit" disabled={busy || !text.trim()}>Send</Button>
-          {dictation.supported ? (
-            <Button type="button" variant="outline" aria-pressed={dictation.on} onClick={dictation.toggle}>
-              <Mic aria-hidden /> {dictation.on ? "Stop dictation" : "Dictate"}
-            </Button>
-          ) : null}
-          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-        </div>
-      </form>
+      <AttachmentDropZone attachments={files}>
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <label htmlFor="chat-text" className="sr-only">Message to the concierge</label>
+          <textarea id="chat-text" rows={3} maxLength={4000} value={text} onChange={(e) => { setText(e.target.value); pendingId.current = null; }}
+            className="rounded-md border border-border bg-background px-3 py-2" placeholder="Type or dictate a message, or drop files here" />
+          <AttachmentChips attachments={files} />
+          <div className="flex items-center gap-2">
+            <Button type="submit" disabled={!canSend}>{files.busy ? "Uploading…" : "Send"}</Button>
+            <AttachButton attachments={files} disabled={busy} />
+            {dictation.supported ? (
+              <Button type="button" variant="outline" aria-pressed={dictation.on} onClick={dictation.toggle}>
+                <Mic aria-hidden /> {dictation.on ? "Stop dictation" : "Dictate"}
+              </Button>
+            ) : null}
+            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+          </div>
+        </form>
+      </AttachmentDropZone>
     </section>
   );
 }
