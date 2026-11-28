@@ -3,19 +3,31 @@ import type { Db } from "@/lib/db";
 import { validateAttachmentIds } from "@/lib/attachments/shared";
 import { attachmentNote, withNote } from "@/lib/attachments/store";
 import { sendToConcierge } from "./concierge";
-import { opsOwnerId } from "./owner";
+import { getState, opsOwnerId, setState } from "./owner";
 import { speechEngineOf } from "./settings";
 
 /**
  * Chat with the concierge through a local outbox: a message is stored first, then delivered; while the concierge is
  * unreachable it stays queued, and the outbox (on each new message and once a minute) delivers queued messages one at a
  * time, oldest first, stopping at the first that still cannot go. So a message dictated while the PC is off arrives,
- * in order, when it is back. One conversation per owner ("owner"), shared with the phone through the concierge.
+ * in order, when it is back. One current conversation per owner ("owner" until Clear chat starts a new one); older rows are archived, not deleted.
  */
 import type { ChatMessage } from "./chat-shape";
 
 
 export const CONVERSATION_ID = "owner";
+/** The user's current conversation id: "owner" until the first Clear chat, then the id that Clear chat made. */
+export function currentConversation(db: Db, userId: string): string {
+  return getState(db, userId, "chat_conversation") ?? CONVERSATION_ID;
+}
+
+/** Clear chat: later messages use a new conversation id, so the concierge starts with no old context. Old rows are kept. */
+export function clearConversation(db: Db, userId: string): string {
+  const id = `owner-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+  setState(db, userId, "chat_conversation", id);
+  return id;
+}
+
 export const MAX_TEXT = 4000;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** A refused token or garbled reply is retried this many times (about an hour of minute loops), then failed. */
@@ -33,7 +45,7 @@ export function validateChat(b: Record<string, unknown>): { ok: true; id: string
 
 const COLS = "id, text, state, reply, created_at, sent_at, last_error";
 export function listMessages(db: Db, userId: string, limit = 100): ChatMessage[] {
-  return (db.prepare(`SELECT ${COLS} FROM ops_chat_messages WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(userId, limit) as ChatMessage[]).reverse();
+  return (db.prepare(`SELECT ${COLS} FROM ops_chat_messages WHERE user_id=? AND conversation_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(userId, currentConversation(db, userId), limit) as ChatMessage[]).reverse();
 }
 const getMessage = (db: Db, userId: string, id: string) =>
   db.prepare(`SELECT ${COLS} FROM ops_chat_messages WHERE user_id=? AND id=?`).get(userId, id) as ChatMessage | undefined;
@@ -52,10 +64,10 @@ export function flushUser(db: Db, userId: string): Promise<void> {
 async function deliverQueued(db: Db, userId: string): Promise<void> {
   const speechEngine = speechEngineOf(db, userId);
   const queued = db
-    .prepare("SELECT id, text, attempts, last_error FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
-    .all(userId) as { id: string; text: string; attempts: number; last_error: string | null }[];
+    .prepare("SELECT id, conversation_id, text, attempts, last_error FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
+    .all(userId) as { id: string; conversation_id: string; text: string; attempts: number; last_error: string | null }[];
   for (const q of queued) {
-    const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: withNote(q.text, attachmentNote(db, userId, q.id, { scope: "concierge", project: null })), ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const r = await sendToConcierge({ conversation_id: q.conversation_id, message_id: q.id, text: withNote(q.text, attachmentNote(db, userId, q.id, { scope: "concierge", project: null })), ...(speechEngine ? { speech_engine: speechEngine } : {}) });
     const now = new Date().toISOString();
     if (r.ok) {
       db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
@@ -79,7 +91,7 @@ export async function postMessage(db: Db, userId: string, id: string, text: stri
   if (!existing) {
     const taken = db.prepare("SELECT 1 FROM ops_chat_messages WHERE id=?").get(id);
     if (taken) throw new Error("id_taken");
-    db.prepare("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text,created_at) VALUES(?,?,?,?,?)").run(id, userId, CONVERSATION_ID, text, new Date().toISOString());
+    db.prepare("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text,created_at) VALUES(?,?,?,?,?)").run(id, userId, currentConversation(db, userId), text, new Date().toISOString());
   }
   if (!existing || existing.state === "queued") await flushUser(db, userId);
   return getMessage(db, userId, id)!;

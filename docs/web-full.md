@@ -57,7 +57,9 @@ Local tables (migrations `ops-0002` to `ops-0006`): `ops_blocks` (rebuilt to all
 
 Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `source` and `speech_engine`; the speech engine is the one set on the PC (`ops-pc speech engine`).
 
-- `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
+- `POST <CONCIERGE_URL>/message`, JSON `{conversation_id, message_id, text, source: "web", speech_engine?}`.
+- `conversation_id` is the user's current conversation: `"owner"` until they press Clear chat, then a new `owner-<time>-<random>` id kept in `ops_state` (`chat_conversation`). `POST /api/ops/chat/clear` makes the new id, so the concierge on the PC starts with no old context. Old rows are archived (kept, filtered out of the panel and GET), never deleted; queued rows still deliver under the id they were stored with. Hub jobs and questions are untouched. A job waiting for "yes" must be asked for again.
+- The panel shows the newest 6 messages behind a "Show earlier (n)" toggle (state in `sessionStorage`), and clamps messages over about 12 lines with "Show more".
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
 - `message_id` is the browser's id for the message. A retry sends the same id, and the concierge returns the stored reply for a repeated id without running again.
 - Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
