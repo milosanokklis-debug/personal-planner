@@ -46,7 +46,7 @@ export function EngineSwitch({ lane }: { lane: Lane }) {
             }}
             className={cn(
               "rounded-tile px-3 py-1 text-sm text-wm-muted transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-wm-blue",
-              on && "bg-wm-blue text-white",
+              on && "bg-wm-blue text-wm-frame",
             )}
           >
             {l.label}

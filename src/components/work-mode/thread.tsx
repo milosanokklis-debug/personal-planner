@@ -129,7 +129,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
           </li>
         ) : messages.map((m) => (
           <li key={m.id} className="flex flex-col gap-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1">
-            {m.text ? <p className={cn("max-w-[85%] self-end whitespace-pre-line rounded-tile bg-wm-blue px-3 py-2 text-md text-white", m.state === "sending" && "opacity-70")}>{m.text}</p> : null}
+            {m.text ? <p className={cn("max-w-[85%] self-end whitespace-pre-line rounded-tile bg-wm-blue px-3 py-2 text-md text-wm-frame", m.state === "sending" && "opacity-70")}>{m.text}</p> : null}
             <AttachmentLinks items={m.attachments} tone="wm" className="max-w-[85%] self-end" />
             {STATE_TEXT[m.state] ? (
               <p className="flex items-center gap-1.5 self-end text-2xs text-wm-subtle">
@@ -197,7 +197,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
             type="submit"
             disabled={!ready || files.busy || (!text.trim() && !files.ids.length)}
             aria-label="Send"
-            className="ml-auto grid size-8 place-items-center rounded-full bg-wm-blue text-white transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40"
+            className="ml-auto grid size-8 place-items-center rounded-full bg-wm-blue text-wm-frame transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40"
           >
             <ArrowUp className="size-4" aria-hidden="true" />
           </button>

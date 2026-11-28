@@ -13,7 +13,7 @@ export function PanelSlot({ children }: { children: React.ReactNode }) {
     <>
       <aside aria-label="Agent" className="hidden w-[360px] shrink-0 flex-col border-l border-wm-border lg:flex">{children}</aside>
       <Sheet>
-        <SheetTrigger className="fixed bottom-4 right-4 z-40 inline-flex h-11 items-center gap-2 rounded-tile bg-wm-blue px-4 text-md font-medium text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue lg:hidden">
+        <SheetTrigger className="fixed bottom-4 right-4 z-40 inline-flex h-11 items-center gap-2 rounded-tile bg-wm-blue px-4 text-md font-medium text-wm-frame shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue lg:hidden">
           <Sparkles className="size-4" aria-hidden="true" />
           Agent
         </SheetTrigger>
