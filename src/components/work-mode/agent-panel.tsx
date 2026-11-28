@@ -64,7 +64,7 @@ export function AgentPanel({ lane, project, greeting, configured, children }: {
   const title = project ?? (lane === "work" ? "Work agent" : "Personal agent");
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-wm-border px-4">
+      <div data-panel-header className="flex h-14 shrink-0 items-center gap-2 border-b border-wm-border px-4">
         <h2 className="min-w-0 flex-1 truncate text-md font-medium text-wm-text" title={title}>{title}</h2>
         <EngineSwitch lane={lane} />
       </div>

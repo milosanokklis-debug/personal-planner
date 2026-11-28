@@ -152,7 +152,7 @@ function BarListImpl({ bars, label, empty, rowHeight = 28 }: { bars: Bar[]; labe
           <g key={b.label}>
             <text x={0} y={y + rowHeight / 2 + 4} fontSize="12" fill="var(--wm-muted)">{b.label}</text>
             <rect x={110} y={y + 7} width={260} height={rowHeight - 14} rx={3} fill={C.off} />
-            <rect x={110} y={y + 7} width={Math.max(bw, 2)} height={rowHeight - 14} rx={3} fill={b.color ?? C.blue} />
+            <rect x={110} y={y + 7} width={b.value ? Math.max(bw, 2) : 0} height={rowHeight - 14} rx={3} fill={b.color ?? C.blue} />
             <text x={400} y={y + rowHeight / 2 + 4} fontSize="12" fill="var(--wm-text)" textAnchor="end">{b.value}</text>
           </g>
         );

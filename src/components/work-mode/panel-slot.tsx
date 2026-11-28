@@ -20,7 +20,8 @@ export function PanelSlot({ children }: { children: React.ReactNode }) {
         <SheetContent side="right" className="w-full gap-0 border-wm-border bg-wm-panel p-0 sm:max-w-[380px]">
           <SheetTitle className="sr-only">Agent</SheetTitle>
           <SheetDescription className="sr-only">The scoped thread for this page</SheetDescription>
-          {children}
+          {/* room for the sheet's close button */}
+          <div className="h-full min-h-0 [&_[data-panel-header]]:pr-12">{children}</div>
         </SheetContent>
       </Sheet>
     </>

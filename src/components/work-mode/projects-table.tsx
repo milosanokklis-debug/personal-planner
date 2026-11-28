@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, FolderGit2 } from "lucide-react";
 import { safeHref } from "@/lib/ops/labels";
-import { repoToSlug, type ProjectRow, type ProjectStatus } from "@/lib/ops/work-mode-stats";
+import { projectHref, type ProjectRow, type ProjectStatus } from "@/lib/ops/work-mode-stats";
 import { cn } from "@/lib/utils";
 import { StatusPill, type Tone } from "./frame";
 import { matches, useWorkSearch } from "./search";
@@ -16,8 +16,6 @@ export const PROJECT_STATUS: Record<ProjectStatus, { label: string; tone: Tone }
   idle: { label: "Idle", tone: "grey" },
   done: { label: "Done", tone: "grey" },
 };
-
-export const projectHref = (repo: string) => `/ops/work-mode/work/${encodeURIComponent(repoToSlug(repo))}`;
 
 function Progress({ p }: { p: ProjectRow }) {
   const done = p.byState.done ?? 0;
