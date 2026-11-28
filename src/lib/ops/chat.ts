@@ -57,9 +57,10 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
       db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
       continue;
     }
-    // Once per new reason, so a PC that is off for a day does not log every minute. The reason holds no secrets.
-    if (r.reason !== q.last_error) console.error(`ops chat: message ${q.id} not sent: ${r.reason}`);
-    if (r.retry === "never" || (r.retry === "capped" && q.attempts + 1 >= MAX_CAPPED_TRIES)) {
+    const failed = r.retry === "never" || (r.retry === "capped" && q.attempts + 1 >= MAX_CAPPED_TRIES);
+    // Once per new reason and when it gives up, so a PC that is off for a day does not log every minute. No secrets in it.
+    if (failed || r.reason !== q.last_error) console.error(`ops chat: message ${q.id} ${failed ? "failed" : "not sent"}: ${r.reason}`);
+    if (failed) {
       db.prepare("UPDATE ops_chat_messages SET state='failed', attempts=attempts+1, last_error=? WHERE id=? AND user_id=?").run(r.reason, q.id, userId);
       continue;
     }

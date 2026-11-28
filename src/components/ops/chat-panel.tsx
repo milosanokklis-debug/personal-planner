@@ -106,13 +106,16 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
         </div>
       ) : null}
       <ol aria-label="Messages" className="flex flex-col gap-3">
-        {messages.map((m) => (
+        {messages.map((m) => {
+          const label = stateLabel(m);
+          return (
           <li key={m.id} className="flex flex-col gap-1">
             <p className="self-end rounded-xl bg-accent/10 px-3 py-2">{m.text}</p>
-            {stateLabel(m) ? <p className="self-end text-xs text-muted">{stateLabel(m)}</p> : null}
+            {label ? <p className="self-end text-xs text-muted">{label}</p> : null}
             {m.reply ? <p className="self-start whitespace-pre-line rounded-xl border border-border bg-surface px-3 py-2">{m.reply}</p> : null}
           </li>
-        ))}
+          );
+        })}
       </ol>
       <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <label htmlFor="chat-text" className="sr-only">Message to the concierge</label>
