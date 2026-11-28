@@ -87,7 +87,8 @@ export function jobOutcomes(jobs: Job[]): Outcomes {
 /** Owner questions still waiting (older jobs have no audience; those are the owner's too). */
 export const ownerQuestions = (j: Job) => (j.questions ?? []).filter((q) => q.answer === null && (q.audience ?? "owner") === "owner");
 
-export const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
+/** owner/repo; a part made only of dots ("..") is refused. */
+export const REPO_RE = /^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/;
 /** "owner/repo" <-> "owner~repo" for the URL segment. */
 export const repoToSlug = (repo: string) => repo.replace("/", "~");
 export const slugToRepo = (slug: string) => {

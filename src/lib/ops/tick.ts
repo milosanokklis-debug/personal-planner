@@ -5,6 +5,7 @@ import { hubConfigured, withHub } from "./hub";
 import { opsOwnerId } from "./owner";
 import { sweepApprovedProposals } from "./proposals";
 import { pollReplanRequests } from "./replan-trigger";
+import { flushThreads } from "./threads";
 import { recordUsage } from "./usage-samples";
 
 /**
@@ -17,6 +18,7 @@ const loops: Loop[] = [
   { name: "replan", run: () => pollReplanRequests(getDb()) },
   { name: "proposals", run: () => sweepApprovedProposals(getDb()) },
   { name: "chat", run: () => flushChatOutbox(getDb()) },
+  { name: "threads", run: () => flushThreads(getDb()) },
   {
     // Work mode's quota history: the hub keeps only the current state.
     name: "usage",
@@ -41,8 +43,9 @@ let busy = false;
 export async function opsTick(): Promise<void> {
   if (busy) return;
   if (!hubConfigured()) {
-    // The chat outbox does not need the hub.
+    // The chat and thread outboxes do not need the hub.
     await flushChatOutbox(getDb()).catch(() => undefined);
+    await flushThreads(getDb()).catch(() => undefined);
     return;
   }
   busy = true;
