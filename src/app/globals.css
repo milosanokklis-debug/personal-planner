@@ -24,6 +24,27 @@
   --cta-bg: #ffffff;
   --cta-fg: #1a1a1a;
   --overlay: rgb(6 8 14 / 0.6);
+
+  /* Work mode dashboard (scoped names, used only under /ops/work-mode). */
+  --wm-backdrop: #050506;
+  --wm-frame: #0b0b0d;
+  --wm-panel: #111113;
+  --wm-card: #151518;
+  --wm-card-2: #1c1c20;
+  --wm-border: #242428;
+  --wm-border-strong: #303036;
+  --wm-text: #f2f2f3;
+  --wm-muted: #a3a3ab;
+  --wm-subtle: #6c6c75;
+  --wm-blue: #0a84ff;
+  --wm-blue-dim: rgb(10 132 255 / 0.16);
+  --wm-green: #22c55e;
+  --wm-green-dim: rgb(34 197 94 / 0.14);
+  --wm-amber: #f5b301;
+  --wm-amber-dim: rgb(245 179 1 / 0.14);
+  --wm-red: #f4685a;
+  --wm-red-dim: rgb(244 104 90 / 0.14);
+  --wm-dot-off: #1e1e22;
 }
 
 @theme inline {
@@ -49,6 +70,26 @@
   --color-cta-bg: var(--cta-bg);
   --color-cta-fg: var(--cta-fg);
   --color-overlay: var(--overlay);
+
+  --color-wm-backdrop: var(--wm-backdrop);
+  --color-wm-frame: var(--wm-frame);
+  --color-wm-panel: var(--wm-panel);
+  --color-wm-card: var(--wm-card);
+  --color-wm-card-2: var(--wm-card-2);
+  --color-wm-border: var(--wm-border);
+  --color-wm-border-strong: var(--wm-border-strong);
+  --color-wm-text: var(--wm-text);
+  --color-wm-muted: var(--wm-muted);
+  --color-wm-subtle: var(--wm-subtle);
+  --color-wm-blue: var(--wm-blue);
+  --color-wm-blue-dim: var(--wm-blue-dim);
+  --color-wm-green: var(--wm-green);
+  --color-wm-green-dim: var(--wm-green-dim);
+  --color-wm-amber: var(--wm-amber);
+  --color-wm-amber-dim: var(--wm-amber-dim);
+  --color-wm-red: var(--wm-red);
+  --color-wm-red-dim: var(--wm-red-dim);
+  --color-wm-dot-off: var(--wm-dot-off);
 
   /* shadcn standard names mapped onto the tokens. */
   --color-background: var(--canvas);
