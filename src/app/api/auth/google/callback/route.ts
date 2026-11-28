@@ -1,10 +1,10 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { accessRefusal } from "@/lib/auth/access";
+import { accessGate } from "@/lib/auth/access";
 import { cookies } from "next/headers";
 import { decodeIdToken } from "arctic";
 import { STATE_COOKIE, VERIFIER_COOKIE, appRedirect, googleClient, isAllowedEmail } from "@/lib/auth/google";
-import { SESSION_COOKIE, createSession, sessionCookieOptions } from "@/lib/auth/session";
+import { SESSION_COOKIE, accessUserId, createSession, sessionCookieOptions } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 
 function safeEq(a: string, b: string) {
@@ -16,8 +16,11 @@ function safeEq(a: string, b: string) {
 const reject = (code: string) => NextResponse.redirect(appRedirect(`/login?error=${code}`));
 
 export async function GET(req: NextRequest) {
-  const refused = await accessRefusal(req.headers);
-  if (refused) return refused;
+  const gate = await accessGate(req.headers);
+  if (gate.kind === "denied") return Response.json({ error: "forbidden" }, { status: 403 });
+  // Under Access the JWT's email is the sign-in (getSession): this Google login must land on that same user.
+  const accessEmail = gate.kind === "ok" ? gate.email : null;
+  const accessUser = accessEmail ? accessUserId(accessEmail) : null;
   const jar = await cookies();
   const cookieState = jar.get(STATE_COOKIE)?.value;
   const verifier = jar.get(VERIFIER_COOKIE)?.value;
@@ -60,20 +63,26 @@ export async function GET(req: NextRequest) {
     if (primary && primary.id !== linked.user_id) return reject("not_allowed");
     const owner = db.prepare("SELECT email FROM users WHERE id=?").get(linked.user_id) as { email: string } | undefined;
     if (!owner || !isAllowedEmail(owner.email)) return reject("not_allowed");
+    if (accessEmail && linked.user_id !== accessUser) return reject("access_mismatch");
     userId = linked.user_id;
   } else {
     if (!isAllowedEmail(email)) return reject("not_allowed");
+    // Under Access, a known account must be the Access user; otherwise the Google email must be the Access email.
+    const known = db.prepare("SELECT id FROM users WHERE google_sub=?").get(sub) as { id: string } | undefined;
+    if (accessEmail && (accessUser ? known?.id !== accessUser : email.trim().toLowerCase() !== accessEmail)) return reject("access_mismatch");
     const nm = typeof name === "string" ? name : null;
     const pic = typeof picture === "string" ? picture : null;
+    // The Access user keeps its email: that is how getSession finds it, whatever the Google email is.
+    const keepEmail = accessUser && known?.id === accessUser ? 1 : 0;
     userId = db.transaction(() => {
       const u = db
         .prepare(
           `INSERT INTO users(id,google_sub,email,name,picture) VALUES(?,?,?,?,?)
-           ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,name=excluded.name,picture=excluded.picture,
-           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           ON CONFLICT(google_sub) DO UPDATE SET email=CASE WHEN ? THEN users.email ELSE excluded.email END,
+           name=excluded.name,picture=excluded.picture,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
            RETURNING id`,
         )
-        .get(randomUUID(), sub, email, nm, pic) as { id: string };
+        .get(randomUUID(), sub, email, nm, pic, keepEmail) as { id: string };
       db.prepare("INSERT OR IGNORE INTO user_settings(id,user_id) VALUES(?,?)").run(randomUUID(), u.id);
       return u.id;
     })();
