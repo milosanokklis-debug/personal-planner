@@ -85,4 +85,31 @@ describe("concierge chat with attachments", () => {
     expect((await POST(post({ id: "taken", text: "x", attachments: [a.id] }))).status).toBe(409);
     expect(db.prepare("SELECT message_id FROM ops_attachments WHERE id=?").get(a.id)).toEqual({ message_id: null });
   });
+
+  it("[shared chat.ts] the concierge gets the text plus a names-and-sizes note on the first send; stored text is unchanged", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const a = saveAttachment(db, "u1", { name: "report.pdf", bytes: PDF }, C);
+    const b = saveAttachment(db, "u1", { name: "notes.txt", bytes: new TextEncoder().encode("x".repeat(300 * 1024)) }, C);
+    expect((await POST(post({ id: "m-1", text: "Look at these", attachments: [a.id, b.id] }))).status).toBe(200);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0].body.text).toBe(`Look at these\n[Attachments: report.pdf (${PDF.length} B), notes.txt (300 KB)]`);
+    expect(delivered[0].raw).not.toContain(a.id);
+    expect(db.prepare("SELECT text FROM ops_chat_messages WHERE id='m-1'").get()).toEqual({ text: "Look at these" });
+  });
+
+  it("[shared chat.ts] accepts an attachment-only message; empty text without files is still 400", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const a = saveAttachment(db, "u1", { name: "photo.pdf", bytes: PDF }, C);
+    expect((await POST(post({ id: "m-1", text: "  ", attachments: [a.id] }))).status).toBe(200);
+    expect(delivered[0].body.text).toBe(`[Attachments: photo.pdf (${PDF.length} B)]`);
+    expect((await POST(post({ id: "m-2", text: "", attachments: [] }))).status).toBe(400);
+  });
+
+  it("[shared chat.ts] the body stays under 64 KB with the longest text and 10 longest names", async () => {
+    const { POST } = await import("@/app/api/ops/chat/route");
+    const ids = Array.from({ length: 10 }, (_, i) => saveAttachment(db, "u1", { name: `${String(i).repeat(200)}履歴書.pdf`, bytes: PDF }, C).id);
+    expect((await POST(post({ id: "m-1", text: "é".repeat(4000), attachments: ids }))).status).toBe(200);
+    expect(Buffer.byteLength(delivered[0].raw)).toBeLessThan(64 * 1024);
+    expect(String(delivered[0].body.text)).toMatch(/\+\d+ more\]$/);
+  });
 });
