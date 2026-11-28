@@ -20,6 +20,26 @@ export function EmptyChart({ height, text }: { height: number; text: string }) {
   );
 }
 
+/**
+ * The rendered width of a chart box, so SVGs draw at their real size (round dots, unstretched text). Before the
+ * first measure (server render) it uses `fallback`; the box height is fixed, so nothing moves when it changes.
+ */
+function useWidth(fallback: number): [React.RefObject<HTMLDivElement | null>, number] {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [w, setW] = React.useState(fallback);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => {
+      const next = Math.round(e.contentRect.width);
+      if (next > 0) setW(next);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
 // ---- dot matrix (the reference's "Progress" chart) ----
 
 export type DotSeries = { key: string; label: string; color: string };
@@ -28,21 +48,22 @@ export type DotColumn = { day: string; values: (number | null)[] };
 function DotMatrixImpl({ columns, series, hidden = [], rows = 12, height = 200, label, empty }: {
   columns: DotColumn[]; series: DotSeries[]; hidden?: string[]; rows?: number; height?: number; label: string; empty: string;
 }) {
+  const [ref, w] = useWidth(720);
   const shown = series.map((s, i) => ({ ...s, i })).filter((s) => !hidden.includes(s.key));
   const totals = columns.map((c) => (c.values.every((v) => v === null) ? null : shown.reduce((t, s) => t + (c.values[s.i] ?? 0), 0)));
   const max = Math.max(0, ...totals.map((t) => t ?? 0));
   if (!columns.length || max === 0) return <EmptyChart height={height} text={empty} />;
-  const axisW = 36;
+  const axisW = 30;
   const axisH = 18;
-  const w = 720;
   const cw = (w - axisW) / columns.length;
   const ch = (height - axisH) / rows;
   const r = Math.max(1, Math.min(cw, ch) * 0.34);
-  const every = Math.max(1, Math.ceil(columns.length / 6));
+  const every = Math.max(1, Math.ceil(columns.length / Math.max(2, Math.floor(w / 110))));
   const sum = totals.reduce<number>((t, v) => t + (v ?? 0), 0);
   const peak = columns[totals.indexOf(max)];
   return (
-    <svg role="img" aria-label={`${label}: ${sum} in ${columns.length} days, peak ${max} on ${shortDay(peak.day)}`} viewBox={`0 0 ${w} ${height}`} className="h-full w-full" style={{ height }} preserveAspectRatio="none">
+    <div ref={ref} className="w-full" style={{ height }}>
+    <svg role="img" aria-label={`${label}: ${sum} in ${columns.length} days, peak ${max} on ${shortDay(peak.day)}`} viewBox={`0 0 ${w} ${height}`} className="block w-full" style={{ height }}>
       {[max, Math.round(max / 2), 0].map((v, i) => (
         <text key={i} x={0} y={i === 0 ? 10 : i === 1 ? (height - axisH) / 2 + 4 : height - axisH} fontSize="10" fill={C.muted}>{v}</text>
       ))}
@@ -63,6 +84,7 @@ function DotMatrixImpl({ columns, series, hidden = [], rows = 12, height = 200, 
         );
       })}
     </svg>
+    </div>
   );
 }
 export const DotMatrix = React.memo(DotMatrixImpl);
@@ -72,9 +94,9 @@ export const DotMatrix = React.memo(DotMatrixImpl);
 export type LinePoint = { day: string; a: number; b: number };
 
 function LineAreaImpl({ points, labels, height = 180, label, empty }: { points: LinePoint[]; labels: [string, string]; height?: number; label: string; empty: string }) {
+  const [ref, w] = useWidth(600);
   const max = Math.max(0, ...points.map((p) => Math.max(p.a, p.b)));
   if (!points.length || max === 0) return <EmptyChart height={height} text={empty} />;
-  const w = 600;
   const pad = 16;
   const x = (i: number) => pad + (i * (w - pad * 2)) / Math.max(1, points.length - 1);
   const y = (v: number) => height - 20 - (v / max) * (height - 34);
@@ -82,7 +104,8 @@ function LineAreaImpl({ points, labels, height = 180, label, empty }: { points: 
   const area = `${path("a")} L${x(points.length - 1)},${height - 20} L${x(0)},${height - 20} Z`;
   const sum = (k: "a" | "b") => points.reduce((t, p) => t + p[k], 0);
   return (
-    <svg role="img" aria-label={`${label}: ${sum("a")} ${labels[0].toLowerCase()}, ${sum("b")} ${labels[1].toLowerCase()} in ${points.length} days`} viewBox={`0 0 ${w} ${height}`} className="w-full" style={{ height }} preserveAspectRatio="none">
+    <div ref={ref} className="w-full" style={{ height }}>
+    <svg role="img" aria-label={`${label}: ${sum("a")} ${labels[0].toLowerCase()}, ${sum("b")} ${labels[1].toLowerCase()} in ${points.length} days`} viewBox={`0 0 ${w} ${height}`} className="block w-full" style={{ height }}>
       <defs>
         <linearGradient id="wm-area" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor={C.blue} stopOpacity="0.35" />
@@ -96,6 +119,7 @@ function LineAreaImpl({ points, labels, height = 180, label, empty }: { points: 
       <text x={pad} y={height - 4} fontSize="10" fill={C.muted}>{shortDay(points[0].day)}</text>
       <text x={w - pad} y={height - 4} fontSize="10" fill={C.muted} textAnchor="end">{shortDay(points.at(-1)!.day)}</text>
     </svg>
+    </div>
   );
 }
 export const LineArea = React.memo(LineAreaImpl);
@@ -144,20 +168,17 @@ function BarListImpl({ bars, label, empty, rowHeight = 28 }: { bars: Bar[]; labe
   const height = bars.length * rowHeight;
   if (max === 0) return <EmptyChart height={Math.max(height, 112)} text={empty} />;
   return (
-    <svg role="img" aria-label={`${label}: ${bars.map((b) => `${b.label} ${b.value}`).join(", ")}`} viewBox={`0 0 400 ${height}`} className="w-full" style={{ height }} preserveAspectRatio="none">
-      {bars.map((b, i) => {
-        const y = i * rowHeight;
-        const bw = (b.value / max) * 260;
-        return (
-          <g key={b.label}>
-            <text x={0} y={y + rowHeight / 2 + 4} fontSize="12" fill="var(--wm-muted)">{b.label}</text>
-            <rect x={110} y={y + 7} width={260} height={rowHeight - 14} rx={3} fill={C.off} />
-            <rect x={110} y={y + 7} width={b.value ? Math.max(bw, 2) : 0} height={rowHeight - 14} rx={3} fill={b.color ?? C.blue} />
-            <text x={400} y={y + rowHeight / 2 + 4} fontSize="12" fill="var(--wm-text)" textAnchor="end">{b.value}</text>
-          </g>
-        );
-      })}
-    </svg>
+    <div role="img" aria-label={`${label}: ${bars.map((b) => `${b.label} ${b.value}`).join(", ")}`} className="flex flex-col justify-center" style={{ height }}>
+      {bars.map((b) => (
+        <div key={b.label} aria-hidden="true" className="flex items-center gap-3 text-xs" style={{ height: rowHeight }}>
+          <span className="w-24 shrink-0 truncate text-wm-muted">{b.label}</span>
+          <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[3px] bg-wm-dot-off">
+            <span className="block h-full rounded-[3px]" style={{ width: `${(b.value / max) * 100}%`, background: b.color ?? C.blue }} />
+          </span>
+          <span className="w-8 shrink-0 text-right tabular-nums text-wm-text">{b.value}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 export const BarList = React.memo(BarListImpl);

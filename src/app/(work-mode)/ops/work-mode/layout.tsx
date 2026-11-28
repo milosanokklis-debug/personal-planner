@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { SearchProvider } from "@/components/work-mode/search";
+import { QuestionsBadge } from "@/components/work-mode/views";
 import { WorkNav, WorkNavMobile } from "@/components/work-mode/work-nav";
 
 /**
@@ -9,6 +11,11 @@ import { WorkNav, WorkNavMobile } from "@/components/work-mode/work-nav";
 export default async function WorkModeLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const u = { email: user.email, name: user.name };
+  const badge = (
+    <Suspense fallback={null}>
+      <QuestionsBadge />
+    </Suspense>
+  );
   return (
     <div className="h-dvh bg-wm-backdrop text-wm-text md:p-3 lg:p-4">
       <a
@@ -19,8 +26,8 @@ export default async function WorkModeLayout({ children }: { children: React.Rea
       </a>
       <SearchProvider>
         <div className="flex h-full flex-col overflow-hidden bg-wm-frame md:flex-row md:rounded-[26px] md:border md:border-wm-border md:p-2">
-          <WorkNavMobile user={u} />
-          <WorkNav user={u} />
+          <WorkNavMobile user={u} badge={badge} />
+          <WorkNav user={u} badge={badge} />
           <div id="wm-main" className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-wm-panel md:rounded-[20px] md:border md:border-wm-border">
             {children}
           </div>

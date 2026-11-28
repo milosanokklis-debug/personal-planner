@@ -89,7 +89,8 @@ export async function loadWorkMode(db: Db, lane: Lane | null, now = Date.now()):
 
   // Completions in this lane: a completion event's task is looked up in the task list (events carry no lane).
   const laneOf = new Map((allTasks ?? []).map((t) => [t.id, t.lane]));
-  const completionEvents = events ? events.items.filter((e) => !lane || laneOf.get(e.subject_id) === lane) : null;
+  // With a lane but no task list the lane of a completion is unknown: no series rather than zeros.
+  const completionEvents = events && (!lane || allTasks) ? events.items.filter((e) => !lane || laneOf.get(e.subject_id) === lane) : null;
   const completion = completionEvents ? completionTrend(completionEvents, now, 30) : null;
 
   const questions: OwnerQuestion[] | null = jobs

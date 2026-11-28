@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ push: vi.fn() }));
+const h = vi.hoisted(() => ({ push: vi.fn(), pathname: "/ops/work-mode/work/acme~api" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/ops/work-mode/work/acme~api",
+  usePathname: () => h.pathname,
   useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }),
 }));
 
@@ -39,6 +39,7 @@ beforeEach(() => {
   posted = [];
   gets = [];
   h.push.mockReset();
+  h.pathname = "/ops/work-mode/work/acme~api";
   FakeRecognition.last = null;
   vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
     const ok = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
@@ -121,6 +122,20 @@ describe("Agent panel", () => {
     expect(h.push).toHaveBeenCalledWith("/ops/work-mode/personal");
     fireEvent.click(screen.getByRole("radio", { name: "Personal" }));
     expect(h.push).toHaveBeenLastCalledWith("/ops/work-mode/personal");
+  });
+
+  it("on the overview, either side of the switch opens its page", () => {
+    h.pathname = "/ops/work-mode";
+    panel("work", null);
+    fireEvent.click(screen.getByRole("radio", { name: "Work" }));
+    expect(h.push).toHaveBeenCalledWith("/ops/work-mode/work");
+    // already on a work project page: Work stays put
+    cleanup();
+    h.push.mockReset();
+    h.pathname = "/ops/work-mode/work/acme~api";
+    panel("work", "acme/api");
+    fireEvent.click(screen.getByRole("radio", { name: "Work" }));
+    expect(h.push).not.toHaveBeenCalled();
   });
 
   it("work without a project has no thread to post to", () => {

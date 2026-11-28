@@ -10,7 +10,7 @@ import { useOpsCall } from "./use-ops-call";
 export function AnswerBox({ questionId, onAnswered }: { questionId: string; onAnswered?: () => void }) {
   const { call, busy, error } = useOpsCall();
   const [answer, setAnswer] = React.useState("");
-  const id = `answer-${questionId}`;
+  const id = React.useId();
   return (
     <form
       className="mt-2 flex flex-wrap items-end gap-2"

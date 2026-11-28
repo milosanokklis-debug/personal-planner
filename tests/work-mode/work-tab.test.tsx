@@ -107,6 +107,25 @@ describe("Work tab", () => {
     expect(screen.getByText("No questions waiting on this project.")).toBeTruthy();
   });
 
+  it("the nav badge counts pending owner questions; answering resets the cached hub round", async () => {
+    const { QuestionsBadge } = await import("@/components/work-mode/views");
+    const el = await QuestionsBadge();
+    render(<>{el}</>);
+    expect(screen.getByText("1")).toBeTruthy();
+    const calls = () => (fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    const before = calls();
+    await QuestionsBadge();
+    expect(calls()).toBe(before);
+    const { POST } = await import("@/app/api/ops/questions/[id]/answer/route");
+    // the hub answers the question with the job
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(JOBS[0]), { status: 200, headers: { "content-type": "application/json" } }));
+    const res = await POST(new Request("https://planner.example.com/api/ops/questions/q1/answer", { method: "POST", headers: { origin: "https://planner.example.com", "content-type": "application/json" }, body: JSON.stringify({ answer: "Yes" }) }), { params: Promise.resolve({ id: "q1" }) });
+    expect(res.status).toBe(200);
+    const after = calls();
+    await QuestionsBadge();
+    expect(calls()).toBeGreaterThan(after);
+  });
+
   it("a malformed project segment is a 404", async () => {
     const { default: Page } = await import("@/app/(work-mode)/ops/work-mode/work/[repo]/page");
     await expect(Page({ params: Promise.resolve({ repo: "..~x" }) })).rejects.toThrow("NEXT_NOT_FOUND");

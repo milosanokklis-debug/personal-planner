@@ -43,6 +43,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
   const end = React.useRef<HTMLDivElement>(null);
   const dictation = useDictation((t) => setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t)));
   const qs = query(lane, project);
+  const uid = React.useId();
 
   // Server messages, plus ours still on the way (not stored on the server yet).
   const merge = React.useCallback((server: ThreadMessage[] | null) => {
@@ -146,9 +147,9 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
           send();
         }}
       >
-        <label htmlFor={`wm-msg-${lane}`} className="sr-only">{project ? `Message about ${project}` : lane === "work" ? "Message" : "Message to the personal agent"}</label>
+        <label htmlFor={`${uid}-msg`} className="sr-only">{project ? `Message about ${project}` : lane === "work" ? "Message" : "Message to the personal agent"}</label>
         <textarea
-          id={`wm-msg-${lane}`}
+          id={`${uid}-msg`}
           ref={box}
           rows={3}
           maxLength={4000}
@@ -172,7 +173,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
             disabled={!dictation.supported || !ready}
             aria-pressed={listening}
             aria-label={listening ? "Stop dictation" : "Dictate"}
-            aria-describedby={!dictation.supported ? `wm-mic-${lane}` : undefined}
+            aria-describedby={!dictation.supported ? `${uid}-mic` : undefined}
             title={!dictation.supported ? "Voice input isn't supported in this browser" : listening ? "Stop dictation (Esc)" : "Dictate"}
             className={cn(
               "relative grid size-8 place-items-center rounded-full border border-wm-border text-wm-muted transition-colors hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue disabled:cursor-not-allowed disabled:opacity-50",
@@ -182,7 +183,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
             {listening ? <span aria-hidden="true" className="absolute inset-0 rounded-full ring-2 ring-wm-red motion-safe:animate-ping" /> : null}
             {dictation.supported ? <Mic className="size-4" aria-hidden="true" /> : <MicOff className="size-4" aria-hidden="true" />}
           </button>
-          {!dictation.supported ? <span id={`wm-mic-${lane}`} className="text-2xs text-wm-subtle">Voice input isn&apos;t supported in this browser</span>
+          {!dictation.supported ? <span id={`${uid}-mic`} className="text-2xs text-wm-subtle">Voice input isn&apos;t supported in this browser</span>
             : listening ? <span className="text-2xs text-wm-red">Listening… Esc to stop</span> : null}
           <button
             type="submit"

@@ -175,3 +175,15 @@ export async function PanelExtras({ lane, project }: { lane: Lane; project: stri
   }
   return null;
 }
+
+/** The nav's Questions badge: pending owner questions (from the cached hub round), nothing when none or unknown. */
+export async function QuestionsBadge() {
+  const n = (await load(null)).stats.pendingQuestions;
+  if (!n) return null;
+  return (
+    <>
+      <span className="ml-auto rounded-pill bg-wm-amber-dim px-2 text-2xs font-medium text-wm-amber">{n}</span>
+      <span className="sr-only"> waiting</span>
+    </>
+  );
+}

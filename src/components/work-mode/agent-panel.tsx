@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { cn } from "@/lib/utils";
@@ -15,10 +15,13 @@ const LANES: { lane: Lane; label: string; href: string }[] = [
 /** The engine switch: a radio group (arrow keys move and select) that opens the Work or Personal page and thread. */
 export function EngineSwitch({ lane }: { lane: Lane }) {
   const router = useRouter();
+  const pathname = usePathname();
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const pick = (i: number) => {
     refs.current[i]?.focus();
-    if (LANES[i].lane !== lane) router.push(LANES[i].href);
+    // From the overview both lanes are a page away; on a lane page, the other lane is.
+    const { href } = LANES[i];
+    if (pathname !== href && !pathname.startsWith(`${href}/`)) router.push(href);
   };
   return (
     <div role="radiogroup" aria-label="Engine" className="inline-flex rounded-lg border border-wm-border bg-wm-card p-0.5">
