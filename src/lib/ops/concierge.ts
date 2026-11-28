@@ -14,6 +14,7 @@ export type ConciergeResult = { ok: true; reply: string } | { ok: false; retry: 
 // A reply goes through the Claude apps on the PC and can take a while.
 const TIMEOUT_MS = 60_000;
 const BUSY = [408, 409, 425, 429];
+const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 
 export function conciergeConfig(): { url: string; headers: Record<string, string> } | null {
   const raw = process.env.CONCIERGE_URL?.trim();
@@ -46,6 +47,11 @@ export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeRes
     });
   } catch (e) {
     return { ok: false, retry: "always", reason: e instanceof Error ? e.name : "network" };
+  }
+  // The concierge itself answered 502 {error} (e.g. model_failed: its model call failed): retried for a while, with that reason.
+  if (res.status === 502) {
+    const e = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error;
+    if (typeof e === "string" && ERROR_CODE.test(e)) return { ok: false, retry: "capped", reason: e };
   }
   // Down (server error, the tunnel's error page) or busy: keep it queued.
   if (res.status >= 500 || BUSY.includes(res.status)) return { ok: false, retry: "always", reason: `http_${res.status}` };

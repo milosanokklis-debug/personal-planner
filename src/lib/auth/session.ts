@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { appUrl, isAllowedEmail } from "@/lib/auth/google";
-import { accessConfig, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
+import { accessApplies, accessGate, accessRefusal, localEmailFor } from "@/lib/auth/access";
 
 export const SESSION_COOKIE = "session";
 const DAY = 86_400_000;
@@ -47,15 +47,33 @@ const LOCAL_SESSION_ID = "local";
 /** The id getSession gives a Cloudflare Access sign-in; no auth_sessions row has it either. */
 const ACCESS_SESSION_ID = "access";
 
+/**
+ * The user a verified, allowed Cloudflare Access email signs in as: the users row with that email, else the one user
+ * with an active linked Google account of that email (the owner's own email must be allowed too). Ambiguous: null.
+ */
+export function accessUserId(email: string): string | null {
+  const db = getDb();
+  const e = email.trim().toLowerCase();
+  const u = db.prepare("SELECT id FROM users WHERE lower(email)=?").get(e) as { id: string } | undefined;
+  if (u) return u.id;
+  const linked = db
+    .prepare(
+      `SELECT DISTINCT u.id, u.email FROM linked_accounts la JOIN users u ON u.id = la.user_id
+       WHERE la.provider='google' AND la.status='active' AND lower(la.account_email)=?`,
+    )
+    .all(e) as { id: string; email: string }[];
+  return linked.length === 1 && isAllowedEmail(linked[0].email) ? linked[0].id : null;
+}
+
 export async function getSession(): Promise<Session | null> {
   // Request headers matter only for Access and local mode; without either, sign-in is the cookie alone, as before.
-  const h = accessConfig() || process.env.LOCAL_USER_EMAIL ? await headers() : null;
+  const h = accessApplies() || process.env.LOCAL_USER_EMAIL ? await headers() : null;
   const gate = h ? await accessGate(h) : ({ kind: "off" } as const);
   if (gate.kind === "denied") return null;
   if (gate.kind === "ok") {
     // Access is the sign-in: the JWT's email names the account, whatever cookie the browser sends.
-    const u = getDb().prepare("SELECT id FROM users WHERE lower(email)=?").get(gate.email) as { id: string } | undefined;
-    return u ? { id: ACCESS_SESSION_ID, userId: u.id } : null;
+    const userId = accessUserId(gate.email);
+    return userId ? { id: ACCESS_SESSION_ID, userId } : null;
   }
   const local = h && process.env.LOCAL_USER_EMAIL ? localEmailFor(h) : null;
   if (local) {
@@ -109,6 +127,6 @@ export async function requireUser(): Promise<AuthUser> {
 export async function requireApiUser(): Promise<AuthUser | Response> {
   const u = await getCurrentUser();
   if (u) return u;
-  const refused = accessConfig() ? await accessRefusal(await headers()) : null;
+  const refused = accessApplies() ? await accessRefusal(await headers()) : null;
   return refused ?? Response.json({ error: "unauthorized" }, { status: 401 });
 }

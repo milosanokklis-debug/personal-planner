@@ -47,7 +47,9 @@ export function flushUser(db: Db, userId: string): Promise<void> {
 
 async function deliverQueued(db: Db, userId: string): Promise<void> {
   const speechEngine = speechEngineOf(db, userId);
-  const queued = db.prepare("SELECT id, text, attempts FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid").all(userId) as { id: string; text: string; attempts: number }[];
+  const queued = db
+    .prepare("SELECT id, text, attempts, last_error FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
+    .all(userId) as { id: string; text: string; attempts: number; last_error: string | null }[];
   for (const q of queued) {
     const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: q.text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
     const now = new Date().toISOString();
@@ -55,7 +57,10 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
       db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
       continue;
     }
-    if (r.retry === "never" || (r.retry === "capped" && q.attempts + 1 >= MAX_CAPPED_TRIES)) {
+    const failed = r.retry === "never" || (r.retry === "capped" && q.attempts + 1 >= MAX_CAPPED_TRIES);
+    // Once per new reason and when it gives up, so a PC that is off for a day does not log every minute. No secrets in it.
+    if (failed || r.reason !== q.last_error) console.error(`ops chat: message ${q.id} ${failed ? "failed" : "not sent"}: ${r.reason}`);
+    if (failed) {
       db.prepare("UPDATE ops_chat_messages SET state='failed', attempts=attempts+1, last_error=? WHERE id=? AND user_id=?").run(r.reason, q.id, userId);
       continue;
     }

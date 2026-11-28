@@ -63,9 +63,9 @@ Contract v2 has no concierge route. The route is the one the concierge in ops-pc
 - Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
-## Sign-in: Cloudflare Access (optional)
+## Sign-in: Cloudflare Access
 
-The default is local only (owner's decision, 2026-11-25, see [ops-web.md](ops-web.md)): `http://localhost:3000`, no tunnel, no Access. Everything below is optional and only for reaching the site from outside.
+The public address is `https://golem.milovonklis.cc`, behind Cloudflare Access (owner, 2026-11-25). On this PC `http://localhost:3000` keeps working without Access (see [ops-web.md](ops-web.md)). The owner steps below turn the public address on.
 
 With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, every request that is not local mode must carry a valid
 `Cf-Access-Jwt-Assertion`, or it gets 403 and no session is made. The JWT must be RS256 and signed by a key from
@@ -73,7 +73,7 @@ With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, every request that is not local 
 must be inside `exp`/`nbf`, and its email must be in `ALLOWED_EMAILS` and belong to a user row. Pages are checked
 in `src/proxy.ts`, APIs in `requireApiUser`, and the Google sign-in routes check it themselves. A request carrying
 Cloudflare's headers (`cf-connecting-ip`, `cf-ray`, the JWT) never gets local mode, even when the tunnel sends
-`Host: localhost`. With the two variables unset, sign-in works exactly as before.
+`Host: localhost`. With the two variables unset in production, the site logs a warning at start and refuses every request that is not local; outside production (dev, tests) nothing changes.
 
 ## Settings (the planner's `.env`)
 
@@ -94,16 +94,18 @@ Without `CONCIERGE_URL`, the chat page says the concierge is not configured, and
 
 Agents cannot do these: they need the Cloudflare dashboard or secrets.
 
-1. **Access application for the planner (optional; skip it to stay local only, the default).** In Zero Trust, go to
-   Access, then Applications, then Add an application, then Self-hosted. Set the application domain to
-   `planner.<domain>`. Add a policy with action Allow, include Emails, and give the owner's email. Save, then copy the
-   **Application Audience (AUD) Tag** from the application's overview.
-   - In the tunnel's Public Hostnames, add `planner.<domain>` pointing to `http://localhost:3000`.
-   - In `.env`, set `ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com`, `ACCESS_AUD=<AUD tag>` and
-     `APP_URL=https://planner.<domain>`. State-changing requests must come from `APP_URL`'s origin.
-   - With a public `APP_URL`, local mode is off, so use the site through `planner.<domain>`. Add the Google OAuth
-     redirect `https://planner.<domain>/api/auth/google/callback` in the Google Cloud console if Google sign-in is still wanted.
-   - Restart the container.
+1. **Public site at https://golem.milovonklis.cc (Access required).** The DNS record and the Access application
+   `ops web` (policy `ops-hub owner`) already exist.
+   - Add the ingress rule to `/etc/cloudflared/config.yml`, before the final `http_status:404` rule:
+     `- hostname: golem.milovonklis.cc` then `service: http://localhost:3000`. Run `sudo systemctl restart cloudflared`.
+   - In Zero Trust → Access → Applications → `ops web`, copy the **Application Audience (AUD) Tag**.
+   - In `.env`, set `ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com` and `ACCESS_AUD=<AUD tag>`. `APP_URL` defaults to
+     `https://golem.milovonklis.cc` in production; set it explicitly as well. State-changing requests must come from
+     `APP_URL`'s origin. With either `ACCESS_*` value missing, the site logs a warning at start and refuses every
+     request that is not local (localhost without Cloudflare headers).
+   - With a public `APP_URL`, local mode is off, so use the site through `golem.milovonklis.cc`. Add the Google OAuth
+     redirect `https://golem.milovonklis.cc/api/auth/google/callback` in the Google Cloud console if Google sign-in is still wanted.
+   - Back up the data volume and keep the rollback image (`docker tag <current image> planner-rollback`) first, then rebuild and recreate the container.
 2. **Concierge token.** pc-agents-more puts the concierge behind Access at `concierge.<domain>`. In Zero Trust, go to
    Access, then Service Auth, then Create Service Token, named `planner-concierge`. Add a policy with action Service
    Auth that includes that token to the concierge application. Put `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID` and
@@ -113,6 +115,6 @@ Agents cannot do these: they need the Cloudflare dashboard or secrets.
    The concierge must read it, or ignore it. Pick the engine on `/ops/settings`.
 4. **Replan push (optional; needs step 1, the tunnel).** The poller is the main path and needs nothing.
    - For pushes instead of a minute's delay: set `REPLAN_SECRET` on the hub Worker and in the planner's `.env`.
-   - Set the hub setting `replan_url` to `https://planner.<domain>/api/ops/replan` (it must be https).
-   - Add an Access policy with action Bypass for the path `/api/ops/replan` on the planner application. The route
+   - Set the hub setting `replan_url` to `https://golem.milovonklis.cc/api/ops/replan` (it must be https).
+   - Add an Access policy with action Bypass for the path `/api/ops/replan` on the `ops web` application. The route
      checks the `X-Ops-Hub-Signature-256` HMAC itself.

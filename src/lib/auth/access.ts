@@ -1,6 +1,6 @@
 import { createPublicKey, verify, type KeyObject } from "node:crypto";
 import { isAllowedEmail } from "@/lib/auth/google";
-import { localUserEmail } from "@/lib/auth/local";
+import { isLoopbackHost, localUserEmail } from "@/lib/auth/local";
 
 /**
  * Cloudflare Access sign-in (docs/web-full.md). With ACCESS_TEAM_DOMAIN and ACCESS_AUD set, every request that is not
@@ -27,7 +27,22 @@ export function accessConfig(): Config | null {
 // keys: the last good set (kept when a refresh fails); at: last good fetch; tried: last attempt, good or not.
 let cache: { team: string; keys: Map<string, KeyObject>; at: number; tried: number } | null = null;
 let inflight: Promise<void> | null = null;
-export const resetAccessCache = () => void ((cache = null), (inflight = null));
+let warnedUnset = false;
+export const resetAccessCache = () => void ((cache = null), (inflight = null), (warnedUnset = false));
+
+const ACCESS_UNSET_WARNING =
+  "Cloudflare Access is not configured: set ACCESS_TEAM_DOMAIN and ACCESS_AUD (docs/web-full.md). " +
+  "Until then the site refuses every request that is not local (localhost, no Cloudflare headers).";
+
+/** Request headers matter when Access is configured, and in production, where the unset case fails closed. */
+export const accessApplies = (): boolean => !!accessConfig() || process.env.NODE_ENV === "production";
+
+/** In production, tell the owner once that Access is missing. */
+export function warnAccessUnset(): void {
+  if (warnedUnset) return;
+  warnedUnset = true;
+  console.warn(ACCESS_UNSET_WARNING);
+}
 
 async function refresh(team: string): Promise<void> {
   const keys = cache?.team === team ? cache.keys : new Map<string, KeyObject>();
@@ -98,16 +113,23 @@ export async function verifyAccessJwt(token: string | null, c: Config): Promise<
 
 /** Local mode, unless the request came through Cloudflare (cloudflared may rewrite Host to localhost). */
 export function localEmailFor(h: Headers): string | null {
-  if (accessConfig() && CF_HEADERS.some((n) => h.get(n) !== null)) return null;
+  if (CF_HEADERS.some((n) => h.get(n) !== null)) return null;
   return localUserEmail(h.get("host"));
 }
 
 export type AccessGate = { kind: "off" } | { kind: "local" } | { kind: "ok"; email: string } | { kind: "denied" };
 
-/** What Access says about a request: off (not configured), local mode, a signed-in allowed email, or denied. */
+/** What Access says about a request: off (not configured, or local in production), local mode, a signed-in allowed email, or denied. */
 export async function accessGate(h: Headers): Promise<AccessGate> {
   const c = accessConfig();
-  if (!c) return { kind: "off" };
+  if (!c) {
+    // Fail closed: a production site without Access must not go open to the internet (docs/web-full.md).
+    if (process.env.NODE_ENV !== "production" || (isLoopbackHost(h.get("host")) && !CF_HEADERS.some((n) => h.get(n) !== null))) {
+      return { kind: "off" };
+    }
+    warnAccessUnset();
+    return { kind: "denied" };
+  }
   if (process.env.LOCAL_USER_EMAIL && localEmailFor(h)) return { kind: "local" };
   const email = await verifyAccessJwt(h.get(ACCESS_HEADER), c);
   return email && isAllowedEmail(email) ? { kind: "ok", email } : { kind: "denied" };

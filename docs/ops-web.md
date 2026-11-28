@@ -148,27 +148,35 @@ own Google OAuth, because:
 
 Owner steps for later, to put the planner behind Access (about 15 minutes; Cloudflare and Google dashboard only):
 
-1. **Tunnel hostname.** Zero Trust → Networks → Tunnels → the host's existing tunnel (the one `cloudflared.service`
-   runs with `--token-file`; check it is listed as remotely managed, so dashboard hostnames apply) → Public
-   hostnames → Add. Subdomain `planner`, domain `milovonklis.cc`, service `HTTP` → `127.0.0.1:3000`. Do not create a
-   new tunnel or edit `/etc/cloudflared`.
-2. **Access application.** Zero Trust → Access → Applications → Add → Self-hosted. Name `planner`, domain
-   `planner.milovonklis.cc`, login method Google only. The Google login method already exists in Zero Trust →
-   Settings → Authentication, because the `ops-hub` apps use it. If it ever goes missing, add it there with its own
-   Google OAuth client whose redirect is `https://little-heart-1c6e.cloudflareaccess.com/cdn-cgi/access/callback`.
-   Policy `planner owner`: Allow, Include → Emails → the same addresses as `ALLOWED_EMAILS`. Keep it separate from
-   the `ops-hub` apps.
+1. **Tunnel hostname.** DNS `golem.milovonklis.cc` already points at the tunnel `shab-server-1`, which runs on this PC
+   as the root `cloudflared` service. That tunnel is locally managed, so its ingress lives in
+   `/etc/cloudflared/config.yml`. Add this rule before the final `http_status:404` rule:
+   ```yaml
+   - hostname: golem.milovonklis.cc
+     service: http://localhost:3000
+   ```
+   Then run `sudo systemctl restart cloudflared`.
+2. **Access application.** The `ops web` application on `golem.milovonklis.cc` (policy `ops-hub owner`, Google login)
+   already exists. In Zero Trust → Access → Applications → `ops web`, copy the **Application Audience (AUD) Tag**.
+   Keep this application separate from the `ops-hub` apps.
 3. **Google OAuth client.** Google Cloud Console → APIs & Services → Credentials → the planner's OAuth client →
-   Authorized redirect URIs. Add `https://planner.milovonklis.cc/api/auth/google/callback`,
-   `https://planner.milovonklis.cc/api/integrations/google/callback` and
-   `https://planner.milovonklis.cc/api/documents/google/callback`. Keep the localhost ones. Then open the Picker API
-   key (`GOOGLE_PICKER_API_KEY`, `docs/setup-google.md`) → Website restrictions → add `https://planner.milovonklis.cc/*`,
+   Authorized redirect URIs. Add `https://golem.milovonklis.cc/api/auth/google/callback`,
+   `https://golem.milovonklis.cc/api/integrations/google/callback` and
+   `https://golem.milovonklis.cc/api/documents/google/callback`. Keep the localhost ones. Then open the Picker API
+   key (`GOOGLE_PICKER_API_KEY`, `docs/setup-google.md`) → Website restrictions → add `https://golem.milovonklis.cc/*`,
    or Documents picking breaks. If the consent screen is published, add `milovonklis.cc` under Authorized domains.
-4. **Planner settings.** In the planner's `.env`, set `APP_URL=https://planner.milovonklis.cc`. Then recreate the
-   container: `sg docker -c "docker compose up -d --no-build --force-recreate"` from
-   `/home/agent/code/new_ai_setup/projects/personal-planner`. The session cookie becomes `Secure`. Sign-in then works only
-   through the new hostname, not `localhost:3000`. Existing sessions and localhost bookmarks stop working; sign in again.
-5. **Check.** In a private window, `https://planner.milovonklis.cc` should show the Access Google login first, then
+4. **Site settings.** In the planner's `.env`, set `APP_URL=https://golem.milovonklis.cc`,
+   `ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com` and `ACCESS_AUD=<the AUD tag from step 2>`. `APP_URL` already
+   defaults to `https://golem.milovonklis.cc` in production. Without both `ACCESS_*` values the site logs a warning at
+   start and refuses every request that is not local, so it never goes open by accident. Before the redeploy, back
+   up the data volume and keep the rollback image (`docker tag <current image> planner-rollback`). Then rebuild and recreate the container:
+   `sg docker -c "docker compose up -d --build --force-recreate"` from
+   `/home/agent/code/new_ai_setup/projects/personal-planner`. The session cookie becomes `Secure`. Sign-in then works
+   only through the new hostname, not `localhost:3000`. Existing sessions and localhost bookmarks stop working; sign in again.
+5. **Check.** In a private window, `https://golem.milovonklis.cc` should show the Access Google login first, then
    the planner's own login.
+   Under Access the Access email is the planner sign-in: it finds the user with that email, or the one user with an
+   active linked Google account of that email. If `/login` says no account uses your Access email, continue with
+   Google as that same email.
 
 Not built yet: checking the `Cf-Access-Jwt-Assertion` header inside the planner (defence in depth behind Access).
