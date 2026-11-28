@@ -216,8 +216,13 @@ Reuse, do not rebuild:
 ## 9. Docker and the Claude CLI
 
 - Dockerfile (written by the core part): multi-stage `node:22-bookworm-slim`, standalone output, non-root user, DB at `/data/planner.db` on a volume,
-  port 3000, `HEALTHCHECK` on `/login`. Env vars: `DATABASE_PATH`, `APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`,
-  `ALLOWED_EMAILS`, optional `SUPPORT_EMAIL`, optional `ANTHROPIC_API_KEY`, optional `DISABLE_SCHEDULER`.
+  port 3000, `HEALTHCHECK` on `/api/health` (200 `{"ok":true}`, outside the Access gate; `/login` is 403 there without an Access JWT).
+  Env vars: `DATABASE_PATH`, `APP_URL` (production default `https://golem.milovonklis.cc`), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `TOKEN_ENCRYPTION_KEY`, `ALLOWED_EMAILS`; Cloudflare Access: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; ops hub (docs/ops-web.md): `OPS_HUB_URL`,
+  `OPS_HUB_ACCESS_CLIENT_ID`, `OPS_HUB_ACCESS_CLIENT_SECRET`, `REPLAN_SECRET`; concierge: `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID`,
+  `CONCIERGE_ACCESS_CLIENT_SECRET`; optional `LOCAL_USER_EMAIL`, `SUPPORT_EMAIL`, `ANTHROPIC_API_KEY`, `DISABLE_SCHEDULER`,
+  `GOOGLE_PICKER_API_KEY`, `GOOGLE_CLOUD_PROJECT_NUMBER`, `PLANNER_CLAUDE_BIN`, `PLANNER_CLAUDE_CONFIG_DIR`, `PLANNER_CLAUDE_HOME`,
+  `PLANNER_CLAUDE_NO_PERSIST`, `PLANNER_INSTRUCTIONS_DIR`.
 - The planner part adds the Claude Code CLI to the Dockerfile (the planner spawns `claude -p`), and documents `claude login` on the server
   (`docs/handoff/planner.md`). Other parts do not edit the Dockerfile without coordinating with planner.
 

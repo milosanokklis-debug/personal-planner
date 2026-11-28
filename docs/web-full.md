@@ -65,7 +65,7 @@ Contract v2 has no concierge route. The route is the one the concierge in ops-pc
 
 ## Sign-in: Cloudflare Access
 
-The public address is `https://ops.milovonklis.cc`, behind Cloudflare Access (owner, 2026-11-25). On this PC `http://localhost:3000` keeps working without Access (see [ops-web.md](ops-web.md)). The owner steps below turn the public address on.
+The public address is `https://golem.milovonklis.cc`, behind Cloudflare Access (owner, 2026-11-25). On this PC `http://localhost:3000` keeps working without Access (see [ops-web.md](ops-web.md)). The owner steps below turn the public address on.
 
 With `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` set, every request that is not local mode must carry a valid
 `Cf-Access-Jwt-Assertion`, or it gets 403 and no session is made. The JWT must be RS256 and signed by a key from
@@ -94,17 +94,17 @@ Without `CONCIERGE_URL`, the chat page says the concierge is not configured, and
 
 Agents cannot do these: they need the Cloudflare dashboard or secrets.
 
-1. **Public site at https://ops.milovonklis.cc (Access required).** The DNS record and the Access application
+1. **Public site at https://golem.milovonklis.cc (Access required).** The DNS record and the Access application
    `ops web` (policy `ops-hub owner`) already exist.
    - Add the ingress rule to `/etc/cloudflared/config.yml`, before the final `http_status:404` rule:
-     `- hostname: ops.milovonklis.cc` then `service: http://localhost:3000`. Run `sudo systemctl restart cloudflared`.
+     `- hostname: golem.milovonklis.cc` then `service: http://localhost:3000`. Run `sudo systemctl restart cloudflared`.
    - In Zero Trust → Access → Applications → `ops web`, copy the **Application Audience (AUD) Tag**.
    - In `.env`, set `ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com` and `ACCESS_AUD=<AUD tag>`. `APP_URL` defaults to
-     `https://ops.milovonklis.cc` in production; set it explicitly as well. State-changing requests must come from
+     `https://golem.milovonklis.cc` in production; set it explicitly as well. State-changing requests must come from
      `APP_URL`'s origin. With either `ACCESS_*` value missing, the site logs a warning at start and refuses every
      request that is not local (localhost without Cloudflare headers).
-   - With a public `APP_URL`, local mode is off, so use the site through `ops.milovonklis.cc`. Add the Google OAuth
-     redirect `https://ops.milovonklis.cc/api/auth/google/callback` in the Google Cloud console if Google sign-in is still wanted.
+   - With a public `APP_URL`, local mode is off, so use the site through `golem.milovonklis.cc`. Add the Google OAuth
+     redirect `https://golem.milovonklis.cc/api/auth/google/callback` in the Google Cloud console if Google sign-in is still wanted.
    - Back up the data volume and keep the rollback image (`docker tag <current image> planner-rollback`) first, then rebuild and recreate the container.
 2. **Concierge token.** pc-agents-more puts the concierge behind Access at `concierge.<domain>`. In Zero Trust, go to
    Access, then Service Auth, then Create Service Token, named `planner-concierge`. Add a policy with action Service
@@ -115,6 +115,6 @@ Agents cannot do these: they need the Cloudflare dashboard or secrets.
    The concierge must read it, or ignore it. Pick the engine on `/ops/settings`.
 4. **Replan push (optional; needs step 1, the tunnel).** The poller is the main path and needs nothing.
    - For pushes instead of a minute's delay: set `REPLAN_SECRET` on the hub Worker and in the planner's `.env`.
-   - Set the hub setting `replan_url` to `https://ops.milovonklis.cc/api/ops/replan` (it must be https).
+   - Set the hub setting `replan_url` to `https://golem.milovonklis.cc/api/ops/replan` (it must be https).
    - Add an Access policy with action Bypass for the path `/api/ops/replan` on the `ops web` application. The route
      checks the `X-Ops-Hub-Signature-256` HMAC itself.
