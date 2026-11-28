@@ -7,7 +7,7 @@ import { filterByLane } from "./lane";
 import { listUsageSamples } from "./usage-samples";
 import type { JobLite, OwnerQuestion, TaskLite, WorkModeView } from "./work-mode-shape";
 import {
-  completionTrend, eventActivity, isClosed, jobOutcomes, ownerQuestions, prActivity, prUrlOf, projectRows, tasksByKind,
+  completionTrend, eventActivity, isClosed, jobOutcomes, opsStats, ownerQuestions, prActivity, prUrlOf, projectRows, tasksByKind,
   tasksByLane, tasksByStatus, upcomingDeadlines, usageSeries,
 } from "./work-mode-stats";
 
@@ -116,6 +116,7 @@ export async function loadWorkMode(db: Db, lane: Lane | null, now = Date.now()):
     questions,
     prs,
     outcomes: jobs ? jobOutcomes(jobs) : null,
+    ops: jobs ? opsStats(jobs, now) : null,
     tasks: openTasks ? openTasks.map(liteTask) : null,
     byStatus: tasks ? tasksByStatus(tasks) : null,
     byKind: openTasks ? tasksByKind(openTasks) : null,

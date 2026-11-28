@@ -1,6 +1,6 @@
 import type { Flag, JobState, Lane, Task, TaskKind, TaskStatus, UsageState } from "@ops-hub/client";
 import type { HubFailure } from "./hub";
-import type { ActivityDay, Count, DayValue, Outcomes, PrStats, ProjectRow, UsageSeries } from "./work-mode-stats";
+import type { ActivityDay, Count, DayValue, OpsStats, Outcomes, PrStats, ProjectRow, UsageSeries } from "./work-mode-stats";
 
 /** What the Work mode pages and GET /api/ops/work-mode get. Client-safe types only. A null block's hub call failed. */
 export type JobLite = {
@@ -31,6 +31,8 @@ export type WorkModeView = {
   questions: OwnerQuestion[] | null;
   prs: PrStats | null;
   outcomes: Outcomes | null;
+  /** The statistics strip (jobs per state, build time, PR pass rate, flags, last 7 days). */
+  ops: OpsStats | null;
   tasks: TaskLite[] | null;
   byStatus: Count<TaskStatus>[] | null;
   byKind: Count<TaskKind>[] | null;
