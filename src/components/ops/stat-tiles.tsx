@@ -24,7 +24,7 @@ export function StatTile({ label, value, hint, tone = "plain", className = "" }:
     <div className={`flex min-h-[92px] min-w-0 flex-col justify-between gap-1 bg-wm-card px-4 py-3 ${className}`}>
       <dt className="font-mono text-2xs uppercase tracking-[0.14em] text-wm-muted">{label}</dt>
       <dd className={`text-2xl font-semibold tabular-nums ${TONE[tone]}`}>{value}</dd>
-      {hint ? <dd className="truncate text-xs text-wm-muted" title={hint}>{hint}</dd> : null}
+      {hint ? <dd className="text-xs text-wm-muted">{hint}</dd> : null}
     </div>
   );
 }
