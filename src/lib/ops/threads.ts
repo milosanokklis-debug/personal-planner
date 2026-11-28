@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
+import { validateAttachmentIds } from "@/lib/attachments/shared";
+import { attachmentNote, threadWhere, withNote } from "@/lib/attachments/store";
 import { sendToConcierge } from "./concierge";
 import { engineFor } from "./engine";
 import type { Lane } from "./lane";
@@ -33,7 +35,9 @@ export function validateScope(lane: unknown, project: unknown): Valid<ThreadScop
 
 export function validateThread(b: Record<string, unknown>): Valid<ThreadScope & { id: string; text: string }> {
   const text = typeof b.text === "string" ? b.text.trim() : "";
-  if (!text) return { ok: false, error: "text is required" };
+  const files = validateAttachmentIds(b.attachments);
+  if (!files.ok) return files;
+  if (!text && !files.ids.length) return { ok: false, error: "text is required" };
   if (text.length > MAX_TEXT) return { ok: false, error: `text is longer than ${MAX_TEXT} characters` };
   if (b.id !== undefined && (typeof b.id !== "string" || !ID.test(b.id))) return { ok: false, error: "id must be 1-64 letters, digits, - or _" };
   const scope = validateScope(b.lane, b.project);
@@ -68,7 +72,7 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
   const queued = db.prepare("SELECT id, lane, project, conversation_id, text, attempts FROM ops_thread_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
     .all(userId) as { id: string; lane: Lane; project: string | null; conversation_id: string; text: string; attempts: number }[];
   for (const q of queued) {
-    const text = `${engineFor(q.lane).tag(q.project)}\n${q.text}`;
+    const text = `${engineFor(q.lane).tag(q.project)}\n${withNote(q.text, attachmentNote(db, userId, q.id, threadWhere(q)))}`;
     const r = await sendToConcierge({ conversation_id: q.conversation_id, message_id: q.id, text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
     const now = new Date().toISOString();
     if (r.ok) {

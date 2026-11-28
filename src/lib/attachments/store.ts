@@ -222,3 +222,7 @@ export function sweepAttachments(db: Db, now = new Date()): void {
     }
   }
 }
+
+/** A Work mode thread's attachment scope: a work thread's files stay with its project. */
+export const threadWhere = (s: { lane: "work" | "personal"; project: string | null }): Where =>
+  s.lane === "work" ? { scope: "project", project: s.project } : { scope: "personal", project: null };
