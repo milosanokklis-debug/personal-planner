@@ -5,7 +5,9 @@ import { RunNowButton } from "@/components/shell/run-now-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
+import { hubConfigured } from "@/lib/ops/hub";
 import { RerunSetupButton } from "./rerun-setup-button";
+import { UpdateDevices } from "./update-devices";
 
 type Run = { id: string; kind: string; trigger: string; status: string; started_at: string; finished_at: string | null };
 
@@ -42,6 +44,15 @@ export default async function SettingsPage() {
               Security &amp; devices
             </Link>
             <RerunSetupButton />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Devices</CardTitle>
+            <CardDescription>Ask every registered PC to update its ops tools; each one runs it when its listener next checks.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <UpdateDevices configured={hubConfigured()} />
           </CardContent>
         </Card>
         <Card>
