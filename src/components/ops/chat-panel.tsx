@@ -52,23 +52,81 @@ function useDictation(onText: (t: string) => void, onError: (m: string) => void)
   return { supported, on, toggle };
 }
 
+const VISIBLE = 6;
+const EXPANDED_KEY = "concierge-chat-expanded";
+const expandedEvent = "concierge-chat-expanded-change";
+const subscribeExpanded = (cb: () => void) => {
+  window.addEventListener(expandedEvent, cb);
+  return () => window.removeEventListener(expandedEvent, cb);
+};
+const readExpanded = () => { try { return sessionStorage.getItem(EXPANDED_KEY) === "1"; } catch { return false; } };
+const writeExpanded = (on: boolean) => {
+  try { if (on) sessionStorage.setItem(EXPANDED_KEY, "1"); else sessionStorage.removeItem(EXPANDED_KEY); } catch { /* storage blocked: state is not kept */ }
+  window.dispatchEvent(new Event(expandedEvent));
+};
+
+/** Over about 12 lines (or very long) is clamped, with a toggle. The full text stays in the page. */
+const isLong = (t: string) => t.split("\n").length > 12 || t.length > 900;
+
+function Bubble({ text, className }: { text: string; className: string }) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  const long = isLong(text);
+  return (
+    <div className={`flex max-w-full flex-col gap-1 ${className.includes("self-end") ? "self-end" : "self-start"}`}>
+      <p id={id} className={`whitespace-pre-line ${className} ${long && !open ? "line-clamp-[12]" : ""}`}>{text}</p>
+      {long ? <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="self-start text-sm text-accent underline">{open ? "Show less" : "Show more"}</button> : null}
+    </div>
+  );
+}
+
 export function ChatPanel({ configured, initial }: { configured: boolean; initial: ChatMessage[] }) {
   const { data: messages, reload } = usePoll<ChatMessage[]>("/api/ops/chat", "messages", initial, 10_000);
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [quick, setQuick] = React.useState<Quick | null>(null);
+  const expanded = React.useSyncExternalStore(subscribeExpanded, readExpanded, () => false);
+  const [confirming, setConfirming] = React.useState(false);
+  const [cleared, setCleared] = React.useState(false);
+  const [hidden, setHidden] = React.useState(false);
+  const clearBtn = React.useRef<HTMLButtonElement>(null);
+  const confirmBtn = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => { if (confirming) confirmBtn.current?.focus(); }, [confirming]);
+  const cancelClear = () => { setConfirming(false); setTimeout(() => clearBtn.current?.focus(), 0); };
+  const doClear = async () => {
+    setError(null);
+    try {
+      const res = await fetch("/api/ops/chat/clear", { method: "POST" });
+      if (!res.ok) throw new Error();
+    } catch {
+      setError("Could not clear the chat.");
+      return;
+    }
+    setConfirming(false);
+    setHidden(true);
+    writeExpanded(false);
+    setCleared(true);
+    setTimeout(() => clearBtn.current?.focus(), 0);
+    await reload();
+    setHidden(false);
+  };
   const dictation = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)), setError);
   // One client id per message: a retry after a lost answer reuses it, so the server stores and sends it once.
   const pendingId = React.useRef<string | null>(null);
   const files = useAttachments({ scope: "concierge", onChange: () => { pendingId.current = null; } });
   const canSend = !busy && !files.busy && (!!text.trim() || files.ids.length > 0);
 
+  const all = hidden ? [] : messages;
+  const older = Math.max(0, all.length - VISIBLE);
+  const shown = expanded ? all : all.slice(older);
+
   const send = async () => {
     const body = text.trim();
     if (!canSend) return;
     setBusy(true);
     setError(null);
+    setCleared(false);
     try {
       pendingId.current ??= crypto.randomUUID();
       const res = await fetch("/api/ops/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: pendingId.current, text: body, ...(files.ids.length ? { attachments: files.ids } : {}) }) });
@@ -109,15 +167,33 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
           {quick.items.length ? <ul className="mt-1 list-disc pl-5">{quick.items.map((i) => <li key={`${i.type}-${i.id}`}>{i.title}</li>)}</ul> : null}
         </div>
       ) : null}
-      <ol aria-label="Messages" className="flex flex-col gap-3">
-        {messages.map((m) => {
+      <div className="flex flex-wrap items-center gap-2">
+        {older > 0 ? (
+          <button type="button" aria-expanded={expanded} aria-controls="chat-messages" onClick={() => writeExpanded(!expanded)} className="text-sm text-accent underline">
+            {expanded ? "Hide earlier" : `Show earlier (${older})`}
+          </button>
+        ) : null}
+        <Button ref={clearBtn} size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => setConfirming(true)}>Clear chat</Button>
+      </div>
+      {confirming ? (
+        <div role="group" aria-label="Confirm clear chat" onKeyDown={(e) => { if (e.key === "Escape") cancelClear(); }} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3 text-sm">
+          <p>Start a fresh conversation? Old messages are archived; unsent ones still go. A job waiting for your yes must be asked for again.</p>
+          <div className="flex gap-2">
+            <Button ref={confirmBtn} size="sm" onClick={() => void doClear()}>Clear</Button>
+            <Button size="sm" variant="outline" onClick={cancelClear}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+      <p role="status" className="sr-only">{cleared ? "Chat cleared" : ""}</p>
+      <ol id="chat-messages" aria-label="Messages" className="flex flex-col gap-3">
+        {shown.map((m) => {
           const label = stateLabel(m);
           return (
           <li key={m.id} className="flex flex-col gap-1">
-            {m.text ? <p className="self-end rounded-xl bg-accent/10 px-3 py-2">{m.text}</p> : null}
+            {m.text ? <Bubble text={m.text} className="self-end rounded-xl bg-accent/10 px-3 py-2" /> : null}
             <AttachmentLinks items={m.attachments} className="self-end" />
             {label ? <p className="self-end text-xs text-muted">{label}</p> : null}
-            {m.reply ? <p className="self-start whitespace-pre-line rounded-xl border border-border bg-surface px-3 py-2">{m.reply}</p> : null}
+            {m.reply ? <Bubble text={m.reply} className="self-start rounded-xl border border-border bg-surface px-3 py-2" /> : null}
           </li>
           );
         })}
