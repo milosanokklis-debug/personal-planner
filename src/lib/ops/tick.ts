@@ -5,6 +5,7 @@ import { hubConfigured, withHub } from "./hub";
 import { opsOwnerId } from "./owner";
 import { sweepApprovedProposals } from "./proposals";
 import { pollReplanRequests } from "./replan-trigger";
+import { recordUsage } from "./usage-samples";
 
 /**
  * The ops loops, once a minute in the server process: replan requests from the hub, and actual minutes for tasks the
@@ -16,6 +17,14 @@ const loops: Loop[] = [
   { name: "replan", run: () => pollReplanRequests(getDb()) },
   { name: "proposals", run: () => sweepApprovedProposals(getDb()) },
   { name: "chat", run: () => flushChatOutbox(getDb()) },
+  {
+    // Work mode's quota history: the hub keeps only the current state.
+    name: "usage",
+    run: async () => {
+      const usage = await withHub((c) => c.getUsage());
+      if (usage.ok) recordUsage(getDb(), usage.value, new Date());
+    },
+  },
   {
     name: "actuals",
     run: async () => {
