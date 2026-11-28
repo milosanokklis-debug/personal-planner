@@ -122,6 +122,9 @@ describe("settings", () => {
       [{ intake_stale_hours: 1000 }, "intake_stale_hours"],
       [{ heartbeat_stale_min: "5" }, "heartbeat_stale_min"],
       [{ speech_engine: "siri" }, "speech_engine"],
+      [{ device_answer_personal: "yes" }, "device_answer_personal"],
+      [{ device_self_approve: 1 }, "device_self_approve"],
+      [{ device_self_approve: null }, "device_self_approve"],
     ];
     for (const [body, field] of cases) {
       const res = await PUT(req("PUT", body));
@@ -130,5 +133,12 @@ describe("settings", () => {
     }
     expect(hubCalls).toBe(0);
     expect((await PUT(req("PUT", { summary_time: "07:00" }, "https://evil.test"))).status).toBe(403);
+  });
+
+  it("PC permission switches pass through to the hub PUT as booleans", async () => {
+    const { PUT } = await import("@/app/api/ops/settings/route");
+    const res = await PUT(req("PUT", { device_answer_personal: true, device_self_approve: false }));
+    expect(res.status).toBe(200);
+    expect(hubPuts).toEqual([{ device_answer_personal: true, device_self_approve: false }]);
   });
 });
