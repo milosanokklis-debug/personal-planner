@@ -1,4 +1,5 @@
 import * as React from "react";
+import { CHART_COLORS } from "./chart-colors";
 
 /**
  * Work mode charts: hand-written SVG, no chart library. Each is memoized, has a fixed height (no layout shift), is
@@ -6,16 +7,7 @@ import * as React from "react";
  * Colours come from the --wm-* tokens.
  */
 
-const C = {
-  blue: "var(--wm-blue)",
-  green: "var(--wm-green)",
-  amber: "var(--wm-amber)",
-  red: "var(--wm-red)",
-  off: "var(--wm-dot-off)",
-  grid: "var(--wm-border)",
-  muted: "var(--wm-subtle)",
-};
-export const CHART_COLORS = C;
+const C = CHART_COLORS;
 
 /** "2026-11-27" -> "Nov 27" (the key is already a local day, so format it as UTC). */
 export const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });

@@ -28,10 +28,25 @@ export function ChartCardSkeleton({ height = 220, className = "" }: { height?: n
 export function OverviewSkeleton() {
   return (
     <div className="flex flex-col gap-5" role="status" aria-label="Loading dashboard">
-      <Bone className="h-9 w-56" />
       <StatCardsSkeleton />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[84px] rounded-xl border border-wm-border bg-wm-card" />)}
+      </div>
       <ChartCardSkeleton height={200} />
       <ChartCardSkeleton height={240} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => <ChartCardSkeleton key={i} height={180} />)}
+      </div>
+    </div>
+  );
+}
+
+export function WorkSkeleton() {
+  return (
+    <div className="flex flex-col gap-5" role="status" aria-label="Loading projects">
+      <StatCardsSkeleton />
+      <ChartCardSkeleton height={240} />
+      <ChartCardSkeleton height={120} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {[0, 1, 2, 3].map((i) => <ChartCardSkeleton key={i} height={180} />)}
       </div>

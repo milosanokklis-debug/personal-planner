@@ -1,18 +1,16 @@
 import { requireUser } from "@/lib/auth/session";
-import { CentreHeader, TitleRow } from "@/components/work-mode/frame";
+import { WorkModePage } from "@/components/work-mode/page-shell";
 import { OverviewSkeleton } from "@/components/work-mode/skeletons";
+import { OverviewContent } from "@/components/work-mode/views";
 
 export const dynamic = "force-dynamic";
 
 export default async function WorkModeOverview() {
-  await requireUser();
+  const user = await requireUser();
   return (
-    <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-      <CentreHeader crumb="Dashboard" />
-      <div className="flex flex-col gap-5 p-4 md:p-6">
-        <TitleRow title="Work mode" pill="live" subtitle="Coding projects and personal tasks at a glance" />
-        <OverviewSkeleton />
-      </div>
-    </main>
+    <WorkModePage crumb="Dashboard" tab="overview" title="Work mode" pill="live" subtitle="Coding projects and personal tasks at a glance"
+      lane="work" project={null} userName={user.name} skeleton={<OverviewSkeleton />}>
+      <OverviewContent />
+    </WorkModePage>
   );
 }
