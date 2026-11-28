@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AttachButton, AttachmentChips, AttachmentDropZone, useAttachments } from "@/components/attachments/attachment-picker";
+import { AttachmentDropZone, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import { MAX_ATTACHMENT_BYTES } from "@/lib/attachments/shared";
 
 class FakeXHR {
@@ -45,8 +45,7 @@ function Harness({ project }: { project?: string }) {
   return (
     <AttachmentDropZone attachments={att}>
       <textarea aria-label="msg" />
-      <AttachButton attachments={att} />
-      <AttachmentChips attachments={att} />
+      <AttachmentPicker attachments={att} />
       <span data-testid="busy">{String(att.busy)}</span>
     </AttachmentDropZone>
   );
@@ -113,6 +112,12 @@ describe("AttachmentPicker", () => {
     expect(FakeXHR.all.map((x) => (x.body?.get("file") as File).name)).toEqual(["pasted.png", "dropped.pdf"]);
     expect(screen.getByText("pasted.png")).toBeTruthy();
     expect(screen.getByText("dropped.pdf")).toBeTruthy();
+  });
+
+  it("a paste with text (an Office clipboard) pastes the text, not a file", () => {
+    render(<Harness />);
+    fireEvent.paste(screen.getByLabelText("msg"), { clipboardData: { files: [file("cells.png", 10)], types: ["text/plain", "Files"] } });
+    expect(FakeXHR.all).toHaveLength(0);
   });
 
   it("caps a message at 10 files", () => {

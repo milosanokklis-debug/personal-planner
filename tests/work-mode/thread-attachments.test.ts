@@ -81,4 +81,12 @@ describe("work mode thread attachments", () => {
     expect((await POST(post({ id: "m-1", text: "groceries", lane: "personal", attachments: [p.id] }))).status).toBe(200);
     expect(String(delivered[0].text)).toMatch(/\ngroceries\n\[Attachments: list\.png \(9 B\)\]$/);
   });
+
+  it("reusing a project B message id from project A with A's files is refused and leaves them unlinked", async () => {
+    const { POST } = await import("@/app/api/ops/threads/route");
+    expect((await POST(post({ id: "m-b", text: "b", lane: "work", project: "owner/b" }))).status).toBe(200);
+    const a = saveAttachment(db, "u1", { name: "shot.png", bytes: PNG }, A);
+    expect((await POST(post({ id: "m-b", text: "a", lane: "work", project: "owner/a", attachments: [a.id] }))).status).toBe(409);
+    expect(db.prepare("SELECT message_id FROM ops_attachments WHERE id=?").get(a.id)).toEqual({ message_id: null });
+  });
 });

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Mic } from "lucide-react";
-import { AttachButton, AttachmentChips, AttachmentDropZone, AttachmentLinks, useAttachments } from "@/components/attachments/attachment-picker";
+import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import { Button } from "@/components/ui/button";
 import { stateLabel, type ChatMessage } from "@/lib/ops/chat-shape";
 import { usePoll } from "./use-poll";
@@ -127,10 +127,9 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
           <label htmlFor="chat-text" className="sr-only">Message to the concierge</label>
           <textarea id="chat-text" rows={3} maxLength={4000} value={text} onChange={(e) => { setText(e.target.value); pendingId.current = null; }}
             className="rounded-md border border-border bg-background px-3 py-2" placeholder="Type or dictate a message, or drop files here" />
-          <AttachmentChips attachments={files} />
+          <AttachmentPicker attachments={files} disabled={busy} />
           <div className="flex items-center gap-2">
             <Button type="submit" disabled={!canSend}>{files.busy ? "Uploading…" : "Send"}</Button>
-            <AttachButton attachments={files} disabled={busy} />
             {dictation.supported ? (
               <Button type="button" variant="outline" aria-pressed={dictation.on} onClick={dictation.toggle}>
                 <Mic aria-hidden /> {dictation.on ? "Stop dictation" : "Dictate"}

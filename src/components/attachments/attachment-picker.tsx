@@ -170,7 +170,8 @@ export function AttachmentDropZone({ attachments, disabled, tone = "app", classN
       }}
       onPaste={(e) => {
         const files = Array.from(e.clipboardData?.files ?? []);
-        if (disabled || !files.length) return;
+        // Office apps put text and a picture of it on the clipboard: then paste the text as usual.
+        if (disabled || !files.length || Array.from(e.clipboardData.types ?? []).includes("text/plain")) return;
         e.preventDefault();
         attachments.add(files);
       }}
@@ -182,7 +183,7 @@ export function AttachmentDropZone({ attachments, disabled, tone = "app", classN
 }
 
 /** The attach button (opens the file dialog). */
-export function AttachButton({ attachments, disabled, tone = "app" }: { attachments: Attachments; disabled?: boolean; tone?: Tone }) {
+function AttachButton({ attachments, disabled, tone = "app" }: { attachments: Attachments; disabled?: boolean; tone?: Tone }) {
   const input = React.useRef<HTMLInputElement>(null);
   const full = attachments.items.length >= MAX_ATTACHMENTS_PER_MESSAGE;
   return (
@@ -213,40 +214,45 @@ export function AttachButton({ attachments, disabled, tone = "app" }: { attachme
   );
 }
 
-/** The chips for the files being attached, and the error line. */
-export function AttachmentChips({ attachments, tone = "app" }: { attachments: Attachments; tone?: Tone }) {
+/**
+ * The attachment control: the attach button, one chip per file (name, size, progress or error, remove) and the error
+ * line. State comes from useAttachments({scope, project, onChange}) in the composer, which also reads `ids` and `busy`.
+ */
+export function AttachmentPicker({ attachments, disabled, tone = "app" }: { attachments: Attachments; disabled?: boolean; tone?: Tone }) {
   const t = TONES[tone];
-  if (!attachments.items.length && !attachments.error) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      {attachments.items.length ? (
-        <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
-          {attachments.items.map((a) => (
-            <li key={a.key} className={cn("relative flex max-w-56 items-center gap-2 overflow-hidden rounded-md border py-1 pl-2 pr-1 text-xs", t.chip)}>
-              <FileText className={cn("size-3.5 shrink-0", t.meta)} aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block truncate" title={a.name}>{a.name}</span>
-                <span className={cn("block text-2xs", a.status === "error" ? t.error : t.meta)}>
-                  {a.status === "error" ? a.error : a.status === "uploading" ? `${humanSize(a.size)} · ${Math.round(a.progress * 100)}%` : humanSize(a.size)}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <AttachButton attachments={attachments} disabled={disabled} tone={tone} />
+        {attachments.items.length ? (
+          <ul aria-label="Attachments" className="flex flex-wrap gap-1.5">
+            {attachments.items.map((a) => (
+              <li key={a.key} className={cn("relative flex max-w-56 items-center gap-2 overflow-hidden rounded-md border py-1 pl-2 pr-1 text-xs", t.chip)}>
+                <FileText className={cn("size-3.5 shrink-0", t.meta)} aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block truncate" title={a.name}>{a.name}</span>
+                  <span className={cn("block text-2xs", a.status === "error" ? t.error : t.meta)}>
+                    {a.status === "error" ? a.error : a.status === "uploading" ? `${humanSize(a.size)} · ${Math.round(a.progress * 100)}%` : humanSize(a.size)}
+                  </span>
                 </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => attachments.remove(a.key)}
-                aria-label={`Remove ${a.name}`}
-                className={cn("grid size-6 shrink-0 place-items-center rounded transition-colors focus-visible:outline-2", t.icon)}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-              {a.status === "uploading" ? (
-                <span role="progressbar" aria-label={`Uploading ${a.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(a.progress * 100)} className={cn("absolute inset-x-0 bottom-0 h-0.5", t.track)}>
-                  <span className={cn("block h-full transition-[width] duration-150", t.bar)} style={{ width: `${Math.round(a.progress * 100)}%` }} />
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+                <button
+                  type="button"
+                  onClick={() => attachments.remove(a.key)}
+                  aria-label={`Remove ${a.name}`}
+                  className={cn("grid size-6 shrink-0 place-items-center rounded transition-colors focus-visible:outline-2", t.icon)}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+                {a.status === "uploading" ? (
+                  <span role="progressbar" aria-label={`Uploading ${a.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(a.progress * 100)} className={cn("absolute inset-x-0 bottom-0 h-0.5", t.track)}>
+                    <span className={cn("block h-full transition-[width] duration-150", t.bar)} style={{ width: `${Math.round(a.progress * 100)}%` }} />
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
       {attachments.error ? <p role="alert" className={cn("text-xs", t.error)}>{attachments.error}</p> : null}
     </div>
   );

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { ArrowUp, Mic, MicOff, RotateCw } from "lucide-react";
-import { AttachButton, AttachmentChips, AttachmentDropZone, AttachmentLinks, useAttachments } from "@/components/attachments/attachment-picker";
+import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ThreadMessage } from "@/lib/ops/thread-shape";
 import { cn } from "@/lib/utils";
@@ -173,9 +173,8 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
           className="w-full resize-none bg-transparent text-md text-wm-text outline-none placeholder:text-wm-subtle disabled:cursor-not-allowed"
         />
         {dictation.interim ? <p aria-live="polite" className="text-md italic text-wm-subtle">{dictation.interim}</p> : null}
-        <AttachmentChips attachments={files} tone="wm" />
+        <AttachmentPicker attachments={files} disabled={!ready} tone="wm" />
         <div className="mt-1 flex items-center gap-2">
-          <AttachButton attachments={files} disabled={!ready} tone="wm" />
           <button
             type="button"
             onClick={dictation.toggle}

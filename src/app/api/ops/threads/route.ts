@@ -37,7 +37,13 @@ export async function POST(req: Request) {
     throw e;
   }
   try {
-    const [message] = withAttachments(db, user.id, [await postThreadMessage(db, user.id, v.value)], where);
+    const stored = await postThreadMessage(db, user.id, v.value);
+    // A reused id from another thread: its files must not join that thread.
+    if (files.ids.length && (stored.lane !== v.value.lane || stored.project !== v.value.project)) {
+      unlinkMessage(db, user.id, v.value.id, where);
+      return json({ error: "id_taken" }, 409);
+    }
+    const [message] = withAttachments(db, user.id, [stored], where);
     return json({ message }, message.state === "queued" ? 202 : 200);
   } catch (e) {
     unlinkMessage(db, user.id, v.value.id, where);
