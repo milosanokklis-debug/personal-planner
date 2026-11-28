@@ -25,7 +25,7 @@ export function LaneTabs({ active }: { active: TabKey }) {
     router.push(TABS[to].href);
   };
   return (
-    <div role="tablist" aria-label="Dashboard view" className="inline-flex w-fit gap-1 rounded-lg border border-wm-border bg-wm-card p-1">
+    <div role="tablist" aria-label="Dashboard view" className="inline-flex w-fit gap-1 rounded-tile border border-wm-border bg-wm-card p-1">
       {TABS.map((t, i) => {
         const selected = t.key === active;
         return (
@@ -40,7 +40,7 @@ export function LaneTabs({ active }: { active: TabKey }) {
             tabIndex={selected ? 0 : -1}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              "rounded-md px-3.5 py-1.5 text-md text-wm-muted transition-colors duration-150 hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue",
+              "rounded-tile px-3.5 py-1.5 text-md text-wm-muted transition-colors duration-150 hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue",
               selected && "bg-wm-card-2 text-wm-text shadow-[inset_0_0_0_1px_var(--wm-border-strong)]",
             )}
           >

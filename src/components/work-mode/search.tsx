@@ -39,7 +39,7 @@ export function SearchBox() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <label className="flex h-9 w-full max-w-72 items-center gap-2 rounded-lg border border-wm-border bg-wm-card px-3 text-wm-muted focus-within:border-wm-blue">
+    <label className="flex h-9 w-full max-w-72 items-center gap-2 rounded-tile border border-wm-border bg-wm-card px-3 text-wm-muted focus-within:border-wm-blue">
       <Search className="size-4 shrink-0" aria-hidden="true" />
       <input
         ref={ref}
@@ -54,7 +54,7 @@ export function SearchBox() {
         placeholder="Search…"
         className="min-w-0 flex-1 bg-transparent text-sm text-wm-text outline-none placeholder:text-wm-subtle"
       />
-      <kbd aria-hidden="true" className="rounded-sm border border-wm-border bg-wm-card-2 px-1.5 font-mono text-2xs text-wm-muted">⌘K</kbd>
+      <kbd aria-hidden="true" className="rounded-tile border border-wm-border bg-wm-card-2 px-1.5 font-mono text-2xs text-wm-muted">⌘K</kbd>
     </label>
   );
 }

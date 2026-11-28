@@ -47,8 +47,10 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.4.0 (contract v3) is vendored as `vendor/ops-hub-client-0.4.0.tgz`. The release is on a private repo, so CI
-and the Docker build cannot download it. To update it:
+`@ops-hub/client` 0.6.0 (contract v3, with the v3.12 device commands) is vendored as `vendor/ops-hub-client-0.6.0.tgz`.
+The release is on a private repo, so CI and the Docker build cannot download it. 0.6.0 was packed from the ops-hub
+branch (`cd packages/client && npm pack`) before its release; replace it with the release asset once
+`client-v0.6.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -83,9 +85,18 @@ When the hub is down, the hub pages say "Hub unavailable". The ops API routes an
 409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
 another origin. It shows as "Hub refused the planner".
 
+## Update all devices (hub contract v3.12)
+
+The `/settings` page has a Devices card with **Update all devices**: `POST /api/ops/commands` asks the hub
+(`POST /v1/commands {kind: "update", devices: "all"}`) for one update command per registered device; a device that
+already has one pending or running keeps it. The card then lists the latest 10 commands (device, state, result status,
+time), loaded in the browser through `GET /api/ops/commands`, so the page never waits on the hub; it shows "Couldn't
+load recent updates." when the hub fails. Result text from the devices is not shown. With the hub not configured the
+button is disabled with a notice. Each device's opsctl listener claims its command and runs its updater.
+
 ## Coding jobs (web-jobs, hub contract v3)
 
-Built on `@ops-hub/client` 0.4.0. The site uses no model; the browser never calls the hub.
+Built on `@ops-hub/client` 0.6.0. The site uses no model; the browser never calls the hub.
 
 | Page | What it does |
 |---|---|

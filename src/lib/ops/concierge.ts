@@ -1,15 +1,19 @@
+import type { ConciergeFile } from "@/lib/attachments/store";
+
 /**
  * The concierge adapter (the PC's concierge service, reached through the Cloudflare tunnel).
  * The route is the one the concierge serves (ops-pc-agents src/concierge/server.ts, docs/web-full.md):
- *   POST <CONCIERGE_URL>/message {conversation_id, message_id, text, source: "web", speech_engine?} -> 200 {reply}
+ *   POST <CONCIERGE_URL>/message {conversation_id, message_id, text, source: "web", speech_engine?, attachments?}
+ *     -> 200 {reply, attach?: [{attachment_id, job_id}]}
+ * attachments: [{id, name, mime, size, data?}], data (base64) for images only (store.ts conciergeFiles).
  * with CF-Access-Client-Id / CF-Access-Client-Secret from CONCIERGE_ACCESS_CLIENT_ID / _SECRET when set.
  * A repeated message_id gets the stored reply (the concierge dedupes on it). Redirects are never followed, so the token stays there.
  * Server only; the browser never calls the concierge.
  */
-export type ConciergeMessage = { conversation_id: string; message_id: string; text: string; speech_engine?: string };
+export type ConciergeMessage = { conversation_id: string; message_id: string; text: string; speech_engine?: string; attachments?: ConciergeFile[] };
 /** retry "always": the concierge is unreachable (keep it however long the PC is off); "capped": it answered oddly
  *  (refused token, garbled reply), retried for a while then failed so the queue moves on; "never": a bad request. */
-export type ConciergeResult = { ok: true; reply: string } | { ok: false; retry: "always" | "capped" | "never"; reason: string };
+export type ConciergeResult = { ok: true; reply: string; attach?: unknown } | { ok: false; retry: "always" | "capped" | "never"; reason: string };
 
 // A reply goes through the Claude apps on the PC and can take a while.
 const TIMEOUT_MS = 60_000;
@@ -58,7 +62,8 @@ export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeRes
   // An Access redirect or refusal: the token is wrong, which the owner fixes; retried for a while.
   if ((res.status >= 300 && res.status < 400) || res.status === 401 || res.status === 403) return { ok: false, retry: "capped", reason: `http_${res.status}` };
   if (!res.ok) return { ok: false, retry: "never", reason: `http_${res.status}` };
-  const b = (await res.json().catch(() => null)) as { reply?: unknown } | null;
+  const b = (await res.json().catch(() => null)) as { reply?: unknown; attach?: unknown } | null;
   if (!b || typeof b.reply !== "string") return { ok: false, retry: "capped", reason: "bad_reply" };
-  return { ok: true, reply: b.reply.slice(0, 20_000) };
+  // attach is checked by the caller (store.ts linkJobs) against the owner's own files.
+  return { ok: true, reply: b.reply.slice(0, 20_000), ...(b.attach !== undefined ? { attach: b.attach } : {}) };
 }

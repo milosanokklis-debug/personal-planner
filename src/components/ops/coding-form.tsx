@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { LANES } from "@/lib/ops/labels";
 import { useOpsCall } from "./use-ops-call";
 
-const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
+const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
 /** A coding task: becomes a draft job in the chosen lane. The key is made once per filled-in form, so a retry returns the same job. */
 export function CodingForm() {
@@ -23,7 +23,7 @@ export function CodingForm() {
   return (
     <form
       aria-label="New coding task"
-      className="grid gap-3 rounded-xl border border-border bg-surface p-4 md:grid-cols-2"
+      className="grid gap-3 rounded-tile border border-border bg-surface p-4 md:grid-cols-2"
       onSubmit={async (e) => {
         e.preventDefault();
         const k = key ?? crypto.randomUUID();

@@ -1,4 +1,5 @@
 import type { HubEvent, Job, JobState, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from "@ops-hub/client";
+import { activeFlags } from "./board";
 import { TASK_KINDS } from "./labels";
 
 /**
@@ -256,4 +257,104 @@ export function usageSeries(samples: UsageSample[], now: number, days = 7): Usag
     return { lane, segments, nearShare: total > 0 ? near / total : null };
   });
   return { lanes, since: sorted[0]?.sampled_at ?? null, from: new Date(from).toISOString(), to: new Date(now).toISOString() };
+}
+
+// ---- ops statistics (Jobs page, Work mode) ----
+
+/** Every job state in lifecycle order. */
+export const JOB_STATE_ORDER: JobState[] = [
+  "draft", "qualifying", "needs_answers", "questions", "awaiting_approval", "approved", "ready", "claimed", "running", "building",
+  "review", "done", "failed", "dead",
+];
+
+export type OpsDay = { day: string; done: number; failed: number; prs: number };
+export type BuildTime = { medianMs: number | null; n: number };
+export type OpsStats = {
+  /** Only the states that have a job, in lifecycle order. */
+  byState: Count<JobState>[];
+  /** Median from build start to PR opened. Inferred from progress entries: the hub has no start timestamp. */
+  buildTime: BuildTime;
+  /** Closed jobs with a PR that reached done. Inferred from the job state, not from CI. */
+  passRate: { rate: number | null; passed: number; total: number };
+  devops: number;
+  helpmee: number;
+  last7: { done: number; failed: number; prs: number; buildTime: BuildTime; series: OpsDay[] };
+};
+
+const hasActive = (j: Job, kind: string) => activeFlags(j).some((f) => f.kind === kind);
+
+/**
+ * When the build started (approx.): the first progress entry whose text starts with "builder" (the listener posts
+ * "builder started on ..."), else the first one that is not a qualifier entry or the PR. Null when the job has neither.
+ */
+export function buildStartAt(j: Job): string | null {
+  const sorted = [...(j.progress ?? [])].sort((a, b) => ms(a.at) - ms(b.at));
+  const is = (p: (typeof sorted)[number], word: string) => p.text.trimStart().toLowerCase().startsWith(word);
+  // The fallback skips the PR entry itself, which would count as a zero build.
+  return (sorted.find((p) => is(p, "builder")) ?? sorted.find((p) => !is(p, "qualifier") && !p.pr_url))?.at ?? null;
+}
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** Median build time (build start to PR opened) over the jobs that got a PR; jobs without a usable start are left out. */
+export function buildTime(jobs: Job[]): BuildTime {
+  const spans: number[] = [];
+  for (const j of jobs) {
+    const start = ms(buildStartAt(j));
+    const pr = ms(prOpenedAt(j));
+    const span = pr - start;
+    if (Number.isFinite(span) && span >= 0) spans.push(span);
+  }
+  return { medianMs: median(spans), n: spans.length };
+}
+
+/** The statistics strip: jobs per state, build time, PR pass rate, devops/HELPMEE counts and the last 7 days. */
+export function opsStats(jobs: Job[], now: number, tz = TZ): OpsStats {
+  const counts = new Map<JobState, number>();
+  for (const j of jobs) counts.set(j.state, (counts.get(j.state) ?? 0) + 1);
+  const byState = JOB_STATE_ORDER.filter((k) => counts.has(k)).map((key) => ({ key, count: counts.get(key)! }));
+
+  const closedPr = jobs.filter((j) => isClosed(j) && prUrlOf(j));
+  const passed = closedPr.filter((j) => j.state === "done").length;
+
+  const keys = lastDays(now, 7, tz);
+  const idx = new Map(keys.map((k, i) => [k, i]));
+  const series = keys.map((day): OpsDay => ({ day, done: 0, failed: 0, prs: 0 }));
+  const prJobs: Job[] = [];
+  for (const j of jobs) {
+    const ai = j.last_activity_at ? idx.get(dayKey(j.last_activity_at, tz)) : undefined;
+    if (ai !== undefined && j.state === "done") series[ai].done++;
+    if (ai !== undefined && (j.state === "failed" || j.state === "dead")) series[ai].failed++;
+    const o = prOpenedAt(j);
+    const oi = o ? idx.get(dayKey(o, tz)) : undefined;
+    if (oi !== undefined) {
+      series[oi].prs++;
+      prJobs.push(j);
+    }
+  }
+  const sum = (k: "done" | "failed" | "prs") => series.reduce((s, d) => s + d[k], 0);
+
+  return {
+    byState,
+    buildTime: buildTime(jobs),
+    passRate: { rate: closedPr.length ? passed / closedPr.length : null, passed, total: closedPr.length },
+    devops: jobs.filter((j) => hasActive(j, "devops")).length,
+    helpmee: jobs.filter((j) => hasActive(j, "helpmee")).length,
+    last7: { done: sum("done"), failed: sum("failed"), prs: sum("prs"), buildTime: buildTime(prJobs), series },
+  };
+}
+
+/** "1h 20m", "35m", "2d 3h"; "–" for null. */
+export function formatDuration(msv: number | null): string {
+  if (msv === null || !Number.isFinite(msv)) return "–";
+  const min = Math.round(msv / 60_000);
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}h ${min % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
 }

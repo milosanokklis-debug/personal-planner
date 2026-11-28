@@ -24,7 +24,7 @@ export function EngineSwitch({ lane }: { lane: Lane }) {
     if (pathname !== href && !pathname.startsWith(`${href}/`)) router.push(href);
   };
   return (
-    <div role="radiogroup" aria-label="Engine" className="inline-flex rounded-lg border border-wm-border bg-wm-card p-0.5">
+    <div role="radiogroup" aria-label="Engine" className="inline-flex rounded-tile border border-wm-border bg-wm-card p-0.5">
       {LANES.map((l, i) => {
         const on = l.lane === lane;
         return (
@@ -45,8 +45,8 @@ export function EngineSwitch({ lane }: { lane: Lane }) {
               }
             }}
             className={cn(
-              "rounded-md px-3 py-1 text-sm text-wm-muted transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-wm-blue",
-              on && "bg-wm-blue text-white",
+              "rounded-tile px-3 py-1 text-sm text-wm-muted transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-wm-blue",
+              on && "bg-wm-blue text-wm-frame",
             )}
           >
             {l.label}

@@ -3,8 +3,12 @@ import type { Db } from "@/lib/db";
 import { clearState, getState, setState } from "./owner";
 import { SPEECH_ENGINES, THRESHOLDS, type SpeechEngine } from "./settings-shape";
 
+/** PC permission switches (hub contract v3.11). The vendored client predates them; an older hub omits them. */
+export const DEVICE_PERMISSIONS = ["device_answer_personal", "device_self_approve"] as const;
+export type DevicePermissions = Partial<Record<(typeof DEVICE_PERMISSIONS)[number], boolean>>;
+
 /** The hub settings the site edits. timezone, replan_url and email_to stay as they are on the hub. */
-export type HubSettingsPatch = Partial<Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | "warn_due_within_hours" | "intake_stale_hours" | "heartbeat_stale_min">>;
+export type HubSettingsPatch = Partial<Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | "warn_due_within_hours" | "intake_stale_hours" | "heartbeat_stale_min">> & DevicePermissions;
 type Valid = { ok: true; hub: HubSettingsPatch; speech?: SpeechEngine | null } | { ok: false; field: string };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -29,6 +33,11 @@ export function validateSettings(b: Record<string, unknown>): Valid {
     if (v === undefined) continue;
     if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return { ok: false, field: f };
     hub[f] = v;
+  }
+  for (const f of DEVICE_PERMISSIONS) {
+    if (b[f] === undefined) continue;
+    if (typeof b[f] !== "boolean") return { ok: false, field: f };
+    hub[f] = b[f];
   }
   if (b.speech_engine === undefined) return { ok: true, hub };
   if (b.speech_engine !== null && !SPEECH_ENGINES.includes(b.speech_engine as SpeechEngine)) return { ok: false, field: "speech_engine" };

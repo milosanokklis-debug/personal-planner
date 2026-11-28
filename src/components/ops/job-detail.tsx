@@ -11,7 +11,7 @@ import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
 import { usePoll } from "./use-poll";
 
-const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
+const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
 function Approval({ job }: { job: Job }) {
   const { call, busy, error } = useOpsCall();
@@ -19,7 +19,7 @@ function Approval({ job }: { job: Job }) {
   const [local, setLocal] = React.useState<string | null>(null);
   const trimmed = note.trim();
   return (
-    <section aria-label="Approval" className="flex flex-col gap-3 rounded-xl border border-border-strong p-4">
+    <section aria-label="Approval" className="flex flex-col gap-3 rounded-tile border border-border-strong bg-surface p-4">
       <h2 className="text-lg font-semibold">Approve this job?</h2>
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2"><h3 className="font-medium">Brief</h3>{job.brief ? <ReadAloud text={job.brief} /> : null}</div>
@@ -32,7 +32,7 @@ function Approval({ job }: { job: Job }) {
       </dl>
       <details>
         <summary className="cursor-pointer font-medium">Full handoff</summary>
-        <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-surface-2 p-3 text-sm">{job.handoff}</pre>
+        <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-tile bg-surface-2 p-3 text-sm">{job.handoff}</pre>
       </details>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`note-${job.id}`}>Note</Label>
@@ -69,7 +69,7 @@ export function JobDetail({ job }: { job: Job }) {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center gap-2">
         <h2 className="text-xl font-semibold">{job.title}</h2>
-        <span className="rounded-pill bg-surface-2 px-2 text-xs">{job.state}</span>
+        <span className="rounded-tile border border-border-strong bg-surface-2 px-1.5 font-mono text-2xs uppercase tracking-wide text-muted">{job.state}</span>
         <span className="text-sm text-muted">{job.lane} · {job.repo}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
@@ -78,7 +78,7 @@ export function JobDetail({ job }: { job: Job }) {
         <ul aria-label="Flags" className="flex flex-col gap-1">
           {flags.map((f) => (
             <li key={f.id} className="flex flex-wrap gap-2 text-sm">
-              <span className="rounded-pill bg-danger/10 px-2 font-semibold uppercase text-danger">{f.kind}</span>
+              <span className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 font-semibold uppercase text-danger">{f.kind}</span>
               <span>{f.reason}</span>
             </li>
           ))}
@@ -91,7 +91,7 @@ export function JobDetail({ job }: { job: Job }) {
           <h3 className="font-semibold">Questions</h3>
           <div className="flex flex-col gap-2">
             {questions.map((q) => q.answer === null ? (
-              <div key={q.id} className="rounded-md border border-border-strong p-3">
+              <div key={q.id} className="rounded-tile border border-border-strong bg-surface p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm">{q.text}</p>
                   <ReadAloud text={q.text} />
@@ -99,7 +99,7 @@ export function JobDetail({ job }: { job: Job }) {
                 <AnswerBox questionId={q.id} />
               </div>
             ) : (
-              <div key={q.id} className="rounded-md border border-border p-3 text-sm">
+              <div key={q.id} className="rounded-tile border border-border bg-surface p-3 text-sm">
                 <p>{q.text}</p>
                 <p>{q.answer}</p>
                 <p className="text-muted">Answered by {q.answered_by ?? "owner"}{q.audience ? ` (asked to ${q.audience})` : ""}</p>

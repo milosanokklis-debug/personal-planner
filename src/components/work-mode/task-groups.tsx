@@ -24,7 +24,7 @@ export function TaskGroups({ tasks, now }: { tasks: TaskLite[]; now: string }) {
       {groups.map((g) => (
         <section key={g.kind} aria-label={KIND_LABEL[g.kind]}>
           <h3 className="mb-1 flex items-center gap-2 font-mono text-2xs uppercase tracking-[0.14em] text-wm-subtle">
-            {KIND_LABEL[g.kind]}<span className="rounded-sm bg-wm-card-2 px-1.5 text-wm-muted">{g.list.length}</span>
+            {KIND_LABEL[g.kind]}<span className="rounded-tile bg-wm-card-2 px-1.5 text-wm-muted">{g.list.length}</span>
           </h3>
           <ul className="flex flex-col divide-y divide-wm-border">
             {g.list.map((t) => {

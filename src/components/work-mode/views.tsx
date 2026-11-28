@@ -7,6 +7,7 @@ import type { Lane } from "@/lib/ops/lane";
 import { loadWorkMode } from "@/lib/ops/work-mode";
 import type { WorkModeView } from "@/lib/ops/work-mode-shape";
 import { TZ, projectHref } from "@/lib/ops/work-mode-stats";
+import { Last7Days, StatStrip } from "@/components/ops/stat-tiles";
 import { Card, StatusPill } from "./frame";
 import { ProjectsTable } from "./projects-table";
 import { QuestionList } from "./questions";
@@ -47,8 +48,9 @@ export async function OverviewContent() {
         <MiniStat label="Due in 7 days" value={num(v.stats.dueIn7)} hint="open tasks" />
         <MiniStat label="Open tasks" value={num(v.tasks?.length)} hint={workTasks !== undefined ? `${workTasks} work · ${personalTasks} personal` : undefined} />
       </div>
+      {v.ops ? <StatStrip stats={v.ops} /> : <HubUnavailable reason={v.failed.jobs} />}
       <ProgressCard activity={v.activity} coveredUntil={v.activityCoveredUntil} failed={v.failed.events} />
-      <Card title="Projects" actions={<Link href="/ops/work-mode/work" className="rounded-md border border-wm-border px-2.5 py-1 text-sm text-wm-text hover:bg-wm-card-2 focus-visible:outline-2 focus-visible:outline-wm-blue">All projects</Link>}>
+      <Card title="Projects" actions={<Link href="/ops/work-mode/work" className="rounded-tile border border-wm-border px-2.5 py-1 text-sm text-wm-text hover:bg-wm-card-2 focus-visible:outline-2 focus-visible:outline-wm-blue">All projects</Link>}>
         {v.projects ? <ProjectsTable rows={v.projects} limit={5} /> : <HubUnavailable reason={v.failed.jobs} />}
       </Card>
       <WidgetGrid>
@@ -82,6 +84,10 @@ export async function WorkContent({ selected }: { selected: string | null }) {
           {quotaLine(v)}
         </BigStat>
       </div>
+      {v.ops ? <StatStrip stats={v.ops} /> : <HubUnavailable reason={v.failed.jobs} />}
+      <Card title="Last 7 days" actions={<span className="text-2xs text-wm-muted">jobs done, failed and PRs opened per day</span>}>
+        {v.ops ? <Last7Days series={v.ops.last7.series} /> : <HubUnavailable reason={v.failed.jobs} />}
+      </Card>
       <Card title="Projects" icon={<FolderGit2 className="size-4 text-wm-muted" aria-hidden="true" />} actions={<span className="text-2xs text-wm-subtle">click a project to open its thread</span>}>
         {v.projects ? <ProjectsTable rows={v.projects} selected={selected} /> : <HubUnavailable reason={v.failed.jobs} />}
       </Card>
@@ -165,7 +171,7 @@ export async function PanelExtras({ lane, project }: { lane: Lane; project: stri
     return (
       <nav aria-label="Project threads" className="flex flex-wrap justify-center gap-2">
         {rows.map((p) => (
-          <Link key={p.repo} href={projectHref(p.repo)} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-wm-border bg-wm-card px-2.5 text-sm text-wm-text transition-colors hover:border-wm-border-strong focus-visible:outline-2 focus-visible:outline-wm-blue">
+          <Link key={p.repo} href={projectHref(p.repo)} className="inline-flex h-8 items-center gap-1.5 rounded-tile border border-wm-border bg-wm-card px-2.5 text-sm text-wm-text transition-colors hover:border-wm-border-strong focus-visible:outline-2 focus-visible:outline-wm-blue">
             <FolderGit2 className="size-3.5 text-wm-blue" aria-hidden="true" />
             {p.repo}
           </Link>
@@ -182,7 +188,7 @@ export async function QuestionsBadge() {
   if (!n) return null;
   return (
     <>
-      <span className="ml-auto rounded-pill bg-wm-amber-dim px-2 text-2xs font-medium text-wm-amber">{n}</span>
+      <span className="ml-auto rounded-tile bg-wm-amber-dim px-2 text-2xs font-medium text-wm-amber">{n}</span>
       <span className="sr-only"> waiting</span>
     </>
   );

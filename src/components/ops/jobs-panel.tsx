@@ -8,10 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LANES, safeHref } from "@/lib/ops/labels";
 import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
+import { filterByLane } from "@/lib/ops/lane";
+import { opsStats } from "@/lib/ops/work-mode-stats";
 import { CodingForm } from "./coding-form";
+import { StatStrip } from "./stat-tiles";
 import { usePoll } from "./use-poll";
 
-const field = "rounded-md border border-input bg-surface px-3 py-2 text-md text-foreground";
+const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 const newKey = () => crypto.randomUUID();
 
 async function send(method: string, path: string, body: unknown): Promise<string | null> {
@@ -38,7 +41,7 @@ function CreateJob({ onCreated }: { onCreated: () => void }) {
   return (
     <form
       aria-label="Create a job"
-      className="grid gap-3 rounded-xl border border-border bg-surface p-4 md:grid-cols-2"
+      className="grid gap-3 rounded-tile border border-border bg-surface p-4 md:grid-cols-2"
       onSubmit={async (e) => {
         e.preventDefault();
         const k = key ?? newKey();
@@ -119,14 +122,14 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
     <li className="border-b border-border py-3 last:border-b-0">
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-medium underline">{job.title}</Link>
-        <span className="rounded-pill bg-surface-2 px-2 text-xs" data-testid={`state-${job.id}`}>{job.state}</span>
-        {activeFlags(job).map((f) => <span key={f.id} className="rounded-pill bg-danger/10 px-2 text-xs font-semibold uppercase text-danger">{f.kind}</span>)}
+        <span className="rounded-tile border border-border-strong bg-surface-2 px-1.5 font-mono text-2xs uppercase tracking-wide text-muted" data-testid={`state-${job.id}`}>{job.state}</span>
+        {activeFlags(job).map((f) => <span key={f.id} className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 text-2xs font-semibold uppercase tracking-wide text-danger">{f.kind}</span>)}
         <span className="text-sm text-muted">{job.lane} · {job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </div>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
       {open.map((q) => (
-        <div key={q.id} className="mt-2 rounded-md border border-border-strong p-3">
+        <div key={q.id} className="mt-2 rounded-tile border border-border-strong bg-surface-2 p-3">
           <p className="text-sm"><span className="font-semibold">Question:</span> {q.text}</p>
           <AnswerBox questionId={q.id} onAnswered={onChange} />
         </div>
@@ -135,12 +138,21 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
   );
 }
 
-export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lane | null }) {
+/** `now` comes from the server render (so the day buckets hydrate the same) and then ticks each minute. */
+export function JobsPanel({ initial, lane = null, now: initialNow }: { initial: Job[]; lane?: Lane | null; now?: number }) {
   const { data, down, reload } = usePoll<Job[]>("/api/ops/jobs", "jobs", initial);
   const [flag, setFlag] = React.useState<FlagKind | null>(null);
+  const [now, setNow] = React.useState(() => initialNow ?? Date.now());
+  React.useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
   const jobs = boardJobs(data, flag, lane);
+  // The strip follows the lane but not the board filter.
+  const stats = React.useMemo(() => opsStats(filterByLane(data, lane), now), [data, lane, now]);
   return (
     <div className="flex flex-col gap-4">
+      <StatStrip stats={stats} />
       <section aria-labelledby="coding-heading" className="flex flex-col gap-2">
         <h2 id="coding-heading" className="text-lg font-semibold">New coding task</h2>
         <CodingForm />
@@ -158,7 +170,7 @@ export function JobsPanel({ initial, lane = null }: { initial: Job[]; lane?: Lan
           ))}
         </div>
         {jobs.length === 0 ? <p className="text-muted">{flag ? "No jobs with that flag." : "No jobs yet."}</p> : (
-          <ul className="rounded-xl border border-border bg-surface px-4">
+          <ul className="rounded-tile border border-border bg-surface px-4">
             {jobs.map((j) => <JobRow key={j.id} job={j} onChange={() => void reload()} />)}
           </ul>
         )}

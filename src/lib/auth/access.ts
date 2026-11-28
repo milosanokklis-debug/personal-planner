@@ -92,8 +92,8 @@ const part = (s: string) => {
   }
 };
 
-/** The verified, lower-cased email of an Access JWT, or null. */
-export async function verifyAccessJwt(token: string | null, c: Config): Promise<string | null> {
+/** The claims of an Access JWT that verifies (signature, aud, iss, exp, nbf), or null. */
+async function verifiedClaims(token: string | null, c: Config): Promise<Record<string, unknown> | null> {
   if (!token || token.length > 8192) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -108,7 +108,35 @@ export async function verifyAccessJwt(token: string | null, c: Config): Promise<
   if (!aud.includes(c.aud) || body.iss !== `https://${c.team}`) return null;
   if (typeof body.exp !== "number" || body.exp + LEEWAY_S < t) return null;
   if (body.nbf !== undefined && (typeof body.nbf !== "number" || body.nbf - LEEWAY_S > t)) return null;
-  return typeof body.email === "string" && body.email.includes("@") ? body.email.trim().toLowerCase() : null;
+  return body;
+}
+
+/** The verified, lower-cased email of an Access JWT, or null. */
+export async function verifyAccessJwt(token: string | null, c: Config): Promise<string | null> {
+  const body = await verifiedClaims(token, c);
+  return body && typeof body.email === "string" && body.email.includes("@") ? body.email.trim().toLowerCase() : null;
+}
+
+/** ACCESS_SERVICE_CLIENT_IDS: the Access service tokens (client ids) that may use the machine routes. */
+export const serviceClientIds = (): string[] =>
+  (process.env.ACCESS_SERVICE_CLIENT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+
+/**
+ * The client id of an Access **service-token** JWT that is allowlisted in ACCESS_SERVICE_CLIENT_IDS, or null. Only the
+ * machine routes (/api/ops/job-attachments) call this; every other route still needs an allowed email.
+ * Per Cloudflare's application-token docs, a service-token JWT carries common_name = the token's Client ID, sub = ""
+ * and no email (https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/,
+ * "Service token authentication"); service_token_status is a get-identity field, not a JWT claim, so it is not required.
+ * Fails closed without Access or the allowlist.
+ */
+export async function verifyServiceToken(h: Headers): Promise<string | null> {
+  const c = accessConfig();
+  const allowed = serviceClientIds();
+  if (!c || !allowed.length) return null;
+  const body = await verifiedClaims(h.get(ACCESS_HEADER), c);
+  if (!body || body.email !== undefined || (body.sub !== undefined && body.sub !== "")) return null;
+  if (body.type !== undefined && body.type !== "app") return null;
+  return typeof body.common_name === "string" && allowed.includes(body.common_name) ? body.common_name : null;
 }
 
 /** Local mode, unless the request came through Cloudflare (cloudflared may rewrite Host to localhost). */
