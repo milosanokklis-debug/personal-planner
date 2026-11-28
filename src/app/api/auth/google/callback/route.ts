@@ -67,15 +67,13 @@ export async function GET(req: NextRequest) {
     userId = linked.user_id;
   } else {
     if (!isAllowedEmail(email)) return reject("not_allowed");
-    if (accessEmail) {
-      // A known account must be the Access user; a new one must carry the Access email so getSession finds it.
-      const known = db.prepare("SELECT id FROM users WHERE google_sub=?").get(sub) as { id: string } | undefined;
-      if (accessUser ? known?.id !== accessUser : email.trim().toLowerCase() !== accessEmail) return reject("access_mismatch");
-    }
+    // Under Access, a known account must be the Access user; otherwise the Google email must be the Access email.
+    const known = db.prepare("SELECT id FROM users WHERE google_sub=?").get(sub) as { id: string } | undefined;
+    if (accessEmail && (accessUser ? known?.id !== accessUser : email.trim().toLowerCase() !== accessEmail)) return reject("access_mismatch");
     const nm = typeof name === "string" ? name : null;
     const pic = typeof picture === "string" ? picture : null;
-    // Under Access a known user keeps its email: it is how getSession finds the user, not the Google email.
-    const keepEmail = accessEmail ? 1 : 0;
+    // The Access user keeps its email: that is how getSession finds it, whatever the Google email is.
+    const keepEmail = accessUser && known?.id === accessUser ? 1 : 0;
     userId = db.transaction(() => {
       const u = db
         .prepare(
