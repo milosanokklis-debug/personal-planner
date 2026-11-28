@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SPEECH_ENGINES, THRESHOLDS, type SpeechEngine } from "@/lib/ops/settings-shape";
 
-type Form = Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | keyof typeof THRESHOLDS> & { speech_engine: SpeechEngine | null };
+type Permission = "device_answer_personal" | "device_self_approve";
+type Form = Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | keyof typeof THRESHOLDS> & { speech_engine: SpeechEngine | null } & Partial<Record<Permission, boolean>>;
 
 const THRESHOLD_LABEL: Record<keyof typeof THRESHOLDS, string> = {
   warn_due_within_hours: "Warn when due within (hours) with no progress",
@@ -15,9 +16,23 @@ const THRESHOLD_LABEL: Record<keyof typeof THRESHOLDS, string> = {
   heartbeat_stale_min: "PC offline warning after (minutes) silent",
 };
 const ENGINE_LABEL: Record<SpeechEngine, string> = { kokoro: "Kokoro (self-hosted)", hosted: "Hosted voice" };
+const PERMISSIONS: { key: Permission; id: string; label: string; hint: string }[] = [
+  { key: "device_answer_personal", id: "set-device-answer-personal", label: "Let my PC answer questions on my personal jobs",
+    hint: "Your personal PC may answer the questions a personal job asks you. Each answer is noted on the job." },
+  { key: "device_self_approve", id: "set-device-self-approve", label: "Let my PC approve and reject its own personal jobs",
+    hint: "Only jobs your personal PC created itself, never work jobs. Each decision is noted on the job." },
+];
+
+/** The switches show only when the hub has both settings; an older hub would refuse them on save. */
+function withPermissions(initial: Form): Form {
+  const { device_answer_personal: a, device_self_approve: s, ...rest } = initial;
+  if (a === undefined || s === undefined) return rest;
+  return { ...rest, device_answer_personal: a === true, device_self_approve: s === true };
+}
 
 export function SettingsForm({ initial }: { initial: Form }) {
-  const [f, setF] = React.useState<Form>(initial);
+  const [f, setF] = React.useState<Form>(() => withPermissions(initial));
+  const hasPermissions = f.device_answer_personal !== undefined;
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -81,6 +96,21 @@ export function SettingsForm({ initial }: { initial: Form }) {
         </select>
         <p className="text-sm text-muted">The voice the concierge answers in. Sent with each chat message.</p>
       </fieldset>
+      {hasPermissions ? (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-1 font-semibold">PC permissions</legend>
+          {PERMISSIONS.map((p) => (
+            <div key={p.key} className="flex flex-col gap-1">
+              <div className="flex items-center gap-3">
+                <input id={p.id} type="checkbox" role="switch" className="size-4" aria-describedby={`${p.id}-hint`}
+                  checked={f[p.key] === true} onChange={(e) => set(p.key, e.target.checked)} />
+                <Label htmlFor={p.id}>{p.label}</Label>
+              </div>
+              <p id={`${p.id}-hint`} className="text-sm text-muted">{p.hint}</p>
+            </div>
+          ))}
+        </fieldset>
+      ) : null}
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save settings"}</Button>
         {msg ? <span role="status" className={msg.ok ? "text-muted" : "text-danger"}>{msg.text}</span> : null}
