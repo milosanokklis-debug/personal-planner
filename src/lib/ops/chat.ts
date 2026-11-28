@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { validateAttachmentIds } from "@/lib/attachments/shared";
-import { attachmentNote, withNote } from "@/lib/attachments/store";
+import { type Where, attachmentNote, conciergeFiles, linkJobs, withNote } from "@/lib/attachments/store";
 import { sendToConcierge } from "./concierge";
 import { opsOwnerId } from "./owner";
 import { speechEngineOf } from "./settings";
@@ -16,6 +16,7 @@ import type { ChatMessage } from "./chat-shape";
 
 
 export const CONVERSATION_ID = "owner";
+const CONCIERGE: Where = { scope: "concierge", project: null };
 export const MAX_TEXT = 4000;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** A refused token or garbled reply is retried this many times (about an hour of minute loops), then failed. */
@@ -55,9 +56,15 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
     .prepare("SELECT id, text, attempts, last_error FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
     .all(userId) as { id: string; text: string; attempts: number; last_error: string | null }[];
   for (const q of queued) {
-    const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: withNote(q.text, attachmentNote(db, userId, q.id, { scope: "concierge", project: null })), ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const files = conciergeFiles(db, userId, q.id, CONCIERGE);
+    const r = await sendToConcierge({
+      conversation_id: CONVERSATION_ID, message_id: q.id, text: withNote(q.text, attachmentNote(db, userId, q.id, CONCIERGE)),
+      ...(files.length ? { attachments: files } : {}), ...(speechEngine ? { speech_engine: speechEngine } : {}),
+    });
     const now = new Date().toISOString();
     if (r.ok) {
+      // The concierge gave a job one of the owner's files: keep the link next to the file (ops_attachment_jobs).
+      linkJobs(db, userId, r.attach, CONCIERGE);
       db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
       continue;
     }

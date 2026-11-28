@@ -63,6 +63,7 @@ describe("auth-0001-drop-2fa migration", () => {
     run("INSERT INTO ops_chat_messages(id,user_id,conversation_id,text) VALUES('m','u','owner','hi')");
     run("INSERT INTO ops_thread_messages(id,user_id,lane,project,conversation_id,text) VALUES('tm','u','work','o/r','work:o/r','hi')");
     run("INSERT INTO ops_attachments(id,user_id,scope,name,mime,size,sha256) VALUES('at','u','concierge','a.txt','text/plain',1,'x')");
+    run("INSERT INTO ops_attachment_jobs(attachment_id,job_id) VALUES('at','j-1')");
     run("INSERT INTO ops_usage_samples(lane,state,sampled_at) VALUES('work','ok',?)", NOW);
     const names = () =>
       (db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name!='_migrations'").all() as { name: string }[]).map((r) => r.name);

@@ -1,8 +1,7 @@
 import { json, originOk } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
-import { MIME_BY_EXT, disposition, extOf } from "@/lib/attachments/shared";
-import { deleteAttachment, getAttachment } from "@/lib/attachments/store";
+import { deleteAttachment, fileResponse, getAttachment } from "@/lib/attachments/store";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,18 +11,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (user instanceof Response) return user;
   const a = getAttachment(getDb(), user.id, (await params).id);
   if (!a) return json({ error: "not found" }, 404);
-  // Only allowlisted types are stored; anything else is served as opaque bytes.
-  const type = MIME_BY_EXT[extOf(a.name)] === a.mime ? a.mime : "application/octet-stream";
-  return new Response(new Uint8Array(a.bytes), {
-    headers: {
-      "content-type": type,
-      "content-length": String(a.bytes.byteLength),
-      "content-disposition": disposition(a.name),
-      "x-content-type-options": "nosniff",
-      "cache-control": "private, no-store",
-      "content-security-policy": "default-src 'none'; sandbox",
-    },
-  });
+  return fileResponse(a);
 }
 
 /** Removes an upload that has not been sent yet. */
