@@ -1,4 +1,5 @@
 import * as React from "react";
+import { conciergeConfigured } from "@/lib/ops/concierge";
 import type { Lane } from "@/lib/ops/lane";
 import { AgentPanel } from "./agent-panel";
 import { CentreHeader, TitleRow } from "./frame";
@@ -25,7 +26,7 @@ export function WorkModePage({ crumb, tab, title, pill, subtitle, lane, project,
         </div>
       </main>
       <PanelSlot>
-        <AgentPanel lane={lane} project={project} greeting={greetingFor(userName)}>
+        <AgentPanel lane={lane} project={project} greeting={greetingFor(userName)} configured={conciergeConfigured()}>
           <React.Suspense fallback={null}>
             <PanelExtras lane={lane} project={project} />
           </React.Suspense>

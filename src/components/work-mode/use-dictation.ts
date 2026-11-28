@@ -1,0 +1,100 @@
+"use client";
+
+import * as React from "react";
+
+/** The Web Speech API's recognition object, as much of it as dictation uses. */
+type Alt = { transcript: string };
+type Result = ArrayLike<Alt> & { isFinal: boolean };
+type Recognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start: () => void;
+  stop: () => void;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<Result> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+};
+
+const ctor = () => {
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recognition) | undefined;
+};
+const noSubscribe = () => () => {};
+
+const ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone access was refused. Allow it in the browser to dictate.",
+  "service-not-allowed": "Microphone access was refused. Allow it in the browser to dictate.",
+  "no-speech": "No speech heard. Try again closer to the microphone.",
+  "audio-capture": "No microphone was found.",
+  network: "Dictation needs a network connection in this browser.",
+};
+
+/**
+ * Browser dictation (Web Speech API). Final phrases go to `onFinal` (the caller appends them to the message box);
+ * the phrase still being heard is `interim`. It never sends anything. `supported` is false on the server and during
+ * hydration, then reflects the browser, so both renders match.
+ */
+export function useDictation(onFinal: (text: string) => void) {
+  const supported = React.useSyncExternalStore(noSubscribe, () => !!ctor(), () => false);
+  const [listening, setListening] = React.useState(false);
+  const [interim, setInterim] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const rec = React.useRef<Recognition | null>(null);
+  const final = React.useRef(onFinal);
+  React.useEffect(() => {
+    final.current = onFinal;
+  });
+
+  const stop = React.useCallback(() => rec.current?.stop(), []);
+
+  const start = React.useCallback(() => {
+    const Ctor = ctor();
+    if (!Ctor) return;
+    setError(null);
+    const r = new Ctor();
+    r.lang = navigator.language || "en-US";
+    r.continuous = true;
+    r.interimResults = true;
+    // Results accumulate over a session; only those from resultIndex on are new.
+    r.onresult = (e) => {
+      let pending = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        const text = res[0]?.transcript ?? "";
+        if (res.isFinal) {
+          if (text.trim()) final.current(text.trim());
+        } else pending += text;
+      }
+      setInterim(pending);
+    };
+    r.onerror = (e) => {
+      if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Dictation stopped.");
+    };
+    r.onend = () => {
+      setListening(false);
+      setInterim("");
+    };
+    rec.current = r;
+    try {
+      r.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setError("Dictation could not start.");
+    }
+  }, []);
+
+  // Esc stops listening wherever the focus is.
+  React.useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") rec.current?.stop();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [listening]);
+  React.useEffect(() => () => rec.current?.stop(), []);
+
+  return { supported, listening, interim, error, start, stop, toggle: listening ? stop : start };
+}
