@@ -61,7 +61,7 @@ describe("AC-FS3-2 open todo question is not stale despite past affectedDates", 
 
 describe("AC-FS3-4 add_task writes due_at", () => {
   it("AC-FS3-4 inserted todo has due_at set", () => {
-    const due = "2026-11-20T15:00:00.000Z";
+    const due = new Date(Date.now() + 8 * 864e5).toISOString(); // relative to now: a fixed date goes stale
     let err: unknown;
     try { applyActions(getDb(), U, [{ type: "add_task", title: "Pay rent", due_at: due }]); } catch (e) { err = e; }
     const row = getDb().prepare("SELECT due_at FROM todos WHERE title='Pay rent' AND user_id=?").get(U) as { due_at: string | null } | undefined;

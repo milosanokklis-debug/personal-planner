@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { GolemMark } from "@/components/shell/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { accessApplies, accessGate } from "@/lib/auth/access";
 import { localUserEmail } from "@/lib/auth/local";
 import { getCurrentUser } from "@/lib/auth/session";
 
@@ -17,6 +18,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   not_allowed: "This Google account is not allowed to use this app. Sign in with a different Google account.",
   unverified_email: "Your Google email address is not verified. Verify it with Google and try again.",
   oauth_failed: GENERIC_ERROR,
+  access_mismatch:
+    "This Google account does not match the email you signed in to Cloudflare Access with. Continue with Google using that same email.",
 };
 
 function errorMessage(code: string | string[] | undefined): string | null {
@@ -34,7 +37,14 @@ export default async function LoginPage({
   // Local single-user mode: there is nothing to sign in to.
   if (process.env.LOCAL_USER_EMAIL && localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/calendar");
   const { error } = await searchParams;
-  const message = errorMessage(error);
+  // Under Access the JWT's email is the sign-in; say so when no account uses it yet, instead of a silent loop.
+  const gate = accessApplies() ? await accessGate(await headers()) : null;
+  const unmatched = gate?.kind === "ok" && !(await getCurrentUser()) ? gate.email : null;
+  const message =
+    errorMessage(error) ??
+    (unmatched
+      ? `You are signed in to Cloudflare Access as ${unmatched}, but no planner account uses that email yet. Continue with Google as ${unmatched}.`
+      : null);
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-4">
