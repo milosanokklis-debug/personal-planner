@@ -134,4 +134,30 @@ describe("Google sign-in under Cloudflare Access", () => {
     expect(loc(r)).toBe(`${ORIGIN}/calendar`);
     expect(sessionUsers()).toEqual(["u-owner"]);
   });
+
+  it("AC-2.6 the Access user signing in with its own Google account keeps its Access email, so Access still resolves it", async () => {
+    // the owner's row as fixed by hand: email is the Access email, google_sub is a Google account with another email
+    seedUser("u-owner", "g-owner", "student@school.edu");
+    const r = await signIn("student@school.edu", { sub: "g-owner", email: "owner@gmail.com" });
+    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(sessionUsers()).toEqual(["u-owner"]);
+    expect((db.prepare("SELECT email FROM users WHERE id='u-owner'").get() as { email: string }).email).toBe("student@school.edu");
+    const { getCurrentUser } = await import("@/lib/auth/session");
+    expect((await getCurrentUser())?.id).toBe("u-owner");
+  });
+
+  it("AC-2.6 a denied Access JWT is 403 with no session; with Access off the callback signs in as before", async () => {
+    const { GET } = await import("@/app/api/auth/google/callback/route");
+    h.hdr = { host: HOST };
+    h.jar.set("google_oauth_state", "st");
+    h.jar.set("google_oauth_verifier", "ver");
+    const denied = await GET(new NextRequest(`${ORIGIN}/api/auth/google/callback?code=c&state=st`, { headers: h.hdr }));
+    expect(denied.status).toBe(403);
+    expect(count("auth_sessions")).toBe(0);
+    vi.stubEnv("ACCESS_TEAM_DOMAIN", "");
+    vi.stubEnv("ACCESS_AUD", "");
+    const off = await signIn("student@school.edu", { sub: "g-off", email: "owner@gmail.com" });
+    expect(loc(off)).toBe(`${ORIGIN}/calendar`);
+    expect(count("auth_sessions")).toBe(1);
+  });
 });
