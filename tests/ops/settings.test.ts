@@ -26,6 +26,7 @@ const HUB_SETTINGS = {
   warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
 };
 let hubPuts: Record<string, unknown>[] = [];
+let hubExtra: Record<string, unknown> = {};
 let hubCalls = 0;
 let delivered: Record<string, unknown>[] = [];
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   for (const t of ["ops_state", "ops_chat_messages", "users"]) db.prepare(`DELETE FROM ${t}`).run();
   db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(U, "sub-u1", "u1@x.test");
   hubPuts = [];
+  hubExtra = {};
   hubCalls = 0;
   delivered = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -61,7 +63,7 @@ beforeEach(() => {
         hubPuts.push(body);
         return ok({ ...HUB_SETTINGS, ...body });
       }
-      return ok(HUB_SETTINGS);
+      return ok({ ...HUB_SETTINGS, ...hubExtra });
     }
     return ok({ error: "not_found", detail: "" }, 404);
   });
@@ -133,6 +135,12 @@ describe("settings", () => {
     }
     expect(hubCalls).toBe(0);
     expect((await PUT(req("PUT", { summary_time: "07:00" }, "https://evil.test"))).status).toBe(403);
+  });
+
+  it("GET passes the hub's PC permission settings through when the hub has them", async () => {
+    hubExtra = { device_answer_personal: true, device_self_approve: false };
+    const { GET } = await import("@/app/api/ops/settings/route");
+    expect((await (await GET(req("GET"))).json()).hub).toMatchObject({ device_answer_personal: true, device_self_approve: false });
   });
 
   it("PC permission switches pass through to the hub PUT as booleans", async () => {
