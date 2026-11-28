@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
+import { validateAttachmentIds } from "@/lib/attachments/shared";
+import { attachmentNote, withNote } from "@/lib/attachments/store";
 import { sendToConcierge } from "./concierge";
 import { opsOwnerId } from "./owner";
 import { speechEngineOf } from "./settings";
@@ -21,7 +23,9 @@ const MAX_CAPPED_TRIES = 60;
 
 export function validateChat(b: Record<string, unknown>): { ok: true; id: string; text: string } | { ok: false; error: string } {
   const text = typeof b.text === "string" ? b.text.trim() : "";
-  if (!text) return { ok: false, error: "text is required" };
+  const files = validateAttachmentIds(b.attachments);
+  if (!files.ok) return files;
+  if (!text && !files.ids.length) return { ok: false, error: "text is required" };
   if (text.length > MAX_TEXT) return { ok: false, error: `text is longer than ${MAX_TEXT} characters` };
   if (b.id !== undefined && (typeof b.id !== "string" || !ID.test(b.id))) return { ok: false, error: "id must be 1-64 letters, digits, - or _" };
   return { ok: true, id: (b.id as string | undefined) ?? randomUUID(), text };
@@ -51,7 +55,7 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
     .prepare("SELECT id, text, attempts, last_error FROM ops_chat_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
     .all(userId) as { id: string; text: string; attempts: number; last_error: string | null }[];
   for (const q of queued) {
-    const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: q.text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const r = await sendToConcierge({ conversation_id: CONVERSATION_ID, message_id: q.id, text: withNote(q.text, attachmentNote(db, userId, q.id, { scope: "concierge", project: null })), ...(speechEngine ? { speech_engine: speechEngine } : {}) });
     const now = new Date().toISOString();
     if (r.ok) {
       db.prepare("UPDATE ops_chat_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);

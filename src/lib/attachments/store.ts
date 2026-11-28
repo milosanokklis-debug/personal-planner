@@ -1,0 +1,228 @@
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Db } from "@/lib/db";
+import { REPO_RE } from "@/lib/ops/work-mode-stats";
+import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+
+/**
+ * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
+ * metadata in ops_attachments. An upload is unlinked until it is sent with a message; unlinked uploads older than a day
+ * are swept. The concierge never gets the bytes, only a "[Attachments: …]" note with names and sizes.
+ */
+export class AttachmentError extends Error {
+  constructor(message: string, public status = 400) {
+    super(message);
+    this.name = "AttachmentError";
+  }
+}
+
+export type Where = { scope: AttachmentScope; project: string | null };
+type Row = Attachment & { user_id: string; scope: AttachmentScope; project: string | null; message_id: string | null; created_at: string };
+
+const SAFE_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/;
+export const attachmentsRoot = () => join(dirname(process.env.DATABASE_PATH || "./data/planner.db"), "attachments");
+function userDir(userId: string): string {
+  if (!SAFE_SEGMENT.test(userId)) throw new AttachmentError("Attachments are not available for this account.", 500);
+  return join(attachmentsRoot(), userId);
+}
+const filePath = (userId: string, id: string) => join(userDir(userId), id);
+
+/** scope + project from a request: project is an owner/repo for 'project' and absent otherwise. */
+export function validateWhere(scope: unknown, project: unknown): { ok: true; value: Where } | { ok: false; error: string } {
+  const p = project === undefined || project === null || project === "" ? null : project;
+  if (scope === "concierge" || scope === "personal") return p === null ? { ok: true, value: { scope, project: null } } : { ok: false, error: `the ${scope} scope has no project` };
+  if (scope !== "project") return { ok: false, error: "scope must be concierge, personal or project" };
+  if (typeof p !== "string" || p.length > 200 || !REPO_RE.test(p)) return { ok: false, error: "project must be owner/repo" };
+  return { ok: true, value: { scope, project: p } };
+}
+
+const startsWith = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x);
+const ascii = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
+const contains = (b: Uint8Array, s: string) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).includes(s, 0, "latin1");
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/** The stored Content-Type when the name's extension is allowed and the bytes look like that type; else throws (415). */
+export function checkType(name: string, bytes: Uint8Array): string {
+  const ext = extOf(name);
+  const mime = MIME_BY_EXT[ext];
+  if (!mime) throw new AttachmentError(TYPE_ERROR, 415);
+  const zip = startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]);
+  const ok = (() => {
+    switch (ext) {
+      case "png": return startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      case "jpg": case "jpeg": return startsWith(bytes, [0xff, 0xd8, 0xff]);
+      case "gif": return startsWith(bytes, ascii("GIF87a")) || startsWith(bytes, ascii("GIF89a"));
+      case "webp": return startsWith(bytes, ascii("RIFF")) && startsWith(bytes, ascii("WEBP"), 8);
+      case "pdf": return startsWith(bytes, ascii("%PDF-"));
+      case "xlsx": return zip && contains(bytes, "xl/");
+      case "docx": return zip && contains(bytes, "word/");
+      default: {
+        // Text types: valid UTF-8 without NUL bytes; JSON must parse.
+        if (bytes.includes(0)) return false;
+        try {
+          const text = utf8.decode(bytes);
+          if (ext === "json") JSON.parse(text);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+    }
+  })();
+  if (!ok) throw new AttachmentError(`That file's contents don't match a .${ext} file.`, 415);
+  return mime;
+}
+
+/** Validates and stores one upload (unlinked). Throws AttachmentError with a clear message and status. */
+export function saveAttachment(db: Db, userId: string, file: { name: string; bytes: Uint8Array }, where: Where, now = new Date()): Attachment {
+  const name = sanitizeName(file.name);
+  if (file.bytes.byteLength === 0) throw new AttachmentError("That file is empty.");
+  if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentError(SIZE_ERROR, 413);
+  const mime = checkType(name, file.bytes);
+  sweepAttachments(db, now);
+  const id = randomBytes(16).toString("hex");
+  mkdirSync(userDir(userId), { recursive: true, mode: 0o700 });
+  writeFileSync(filePath(userId, id), file.bytes, { flag: "wx", mode: 0o600 });
+  const sha256 = createHash("sha256").update(file.bytes).digest("hex");
+  try {
+    db.prepare("INSERT INTO ops_attachments(id,user_id,scope,project,name,mime,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(id, userId, where.scope, where.project, name, mime, file.bytes.byteLength, sha256, now.toISOString());
+  } catch (e) {
+    rmSync(filePath(userId, id), { force: true });
+    throw e;
+  }
+  return { id, name, size: file.bytes.byteLength, mime };
+}
+
+const getRow = (db: Db, userId: string, id: string) =>
+  isAttachmentId(id) ? (db.prepare("SELECT * FROM ops_attachments WHERE id=? AND user_id=?").get(id, userId) as Row | undefined) : undefined;
+
+/** The owner's attachment with its bytes, or null (also for another user's id). */
+export function getAttachment(db: Db, userId: string, id: string): (Attachment & { bytes: Buffer }) | null {
+  const row = getRow(db, userId, id);
+  if (!row) return null;
+  try {
+    return { id: row.id, name: row.name, size: row.size, mime: row.mime, bytes: readFileSync(filePath(userId, row.id)) };
+  } catch {
+    return null;
+  }
+}
+
+/** Deletes an upload that was not sent yet: "deleted", "not_found" or "linked" (sent attachments stay with their message). */
+export function deleteAttachment(db: Db, userId: string, id: string): "deleted" | "not_found" | "linked" {
+  const row = getRow(db, userId, id);
+  if (!row) return "not_found";
+  if (row.message_id) return "linked";
+  db.prepare("DELETE FROM ops_attachments WHERE id=? AND user_id=?").run(id, userId);
+  rmSync(filePath(userId, id), { force: true });
+  return "deleted";
+}
+
+/**
+ * Links the owner's uploads to a message in the same scope and project. Linking the same ids to the same message again
+ * is a no-op (a retried send). Throws AttachmentError for another user's id, an id sent with another message, or one
+ * uploaded for another scope or project. All or nothing.
+ */
+export function linkToMessage(db: Db, userId: string, ids: string[], messageId: string, where: Where): void {
+  if (!ids.length) return;
+  db.transaction(() => {
+    for (const id of ids) {
+      const row = getRow(db, userId, id);
+      if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
+      if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
+      if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
+    }
+    const link = db.prepare("UPDATE ops_attachments SET message_id=? WHERE id=? AND user_id=?");
+    for (const id of ids) link.run(messageId, id, userId);
+  })();
+}
+
+/** Undoes linkToMessage for a message that could not be stored. */
+export function unlinkMessage(db: Db, userId: string, messageId: string, where: Where): void {
+  db.prepare("UPDATE ops_attachments SET message_id=NULL WHERE user_id=? AND message_id=? AND scope=? AND project IS ?").run(userId, messageId, where.scope, where.project);
+}
+
+/** Attachments per message id, for messages of one scope and project (chat and thread ids live in separate tables). */
+export function listForMessages(db: Db, userId: string, messageIds: string[], where: Where): Map<string, Attachment[]> {
+  const out = new Map<string, Attachment[]>();
+  if (!messageIds.length) return out;
+  const rows = db.prepare(
+    `SELECT id, name, size, mime, message_id FROM ops_attachments WHERE user_id=? AND scope=? AND project IS ? AND message_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid`,
+  ).all(userId, where.scope, where.project, JSON.stringify(messageIds)) as (Attachment & { message_id: string })[];
+  for (const { message_id, ...a } of rows) out.set(message_id, [...(out.get(message_id) ?? []), a]);
+  return out;
+}
+
+/** Adds each message's attachments (when it has any) to the messages. */
+export function withAttachments<M extends { id: string }>(db: Db, userId: string, messages: M[], where: Where): (M & { attachments?: Attachment[] })[] {
+  const map = listForMessages(db, userId, messages.map((m) => m.id), where);
+  return messages.map((m) => (map.has(m.id) ? { ...m, attachments: map.get(m.id) } : m));
+}
+
+const NOTE_MAX = 1000;
+/** The plain-text note added to the text sent to the concierge: names and sizes only, or "" when there are none. */
+export function attachmentNote(db: Db, userId: string, messageId: string, where: Where): string {
+  const list = listForMessages(db, userId, [messageId], where).get(messageId) ?? [];
+  if (!list.length) return "";
+  const parts: string[] = [];
+  let len = 0;
+  for (const [i, a] of list.entries()) {
+    const part = `${a.name} (${humanSize(a.size)})`;
+    if (len + part.length > NOTE_MAX) {
+      parts.push(`+${list.length - i} more`);
+      break;
+    }
+    parts.push(part);
+    len += part.length + 2;
+  }
+  return `[Attachments: ${parts.join(", ")}]`;
+}
+
+/** The message text plus the attachment note, for the concierge. */
+export const withNote = (text: string, note: string) => (note ? (text ? `${text}\n${note}` : note) : text);
+
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+/**
+ * Deletes unlinked uploads older than a day, and files on disk with no row (their user or row was deleted; the
+ * database cascade removes rows only). Files younger than an hour are left alone so an upload in flight is never hit.
+ */
+export function sweepAttachments(db: Db, now = new Date()): void {
+  const cutoff = new Date(now.getTime() - DAY).toISOString();
+  const stale = db.prepare("SELECT id, user_id FROM ops_attachments WHERE message_id IS NULL AND created_at < ?").all(cutoff) as { id: string; user_id: string }[];
+  for (const s of stale) {
+    db.prepare("DELETE FROM ops_attachments WHERE id=?").run(s.id);
+    if (SAFE_SEGMENT.test(s.user_id)) rmSync(filePath(s.user_id, s.id), { force: true });
+  }
+  const root = attachmentsRoot();
+  let users: string[];
+  try {
+    users = readdirSync(root);
+  } catch {
+    return;
+  }
+  const known = db.prepare("SELECT 1 FROM ops_attachments WHERE id=? AND user_id=?");
+  for (const u of users) {
+    if (!SAFE_SEGMENT.test(u)) continue;
+    let files: string[];
+    try {
+      files = readdirSync(join(root, u));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const p = join(root, u, f);
+      try {
+        if (now.getTime() - statSync(p).mtimeMs < HOUR) continue;
+        if (!known.get(f, u)) rmSync(p, { force: true });
+      } catch {
+        // gone already
+      }
+    }
+  }
+}
+
+/** A Work mode thread's attachment scope: a work thread's files stay with its project. */
+export const threadWhere = (s: { lane: "work" | "personal"; project: string | null }): Where =>
+  s.lane === "work" ? { scope: "project", project: s.project } : { scope: "personal", project: null };

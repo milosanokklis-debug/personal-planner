@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import { ArrowUp, Mic, MicOff, RotateCw } from "lucide-react";
+import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ThreadMessage } from "@/lib/ops/thread-shape";
 import { cn } from "@/lib/utils";
 import { useDictation } from "./use-dictation";
 
 type Local = Omit<ThreadMessage, "state"> & { state: ThreadMessage["state"] | "sending" | "unsent" };
+const fileIds = (m: Local) => m.attachments?.map((a) => a.id) ?? [];
 
 const STATE_TEXT: Partial<Record<Local["state"], string>> = {
   sending: "Sending…",
@@ -44,6 +46,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
   const dictation = useDictation((t) => setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t)));
   const qs = query(lane, project);
   const uid = React.useId();
+  const files = useAttachments(lane === "work" ? { scope: "project", project } : { scope: "personal" });
 
   // Server messages, plus ours still on the way (not stored on the server yet).
   const merge = React.useCallback((server: ThreadMessage[] | null) => {
@@ -75,7 +78,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
       const res = await fetch("/api/ops/threads", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: m.id, text: m.text, lane, ...(project ? { project } : {}) }),
+        body: JSON.stringify({ id: m.id, text: m.text, lane, ...(project ? { project } : {}), ...(fileIds(m).length ? { attachments: fileIds(m) } : {}) }),
       });
       const b = (await res.json().catch(() => ({}))) as { message?: ThreadMessage; error?: string };
       if (b.message) {
@@ -91,12 +94,14 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
 
   const send = () => {
     const body = text.trim();
-    if (!body || !ready) return;
+    if ((!body && !files.ids.length) || files.busy || !ready) return;
     dictation.stop();
     setError(null);
-    const m: Local = { id: crypto.randomUUID(), lane, project, text: body, state: "sending", reply: null, created_at: new Date().toISOString(), sent_at: null, last_error: null };
+    const attachments = files.items.filter((f) => f.status === "done").map((f) => ({ id: f.id!, name: f.name, size: f.size, mime: "" }));
+    const m: Local = { id: crypto.randomUUID(), lane, project, text: body, state: "sending", reply: null, created_at: new Date().toISOString(), sent_at: null, last_error: null, attachments };
     setMessages((list) => [...(list ?? []), m]);
     setText("");
+    files.clear();
     void deliver(m);
   };
 
@@ -124,7 +129,8 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
           </li>
         ) : messages.map((m) => (
           <li key={m.id} className="flex flex-col gap-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1">
-            <p className={cn("max-w-[85%] self-end whitespace-pre-line rounded-xl rounded-br-sm bg-wm-blue px-3 py-2 text-md text-white", m.state === "sending" && "opacity-70")}>{m.text}</p>
+            {m.text ? <p className={cn("max-w-[85%] self-end whitespace-pre-line rounded-xl rounded-br-sm bg-wm-blue px-3 py-2 text-md text-white", m.state === "sending" && "opacity-70")}>{m.text}</p> : null}
+            <AttachmentLinks items={m.attachments} tone="wm" className="max-w-[85%] self-end" />
             {STATE_TEXT[m.state] ? (
               <p className="flex items-center gap-1.5 self-end text-2xs text-wm-subtle">
                 {STATE_TEXT[m.state]}
@@ -140,8 +146,9 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
         ))}
       </ol>
       <div ref={end} />
+      <AttachmentDropZone attachments={files} disabled={!ready} tone="wm" className="sticky bottom-0 mt-auto rounded-xl">
       <form
-        className="sticky bottom-0 mt-auto rounded-xl border border-wm-border bg-wm-card p-3 focus-within:border-wm-border-strong"
+        className="rounded-xl border border-wm-border bg-wm-card p-3 focus-within:border-wm-border-strong"
         onSubmit={(e) => {
           e.preventDefault();
           send();
@@ -166,6 +173,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
           className="w-full resize-none bg-transparent text-md text-wm-text outline-none placeholder:text-wm-subtle disabled:cursor-not-allowed"
         />
         {dictation.interim ? <p aria-live="polite" className="text-md italic text-wm-subtle">{dictation.interim}</p> : null}
+        <AttachmentPicker attachments={files} disabled={!ready} tone="wm" />
         <div className="mt-1 flex items-center gap-2">
           <button
             type="button"
@@ -187,7 +195,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
             : listening ? <span className="text-2xs text-wm-red">Listening… Esc to stop</span> : null}
           <button
             type="submit"
-            disabled={!ready || !text.trim()}
+            disabled={!ready || files.busy || (!text.trim() && !files.ids.length)}
             aria-label="Send"
             className="ml-auto grid size-8 place-items-center rounded-full bg-wm-blue text-white transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40"
           >
@@ -196,6 +204,7 @@ export function Thread({ lane, project, configured }: { lane: Lane; project: str
         </div>
         {dictation.error || error ? <p role="alert" className="mt-2 text-xs text-wm-red">{dictation.error ?? error}</p> : null}
       </form>
+      </AttachmentDropZone>
     </div>
   );
 }
