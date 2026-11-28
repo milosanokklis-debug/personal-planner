@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The container healthcheck must pass in production behind Cloudflare Access, where /login is 403 without a JWT.
-const HOST = "golem.milovonklis.cc";
+const HOST = "golem.example.com";
 beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("ACCESS_TEAM_DOMAIN", "team.cloudflareaccess.com");

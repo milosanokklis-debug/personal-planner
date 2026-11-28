@@ -50,7 +50,7 @@ describe("POST /api/ops/devices", () => {
   it("AC-5.1 registers name, lane and public_key with the hub and returns the device id", async () => {
     stubHub((c) => Response.json(device({ id: "dev-42", ...(c.body as object) }), { status: 201 }));
     const { POST } = await import("@/app/api/ops/devices/route");
-    const body = { name: "ops-pc-agents@zeepo", lane: "personal", public_key: PUB };
+    const body = { name: "ops-pc-agents@my-pc", lane: "personal", public_key: PUB };
     const res = await POST(req("POST", "/api/ops/devices", body));
     expect(res.status).toBe(201);
     expect(calls).toEqual([{ method: "POST", url: "https://hub.test/v1/devices", body }]);

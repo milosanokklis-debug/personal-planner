@@ -4,7 +4,7 @@ export const STATE_COOKIE = "google_oauth_state";
 export const VERIFIER_COOKIE = "google_oauth_verifier";
 
 /** The public address in production when APP_URL is unset; it sits behind Cloudflare Access (docs/web-full.md). */
-const DEFAULT_PUBLIC_URL = "https://golem.milovonklis.cc";
+const DEFAULT_PUBLIC_URL = "https://golem.example.com";
 
 let warned = false;
 /** APP_URL, checked lazily at request time (never at import/build time). */

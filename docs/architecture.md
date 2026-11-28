@@ -223,7 +223,7 @@ Reuse, do not rebuild:
 
 - Dockerfile (written by the core part): multi-stage `node:22-bookworm-slim`, standalone output, non-root user, DB at `/data/planner.db` on a volume,
   port 3000, `HEALTHCHECK` on `/api/health` (200 `{"ok":true}`, outside the Access gate; `/login` is 403 there without an Access JWT).
-  Env vars: `DATABASE_PATH`, `APP_URL` (production default `https://golem.milovonklis.cc`), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  Env vars: `DATABASE_PATH`, `APP_URL` (production default `https://golem.example.com`), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `TOKEN_ENCRYPTION_KEY`, `ALLOWED_EMAILS`; Cloudflare Access: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; ops hub (docs/ops-web.md): `OPS_HUB_URL`,
   `OPS_HUB_ACCESS_CLIENT_ID`, `OPS_HUB_ACCESS_CLIENT_SECRET`, `REPLAN_SECRET`; concierge: `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID`,
   `CONCIERGE_ACCESS_CLIENT_SECRET`; optional `LOCAL_USER_EMAIL`, `SUPPORT_EMAIL`, `ANTHROPIC_API_KEY`, `DISABLE_SCHEDULER`,

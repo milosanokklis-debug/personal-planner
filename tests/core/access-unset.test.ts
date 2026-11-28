@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// golem.milovonklis.cc is the default public URL; with Access unset a production site refuses non-local requests.
+// golem.example.com is the default public URL; with Access unset a production site refuses non-local requests.
 const hdr = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
   headers: async () => new Headers(hdr.value),
 }));
 
-const req = (path: string, headers: Record<string, string> = {}, host = "golem.milovonklis.cc") =>
+const req = (path: string, headers: Record<string, string> = {}, host = "golem.example.com") =>
   new NextRequest(`https://${host}${path}`, { headers: { host, ...headers } });
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -31,15 +31,15 @@ afterEach(() => {
 const proxyOf = async () => (await import("@/proxy")).proxy;
 const warned = () => warn.mock.calls.some((c: unknown[]) => String(c[0]).includes("ACCESS_TEAM_DOMAIN") && String(c[0]).includes("ACCESS_AUD"));
 
-describe("golem.milovonklis.cc default and Access fail-closed", () => {
-  it("AC-3.1 AC-1.1 in production with APP_URL unset, appUrl() is https://golem.milovonklis.cc", async () => {
+describe("golem.example.com default and Access fail-closed", () => {
+  it("AC-3.1 AC-1.1 in production with APP_URL unset, appUrl() is https://golem.example.com", async () => {
     vi.stubEnv("APP_URL", "");
     const { appUrl } = await import("@/lib/auth/google");
-    expect(appUrl().origin).toBe("https://golem.milovonklis.cc");
+    expect(appUrl().origin).toBe("https://golem.example.com");
   });
 
   it("AC-1.2 Access unset in production: a non-local page or API request is 403 and a warning names the missing settings", async () => {
-    vi.stubEnv("APP_URL", "https://golem.milovonklis.cc");
+    vi.stubEnv("APP_URL", "https://golem.example.com");
     const proxy = await proxyOf();
     const page = await proxy(req("/calendar"));
     expect(page.status).toBe(403);

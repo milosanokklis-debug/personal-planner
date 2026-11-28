@@ -212,7 +212,7 @@ rewrites them, and new task row ids are not restored.
 
 ## 11. After merge
 
-Run from the host checkout `/home/agent/code/new_ai_setup/projects/personal-planner`. Not run by this audit.
+Run from the host checkout `/path/to/personal-planner`. Not run by this audit.
 Each claim names its source.
 
 | Claim | Source |

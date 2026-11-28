@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Production with Access unset: an old session cookie must not open the site to a non-local request.
-const state = vi.hoisted(() => ({ host: "golem.milovonklis.cc", cookie: "" }));
+const state = vi.hoisted(() => ({ host: "golem.example.com", cookie: "" }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (n: string) => (n === "session" && state.cookie ? { name: n, value: state.cookie } : undefined) }),
   headers: async () => new Headers({ host: state.host }),
@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => db?.close());
 beforeEach(() => {
   vi.stubEnv("NODE_ENV", "production");
-  vi.stubEnv("APP_URL", "https://golem.milovonklis.cc");
+  vi.stubEnv("APP_URL", "https://golem.example.com");
   vi.stubEnv("ALLOWED_EMAILS", "owner@example.com");
   vi.stubEnv("ACCESS_TEAM_DOMAIN", "");
   vi.stubEnv("ACCESS_AUD", "");
@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  state.host = "golem.milovonklis.cc";
+  state.host = "golem.example.com";
   state.cookie = "";
 });
 

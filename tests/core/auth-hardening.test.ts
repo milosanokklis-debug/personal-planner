@@ -13,10 +13,10 @@ vi.mock("next/headers", () => ({
 
 describe("appUrl in production", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it("defaults to https://golem.milovonklis.cc when APP_URL is missing (AC-1.1, AC-3.1)", () => {
+  it("defaults to https://golem.example.com when APP_URL is missing (AC-1.1, AC-3.1)", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("APP_URL", "");
-    expect(appUrl().origin).toBe("https://golem.milovonklis.cc");
+    expect(appUrl().origin).toBe("https://golem.example.com");
   });
   it("allows http localhost in dev", () => {
     vi.stubEnv("NODE_ENV", "development");
