@@ -1,7 +1,7 @@
 services:
   planner:
     build: .
-    # Published on 127.0.0.1 only. The public address https://golem.milovonklis.cc reaches it through the cloudflared
+    # Published on 127.0.0.1 only. The public address https://golem.example.com reaches it through the cloudflared
     # ingress rule (docs/web-full.md) and Cloudflare Access; it is not on 0.0.0.0 or Tailscale.
     ports:
       - "127.0.0.1:3000:3000"
@@ -13,7 +13,7 @@ services:
       PLANNER_CLAUDE_CONFIG_DIR: /data/claude
       # No Google login on localhost: the planner opens as this one account (owner, 2026-11-25). Ignored unless
       # APP_URL is on localhost; remove it to bring the login back.
-      LOCAL_USER_EMAIL: milo.vonklis@gmail.com
+      LOCAL_USER_EMAIL: ${OWNER_EMAIL:-}
     # Named volume by default. For a bind mount (./data:/data), run `chown 1000:1000 data` on the host
     # first: the container user is node (uid 1000).
     volumes:
