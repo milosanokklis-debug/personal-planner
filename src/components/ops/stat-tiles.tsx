@@ -78,7 +78,7 @@ export function Last7Days({ series }: { series: OpsStats["last7"]["series"] }) {
   return (
     <ol aria-label="Per day, last 7 days" className="grid grid-cols-7 gap-px rounded-tile border border-wm-border-strong bg-wm-border-strong">
       {series.map((d) => (
-        <li key={d.day} className="flex min-w-0 flex-col gap-1 bg-wm-card p-2 text-xs tabular-nums">
+        <li key={d.day} className="flex min-w-0 flex-col gap-1 bg-wm-card p-1.5 text-xs tabular-nums sm:p-2">
           <span className="font-mono text-2xs uppercase text-wm-muted">{dayLabel(d.day)}</span>
           <span className="text-wm-green"><span aria-hidden="true">✓ </span><span className="sr-only">done </span>{d.done}</span>
           <span className="text-wm-red"><span aria-hidden="true">✕ </span><span className="sr-only">failed </span>{d.failed}</span>

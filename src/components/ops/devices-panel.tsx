@@ -72,9 +72,9 @@ export function DevicesPanel({ initial }: { initial: DeviceView[] }) {
       <Register onDone={() => void reload()} />
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       {devices.length === 0 ? <p className="text-muted">No devices registered.</p> : (
-        <ul className="grid grid-cols-1 gap-px rounded-tile border border-border bg-border sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {devices.map((d) => (
-            <li key={d.id} className="flex min-w-0 flex-col gap-1.5 bg-surface p-4">
+            <li key={d.id} className="flex min-w-0 flex-col gap-1.5 rounded-tile border border-border bg-surface p-4">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 truncate font-medium">{d.name}</span>
                 <span className={`ml-auto rounded-tile border px-1.5 font-mono text-2xs uppercase tracking-wide ${d.stale ? "border-danger/50 bg-danger/10 text-danger" : "border-success/50 bg-success/10 text-success"}`}>
