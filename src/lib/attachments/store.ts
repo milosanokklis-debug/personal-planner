@@ -8,7 +8,9 @@ import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EX
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
  * metadata in ops_attachments. An upload is unlinked until it is sent with a message; unlinked uploads older than a day
- * are swept. The concierge never gets the bytes, only a "[Attachments: …]" note with names and sizes.
+ * are swept. The concierge gets a "[Attachments: …]" note with names and sizes, plus each file's metadata and, for images
+ * only, the bytes (conciergeFiles), so its model can see them. When the concierge gives a hub job a file, the link is
+ * kept in ops_attachment_jobs (linkJobs) and the opsctl listener fetches the file by job id (jobAttachments).
  */
 export class AttachmentError extends Error {
   constructor(message: string, public status = 400) {
@@ -226,3 +228,65 @@ export function sweepAttachments(db: Db, now = new Date()): void {
 /** A Work mode thread's attachment scope: a work thread's files stay with its project. */
 export const threadWhere = (s: { lane: "work" | "personal"; project: string | null }): Where =>
   s.lane === "work" ? { scope: "project", project: s.project } : { scope: "personal", project: null };
+
+/** Images the concierge's model is shown: at most 4 per message and 20 MB in all; other files go as metadata only. */
+export const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+export const MAX_INLINE_IMAGES = 4;
+export const MAX_INLINE_BYTES = 20 * 1024 * 1024;
+export type ConciergeFile = Attachment & { data?: string };
+
+/** A chat message's files for the concierge, read at send time (so a queued retry still has them). */
+export function conciergeFiles(db: Db, userId: string, messageId: string, where: Where): ConciergeFile[] {
+  const list = listForMessages(db, userId, [messageId], where).get(messageId) ?? [];
+  let images = 0;
+  let total = 0;
+  return list.map((a) => {
+    const meta = { id: a.id, name: a.name, mime: a.mime, size: a.size };
+    if (!IMAGE_MIMES.has(a.mime) || images >= MAX_INLINE_IMAGES || total + a.size > MAX_INLINE_BYTES) return meta;
+    const got = getAttachment(db, userId, a.id);
+    if (!got || got.bytes.byteLength !== a.size) return meta;
+    images++;
+    total += a.size;
+    return { ...meta, data: got.bytes.toString("base64") };
+  });
+}
+
+const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const isJobId = (v: unknown): v is string => typeof v === "string" && JOB_ID.test(v);
+
+/**
+ * Records the concierge's links of the owner's files to hub jobs. An entry counts only when the attachment is the
+ * owner's, in the given scope and already sent with a message, and the job id is a plain id; anything else is ignored.
+ * Insert-or-ignore, so a replayed reply does not double-link. Returns how many entries were valid.
+ */
+export function linkJobs(db: Db, userId: string, attach: unknown, where: Where): number {
+  if (!Array.isArray(attach)) return 0;
+  const ins = db.prepare("INSERT OR IGNORE INTO ops_attachment_jobs(attachment_id, job_id, created_at) VALUES(?,?,?)");
+  let n = 0;
+  for (const e of attach.slice(0, 50)) {
+    const { attachment_id: id, job_id: job } = (e ?? {}) as Record<string, unknown>;
+    if (!isAttachmentId(id) || !isJobId(job)) continue;
+    const row = getRow(db, userId, id);
+    if (!row || !row.message_id || row.scope !== where.scope || row.project !== where.project) continue;
+    ins.run(id, job, new Date().toISOString());
+    n++;
+  }
+  return n;
+}
+
+export type JobAttachment = Attachment & { sha256: string };
+/** The owner's files linked to a hub job, oldest first. */
+export function jobAttachments(db: Db, userId: string, jobId: string): JobAttachment[] {
+  if (!isJobId(jobId)) return [];
+  return db.prepare(
+    `SELECT a.id, a.name, a.mime, a.size, a.sha256 FROM ops_attachment_jobs j JOIN ops_attachments a ON a.id = j.attachment_id
+     WHERE j.job_id=? AND a.user_id=? ORDER BY j.created_at, a.created_at, a.rowid`,
+  ).all(jobId, userId) as JobAttachment[];
+}
+
+/** One file of a job, with its bytes; null unless that attachment is linked to that job. */
+export function getJobAttachment(db: Db, userId: string, jobId: string, id: string): (Attachment & { bytes: Buffer }) | null {
+  if (!isJobId(jobId) || !isAttachmentId(id)) return null;
+  if (!db.prepare("SELECT 1 FROM ops_attachment_jobs WHERE job_id=? AND attachment_id=?").get(jobId, id)) return null;
+  return getAttachment(db, userId, id);
+}
