@@ -46,12 +46,12 @@ export function ProjectsTable({ rows, selected, limit }: { rows: ProjectRow[]; s
       <table className="w-full min-w-[560px] border-separate border-spacing-0 text-md">
         <thead>
           <tr className="font-mono text-2xs uppercase tracking-[0.12em] text-wm-subtle">
-            <th scope="col" className="rounded-l-md bg-wm-card-2 px-3 py-2.5 text-left font-normal">Project</th>
+            <th scope="col" className="rounded-l-tile bg-wm-card-2 px-3 py-2.5 text-left font-normal">Project</th>
             <th scope="col" className="bg-wm-card-2 px-3 py-2.5 text-left font-normal">Status</th>
             <th scope="col" className="bg-wm-card-2 px-3 py-2.5 text-right font-normal">Jobs</th>
             <th scope="col" className="bg-wm-card-2 px-3 py-2.5 text-right font-normal">Questions</th>
             <th scope="col" className="bg-wm-card-2 px-3 py-2.5 text-right font-normal">PRs</th>
-            <th scope="col" className="rounded-r-md bg-wm-card-2 px-3 py-2.5 text-right font-normal">Progress</th>
+            <th scope="col" className="rounded-r-tile bg-wm-card-2 px-3 py-2.5 text-right font-normal">Progress</th>
           </tr>
         </thead>
         <tbody>
@@ -81,7 +81,7 @@ export function ProjectsTable({ rows, selected, limit }: { rows: ProjectRow[]; s
               >
                 <td className="border-b border-wm-border px-3 py-3">
                   <span className="flex items-center gap-3">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-md border border-wm-border text-wm-muted" aria-hidden="true">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-tile border border-wm-border text-wm-muted" aria-hidden="true">
                       <FolderGit2 className="size-3.5" />
                     </span>
                     <span className="min-w-0">

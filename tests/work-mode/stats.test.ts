@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { HubEvent, Job, ProgressEntry, Task } from "@ops-hub/client";
+import type { Flag, FlagKind, HubEvent, Job, ProgressEntry, Task } from "@ops-hub/client";
 import {
-  completionTrend, dayKey, eventActivity, jobOutcomes, lastDays, prActivity, projectRows, repoToSlug, slugToRepo,
+  buildStartAt, completionTrend, dayKey, eventActivity, formatDuration, jobOutcomes, lastDays, opsStats, prActivity, projectRows, repoToSlug, slugToRepo,
   tasksByKind, tasksByStatus, upcomingDeadlines, usageSeries,
 } from "@/lib/ops/work-mode-stats";
 
@@ -150,5 +150,89 @@ describe("empty input", () => {
     expect(all).not.toContain("null,\"total\":null");
     expect(prActivity([], NOW)).toMatchObject({ open: 0, opened: 0, closed: 0 });
     expect(usageSeries([], NOW).since).toBeNull();
+  });
+});
+
+describe("opsStats", () => {
+  const flag = (kind: FlagKind, over: Partial<Flag> = {}): Flag => ({ id: `f-${kind}`, job_id: "j", kind, reason: "r", set_by: "w", set_at: "2026-11-25T02:00:00Z", cleared_at: null, cleared_by: null, ...over });
+  const H = 3_600_000;
+  // a job built from a "builder started" entry to a PR `mins` minutes later
+  const built = (id: string, start: string, mins: number, over: Partial<Job> = {}) =>
+    job({
+      id,
+      progress: [
+        prog({ at: "2026-11-01T10:00:00Z", text: "qualifier started on x" }),
+        prog({ at: start, text: "Builder started on agent@x" }),
+        prog({ at: new Date(Date.parse(start) + mins * 60_000).toISOString(), pr_url: `https://gh/pr/${id}` }),
+      ],
+      ...over,
+    });
+
+  it("counts jobs per state in lifecycle order, only states that have jobs", () => {
+    const s = opsStats([job({ state: "done" }), job({ state: "draft" }), job({ state: "building" }), job({ state: "done" })], NOW);
+    expect(s.byState).toEqual([{ key: "draft", count: 1 }, { key: "building", count: 1 }, { key: "done", count: 2 }]);
+  });
+
+  it("build time is the median from the builder entry to the PR; odd and even n", () => {
+    const a = built("a", "2026-11-20T10:00:00Z", 30);
+    const b = built("b", "2026-11-20T10:00:00Z", 60);
+    const c = built("c", "2026-11-20T10:00:00Z", 120);
+    expect(opsStats([a, b, c], NOW).buildTime).toEqual({ medianMs: H, n: 3 });
+    expect(opsStats([a, b], NOW).buildTime).toEqual({ medianMs: 0.75 * H, n: 2 });
+  });
+
+  it("falls back to the first non-qualifier entry; skips jobs with no progress or a negative span; null when none", () => {
+    const fallback = job({ progress: [prog({ at: "2026-11-20T09:00:00Z", text: "qualifier started" }), prog({ at: "2026-11-20T10:00:00Z", text: "issue opened" }), prog({ at: "2026-11-20T10:35:00Z", pr_url: "https://gh/pr/f" })] });
+    expect(buildStartAt(fallback)).toBe("2026-11-20T10:00:00Z");
+    const noProgress = job({ pr_url: "https://gh/pr/n" });
+    const negative = job({ pr_url: "https://gh/pr/x", last_activity_at: "2026-11-19T00:00:00Z", progress: [prog({ at: "2026-11-20T10:00:00Z", text: "builder started" })] });
+    expect(opsStats([fallback, noProgress, negative], NOW).buildTime).toEqual({ medianMs: 35 * 60_000, n: 1 });
+    expect(opsStats([noProgress, job({})], NOW).buildTime).toEqual({ medianMs: null, n: 0 });
+    const onlyPr = job({ progress: [prog({ at: "2026-11-20T10:00:00Z", text: "PR opened", pr_url: "https://gh/pr/o" })] });
+    expect(opsStats([onlyPr], NOW).buildTime).toEqual({ medianMs: null, n: 0 });
+  });
+
+  it("pass rate is done over closed jobs with a PR; failed and dead count as not passed", () => {
+    const s = opsStats([
+      job({ state: "done", pr_url: "https://gh/pr/1" }),
+      job({ state: "failed", pr_url: "https://gh/pr/2" }),
+      job({ state: "dead", pr_url: "https://gh/pr/3" }),
+      job({ state: "done" }), // no PR
+      job({ state: "review", pr_url: "https://gh/pr/4" }), // not closed
+    ], NOW);
+    expect(s.passRate).toEqual({ rate: 1 / 3, passed: 1, total: 3 });
+    expect(opsStats([job({ state: "done" }), job({ state: "review", pr_url: "https://gh/pr/4" })], NOW).passRate.rate).toBeNull();
+  });
+
+  it("counts active devops and HELPMEE flags; cleared flags do not count", () => {
+    const s = opsStats([
+      job({ flags: [flag("devops")] }),
+      job({ flags: [flag("devops"), flag("helpmee")] }),
+      job({ flags: [flag("helpmee", { cleared_at: "2026-11-26T00:00:00Z" }), flag("devops", { cleared_at: "2026-11-26T00:00:00Z" })] }),
+      job({ flags: [flag("stalled")] }),
+    ], NOW);
+    expect(s).toMatchObject({ devops: 2, helpmee: 1 });
+  });
+
+  it("last 7 days uses New York days: 23:30 local on day -7 is out, 00:30 on day -6 is in", () => {
+    // NOW is Fri 27 Nov; the window is 21..27 Nov. 23:30 EST on 20 Nov = 04:30Z on 21 Nov.
+    const out = job({ state: "done", last_activity_at: "2026-11-21T04:30:00Z" });
+    const inn = job({ state: "done", last_activity_at: "2026-11-21T05:30:00Z" });
+    const failed = job({ state: "dead", last_activity_at: "2026-11-27T15:00:00Z" });
+    const pr = built("p", "2026-11-25T10:00:00Z", 80, { state: "review" });
+    const oldPr = built("o", "2026-11-10T10:00:00Z", 10, { state: "review" });
+    const s = opsStats([out, inn, failed, pr, oldPr], NOW);
+    expect(s.last7.series.map((d) => d.day)).toEqual(lastDays(NOW, 7));
+    expect(s.last7.series[0]).toEqual({ day: "2026-11-21", done: 1, failed: 0, prs: 0 });
+    expect(s.last7.series[4]).toEqual({ day: "2026-11-25", done: 0, failed: 0, prs: 1 });
+    expect(s.last7).toMatchObject({ done: 1, failed: 1, prs: 1, buildTime: { medianMs: 80 * 60_000, n: 1 } });
+    expect(s.buildTime.n).toBe(2);
+  });
+
+  it("formats durations", () => {
+    expect(formatDuration(null)).toBe("–");
+    expect(formatDuration(35 * 60_000)).toBe("35m");
+    expect(formatDuration(80 * 60_000)).toBe("1h 20m");
+    expect(formatDuration(51 * H)).toBe("2d 3h");
   });
 });

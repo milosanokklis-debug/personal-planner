@@ -14,7 +14,7 @@ export const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDa
 
 export function EmptyChart({ height, text }: { height: number; text: string }) {
   return (
-    <div style={{ height }} className="grid place-items-center rounded-lg border border-dashed border-wm-border text-center text-sm text-wm-subtle">
+    <div style={{ height }} className="grid place-items-center rounded-tile border border-dashed border-wm-border text-center text-sm text-wm-subtle">
       <p className="max-w-64 px-4">{text}</p>
     </div>
   );
@@ -148,7 +148,7 @@ function DonutImpl({ slices, center, sub, size = 150, label, empty }: { slices: 
       <ul className="flex flex-col gap-1.5 text-sm" aria-hidden="true">
         {slices.map((s) => (
           <li key={s.label} className="flex items-center gap-2 text-wm-muted">
-            <span className="size-2.5 rounded-sm" style={{ background: s.color }} />
+            <span className="size-2.5 rounded-tile" style={{ background: s.color }} />
             {s.label}
             <span className="ml-auto pl-3 font-medium tabular-nums text-wm-text">{s.value}</span>
           </li>
