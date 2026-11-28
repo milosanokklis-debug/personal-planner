@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ChatMessage } from "@/lib/ops/chat-shape";
+import { stateLabel, type ChatMessage } from "@/lib/ops/chat-shape";
 import { usePoll } from "./use-poll";
 
 type Quick = { text: string; items: { type: string; id: string; title: string; start_at?: string; due_at?: string | null }[] };
@@ -12,8 +12,6 @@ type Recognition = {
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null;
 };
-
-const STATE: Record<ChatMessage["state"], string> = { queued: "Queued: sent when the concierge is back", sent: "", failed: "Not delivered" };
 
 /** Browser dictation where the browser offers it (Chrome, Edge, Safari); the text box also takes the OS dictation. */
 const speechCtor = () => {
@@ -111,7 +109,7 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
         {messages.map((m) => (
           <li key={m.id} className="flex flex-col gap-1">
             <p className="self-end rounded-xl bg-accent/10 px-3 py-2">{m.text}</p>
-            {STATE[m.state] ? <p className="self-end text-xs text-muted">{STATE[m.state]}</p> : null}
+            {stateLabel(m) ? <p className="self-end text-xs text-muted">{stateLabel(m)}</p> : null}
             {m.reply ? <p className="self-start whitespace-pre-line rounded-xl border border-border bg-surface px-3 py-2">{m.reply}</p> : null}
           </li>
         ))}
