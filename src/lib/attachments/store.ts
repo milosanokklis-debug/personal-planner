@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -289,4 +289,20 @@ export function getJobAttachment(db: Db, userId: string, jobId: string, id: stri
   if (!isJobId(jobId) || !isAttachmentId(id)) return null;
   if (!db.prepare("SELECT 1 FROM ops_attachment_jobs WHERE job_id=? AND attachment_id=?").get(jobId, id)) return null;
   return getAttachment(db, userId, id);
+}
+
+/** A stored file as a forced download with safe headers (no sniffing, no caching, sandboxed). */
+export function fileResponse(a: Attachment & { bytes: Buffer }): Response {
+  // Only allowlisted types are stored; anything else is served as opaque bytes.
+  const type = MIME_BY_EXT[extOf(a.name)] === a.mime ? a.mime : "application/octet-stream";
+  return new Response(new Uint8Array(a.bytes), {
+    headers: {
+      "content-type": type,
+      "content-length": String(a.bytes.byteLength),
+      "content-disposition": disposition(a.name),
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+      "content-security-policy": "default-src 'none'; sandbox",
+    },
+  });
 }

@@ -32,6 +32,8 @@ Every route checks the session. Every state-changing route also checks the Origi
 | `GET, PUT /api/ops/settings` | `GET /v1/settings`, `PUT /v1/settings` with only the fields the page edits. The speech engine is stored locally. 400 `{error: "invalid", field}` for a bad value. |
 | `GET /api/ops/activity?before=&type=` | `GET /v1/events` (`since` 7 days ago for the first page, `since=before-101` after) and `GET /v1/devices` |
 | `POST /api/ops/replan` | None from the browser: the hub's optional signed replan push (below). |
+| `GET /api/ops/job-attachments?job=<id>` | None: the files the concierge gave a hub job, `[{id, name, mime, size, sha256}]`, for the opsctl listener (below). |
+| `GET /api/ops/job-attachments/<attachment id>?job=<id>` | None: that file's bytes (forced download, `nosniff`, sandbox CSP); 404 unless it is linked to that job. |
 
 ## Background loops
 
@@ -50,17 +52,34 @@ owner: the `LOCAL_USER_EMAIL` account, else the only user. With several users an
   garbled reply is retried 60 times, then the message is marked failed so the next one can go. Another 4xx fails the
   message at once.
 
-Local tables (migrations `ops-0002` to `ops-0006`): `ops_blocks` (rebuilt to allow kind `course`),
-`ops_task_estimates`, `ops_state`, `ops_replan_seen`, `ops_applied_proposals`, `ops_chat_messages`.
+Local tables (migrations `ops-0002` to `ops-0008`): `ops_blocks` (rebuilt to allow kind `course`),
+`ops_task_estimates`, `ops_state`, `ops_replan_seen`, `ops_applied_proposals`, `ops_chat_messages`,
+`ops_attachments`, `ops_attachment_jobs`.
 
 ## Concierge message shape
 
 Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `source` and `speech_engine`; the speech engine is the one set on the PC (`ops-pc speech engine`).
 
-- `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?}`.
+- `POST <CONCIERGE_URL>/message`, JSON `{conversation_id: "owner", message_id, text, source: "web", speech_engine?, attachments?}`.
+- `attachments: [{id, name, mime, size, data?}]` are the message's files, read at send time (so a queued retry has them).
+  `data` is the base64 bytes, for images only (png, jpeg, gif, webp): at most 4 per message and 20 MB in all; other
+  files, and images over the cap, go as metadata. The `[Attachments: …]` note stays in `text`.
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
 - `message_id` is the browser's id for the message. A retry sends the same id, and the concierge returns the stored reply for a repeated id without running again.
-- Answer 200 `{reply: string}`. Redirects are never followed. The timeout is 60 s.
+- Answer 200 `{reply: string, attach?: [{attachment_id, job_id}]}`. Redirects are never followed. The timeout is 60 s.
+- `attach` means the concierge gave a hub job one of the owner's files (create_job attachments or attach_file). Each
+  entry is recorded in `ops_attachment_jobs` (insert-or-ignore) only when the file is the owner's, was sent in this
+  chat and the job id is a plain id; anything else is ignored. The hub never gets the file.
+
+## Job attachments for the listener
+
+The opsctl listener fetches a job's files before its qualifier or builder starts:
+`GET /api/ops/job-attachments?job=<id>`, then each file at `/api/ops/job-attachments/<attachment id>?job=<id>`.
+These two routes, and no other, accept a Cloudflare Access **service token**: the JWT must verify as usual, carry no
+email and an empty `sub`, and its `common_name` (the token's Client ID, per Cloudflare's application-token docs) must
+be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use them too. With Access or the allowlist unset, service
+tokens are refused. ops-controller's setup creates the token (`opsctl-planner`), attaches it to this site's Access
+application and adds its client id to `ACCESS_SERVICE_CLIENT_IDS`.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
 ## Sign-in: Cloudflare Access
@@ -85,6 +104,7 @@ The owner puts these in the planner's `.env`. Agents never read or write that fi
 | `ACCESS_AUD` | Access sign-in | The Access application's Audience (AUD) tag |
 | `CONCIERGE_URL` | Chat | `https://concierge.<domain>` (http is allowed only for localhost) |
 | `CONCIERGE_ACCESS_CLIENT_ID`, `CONCIERGE_ACCESS_CLIENT_SECRET` | Chat | The Access service token for the concierge application |
+| `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` only; set by ops-controller's setup |
 | `REPLAN_SECRET` | Optional replan push | The same value as the hub Worker's `REPLAN_SECRET` |
 | `LOCAL_USER_EMAIL` | The loops' owner | Already set for local mode |
 
