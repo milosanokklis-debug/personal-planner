@@ -48,20 +48,20 @@ jobs:
       - name: Typecheck
         run: VERIFY_STAGES=typecheck bash scripts/verify.sh
   test:
-    name: test (${{ matrix.shard }}/4)
+    name: test (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Test shard
         run: |
           echo "nproc=$(nproc)"
-          VERIFY_STAGES=test VERIFY_SHARD=${{ matrix.shard }}/4 bash scripts/verify.sh
+          VERIFY_STAGES=test VERIFY_SHARD=${{ matrix.shard }}/6 bash scripts/verify.sh
   verify:
     name: verify
     needs: [lint, typecheck, test]
