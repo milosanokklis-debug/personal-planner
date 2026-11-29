@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ConciergeFile } from "@/lib/attachments/store";
 import { engineFor } from "./engine";
 import type { Lane } from "./lane";
@@ -23,6 +24,19 @@ export type ConciergeResult = { ok: true; reply: string; attach?: unknown } | { 
 const TIMEOUT_MS = 60_000;
 const BUSY = [408, 409, 425, 429];
 const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+
+const CONVERSATION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * The conversation id as sent to the concierge, which accepts only CONVERSATION_ID. Ids that fit pass unchanged
+ * ("personal", "owner…"); others ("work:<owner>/<repo>") become a readable slug plus a sha256 prefix of the whole id,
+ * so "a-b/c" and "a/b-c" stay apart. The stored id is never changed (threads are listed by it).
+ */
+export function conciergeConversationId(id: string): string {
+  if (CONVERSATION_ID.test(id)) return id;
+  const slug = id.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const hash = createHash("sha256").update(id).digest("hex").slice(0, 23);
+  return slug ? `${slug}-${hash}` : hash;
+}
 
 type ConciergeConfig = { url: string; headers: Record<string, string> };
 

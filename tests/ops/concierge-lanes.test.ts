@@ -79,3 +79,22 @@ describe("per-lane concierge", () => {
     expect(conciergeConfig()).toBeNull();
   });
 });
+
+describe("conciergeConversationId", () => {
+  const RE = /^[A-Za-z0-9_-]{1,64}$/;
+  it("passes ids the concierge accepts through unchanged", async () => {
+    const { conciergeConversationId } = await import("@/lib/ops/concierge");
+    for (const id of ["personal", "owner", "owner-1732000000-abc123"]) expect(conciergeConversationId(id)).toBe(id);
+  });
+
+  it("maps work:<owner>/<repo> to a deterministic, valid, collision-safe id", async () => {
+    const { conciergeConversationId } = await import("@/lib/ops/concierge");
+    const ids = ["work:owner/repo", "work:a-b/c", "work:a/b-c", `work:${"o".repeat(100)}/${"r".repeat(100)}`, "work:Some.Org/repo.with.dots_and-dash", "work:"];
+    const out = ids.map(conciergeConversationId);
+    for (const o of out) expect(o).toMatch(RE);
+    expect(new Set(out).size).toBe(ids.length);
+    expect(conciergeConversationId("work:a-b/c")).not.toBe(conciergeConversationId("work:a/b-c"));
+    expect(conciergeConversationId("work:owner/repo")).toBe(conciergeConversationId("work:owner/repo"));
+    expect(conciergeConversationId("work:owner/repo")).toMatch(/^work-owner-repo-[0-9a-f]+$/);
+  });
+});

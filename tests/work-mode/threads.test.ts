@@ -72,8 +72,12 @@ describe("work mode threads", () => {
     const { POST, GET } = await import("@/app/api/ops/threads/route");
     const res = await POST(req("POST", "/api/ops/threads", work("m-1", "Ship the fix")));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ message: { id: "m-1", lane: "work", project: "owner/repo", text: "Ship the fix", state: "sent", reply: "re: work:owner/repo" } });
-    expect(delivered).toEqual([{ conversation_id: "work:owner/repo", message_id: "m-1", text: "[project: owner/repo · lane: work]\nShip the fix", source: "web", lane: "work" }]);
+    const { conciergeConversationId } = await import("@/lib/ops/concierge");
+    const cid = conciergeConversationId("work:owner/repo");
+    // the concierge accepts only /^[A-Za-z0-9_-]{1,64}$/: the stored id stays work:owner/repo, the sent one is mapped
+    expect(cid).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(await res.json()).toMatchObject({ message: { id: "m-1", lane: "work", project: "owner/repo", text: "Ship the fix", state: "sent", reply: `re: ${cid}` } });
+    expect(delivered).toEqual([{ conversation_id: cid, message_id: "m-1", text: "[project: owner/repo · lane: work]\nShip the fix", source: "web", lane: "work" }]);
     const list = await (await GET(req("GET", "/api/ops/threads?lane=work&project=owner/repo"))).json();
     expect(list.messages.map((m: { id: string }) => m.id)).toEqual(["m-1"]);
     // another project's thread is separate

@@ -61,6 +61,8 @@ Local tables (migrations `ops-0002` to `ops-0008`): `ops_blocks` (rebuilt to all
 Contract v2 has no concierge route. The route is the one the concierge in ops-pc-agents serves (`src/concierge/server.ts`): `/message`, with no `/v1` prefix. It ignores `source` and `speech_engine`; the speech engine is the one set on the PC (`ops-pc speech engine`).
 
 - `POST <CONCIERGE_URL>/message`, JSON `{conversation_id, message_id, text, source: "web", speech_engine?, attachments?}`.
+- `conversation_id` must match `/^[A-Za-z0-9_-]{1,64}$/` on the concierge. Work Mode stores `work:<owner>/<repo>` and sends
+  a mapped id (a readable slug plus a sha256 prefix, `conciergeConversationId`); ids that already fit go unchanged.
 - `attachments: [{id, name, mime, size, data?}]` are the message's files, read at send time (so a queued retry has them).
   `data` is the base64 bytes, for images only (png, jpeg, gif, webp): at most 4 per message and 20 MB in all; other
   files, and images over the cap, go as metadata. The `[Attachments: …]` note stays in `text`.
