@@ -125,3 +125,14 @@ describe("forms default to the tab's lane", () => {
     expect(lane()).toBe("personal");
   });
 });
+
+describe("no v1 job form", () => {
+  it("JobsPanel has no 'Create a job' form or v1 disclosure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ jobs: [] })));
+    const { JobsPanel } = await import("@/components/ops/jobs-panel");
+    render(<JobsPanel initial={[]} lane="work" />);
+    expect(screen.queryByRole("form", { name: "Create a job" })).toBeNull();
+    expect(screen.queryByText(/Queue a job directly/)).toBeNull();
+    expect(screen.getAllByLabelText("Lane")).toHaveLength(1);
+  });
+});

@@ -65,7 +65,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | Page | What it does |
 |---|---|
 | `/ops/tasks` (Hub tasks) | Open and in-progress hub tasks grouped by kind, sorted by due date, with the importance star and the source link. Mark done, change the estimate, add a manual task. |
-| `/ops/jobs` (Jobs) | Create a job (lane, repo, path, title, prompt; the browser makes the idempotency key once per filled-in form). The job list refreshes every 10 s and shows each job's state. Open questions have an answer box. The devices panel registers a device (name, lane, pasted public key) and lists devices with their last heartbeat, marked stale after 5 minutes. |
+| `/ops/jobs` (Jobs) | Two tabs, Personal (green, the default) and Work (blue), set by `?lane=`; a missing or unknown lane is Personal. Each tab shows only its lane's jobs, stats and devices. New coding task (a v3 draft through `POST /api/ops/coding`) starts on the tab's lane; there is no direct v1 job form. The job list refreshes every 10 s and shows each job's state and a coloured lane badge. Open questions have an answer box. The devices panel registers a device (name, lane, starting on the tab's lane, pasted public key) and lists devices with their last heartbeat, marked stale after 5 minutes. |
 | `/ops/schedule` (Work plan) | "Plan my week", "Preview (writes nothing)", and the schedule goals form. |
 | `/calendar` | The existing view. It also shows the Plan my week blocks as items on the Planner calendar, read from the local table `ops_blocks`. It never calls the hub. |
 
@@ -73,7 +73,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 |---|---|
 | `GET /api/ops/status` | `GET /health` only. It also returns `configured` and the local count of future blocks, `futureBlocks`. It works without the hub. |
 | `GET, POST /api/ops/tasks`, `PATCH /api/ops/tasks/:id` | `GET /v1/tasks?status=open` and `?status=in_progress`, `POST /v1/tasks/upsert` (source `manual`), `PATCH /v1/tasks/:id` |
-| `GET, POST /api/ops/jobs`, `POST /api/ops/questions/:id/answer` | `GET /v1/jobs`, `POST /v1/jobs`, `POST /v1/questions/:id/answer` |
+| `GET /api/ops/jobs`, `POST /api/ops/questions/:id/answer` | `GET /v1/jobs`, `POST /v1/questions/:id/answer` (`POST /api/ops/jobs` is gone: Next answers 405; jobs are made with `POST /api/ops/coding`) |
 | `GET, POST /api/ops/devices` | `GET /v1/devices`, `POST /v1/devices` |
 | `GET, PUT /api/ops/schedule-goals` | none (saved in `user_settings.prefs.ops.schedule`) |
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |

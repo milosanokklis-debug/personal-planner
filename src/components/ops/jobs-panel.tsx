@@ -6,7 +6,7 @@ import type { FlagKind, Job, Lane } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LANES, safeHref } from "@/lib/ops/labels";
+import { safeHref } from "@/lib/ops/labels";
 import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
 import { LANE_ACCENT, filterByLane } from "@/lib/ops/lane";
 import { opsStats } from "@/lib/ops/work-mode-stats";
@@ -14,8 +14,6 @@ import { CodingForm } from "./coding-form";
 import { StatStrip } from "./stat-tiles";
 import { usePoll } from "./use-poll";
 
-const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
-const newKey = () => crypto.randomUUID();
 
 async function send(method: string, path: string, body: unknown): Promise<string | null> {
   try {
@@ -26,66 +24,6 @@ async function send(method: string, path: string, body: unknown): Promise<string
   } catch {
     return "Network error";
   }
-}
-
-function CreateJob({ onCreated }: { onCreated: () => void }) {
-  const [lane, setLane] = React.useState<Lane>("work");
-  const [repo, setRepo] = React.useState("");
-  const [path, setPath] = React.useState(".");
-  const [title, setTitle] = React.useState("");
-  const [prompt, setPrompt] = React.useState("");
-  // One key per filled-in form: a double click or retry returns the same job instead of a second one.
-  const [key, setKey] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  return (
-    <form
-      aria-label="Create a job"
-      className="grid gap-3 rounded-tile border border-border bg-surface p-4 md:grid-cols-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const k = key ?? newKey();
-        setKey(k);
-        setBusy(true);
-        const err = await send("POST", "/api/ops/jobs", { lane, repo, path, title, prompt, idempotency_key: k });
-        setBusy(false);
-        setError(err);
-        if (!err) {
-          setTitle("");
-          setPrompt("");
-          setKey(null);
-          onCreated();
-        }
-      }}
-    >
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="job-lane">Lane</Label>
-        <select id="job-lane" className={field} value={lane} onChange={(e) => setLane(e.target.value as Lane)}>
-          {LANES.map((l) => <option key={l} value={l}>{l}</option>)}
-        </select>
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="job-repo">Repo</Label>
-        <Input id="job-repo" required placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="job-path">Path</Label>
-        <Input id="job-path" required value={path} onChange={(e) => setPath(e.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="job-title">Title</Label>
-        <Input id="job-title" required value={title} onChange={(e) => setTitle(e.target.value)} />
-      </div>
-      <div className="flex flex-col gap-1 md:col-span-2">
-        <Label htmlFor="job-prompt">Prompt</Label>
-        <textarea id="job-prompt" required rows={4} className={field} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-      </div>
-      <div className="flex items-center gap-3 md:col-span-2">
-        <Button type="submit" disabled={busy}>Create job</Button>
-        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-      </div>
-    </form>
-  );
 }
 
 function AnswerBox({ questionId, onAnswered }: { questionId: string; onAnswered: () => void }) {
@@ -158,10 +96,6 @@ export function JobsPanel({ initial, lane = null, now: initialNow }: { initial: 
         <h2 id="coding-heading" className="text-lg font-semibold">New coding task</h2>
         <CodingForm key={lane ?? "none"} lane={lane ?? undefined} />
       </section>
-      <details>
-        <summary className="cursor-pointer text-sm text-muted">Queue a job directly (v1)</summary>
-        <div className="mt-2"><CreateJob onCreated={() => void reload()} /></div>
-      </details>
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       <section aria-labelledby="jobs-heading">
         <h2 id="jobs-heading" className="mb-2 text-lg font-semibold">Jobs</h2>
