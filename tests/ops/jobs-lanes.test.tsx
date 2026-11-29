@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 process.env.DATABASE_PATH = ":memory:";
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
 
@@ -14,6 +14,7 @@ const job = (id: string, over: Partial<Job> = {}): Job => ({
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -46,5 +47,42 @@ describe("JobRow lane badge", () => {
     expect(screen.getByTestId("lane-w").textContent).toBe("work");
     expect(screen.getByTestId("lane-w").className).toContain("text-wm-blue");
     expect(screen.getByTestId("lane-p").className).toContain("text-wm-green");
+  });
+});
+
+const device = (id: string, lane: "work" | "personal") => ({
+  id, name: `Dev ${id}`, lane, public_key: "k", created_at: "2026-11-25T00:00:00.000Z", last_heartbeat: null, stale: true,
+});
+
+describe("per-tab jobs, stats and devices", () => {
+  const jobs = [job("p1"), job("p2", { state: "draft" }), job("w1", { lane: "work", state: "failed" })];
+
+  it("JobsPanel shows only the tab's jobs, and the stats count only them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ jobs })));
+    const { JobsPanel } = await import("@/components/ops/jobs-panel");
+    const { rerender } = render(<JobsPanel initial={jobs} lane="personal" />);
+    const titles = () => screen.queryAllByRole("link", { name: /^Job / }).map((a) => a.textContent);
+    const stats = () => screen.getByRole("region", { name: "Job statistics" }).textContent ?? "";
+    expect(titles()).toEqual(["Job p1", "Job p2"]);
+    expect(stats()).toContain("Jobs per statedraft1building1Build");
+    rerender(<JobsPanel initial={jobs} lane="work" />);
+    expect(titles()).toEqual(["Job w1"]);
+    expect(stats()).toContain("Jobs per statefailed1Build");
+  });
+
+  it("DevicesPanel shows only the tab's devices, including after a poll", async () => {
+    const devices = [device("a", "personal"), device("b", "work")];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ devices: [...devices, device("c", "work")] })));
+    const { DevicesPanel } = await import("@/components/ops/devices-panel");
+    vi.useFakeTimers();
+    const { rerender } = render(<DevicesPanel initial={devices} lane="work" />);
+    const names = () => screen.getByRole("region", { name: "Devices" }).querySelectorAll("li span.font-medium");
+    expect([...names()].map((n) => n.textContent)).toEqual(["Dev b"]);
+    rerender(<DevicesPanel initial={devices} lane="personal" />);
+    expect([...names()].map((n) => n.textContent)).toEqual(["Dev a"]);
+    rerender(<DevicesPanel initial={devices} lane="work" />);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    vi.useRealTimers();
+    expect([...names()].map((n) => n.textContent)).toEqual(["Dev b", "Dev c"]);
   });
 });
