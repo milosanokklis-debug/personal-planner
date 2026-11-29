@@ -6,7 +6,16 @@ export const laneOfBlockKind = (kind: string): Lane => (kind === "job" ? "work" 
 /** "work" or "personal"; anything else (missing, "all", junk) means no filter. */
 export const parseLane = (v: unknown): Lane | null => (v === "work" || v === "personal" ? v : null);
 
-/** Hub tasks and jobs carry their lane. */
+/** /ops/jobs has only Personal and Work tabs: anything but "work" is the Personal tab. */
+export const jobsTabLane = (v: unknown): Lane => parseLane(v) ?? "personal";
+
+/** One accent per lane, as full class strings (Tailwind only sees literal names). */
+export const LANE_ACCENT: Record<Lane, { bar: string; badge: string; tab: string }> = {
+  personal: { bar: "border-t-wm-green", badge: "border-wm-green/30 bg-wm-green-dim text-wm-green", tab: "border-wm-green/50 bg-wm-green-dim text-wm-green" },
+  work: { bar: "border-t-wm-blue", badge: "border-wm-blue/30 bg-wm-blue-dim text-wm-blue", tab: "border-wm-blue/50 bg-wm-blue-dim text-wm-blue" },
+};
+
+/** Hub tasks, jobs and devices carry their lane. */
 export const filterByLane = <T extends { lane: Lane }>(list: T[], lane: Lane | null): T[] => (lane ? list.filter((x) => x.lane === lane) : list);
 
 /** Calendar items: only ops blocks have a lane; every other item stays. */
