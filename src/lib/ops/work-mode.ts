@@ -102,7 +102,7 @@ export async function loadWorkMode(db: Db, lane: Lane | null, now = Date.now()):
   return {
     now: new Date(now).toISOString(),
     lane,
-    conciergeConfigured: conciergeConfigured(),
+    conciergeConfigured: conciergeConfigured(lane ?? undefined),
     failed,
     stats: {
       openJobs: jobs ? jobs.filter((j) => !isClosed(j)).length : null,

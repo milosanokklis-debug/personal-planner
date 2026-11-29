@@ -73,7 +73,7 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
     .all(userId) as { id: string; lane: Lane; project: string | null; conversation_id: string; text: string; attempts: number }[];
   for (const q of queued) {
     const text = `${engineFor(q.lane).tag(q.project)}\n${withNote(q.text, attachmentNote(db, userId, q.id, threadWhere(q)))}`;
-    const r = await sendToConcierge({ conversation_id: q.conversation_id, message_id: q.id, text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const r = await sendToConcierge({ conversation_id: q.conversation_id, message_id: q.id, text, ...(speechEngine ? { speech_engine: speechEngine } : {}) }, q.lane);
     const now = new Date().toISOString();
     if (r.ok) {
       db.prepare("UPDATE ops_thread_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);

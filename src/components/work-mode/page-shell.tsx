@@ -26,7 +26,7 @@ export function WorkModePage({ crumb, tab, title, pill, subtitle, lane, project,
         </div>
       </main>
       <PanelSlot>
-        <AgentPanel lane={lane} project={project} greeting={greetingFor(userName)} configured={conciergeConfigured()}>
+        <AgentPanel lane={lane} project={project} greeting={greetingFor(userName)} configured={conciergeConfigured(lane)}>
           <React.Suspense fallback={null}>
             <PanelExtras lane={lane} project={project} />
           </React.Suspense>

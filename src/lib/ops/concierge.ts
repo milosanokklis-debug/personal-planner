@@ -1,4 +1,6 @@
 import type { ConciergeFile } from "@/lib/attachments/store";
+import { engineFor } from "./engine";
+import type { Lane } from "./lane";
 
 /**
  * The concierge adapter (the PC's concierge service, reached through the Cloudflare tunnel).
@@ -7,6 +9,8 @@ import type { ConciergeFile } from "@/lib/attachments/store";
  *     -> 200 {reply, attach?: [{attachment_id, job_id}]}
  * attachments: [{id, name, mime, size, data?}], data (base64) for images only (store.ts conciergeFiles).
  * with CF-Access-Client-Id / CF-Access-Client-Secret from CONCIERGE_ACCESS_CLIENT_ID / _SECRET when set.
+ * A Work mode thread passes its lane: it goes in the body as `lane`, and the work lane uses WORK_CONCIERGE_URL with
+ * its own WORK_CONCIERGE_ACCESS_CLIENT_ID / _SECRET when that URL is set and valid (never the default token), else the default.
  * A repeated message_id gets the stored reply (the concierge dedupes on it). Redirects are never followed, so the token stays there.
  * Server only; the browser never calls the concierge.
  */
@@ -20,8 +24,11 @@ const TIMEOUT_MS = 60_000;
 const BUSY = [408, 409, 425, 429];
 const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 
-export function conciergeConfig(): { url: string; headers: Record<string, string> } | null {
-  const raw = process.env.CONCIERGE_URL?.trim();
+type ConciergeConfig = { url: string; headers: Record<string, string> };
+
+/** `<prefix>_URL` (https, or http on localhost) with that prefix's own Access token only. */
+function readConfig(prefix: string): ConciergeConfig | null {
+  const raw = process.env[`${prefix}_URL`]?.trim();
   if (!raw) return null;
   try {
     const u = new URL(raw);
@@ -30,22 +37,28 @@ export function conciergeConfig(): { url: string; headers: Record<string, string
   } catch {
     return null;
   }
-  const id = process.env.CONCIERGE_ACCESS_CLIENT_ID?.trim();
-  const secret = process.env.CONCIERGE_ACCESS_CLIENT_SECRET?.trim();
+  const id = process.env[`${prefix}_ACCESS_CLIENT_ID`]?.trim();
+  const secret = process.env[`${prefix}_ACCESS_CLIENT_SECRET`]?.trim();
   return { url: raw.replace(/\/+$/, ""), headers: id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {} };
 }
 
-export const conciergeConfigured = () => conciergeConfig() !== null;
+/** The lane's own concierge when it has one configured, else the default (CONCIERGE_URL). No lane: the default. */
+export function conciergeConfig(lane?: Lane): ConciergeConfig | null {
+  const prefix = lane ? engineFor(lane).conciergeEnv : "CONCIERGE";
+  return (prefix !== "CONCIERGE" ? readConfig(prefix) : null) ?? readConfig("CONCIERGE");
+}
 
-export async function sendToConcierge(m: ConciergeMessage): Promise<ConciergeResult> {
-  const c = conciergeConfig();
+export const conciergeConfigured = (lane?: Lane) => conciergeConfig(lane) !== null;
+
+export async function sendToConcierge(m: ConciergeMessage, lane?: Lane): Promise<ConciergeResult> {
+  const c = conciergeConfig(lane);
   if (!c) return { ok: false, retry: "always", reason: "not_configured" };
   let res: Response;
   try {
     res = await fetch(`${c.url}/message`, {
       method: "POST",
       headers: { "content-type": "application/json", ...c.headers },
-      body: JSON.stringify({ ...m, source: "web" }),
+      body: JSON.stringify({ ...m, source: "web", ...(lane ? { lane } : {}) }),
       redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

@@ -67,6 +67,9 @@ Contract v2 has no concierge route. The route is the one the concierge in ops-pc
 - `conversation_id` is the user's current conversation: `"owner"` until they press Clear chat, then a new `owner-<time>-<random>` id kept in `ops_state` (`chat_conversation`). `POST /api/ops/chat/clear` makes the new id, so the concierge on the PC starts with no old context. Old rows are archived (kept, filtered out of the panel and GET), never deleted; queued rows still deliver under the id they were stored with. Hub jobs and questions are untouched. A job waiting for "yes" must be asked for again.
 - The panel shows the newest 6 messages behind a "Show earlier (n)" toggle (state in `sessionStorage`), and clamps messages over about 12 lines with "Show more".
 - Headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `CONCIERGE_ACCESS_CLIENT_ID` and `_SECRET`.
+- Work Mode threads add `lane` (`"work"` or `"personal"`) to the body; the owner chat sends none. A work thread goes to
+  `WORK_CONCIERGE_URL` with its own `WORK_CONCIERGE_ACCESS_*` headers when that URL is set and valid, otherwise to
+  `CONCIERGE_URL`. Personal threads, chat and speak always use `CONCIERGE_URL`.
 - `message_id` is the browser's id for the message. A retry sends the same id, and the concierge returns the stored reply for a repeated id without running again.
 - Answer 200 `{reply: string, attach?: [{attachment_id, job_id}]}`. Redirects are never followed. The timeout is 60 s.
 - `attach` means the concierge gave a hub job one of the owner's files (create_job attachments or attach_file). Each
@@ -106,6 +109,8 @@ The owner puts these in the planner's `.env`. Agents never read or write that fi
 | `ACCESS_AUD` | Access sign-in | The Access application's Audience (AUD) tag |
 | `CONCIERGE_URL` | Chat | `https://concierge.<domain>` (http is allowed only for localhost) |
 | `CONCIERGE_ACCESS_CLIENT_ID`, `CONCIERGE_ACCESS_CLIENT_SECRET` | Chat | The Access service token for the concierge application |
+| `WORK_CONCIERGE_URL` | Work Mode, work lane (optional) | A separate concierge for work threads (same https or localhost rule). Unset or invalid: work threads use `CONCIERGE_URL` with `lane: "work"` in the body |
+| `WORK_CONCIERGE_ACCESS_CLIENT_ID`, `WORK_CONCIERGE_ACCESS_CLIENT_SECRET` | Work Mode, work lane (optional) | The Access service token for the work concierge. The default `CONCIERGE_ACCESS_*` token is never sent to `WORK_CONCIERGE_URL` |
 | `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` only; set by ops-controller's setup |
 | `REPLAN_SECRET` | Optional replan push | The same value as the hub Worker's `REPLAN_SECRET` |
 | `LOCAL_USER_EMAIL` | The loops' owner | Already set for local mode |
