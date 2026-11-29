@@ -21,6 +21,8 @@ const ENV = { CONCIERGE_URL: "https://concierge.test", CONCIERGE_ACCESS_CLIENT_I
 let conciergeUp = true;
 let conciergeStatus = 200;
 let delivered: Record<string, unknown>[] = [];
+let workUp = true;
+let workTries: string[] = [];
 let workDelivered: { body: Record<string, unknown>; headers: Record<string, string> }[] = [];
 const WORK_KEYS = ["WORK_CONCIERGE_URL", "WORK_CONCIERGE_ACCESS_CLIENT_ID", "WORK_CONCIERGE_ACCESS_CLIENT_SECRET"];
 
@@ -44,11 +46,15 @@ beforeEach(() => {
   conciergeStatus = 200;
   delivered = [];
   workDelivered = [];
+  workUp = true;
+  workTries = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
     if (url.host === "work-concierge.test" && url.pathname === "/message") {
       const body = JSON.parse(String(init?.body));
+      workTries.push(body.message_id);
+      if (!workUp) throw new TypeError("fetch failed");
       workDelivered.push({ body, headers: init?.headers as Record<string, string> });
       return ok({ reply: `work re: ${body.conversation_id}` });
     }
@@ -115,6 +121,23 @@ describe("work mode threads", () => {
     await flushThreads(db);
     expect(delivered.map((d) => d.message_id)).toEqual(["q-1", "q-2"]);
     expect(listThread(db, U, "work:owner/repo")[0]).toMatchObject({ state: "sent" });
+  });
+
+  it("a down work concierge does not block personal delivery; order within the work lane is kept", async () => {
+    Object.assign(process.env, { WORK_CONCIERGE_URL: "https://work-concierge.test" });
+    workUp = false;
+    const { POST } = await import("@/app/api/ops/threads/route");
+    const { flushThreads, listThread } = await import("@/lib/ops/threads");
+    expect((await POST(req("POST", "/api/ops/threads", work("wd-1", "first work")))).status).toBe(202);
+    expect((await POST(req("POST", "/api/ops/threads", work("wd-2", "second work")))).status).toBe(202);
+    expect((await POST(req("POST", "/api/ops/threads", { id: "pd-1", text: "personal", lane: "personal" }))).status).toBe(200);
+    expect(delivered.map((d) => d.message_id)).toEqual(["pd-1"]);
+    // each run tries only the oldest work message, then skips the rest of that lane
+    expect(workTries.filter((t) => t === "wd-2")).toEqual([]);
+    expect(listThread(db, U, "work:owner/repo").map((m) => m.state)).toEqual(["queued", "queued"]);
+    workUp = true;
+    await flushThreads(db);
+    expect(workDelivered.map((d) => d.body.message_id)).toEqual(["wd-1", "wd-2"]);
   });
 
   it("the same id is idempotent; another user's id is 409", async () => {
