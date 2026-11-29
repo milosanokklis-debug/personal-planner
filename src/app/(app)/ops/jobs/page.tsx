@@ -22,8 +22,8 @@ export default async function Page({ searchParams }: { searchParams?: Promise<Re
     <>
       <PageHeader title="Jobs and devices" />
       <PageBody className="flex flex-col gap-8">
-        <JobsLaneTabs lane={lane} />
         <div data-lane={lane} className={`ops-dark flex flex-col gap-8 rounded-tile border border-t-4 border-wm-border p-4 md:p-6 ${LANE_ACCENT[lane].bar}`}>
+          <JobsLaneTabs lane={lane} />
           {jobs.ok ? <JobsPanel initial={jobs.value} lane={lane} now={requestTime()} /> : <HubNotice reason={jobs.reason} className="rounded-tile" />}
           {devices.ok ? <DevicesPanel initial={devices.value} lane={lane} /> : null}
         </div>
