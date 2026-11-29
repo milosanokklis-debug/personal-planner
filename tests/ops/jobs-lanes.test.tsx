@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 process.env.DATABASE_PATH = ":memory:";
 
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
 
@@ -84,5 +84,44 @@ describe("per-tab jobs, stats and devices", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     vi.useRealTimers();
     expect([...names()].map((n) => n.textContent)).toEqual(["Dev b", "Dev c"]);
+  });
+});
+
+describe("forms default to the tab's lane", () => {
+  const posted = (fetchMock: ReturnType<typeof vi.fn>, url: string) =>
+    fetchMock.mock.calls.filter(([u, init]) => u === url && (init as RequestInit | undefined)?.method === "POST").map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+
+  it("the coding form starts on the tab's lane and re-seeds after a tab switch", async () => {
+    const f = vi.fn(async (url: string) => (url === "/api/ops/coding" ? Response.json({ id: "j1" }, { status: 201 }) : Response.json({ jobs: [] })));
+    vi.stubGlobal("fetch", f);
+    const { JobsPanel } = await import("@/components/ops/jobs-panel");
+    const { rerender } = render(<JobsPanel initial={[]} lane="work" />);
+    const form = () => within(screen.getByRole("form", { name: "New coding task" }));
+    const lane = () => (form().getByLabelText("Lane") as HTMLSelectElement).value;
+    expect(lane()).toBe("work");
+    fireEvent.change(form().getByLabelText("Repo"), { target: { value: "o/r" } });
+    fireEvent.change(form().getByLabelText("Title"), { target: { value: "T" } });
+    fireEvent.change(form().getByLabelText("Description"), { target: { value: "D" } });
+    fireEvent.submit(screen.getByRole("form", { name: "New coding task" }));
+    await waitFor(() => expect(posted(f, "/api/ops/coding")).toHaveLength(1));
+    expect(posted(f, "/api/ops/coding")[0].lane).toBe("work");
+    rerender(<JobsPanel initial={[]} lane="personal" />);
+    expect(lane()).toBe("personal");
+  });
+
+  it("the device form starts on the tab's lane and re-seeds after a tab switch", async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => (init?.method === "POST" ? Response.json({ id: "d9" }, { status: 201 }) : Response.json({ devices: [] })));
+    vi.stubGlobal("fetch", f);
+    const { DevicesPanel } = await import("@/components/ops/devices-panel");
+    const { rerender } = render(<DevicesPanel initial={[]} lane="work" />);
+    const lane = () => (screen.getByLabelText("Lane") as HTMLSelectElement).value;
+    expect(lane()).toBe("work");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "pc" } });
+    fireEvent.change(screen.getByLabelText(/Public key/), { target: { value: "k" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Register a device" }));
+    await waitFor(() => expect(posted(f, "/api/ops/devices")).toHaveLength(1));
+    expect(posted(f, "/api/ops/devices")[0].lane).toBe("work");
+    rerender(<DevicesPanel initial={[]} lane="personal" />);
+    expect(lane()).toBe("personal");
   });
 });

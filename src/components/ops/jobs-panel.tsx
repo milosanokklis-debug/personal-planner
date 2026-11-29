@@ -156,7 +156,7 @@ export function JobsPanel({ initial, lane = null, now: initialNow }: { initial: 
       <StatStrip stats={stats} />
       <section aria-labelledby="coding-heading" className="flex flex-col gap-2">
         <h2 id="coding-heading" className="text-lg font-semibold">New coding task</h2>
-        <CodingForm />
+        <CodingForm key={lane ?? "none"} lane={lane ?? undefined} />
       </section>
       <details>
         <summary className="cursor-pointer text-sm text-muted">Queue a job directly (v1)</summary>
