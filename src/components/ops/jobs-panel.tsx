@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LANES, safeHref } from "@/lib/ops/labels";
 import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
-import { filterByLane } from "@/lib/ops/lane";
+import { LANE_ACCENT, filterByLane } from "@/lib/ops/lane";
 import { opsStats } from "@/lib/ops/work-mode-stats";
 import { CodingForm } from "./coding-form";
 import { StatStrip } from "./stat-tiles";
@@ -124,7 +124,8 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
         <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-medium underline">{job.title}</Link>
         <span className="rounded-tile border border-border-strong bg-surface-2 px-1.5 font-mono text-2xs uppercase tracking-wide text-muted" data-testid={`state-${job.id}`}>{job.state}</span>
         {activeFlags(job).map((f) => <span key={f.id} className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 text-2xs font-semibold uppercase tracking-wide text-danger">{f.kind}</span>)}
-        <span className="text-sm text-muted">{job.lane} · {job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
+        <span className={`rounded-tile border px-1.5 font-mono text-2xs uppercase tracking-wide ${LANE_ACCENT[job.lane].badge}`} data-testid={`lane-${job.id}`}>{job.lane}</span>
+        <span className="text-sm text-muted">{job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </div>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
