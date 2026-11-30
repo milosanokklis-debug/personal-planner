@@ -184,3 +184,24 @@
 .ops-dark :where(button, input, select, textarea, summary) {
   border-radius: var(--radius-tile);
 }
+
+/* Work Mode scrollbars: slim, from the --wm-* tokens only (Firefox and Chrome 121+ use the standard properties). */
+.wm-scroll,
+.wm-scroll * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--wm-border-strong) transparent;
+}
+.wm-scroll ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.wm-scroll ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.wm-scroll ::-webkit-scrollbar-thumb {
+  background: var(--wm-border-strong);
+  border-radius: 9999px;
+}
+.wm-scroll ::-webkit-scrollbar-thumb:hover {
+  background: var(--wm-subtle);
+}
