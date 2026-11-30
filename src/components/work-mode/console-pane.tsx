@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUp, RotateCcw, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, RotateCcw, Square } from "lucide-react";
 import type { Console, ConsoleMessage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
@@ -168,16 +168,26 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
 }
 
 function Transcript({ messages, unavailable }: { messages: ConsoleMessage[]; unavailable: boolean }) {
-  const end = React.useRef<HTMLDivElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
+  const pinned = React.useRef(true);
+  const [isPinned, setIsPinned] = React.useState(true);
   const last = messages.at(-1)?.seq;
-  // Follow new output, unless the owner has scrolled up to read.
-  React.useEffect(() => {
+  const setPin = (v: boolean) => {
+    pinned.current = v;
+    setIsPinned((p) => (p === v ? p : v));
+  };
+  // Follow new output (and open at the bottom) while pinned.
+  React.useLayoutEffect(() => {
     const b = box.current;
-    if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) end.current?.scrollIntoView?.({ block: "end" });
-  }, [last]);
+    if (b && pinned.current) b.scrollTop = b.scrollHeight;
+  }, [last, messages.length]);
   return (
-    <div ref={box} role="log" aria-label="Console transcript" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <div className="relative min-h-0 flex-1">
+    <div ref={box} role="log" aria-label="Console transcript" className="h-full overflow-y-auto px-4 py-3"
+      onScroll={(e) => {
+        const b = e.currentTarget;
+        setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);
+      }}>
       {unavailable ? <p className="font-mono text-xs text-wm-amber">The console could not be loaded from the hub. Retrying…</p> : null}
       {!unavailable && messages.length === 0 ? (
         <p className="font-mono text-xs text-wm-subtle">No messages yet. The console also speaks up when a job in this lane changes.</p>
@@ -189,7 +199,16 @@ function Transcript({ messages, unavailable }: { messages: ConsoleMessage[]; una
           </li>
         ))}
       </ol>
-      <div ref={end} />
+    </div>
+    {isPinned ? null : (
+      <button type="button" className={`${BUTTON} absolute right-4 bottom-3 shadow`}
+        onClick={() => {
+          setPin(true);
+          if (box.current) box.current.scrollTop = box.current.scrollHeight;
+        }}>
+        <ArrowDown aria-hidden className="size-4" /> Jump to bottom
+      </button>
+    )}
     </div>
   );
 }

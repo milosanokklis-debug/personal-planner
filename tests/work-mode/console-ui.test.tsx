@@ -163,6 +163,84 @@ describe("console pane", () => {
     expect(screen.getByText("fresh output")).toBeTruthy();
   });
 
+  describe("transcript follow", () => {
+    // jsdom has no layout: fake a 1000px tall log in a 200px viewport (bottom = 800) with a writable scrollTop.
+    const tops = new WeakMap<Element, number>();
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 1000 });
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 200 });
+      Object.defineProperty(HTMLElement.prototype, "scrollTop", {
+        configurable: true,
+        get(this: Element) { return tops.get(this) ?? 0; },
+        set(this: Element, v: number) { tops.set(this, v); },
+      });
+    });
+    afterEach(() => {
+      for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+    const poll = async () => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2100);
+      });
+    };
+    const scrollTo = (log: HTMLElement, top: number) => {
+      log.scrollTop = top;
+      fireEvent.scroll(log);
+    };
+
+    it("opens at the bottom and follows new output while pinned", async () => {
+      vi.useFakeTimers();
+      reply = () => snapshot("running", [msg(7, { body: { text: "fresh output" } })]);
+      render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+      const log = screen.getByRole("log");
+      expect(log.scrollTop).toBe(1000);
+      log.scrollTop = 0; // content grew since: a poll must still bring it back
+      await poll();
+      expect(screen.getByText("fresh output")).toBeTruthy();
+      expect(log.scrollTop).toBe(1000);
+    });
+
+    it("scrolling up unpins and shows Jump to bottom; polls leave the view alone", async () => {
+      vi.useFakeTimers();
+      reply = () => snapshot("running", [msg(7, { body: { text: "fresh output" } })]);
+      render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+      const log = screen.getByRole("log");
+      expect(screen.queryByRole("button", { name: "Jump to bottom" })).toBeNull();
+      scrollTo(log, 100);
+      expect(screen.getByRole("button", { name: "Jump to bottom" })).toBeTruthy();
+      expect(log.contains(screen.getByRole("button", { name: "Jump to bottom" }))).toBe(false);
+      await poll();
+      expect(screen.getByText("fresh output")).toBeTruthy();
+      expect(log.scrollTop).toBe(100);
+    });
+
+    it("scrolling back to the bottom pins again", async () => {
+      vi.useFakeTimers();
+      reply = () => snapshot("running", [msg(7, { body: { text: "fresh output" } })]);
+      render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+      const log = screen.getByRole("log");
+      scrollTo(log, 100);
+      scrollTo(log, 790);
+      expect(screen.queryByRole("button", { name: "Jump to bottom" })).toBeNull();
+      await poll();
+      expect(log.scrollTop).toBe(1000);
+    });
+
+    it("Jump to bottom pins, scrolls down and keeps following", async () => {
+      vi.useFakeTimers();
+      reply = () => snapshot("running", [msg(7, { body: { text: "fresh output" } })]);
+      render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+      const log = screen.getByRole("log");
+      scrollTo(log, 100);
+      fireEvent.click(screen.getByRole("button", { name: "Jump to bottom" }));
+      expect(log.scrollTop).toBe(1000);
+      expect(screen.queryByRole("button", { name: "Jump to bottom" })).toBeNull();
+      log.scrollTop = 500;
+      await poll();
+      expect(log.scrollTop).toBe(1000);
+    });
+  });
+
   it("AC-7.3 Enter sends the composer text to the lane's console and clears it", async () => {
     reply = (_url, method) => (method === "POST" ? msg(7, { role: "owner", body: { text: "status?" } }) : snapshot("queued", []));
     render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
