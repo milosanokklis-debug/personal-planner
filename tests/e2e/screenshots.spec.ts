@@ -1,0 +1,20 @@
+import { test } from "@playwright/test";
+
+// SHOT=before|after npm run e2e -- screenshots: saves docs/screenshots/console-ui/<SHOT>-*.png. Skipped otherwise.
+const shot = process.env.SHOT;
+const PAGES: [string, string][] = (process.env.SHOT_PAGES ?? "console=/ops/work-mode")
+  .split(",")
+  .map((p) => p.split("=") as [string, string]);
+
+test.skip(!shot, "set SHOT=before or SHOT=after");
+
+for (const [name, path] of PAGES) {
+  for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+    test(`${name} ${vp}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      await page.screenshot({ path: `docs/screenshots/console-ui/${shot}-${name}-${vp}.png` });
+    });
+  }
+}
