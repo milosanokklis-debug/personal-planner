@@ -47,9 +47,9 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.9.0 (contract v3.17: the lane console plus usage windows, agent runs and the PR record) is
+`@ops-hub/client` 0.9.0 (contract v3.18: the lane console plus usage windows, agent runs and the PR record) is
 vendored as `vendor/ops-hub-client-0.9.0.tgz`. The release is on a private repo, so CI and the Docker build cannot
-download it. 0.9.0 has no release yet; it was packed from the ops-hub v3.17 branch (`cd packages/client && npm run
+download it. 0.9.0 has no release yet; it was packed from the ops-hub v3.18 branch (`cd packages/client && npm run
 build && npm pack`), as 0.6.0 and 0.8.0 were. Replace it with the release asset once `client-v0.9.0` is cut. To update it:
 
 ```bash

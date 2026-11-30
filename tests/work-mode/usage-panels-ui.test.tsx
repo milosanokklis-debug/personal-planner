@@ -106,7 +106,7 @@ describe("usage panels", () => {
     expect(within(p).getByLabelText(/GitHub webhook/)).toBeTruthy();
   });
 
-  it("an old hub (no v3.17 routes) shows 'No data yet' in every panel, not an error", () => {
+  it("an old hub (no v3.18 routes) shows 'No data yet' in every panel, not an error", () => {
     render(<UsagePanels lane="work" initial={EMPTY} now={NOW} />);
     for (const name of ["Claude usage per PC", "Token use", "Agents", "Pull requests"]) expect(within(region(name)).getByText("No data yet.")).toBeTruthy();
   });

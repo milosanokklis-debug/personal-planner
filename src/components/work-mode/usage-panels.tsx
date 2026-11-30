@@ -23,7 +23,7 @@ const TONE: Record<Tone, string> = { green: "bg-wm-green", amber: "bg-wm-amber",
 const PR_NOTE = "Opened comes from the jobs; merged and closed come from the GitHub webhook. A repo without the webhook keeps its PRs open on the hub, so a done job's PR counts as merged there.";
 
 /**
- * The Work Mode usage panels for one lane (hub contract v3.17): Claude usage windows per PC, token use by role and
+ * The Work Mode usage panels for one lane (hub contract v3.18): Claude usage windows per PC, token use by role and
  * job/repo (1 or 7 days), running agents and recent runs, and PR counts. A part the hub does not serve yet shows
  * "No data yet". Refreshes from the lane's usage route.
  */

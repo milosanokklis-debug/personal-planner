@@ -1,6 +1,6 @@
-// A small in-memory ops-hub for the Playwright tests (contract v3.17 person routes the planner uses).
+// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.17 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
@@ -36,7 +36,7 @@ function seed() {
   for (const lane of ["personal", "work"]) {
     consoles[lane] = { lane, state: "idle", session_id: "s-" + lane, reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null };
   }
-  // v3.17: usage windows per PC, agent runs and the PR record, in both lanes.
+  // v3.18: usage windows per PC, agent runs and the PR record, in both lanes.
   const inSec = (min) => Math.floor(Date.now() / 1000) + min * 60;
   const usage = [
     { device_id: "d-work", device_name: "work-pc", lane: "work", source: "stream", observed_at: ago(3), updated_at: ago(3),
@@ -131,7 +131,7 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   let m;
-  // v3.17, lane-scoped like the hub (?lane=; both lanes when not given).
+  // v3.18, lane-scoped like the hub (?lane=; both lanes when not given).
   const lane = url.searchParams.get("lane");
   const inLane = (rows) => rows.filter((r) => !lane || r.lane === lane);
   if (["/v1/usage/windows", "/v1/runs", "/v1/runs/summary", "/v1/prs"].includes(p) && db.oldHub) return err(res, 404, "not_found");

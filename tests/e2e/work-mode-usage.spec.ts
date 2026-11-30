@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// The usage panels (hub v3.17) on each lane's dashboard, against tests/e2e/mock-hub.mjs (seeded in both lanes).
+// The usage panels (hub v3.18) on each lane's dashboard, against tests/e2e/mock-hub.mjs (seeded in both lanes).
 const HUB = "http://127.0.0.1:4010";
 
 test.beforeEach(async ({ page, context }) => {
@@ -35,7 +35,7 @@ test("each lane's dashboard shows only that lane's PCs, token use, agents and PR
   await expect(prs.getByRole("table", { name: "Per repo" }).getByRole("rowheader")).toHaveText(["me/dotfiles"]);
 });
 
-test("an old hub without the v3.17 routes shows 'No data yet', not an error page", async ({ page }) => {
+test("an old hub without the v3.18 routes shows 'No data yet', not an error page", async ({ page }) => {
   await page.request.post(`${HUB}/__mock/old-hub`);
   await page.goto("/ops/work-mode?lane=work");
   for (const name of ["Claude usage per PC", "Token use", "Agents", "Pull requests"]) {

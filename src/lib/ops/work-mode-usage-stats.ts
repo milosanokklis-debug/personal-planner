@@ -2,7 +2,7 @@ import type { AgentRun, DeviceUsage, JobPr, Lane, RunRole, RunSummary, RunTotals
 import { TZ, dayKey, formatDuration, lastDays } from "./work-mode-stats";
 
 /**
- * The Work Mode dashboard's usage panels (hub contract v3.17): pure functions of the hub's usage windows, agent runs,
+ * The Work Mode dashboard's usage panels (hub contract v3.18): pure functions of the hub's usage windows, agent runs,
  * run summaries and PR record, the lane and `now`. Client-safe. Every function filters to `lane` again, so a row of
  * the other lane never shows even if the hub sent one.
  */

@@ -2,7 +2,7 @@ import { HubError, type AgentRun, type DeviceUsage, type JobPr, type RunSummary 
 import type { Lane } from "./lane";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 
-/** The hub's v3.17 data behind the Work Mode usage panels, for one lane. A null part: the hub has no such route yet. */
+/** The hub's v3.18 data behind the Work Mode usage panels, for one lane. A null part: the hub has no such route yet. */
 export type LaneUsage = {
   windows: DeviceUsage[] | null;
   summaries: { 1: RunSummary | null; 7: RunSummary | null };
@@ -14,7 +14,7 @@ export type LaneUsage = {
 /** PR counts look back this many days. */
 export const PR_DAYS = 14;
 
-/** An old hub (before contract v3.17) answers 404 to the new routes: that part is "no data yet", not an error. */
+/** An old hub (before contract v3.18) answers 404 to the new routes: that part is "no data yet", not an error. */
 const orMissing = <T,>(p: Promise<T>): Promise<T | null> =>
   p.catch((e: unknown) => {
     if (e instanceof HubError && e.status === 404) return null;
