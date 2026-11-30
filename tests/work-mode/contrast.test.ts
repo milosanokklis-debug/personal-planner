@@ -52,6 +52,11 @@ describe("contrast (WCAG AA, 4.5:1)", () => {
     expect(ratio(tok(`wm-${t}`), over(tok(`wm-${t}-dim`), tok(bg)))).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The lane switch in the sidebar: the active lane's tone on its tint over wm-frame.
+  it.each(["green", "blue"])("wm-%s on its dim tint over wm-frame (lane switch)", (t) => {
+    expect(ratio(tok(`wm-${t}`), over(tok(`wm-${t}-dim`), tok("wm-frame")))).toBeGreaterThanOrEqual(4.5);
+  });
+
   // The app tokens that stay inside .ops-dark (Jobs and devices): danger/success pills at 10 %, links and alerts.
   it.each([["danger", 0.1], ["success", 0.1], ["danger", 0], ["accent", 0]] as const)("%s text on its %s tint over wm-card", (name, alpha) => {
     expect(ratio(tok(name), over(tok(name), card, alpha))).toBeGreaterThanOrEqual(4.5);

@@ -29,8 +29,7 @@ type Props = {
 };
 
 /**
- * Work Mode's frame, shaped like Claude Code: a dense sidebar with the active lane's repos and, at its foot, the words
- * Personal · Work that switch the lane; the main pane on the right. On phone width the sidebar is a drawer.
+ * Work Mode's frame, shaped like Claude Code: a dense sidebar with the active lane's repos and, at its foot, a Personal / Work switch; the main pane on the right. On phone width the sidebar is a drawer.
  */
 export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, children }: Props) {
   const [board, setBoard] = React.useState(initial);
@@ -80,7 +79,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
             className="grid size-8 place-items-center rounded text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
             <Menu aria-hidden className="size-4" />
           </button>
-          <span className="font-mono text-[13px] text-wm-muted">work-mode · {lane}</span>
+          <span className="font-mono text-[13px] text-wm-muted">work-mode · <span className={lane === "personal" ? "text-wm-green" : "text-wm-blue"}>{lane}</span></span>
         </header>
         <main id="wm-main" className="min-h-0 flex-1">{children}</main>
       </div>
@@ -146,17 +145,18 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob }: Omit<Props,
           </ul>
         )}
       </nav>
-      <nav aria-label="Lane" className="flex shrink-0 items-center justify-center gap-1 border-t border-wm-border py-2 font-mono text-[13px]">
-        {LANES.map((l, i) => (
-          <React.Fragment key={l.lane}>
-            {i > 0 ? <span aria-hidden className="text-wm-subtle">·</span> : null}
-            <Link href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined}
-              className={`inline-flex min-h-8 items-center rounded px-2 focus-visible:outline-2 focus-visible:outline-wm-blue ${
-                l.lane === lane ? "font-semibold text-wm-text underline decoration-wm-blue decoration-2 underline-offset-4" : "text-wm-subtle hover:text-wm-text"}`}>
+      <nav aria-label="Lane" className="shrink-0 border-t border-wm-border p-3">
+        <p className="mb-2 font-mono text-xs text-wm-subtle">Lane</p>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-wm-panel p-1">
+          {LANES.map((l) => (
+            <Link key={l.lane} href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined}
+              className={`inline-flex min-h-10 items-center justify-center rounded-md border text-sm font-semibold focus-visible:outline-2 focus-visible:outline-wm-blue ${
+                l.lane !== lane ? "border-transparent text-wm-muted hover:bg-wm-card hover:text-wm-text"
+                  : l.lane === "personal" ? "border-wm-green bg-wm-green-dim text-wm-green" : "border-wm-blue bg-wm-blue-dim text-wm-blue"}`}>
               {l.label}
             </Link>
-          </React.Fragment>
-        ))}
+          ))}
+        </div>
       </nav>
     </div>
   );

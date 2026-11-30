@@ -86,7 +86,7 @@ describe("shell and sidebar", () => {
     expect(screen.getByText("main")).toBeTruthy();
   });
 
-  it("AC-7.1 the words Personal · Work at the bottom switch the lane, the current one marked, and the lane is remembered", () => {
+  it("AC-7.1 the Personal / Work switch in the sidebar switches the lane, the current one marked, and the lane is remembered", () => {
     render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
     const lanes = screen.getAllByRole("navigation", { name: "Lane" })[0];
     const personal = within(lanes).getByRole("link", { name: "Personal" });
@@ -95,6 +95,7 @@ describe("shell and sidebar", () => {
     expect(work.getAttribute("aria-current")).toBe("page");
     expect(personal.getAttribute("aria-current")).toBeNull();
     expect(document.cookie).toContain("wm_lane=work");
+    expect(within(lanes).getAllByRole("link").filter((l) => l.getAttribute("aria-current"))).toHaveLength(1);
   });
 
   it("AC-7.6 at phone width a menu button opens the sidebar as a drawer and closes it", () => {
