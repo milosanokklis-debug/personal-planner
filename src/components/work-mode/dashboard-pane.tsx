@@ -68,7 +68,7 @@ function Stats({ stats, error }: { stats: LaneDashboard["stats"] | null; error?:
       ) : (
         <dl className="grid grid-cols-2 gap-px sm:grid-cols-4">
           <StatTile label="Open jobs" value={stats.open} hint={`${stats.total} in this lane`} />
-          <StatTile label="Needs you" value={stats.needsYou} tone={stats.needsYou ? "amber" : "plain"} hint={stats.helpmee ? `${stats.helpmee} HELPMEE` : undefined} />
+          <StatTile label="Needs you" value={stats.needsYou} tone={stats.needsYou ? "amber" : "plain"} hint={`${stats.helpmee} HELPMEE`} />
           <StatTile label="Running" value={stats.running} tone={stats.running ? "green" : "plain"} hint={`${stats.review} in review`} />
           <StatTile label="Devops" value={stats.devops} tone={stats.devops ? "amber" : "plain"} hint="open jobs with a devops flag" />
           <StatTile label="Last 7 days" className="col-span-2" value={<span className="text-lg">{stats.last7.done} done · {stats.last7.failed} failed · {stats.last7.prs} PRs</span>} />
