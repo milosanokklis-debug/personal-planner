@@ -74,8 +74,8 @@ type FieldProps = {
   name?: string;
 };
 
-/** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); #62626c is Work Mode only. */
-export const FIELD_BORDER = "border-[#62626c] hover:border-wm-muted";
+/** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); --wm-field-border is Work Mode only. */
+export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; dense 13px from md up. */
 export const INPUT = `w-full rounded border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue md:text-[13px]`;
 

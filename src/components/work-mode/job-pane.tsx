@@ -75,7 +75,7 @@ export function JobPane({ initial }: { initial: JobView }) {
       </header>
 
       <div className="grid max-w-3xl min-w-0 gap-6 px-4 py-4">
-        {error ? <p role="alert" className="break-words rounded border border-wm-red/40 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
+        {error ? <p role="alert" className="break-words rounded border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -167,7 +167,7 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
   const [sending, setSending] = React.useState(false);
   return (
     <form
-      className="grid gap-2 rounded border border-wm-amber/30 bg-wm-card p-3"
+      className="grid gap-2 rounded border border-wm-amber/60 bg-wm-card p-3"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!text.trim()) return;
@@ -215,7 +215,7 @@ function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: s
           </button>
         ) : null}
         {cancel ? (
-          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/50 text-wm-red`}
+          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/80 text-wm-red`}
             onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(`/api/ops/console/jobs/${id}/cancel`, note.trim() ? { note: note.trim() } : {})}>
             Cancel job
           </button>

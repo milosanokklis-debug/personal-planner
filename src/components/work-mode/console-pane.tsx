@@ -131,7 +131,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
           </p>
           {state === "running" || state === "queued" ? (
             <button type="button" onClick={() => act("stop")} disabled={pending === "stop"} aria-busy={pending === "stop"}
-              className={`${BUTTON} ml-auto border-wm-red/60 text-wm-red`}>
+              className={`${BUTTON} ml-auto border-wm-red/80 text-wm-red`}>
               <Square aria-hidden className="size-3" /> {pending === "stop" ? "Stopping…" : "Stop"}
             </button>
           ) : null}
@@ -256,7 +256,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
       );
     case "error":
       return (
-        <p data-role="error" className="ml-5 rounded border border-wm-red/40 bg-wm-red-dim px-2 py-1 font-mono text-xs whitespace-pre-wrap text-wm-red">
+        <p data-role="error" className="ml-5 rounded border border-wm-red/80 bg-wm-red-dim px-2 py-1 font-mono text-xs whitespace-pre-wrap text-wm-red">
           {d.text}
         </p>
       );
@@ -270,7 +270,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
       );
     case "event":
       return (
-        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/30 bg-wm-amber-dim px-3 py-1.5 font-mono text-xs">
+        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 font-mono text-xs">
           <span aria-hidden className="text-wm-amber">⚑</span>
           <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
           {d.jobId ? (

@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
