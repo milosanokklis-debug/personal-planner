@@ -1,6 +1,6 @@
-// A small in-memory ops-hub for the Playwright tests (contract v3.16 person routes the planner uses).
+// A small in-memory ops-hub for the Playwright tests (contract v3.17 person routes the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.17 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
@@ -36,7 +36,39 @@ function seed() {
   for (const lane of ["personal", "work"]) {
     consoles[lane] = { lane, state: "idle", session_id: "s-" + lane, reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null };
   }
-  return { jobs, consoles, messages, seq: 0, calls: [] };
+  // v3.17: usage windows per PC, agent runs and the PR record, in both lanes.
+  const inSec = (min) => Math.floor(Date.now() / 1000) + min * 60;
+  const usage = [
+    { device_id: "d-work", device_name: "work-pc", lane: "work", source: "stream", observed_at: ago(3), updated_at: ago(3),
+      windows: { five_hour: { pct: 64, resets_at: inSec(95), status: "allowed" }, seven_day: { pct: 31, resets_at: inSec(4000), status: "allowed" } } },
+    { device_id: "d-home", device_name: "home-pc", lane: "personal", source: "statusline", observed_at: ago(50), updated_at: ago(50),
+      windows: { five_hour: { pct: 12, resets_at: inSec(200), status: null } } },
+  ];
+  const run = (o) => ({
+    id: 1, run_key: o.device_id + o.role, job_id: null, job_title: null, repo: null, ended_at: null, outcome: null, running: false, model: "claude-opus-5-5",
+    input_tokens: null, output_tokens: null, cache_read_tokens: null, cache_write_tokens: null, cost_usd: null, num_turns: null, duration_ms: null, updated_at: ago(1), ...o,
+  });
+  const runs = [
+    run({ device_id: "d-work", device_name: "work-pc", lane: "work", role: "builder", job_id: "job-w2", job_title: "Fix login redirect", repo: "acme/api", started_at: ago(30), running: true }),
+    run({ device_id: "d-work", device_name: "work-pc", lane: "work", role: "qualifier", job_id: "job-w3", job_title: "Dark mode", repo: "acme/web", started_at: ago(120), ended_at: ago(100), outcome: "done",
+      input_tokens: 1200, output_tokens: 900, cache_read_tokens: 240000, cache_write_tokens: 18000, cost_usd: 0.84, num_turns: 12, duration_ms: 1_200_000 }),
+    run({ device_id: "d-home", device_name: "home-pc", lane: "personal", role: "console", started_at: ago(15), running: true }),
+  ];
+  const totals = (input, cost, runs = 1) => ({ runs, input_tokens: input, output_tokens: Math.round(input / 4), cache_read_tokens: input * 20, cache_write_tokens: input, cost_usd: cost, num_turns: runs * 5 });
+  const summary = (lane, days) => lane === "work"
+    ? { lane, days, since: ago(days * 1440), totals: totals(9000 * days, 6.5 * days, 4),
+        by_role: [{ role: "builder", ...totals(6000 * days, 4.5 * days, 2) }, { role: "qualifier", ...totals(2000 * days, 1.5 * days) }, { role: "console", ...totals(1000 * days, 0.5 * days) }],
+        by_job: [{ job_id: "job-w2", title: "Fix login redirect", repo: "acme/api", ...totals(6000 * days, 4.5 * days, 2) }, { job_id: "job-w3", title: "Dark mode", repo: "acme/web", ...totals(2000 * days, 1.5 * days) }],
+        by_repo: [{ repo: "acme/api", ...totals(6000 * days, 4.5 * days, 2) }, { repo: "acme/web", ...totals(2000 * days, 1.5 * days) }] }
+    : { lane, days, since: ago(days * 1440), totals: totals(500, 0.2), by_role: [{ role: "console", ...totals(500, 0.2) }], by_job: [], by_repo: [] };
+  const pr = (o) => ({ job_title: null, job_state: "review", merged_at: null, closed_at: null, state: "open", ...o });
+  const prs = [
+    pr({ url: "https://github.com/acme/api/pull/12", job_id: "job-w2", job_title: "Fix login redirect", job_state: "building", repo: "acme/api", lane: "work", opened_at: ago(30) }),
+    pr({ url: "https://github.com/acme/api/pull/9", job_id: "job-w0", repo: "acme/api", lane: "work", opened_at: ago(3000), merged_at: ago(1500), closed_at: ago(1500), state: "merged", job_state: "done" }),
+    pr({ url: "https://github.com/acme/web/pull/4", job_id: "job-w9", repo: "acme/web", lane: "work", opened_at: ago(2000), closed_at: ago(1900), state: "closed", job_state: "failed" }),
+    pr({ url: "https://github.com/me/dotfiles/pull/1", job_id: "job-p0", repo: "me/dotfiles", lane: "personal", opened_at: ago(500), merged_at: ago(400), closed_at: ago(400), state: "merged", job_state: "done" }),
+  ];
+  return { jobs, consoles, messages, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
 }
 let db;
 function reset() {
@@ -94,7 +126,19 @@ async function handle(req, res) {
     reset();
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/old-hub") {
+    db.oldHub = true;
+    return send(res, 200, { ok: true });
+  }
   let m;
+  // v3.17, lane-scoped like the hub (?lane=; both lanes when not given).
+  const lane = url.searchParams.get("lane");
+  const inLane = (rows) => rows.filter((r) => !lane || r.lane === lane);
+  if (["/v1/usage/windows", "/v1/runs", "/v1/runs/summary", "/v1/prs"].includes(p) && db.oldHub) return err(res, 404, "not_found");
+  if (p === "/v1/usage/windows") return send(res, 200, inLane(db.usage));
+  if (p === "/v1/runs") return send(res, 200, inLane(db.runs).filter((r) => url.searchParams.get("running") !== "1" || r.running));
+  if (p === "/v1/runs/summary") return send(res, 200, db.summary(lane ?? "work", Number(url.searchParams.get("days") ?? 1)));
+  if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, db.jobs);
   if (p === "/v1/jobs" && req.method === "POST") {
     const j = { ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
