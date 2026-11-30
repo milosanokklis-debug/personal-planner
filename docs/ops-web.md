@@ -47,10 +47,10 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.8.0 (contract v3, with the v3.16 lane console) is vendored as `vendor/ops-hub-client-0.8.0.tgz`.
-The release is on a private repo, so CI and the Docker build cannot download it. 0.8.0 has no release yet; it was
-packed from ops-hub main (`cd packages/client && npm pack`), as 0.6.0 was. Replace it with the release asset once
-`client-v0.8.0` is cut. To update it:
+`@ops-hub/client` 0.9.0 (contract v3.18: the lane console plus usage windows, agent runs and the PR record) is
+vendored as `vendor/ops-hub-client-0.9.0.tgz`. The release is on a private repo, so CI and the Docker build cannot
+download it. 0.9.0 has no release yet; it was packed from the ops-hub v3.18 branch (`cd packages/client && npm run
+build && npm pack`), as 0.6.0 and 0.8.0 were. Replace it with the release asset once `client-v0.9.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -160,7 +160,7 @@ button is disabled with a notice. Each device's opsctl listener claims its comma
 
 ## Coding jobs (web-jobs, hub contract v3)
 
-Built on `@ops-hub/client` (now 0.8.0). The site uses no model; the browser never calls the hub.
+Built on `@ops-hub/client` (now 0.9.0). The site uses no model; the browser never calls the hub.
 
 | Page | What it does |
 |---|---|
