@@ -85,7 +85,7 @@ describe("readXlsx hardening", () => {
     let r: ReturnType<typeof readXlsx> | undefined;
     expect(() => { r = readXlsx(buf); }).not.toThrow();
     expect(r?.ok).toBe(false);
-  });
+  }, 30_000); // inflating 25 MB takes ~5 s on a loaded CI runner
 
   it("does not hang on unclosed XML tags", () => {
     const cases = [
