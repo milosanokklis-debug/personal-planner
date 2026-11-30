@@ -11,27 +11,27 @@ import { jobHref } from "./shell";
 export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
   return (
     <section aria-labelledby="repo-title" className="h-full scroll-pt-14 overflow-y-auto">
-      <header className="sticky top-0 z-10 flex h-11 items-center gap-3 border-b border-wm-border bg-wm-panel px-4">
+      <header className="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4">
         <StatusDot status={repo.status} />
-        <h1 id="repo-title" translate="no" className="truncate font-mono text-xs font-semibold">{repo.repo}</h1>
-        <span className="font-mono text-[11px] text-wm-subtle">{lane} · {repo.jobs.length} job{repo.jobs.length === 1 ? "" : "s"}</span>
+        <h1 id="repo-title" translate="no" className="truncate font-mono text-base font-semibold">{repo.repo}</h1>
+        <span className="font-mono text-xs text-wm-subtle">{lane} · {repo.jobs.length} job{repo.jobs.length === 1 ? "" : "s"}</span>
       </header>
-      {repo.jobs.length === 0 ? <p className="px-4 py-3 font-mono text-xs text-wm-subtle">No jobs in this repo yet.</p> : null}
+      {repo.jobs.length === 0 ? <p className="px-4 py-3 font-mono text-[13px] text-wm-subtle">No jobs in this repo yet.</p> : null}
       <ul className="divide-y divide-wm-border">
         {repo.jobs.map((j) => (
           <li key={j.id}>
-            <Link href={jobHref(j.id)} className="grid gap-1 px-4 py-2.5 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue">
+            <Link href={jobHref(j.id)} className="grid gap-1.5 px-4 py-3.5 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <StatusDot state={j.state} />
                 <span className="min-w-0 font-medium break-words">{j.title}</span>
-                <span className="font-mono text-[11px] text-wm-subtle">{stateLabel(j.state)}</span>
+                <span className="font-mono text-xs text-wm-subtle">{stateLabel(j.state)}</span>
                 {j.flags.map((f) => (
-                  <span key={f} className={`rounded px-1.5 font-mono text-[11px] ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
+                  <span key={f} className={`rounded px-1.5 font-mono text-xs ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
                 ))}
-                {j.openQuestions > 0 ? <span className="font-mono text-[11px] text-wm-amber">{j.openQuestions} open question{j.openQuestions === 1 ? "" : "s"}</span> : null}
+                {j.openQuestions > 0 ? <span className="font-mono text-xs text-wm-amber">{j.openQuestions} open question{j.openQuestions === 1 ? "" : "s"}</span> : null}
               </span>
               {j.lastProgress ? (
-                <span className="min-w-0 truncate pl-4 font-mono text-[11px] text-wm-muted">
+                <span className="min-w-0 truncate pl-4 font-mono text-xs text-wm-muted">
                   <span aria-hidden>⎿ </span>
                   {j.lastProgress.step != null && j.lastProgress.of != null ? `[${j.lastProgress.step}/${j.lastProgress.of}] ` : ""}
                   {j.lastProgress.text} <span className="text-wm-subtle">· {shortDateTime(j.lastProgress.at)}</span>

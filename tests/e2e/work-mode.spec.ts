@@ -68,3 +68,14 @@ test("phone width: the sidebar is a drawer", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
+    test(`no horizontal overflow: ${path} ${vp}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto(path);
+      await page.waitForLoadState("load");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
+}

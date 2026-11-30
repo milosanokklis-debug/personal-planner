@@ -33,11 +33,11 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
         router.push(jobHref(r.value.id));
       }}
     >
-      <h1 id="new-job-title" className="font-mono text-xs font-semibold">
+      <h1 id="new-job-title" className="font-mono text-base font-semibold">
         <span className="text-wm-subtle">+</span> New job in the {lane} lane
       </h1>
       <div className="grid gap-1">
-        <label htmlFor={repoId} className="font-mono text-[11px] tracking-wide text-wm-muted uppercase">Repo</label>
+        <label htmlFor={repoId} className="font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase">Repo</label>
         <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
           className={`${INPUT} font-mono`} />
         <datalist id={listId}>
@@ -46,7 +46,7 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
       </div>
       <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
       <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
-      {error ? <p role="alert" className="text-xs text-wm-red">{error}</p> : null}
+      {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
         <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
       </div>

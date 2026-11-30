@@ -104,11 +104,11 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
   const busy = BUSY.includes(state);
   return (
     <section aria-labelledby="console-title" className="flex h-full flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-wm-border px-4">
-        <h1 id="console-title" className="font-mono text-xs font-semibold">
+      <header className="flex min-h-12 shrink-0 items-center gap-3 border-b border-wm-border px-4">
+        <h1 id="console-title" className="font-mono text-base font-semibold">
           <span className="text-wm-subtle">❯</span> {lane} console
         </h1>
-        <span className="font-mono text-[11px] text-wm-subtle">{con ? state : "offline"}</span>
+        <span className="font-mono text-xs text-wm-subtle">{con ? state : "offline"}</span>
         <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} className={`${BUTTON} ml-auto`}>
           <RotateCcw aria-hidden className="size-3" /> New conversation
         </button>
@@ -117,7 +117,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
       <Transcript messages={messages} unavailable={initial === null && messages.length === 0} />
 
       <div className="shrink-0 border-t border-wm-border bg-wm-frame px-4 pt-2 pb-3">
-        <div className="flex min-h-7 items-center gap-2 font-mono text-xs">
+        <div className="flex min-min-h-8 items-center gap-2 font-mono text-[13px]">
           <p role="status" className="flex min-w-0 items-center gap-2">
             {busy ? (
               <>
@@ -152,12 +152,12 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
               }
             }}
             name="message" placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…"
-            className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-[13px] placeholder:text-wm-subtle focus:outline-none" />
+            className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-sm placeholder:text-wm-subtle focus:outline-none" />
           <div className="flex items-center gap-2 px-2 pb-2">
             <MicButton field={`the ${lane} console message`} onText={(t) => setText((v) => appendPhrase(v, t))} />
-            {error ? <p role="alert" className="min-w-0 text-xs break-words text-wm-red">{error}</p> : null}
+            {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
             <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={!text.trim() || sending}
-              className="ml-auto grid size-7 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
+              className="ml-auto grid size-8 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
               <ArrowUp aria-hidden className="size-4" />
             </button>
           </div>
@@ -188,11 +188,11 @@ function Transcript({ messages, unavailable }: { messages: ConsoleMessage[]; una
         const b = e.currentTarget;
         setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);
       }}>
-      {unavailable ? <p className="font-mono text-xs text-wm-amber">The console could not be loaded from the hub. Retrying…</p> : null}
+      {unavailable ? <p className="font-mono text-[13px] text-wm-amber">The console could not be loaded from the hub. Retrying…</p> : null}
       {!unavailable && messages.length === 0 ? (
-        <p className="font-mono text-xs text-wm-subtle">No messages yet. The console also speaks up when a job in this lane changes.</p>
+        <p className="font-mono text-[13px] text-wm-subtle">No messages yet. The console also speaks up when a job in this lane changes.</p>
       ) : null}
-      <ol className="grid gap-2.5">
+      <ol className="grid gap-3.5">
         {messages.map((m) => (
           <li key={m.seq}>
             <Entry d={displayOf(m)} at={m.created_at} />
@@ -218,10 +218,10 @@ function Entry({ d, at }: { d: Display; at: string }) {
   switch (d.type) {
     case "owner":
       return (
-        <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2">
+        <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2.5">
           <span aria-hidden className="font-mono text-wm-blue">❯</span>
-          <p className="min-w-0 flex-1 font-mono break-words whitespace-pre-wrap">{d.text}</p>
-          <time dateTime={at} className="shrink-0 font-mono text-[11px] text-wm-subtle">{shortTime(at)}</time>
+          <p className="min-w-0 flex-1 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
+          <time dateTime={at} className="shrink-0 font-mono text-xs text-wm-subtle">{shortTime(at)}</time>
         </div>
       );
     case "text":
@@ -234,35 +234,35 @@ function Entry({ d, at }: { d: Display; at: string }) {
     case "tool":
       return (
         <details data-role="tool" className="group ml-5 rounded border border-wm-border bg-wm-frame">
-          <summary className="flex cursor-pointer items-center gap-2 px-2 py-1 font-mono text-xs text-wm-muted hover:text-wm-text">
+          <summary className="flex cursor-pointer items-center gap-2 px-2 py-1 font-mono text-[13px] text-wm-muted hover:text-wm-text">
             <span aria-hidden className="text-wm-green">⏺</span>
             <span className="font-semibold text-wm-text">{d.name}</span>
             {d.input ? <span className="truncate text-wm-subtle">{d.input.split("\n").slice(0, 3).join(" ").slice(0, 120)}</span> : null}
           </summary>
           <div className="grid gap-1 border-t border-wm-border p-2">
-            {d.input ? <pre className="max-h-64 overflow-auto font-mono text-[11px] whitespace-pre-wrap text-wm-muted">{d.input}</pre> : null}
+            {d.input ? <pre className="max-h-64 overflow-auto font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-wm-muted">{d.input}</pre> : null}
             {d.result !== null ? (
-              <pre className="max-h-64 overflow-auto border-l-2 border-wm-border-strong pl-2 font-mono text-[11px] whitespace-pre-wrap">{d.result}</pre>
+              <pre className="max-h-64 overflow-auto border-l-2 border-wm-border-strong pl-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">{d.result}</pre>
             ) : null}
           </div>
         </details>
       );
     case "status":
       return (
-        <p data-role="status" className="ml-5 font-mono text-xs text-wm-subtle">
+        <p data-role="status" className="ml-5 font-mono text-[13px] text-wm-subtle">
           <span aria-hidden>⎿ </span>
           <span>{d.text}</span>
         </p>
       );
     case "error":
       return (
-        <p data-role="error" className="ml-5 rounded border border-wm-red/80 bg-wm-red-dim px-2 py-1 font-mono text-xs whitespace-pre-wrap text-wm-red">
+        <p data-role="error" className="ml-5 rounded border border-wm-red/80 bg-wm-red-dim px-2 py-1 font-mono text-[13px] whitespace-pre-wrap text-wm-red">
           {d.text}
         </p>
       );
     case "system":
       return (
-        <p data-role="system" className="flex items-center gap-2 font-mono text-[11px] text-wm-subtle">
+        <p data-role="system" className="flex items-center gap-2 font-mono text-xs text-wm-subtle">
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
           <span>{d.text}</span>
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
@@ -270,7 +270,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
       );
     case "event":
       return (
-        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 font-mono text-xs">
+        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 font-mono text-[13px]">
           <span aria-hidden className="text-wm-amber">⚑</span>
           <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
           {d.jobId ? (
@@ -280,7 +280,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
           ) : null}
           {d.state ? <span className="text-wm-subtle">{stateLabel(d.state)}</span> : null}
           {d.text ? <span className="basis-full whitespace-pre-wrap text-wm-muted">{d.text}</span> : null}
-          <time dateTime={at} className="ml-auto text-[11px] text-wm-subtle">{shortTime(at)}</time>
+          <time dateTime={at} className="ml-auto text-xs text-wm-subtle">{shortTime(at)}</time>
         </div>
       );
   }
