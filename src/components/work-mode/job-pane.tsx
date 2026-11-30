@@ -1,0 +1,222 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ExternalLink, MessageSquareText } from "lucide-react";
+import type { JobView } from "@/lib/ops/work-mode-board";
+import { BUTTON, BUTTON_PRIMARY, DictationField, StatusDot, postJson, stateLabel } from "./bits";
+import { repoHref } from "./shell";
+
+const POLL_MS = 10_000;
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/**
+ * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
+ * allows. "Ask the console about this" opens the lane console with the job reference in the composer.
+ */
+export function JobPane({ initial }: { initial: JobView }) {
+  const router = useRouter();
+  const [job, setJob] = React.useState(initial);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  // A new server render (router.refresh) brings a new job: show it.
+  const [prev, setPrev] = React.useState(initial);
+  if (initial !== prev) {
+    setPrev(initial);
+    setJob(initial);
+  }
+
+  const reload = React.useCallback(async () => {
+    try {
+      const res = await fetch(`/api/ops/console/jobs/${encodeURIComponent(initial.id)}`);
+      if (res.ok) setJob((await res.json()) as JobView);
+    } catch {
+      // keep what is shown
+    }
+  }, [initial.id]);
+
+  React.useEffect(() => {
+    const t = setInterval(() => !document.hidden && void reload(), POLL_MS);
+    return () => clearInterval(t);
+  }, [reload]);
+
+  /** Runs one action, then refreshes this job and the sidebar. */
+  async function run(url: string, body: unknown = {}): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    const r = await postJson(url, body);
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.error);
+      return false;
+    }
+    await reload();
+    router.refresh();
+    return true;
+  }
+
+  const id = encodeURIComponent(job.id);
+  const open = job.questions.filter((q) => q.answer === null);
+  const answered = job.questions.filter((q) => q.answer !== null);
+  return (
+    <article aria-labelledby="job-title" className="h-full overflow-y-auto">
+      <header className="sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2">
+        <Link href={repoHref(job.repo, job.lane)} className="font-mono text-xs text-wm-muted hover:text-wm-text">{job.repo}</Link>
+        <span aria-hidden className="text-wm-subtle">/</span>
+        <h1 id="job-title" className="min-w-0 font-semibold">{job.title}</h1>
+        <span className="inline-flex items-center gap-1.5 rounded border border-wm-border px-1.5 py-0.5 font-mono text-[11px]">
+          <StatusDot state={job.state} />
+          <span>{stateLabel(job.state)}</span>
+        </span>
+        {job.step ? <span className="font-mono text-[11px] text-wm-subtle">step {job.step.step} of {job.step.of}</span> : null}
+        <Link href={`/ops/work-mode?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
+          <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
+        </Link>
+      </header>
+
+      <div className="grid max-w-3xl gap-6 px-4 py-4">
+        {error ? <p role="alert" className="rounded border border-wm-red/40 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
+
+        {job.flags.length || job.prUrl ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {job.prUrl ? (
+              <a href={job.prUrl} target="_blank" rel="noreferrer" className={BUTTON}>
+                <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}
+              </a>
+            ) : null}
+            {job.flags.map((f) => (
+              <span key={f.kind} className={`rounded px-2 py-0.5 font-mono text-[11px] ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
+                {`${f.kind} — ${f.reason}`}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {open.length ? (
+          <Section title={`Questions (${open.length})`}>
+            <ul className="grid gap-3">
+              {open.map((q) => (
+                <li key={q.id}>
+                  <AnswerBox question={q} disabled={busy} onAnswer={(a) => run(`/api/ops/questions/${encodeURIComponent(q.id)}/answer`, { answer: a })} />
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+
+        <Actions job={job} busy={busy} run={run} />
+
+        <Section title="Progress">
+          {job.progress.length ? (
+            <ol className="grid gap-1.5 border-l border-wm-border pl-3">
+              {job.progress.map((p) => (
+                <li key={p.id} className="grid gap-0.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-wm-subtle">
+                    <time dateTime={p.at}>{when(p.at)}</time>
+                    <span>{p.actor}</span>
+                    {p.step != null && p.of != null ? <span>step {p.step}/{p.of}</span> : null}
+                    {p.issueUrl ? <a href={p.issueUrl} target="_blank" rel="noreferrer" className="text-wm-blue hover:underline">issue</a> : null}
+                    {p.prUrl ? <a href={p.prUrl} target="_blank" rel="noreferrer" className="text-wm-blue hover:underline">pull request</a> : null}
+                  </div>
+                  <p className="whitespace-pre-wrap">{p.text}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-xs text-wm-subtle">No progress yet.</p>
+          )}
+        </Section>
+
+        {answered.length ? (
+          <Section title="Answered">
+            <ul className="grid gap-2">
+              {answered.map((q) => (
+                <li key={q.id} className="grid gap-0.5">
+                  <p className="text-wm-muted">{q.text}</p>
+                  <p className="font-mono text-xs"><span className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+
+        <details className="rounded border border-wm-border">
+          <summary className="cursor-pointer px-3 py-1.5 font-mono text-xs text-wm-muted hover:text-wm-text">{job.brief ? "Brief and description" : "Description"}</summary>
+          <div className="grid gap-3 border-t border-wm-border p-3">
+            {job.brief ? <p className="whitespace-pre-wrap">{job.brief}</p> : null}
+            <p className="whitespace-pre-wrap text-wm-muted">{job.prompt}</p>
+            {job.note ? <p className="font-mono text-xs text-wm-subtle">Note: {job.note}</p> : null}
+          </div>
+        </details>
+      </div>
+    </article>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-2">
+      <h2 className="font-mono text-[11px] tracking-widest text-wm-subtle uppercase">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questions"][number]; disabled: boolean; onAnswer: (a: string) => Promise<boolean> }) {
+  const [text, setText] = React.useState("");
+  return (
+    <form
+      className="grid gap-2 rounded border border-wm-amber/30 bg-wm-card p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (text.trim() && (await onAnswer(text.trim()))) setText("");
+      }}
+    >
+      <p className="whitespace-pre-wrap">
+        {question.audience === "steven" ? <span className="mr-2 font-mono text-[11px] text-wm-subtle">for steven</span> : null}
+        {question.text}
+      </p>
+      <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} placeholder="Type or dictate the answer" />
+      <div>
+        <button type="submit" disabled={disabled || !text.trim()} className={BUTTON_PRIMARY}>Send answer</button>
+      </div>
+    </form>
+  );
+}
+
+function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean> }) {
+  const [note, setNote] = React.useState("");
+  const [noteError, setNoteError] = React.useState<string | null>(null);
+  const id = encodeURIComponent(job.id);
+  const { submit, approve, reject, cancel } = job.actions;
+  if (!submit && !approve && !reject && !cancel) return null;
+  return (
+    <Section title="Actions">
+      {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} placeholder="Optional for approve, needed to reject" /> : null}
+      {noteError ? <p role="alert" className="text-xs text-wm-red">{noteError}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        {submit ? <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/submit`)}>Submit to Qualifier</button> : null}
+        {approve ? (
+          <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/approve`, note.trim() ? { note: note.trim() } : {})}>Approve</button>
+        ) : null}
+        {reject ? (
+          <button type="button" disabled={busy} className={BUTTON}
+            onClick={() => {
+              if (!note.trim()) return setNoteError("Rejecting needs a note.");
+              setNoteError(null);
+              void run(`/api/ops/jobs/${id}/reject`, { note: note.trim() });
+            }}>
+            Reject
+          </button>
+        ) : null}
+        {cancel ? (
+          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/50 text-wm-red`}
+            onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(`/api/ops/console/jobs/${id}/cancel`, note.trim() ? { note: note.trim() } : {})}>
+            Cancel job
+          </button>
+        ) : null}
+      </div>
+    </Section>
+  );
+}

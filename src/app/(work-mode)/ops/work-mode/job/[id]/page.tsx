@@ -1,0 +1,22 @@
+import { notFound } from "next/navigation";
+import { JobPane } from "@/components/work-mode/job-pane";
+import { WorkShell } from "@/components/work-mode/shell";
+import { withHub } from "@/lib/ops/hub";
+import { jobView } from "@/lib/ops/work-mode-board";
+import { FAILURE_TEXT, pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+
+export const dynamic = "force-dynamic";
+
+/** One job; the lane is the job's own. */
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
+  const { id } = await params;
+  const r = await withHub((c) => c.getJob(id));
+  if (!r.ok && r.reason === "hub_error" && r.status === 404) notFound();
+  const lane = r.ok ? r.value.lane : await pageLane(searchParams);
+  const side = await sidebarBoard(lane);
+  return (
+    <WorkShell lane={lane} {...side} activeRepo={r.ok ? r.value.repo : undefined} activeJob={id}>
+      {r.ok ? <JobPane initial={jobView(r.value)} /> : <p className="p-4 font-mono text-xs text-wm-amber">{FAILURE_TEXT[r.reason]}</p>}
+    </WorkShell>
+  );
+}

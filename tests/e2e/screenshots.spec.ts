@@ -13,7 +13,8 @@ for (const [name, path] of PAGES) {
     test(`${name} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto(path);
-      await page.waitForLoadState("networkidle");
+      await page.waitForLoadState("load");
+      await page.waitForTimeout(1500); // the console keeps polling, so the network never goes idle
       await page.screenshot({ path: `docs/screenshots/console-ui/${shot}-${name}-${vp}.png` });
     });
   }

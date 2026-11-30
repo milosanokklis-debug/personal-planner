@@ -38,7 +38,12 @@ function seed() {
   }
   return { jobs, consoles, messages, seq: 0, calls: [] };
 }
-let db = seed();
+let db;
+function reset() {
+  db = seed();
+  addMessage("work", "event", "event", { type: "question.asked", job_id: "job-w1", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", actor: "device:pc", data: {}, text: "Per user or per IP?" });
+  addMessage("work", "console", "text", { text: "The qualifier on acme/api asks whether limits are per user or per IP." });
+}
 
 function addMessage(lane, role, kind, body) {
   const m = { seq: ++db.seq, lane, role, kind, body, created_at: new Date().toISOString() };
@@ -46,8 +51,7 @@ function addMessage(lane, role, kind, body) {
   db.consoles[lane].last_seq = m.seq;
   return m;
 }
-addMessage("work", "event", "event", { type: "question.asked", job_id: "job-w1", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", actor: "device:pc", data: {}, text: "Per user or per IP?" });
-addMessage("work", "console", "text", { text: "The qualifier on acme/api asks whether limits are per user or per IP." });
+reset();
 
 /** A fake turn: running for about 1.5 s with a status line, one tool call and a reply. */
 function fakeTurn(lane, text) {
@@ -87,7 +91,7 @@ async function handle(req, res) {
   if (p === "/health") return send(res, 200, { ok: true });
   if (p === "/__mock/calls") return send(res, 200, db.calls);
   if (p === "/__mock/reset") {
-    db = seed();
+    reset();
     return send(res, 200, { ok: true });
   }
   let m;

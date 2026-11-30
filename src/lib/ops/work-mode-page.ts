@@ -1,0 +1,26 @@
+import { cookies } from "next/headers";
+import type { Lane } from "./lane";
+import { LANE_COOKIE, resolveLane } from "./console-view";
+import type { HubFailure } from "./hub";
+import { loadLaneBoard, type LaneBoard } from "./work-mode-board";
+
+/** Server-only helpers for the Work Mode pages. */
+export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/** ?lane=, else the remembered lane, else work. */
+export async function pageLane(searchParams: SearchParams): Promise<Lane> {
+  return resolveLane((await searchParams).lane, (await cookies()).get(LANE_COOKIE)?.value);
+}
+
+export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {
+  not_configured: "The hub is not configured (OPS_HUB_* in .env).",
+  unavailable: "The hub is unavailable.",
+  unauthorized: "The hub refused the planner.",
+  hub_error: "The hub answered with an error.",
+};
+
+/** The sidebar board, or null with the reason. */
+export async function sidebarBoard(lane: Lane): Promise<{ board: LaneBoard | null; boardError?: string }> {
+  const r = await loadLaneBoard(lane);
+  return r.ok ? { board: r.value } : { board: null, boardError: FAILURE_TEXT[r.reason] };
+}

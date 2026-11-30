@@ -1,0 +1,70 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The four Work Mode flows from the brief, against tests/e2e/mock-hub.mjs (seeded in both lanes).
+const HUB = "http://127.0.0.1:4010";
+const calls = async (page: Page) => (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string; body: Record<string, unknown> }[];
+
+test.beforeEach(async ({ page, context }) => {
+  await page.request.post(`${HUB}/__mock/reset`);
+  await context.clearCookies();
+});
+
+test("toggle the lane with the words at the bottom; the lane is remembered", async ({ page }) => {
+  await page.goto("/ops/work-mode");
+  const repos = page.getByRole("navigation", { name: "Repos" }).first();
+  await expect(repos.getByText("acme/web")).toBeVisible();
+  await page.getByRole("navigation", { name: "Lane" }).first().getByRole("link", { name: "Personal" }).click();
+  await expect(page).toHaveURL(/lane=personal/);
+  await expect(repos.getByText("me/dotfiles")).toBeVisible();
+  await expect(repos.getByText("acme/web")).toHaveCount(0);
+  // acme/api has a personal job too, but its work question is not counted here.
+  await expect(repos.getByLabel(/open question/)).toHaveCount(0);
+  await page.goto("/ops/work-mode");
+  await expect(repos.getByText("me/dotfiles")).toBeVisible();
+});
+
+test("open a job from the sidebar and answer its question", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work");
+  const repos = page.getByRole("navigation", { name: "Repos" }).first();
+  await repos.getByRole("button", { name: "Show jobs of acme/api" }).click();
+  await repos.getByRole("link", { name: /Add rate limiting/ }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/job\/job-w1/);
+  await expect(page.getByRole("heading", { name: "Add rate limiting" })).toBeVisible();
+  await expect(page.getByText("Asked the owner")).toBeVisible();
+  await expect(page.getByText(/question — Needs the owner/)).toBeVisible();
+  await page.getByRole("textbox", { name: "Answer: Per user or per IP?" }).fill("Per user");
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await expect(page.getByText("Per user", { exact: false }).last()).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Answer: Per user or per IP?" })).toHaveCount(0);
+  expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/questions/q-w1/answer", body: { answer: "Per user" } });
+});
+
+test("send a console message and watch the turn run", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work");
+  await expect(page.getByRole("log").getByText(/per user or per IP/)).toBeVisible();
+  const box = page.getByRole("textbox", { name: "Message to the work console" });
+  await box.fill("What needs me?");
+  await box.press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(page.getByRole("log").getByText("What needs me?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(page.getByRole("log").getByText("Done looking at: What needs me?")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0, { timeout: 15_000 });
+  expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/consoles/work/messages", body: { text: "What needs me?" } });
+});
+
+test("Ask the console about a job pre-fills the composer", async ({ page }) => {
+  await page.goto("/ops/work-mode/job/job-w2");
+  await page.getByRole("link", { name: "Ask the console about this" }).click();
+  await expect(page.getByRole("textbox", { name: "Message to the work console" })).toHaveValue(/job-w2.*acme\/api.*Fix login redirect/);
+});
+
+test("phone width: the sidebar is a drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ops/work-mode?lane=work");
+  await expect(page.getByRole("navigation", { name: "Repos" }).first()).toBeHidden();
+  await page.getByRole("button", { name: "Open sidebar" }).click();
+  await expect(page.getByRole("dialog", { name: "Sidebar" }).getByText("acme/web")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

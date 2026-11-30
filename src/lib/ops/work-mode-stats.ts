@@ -92,8 +92,6 @@ export const ownerQuestions = (j: Job) => (j.questions ?? []).filter((q) => q.an
 export const REPO_RE = /^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/;
 /** "owner/repo" <-> "owner~repo" for the URL segment. */
 export const repoToSlug = (repo: string) => repo.replace("/", "~");
-/** The project's page (its thread) in Work mode. */
-export const projectHref = (repo: string) => `/ops/work-mode/work/${encodeURIComponent(repoToSlug(repo))}`;
 export const slugToRepo = (slug: string) => {
   const r = decodeURIComponent(slug).replace("~", "/");
   return REPO_RE.test(r) ? r : null;

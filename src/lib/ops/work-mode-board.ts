@@ -12,6 +12,8 @@ export type BoardJob = {
   flags: FlagKind[];
   openQuestions: number;
   lastActivity: string | null;
+  /** The newest progress entry, for the repo view. */
+  lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[] };
@@ -36,14 +38,20 @@ export type JobView = {
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0) || 0;
 
-const boardJob = (j: Job): BoardJob => ({
-  id: j.id,
-  title: j.title,
-  state: j.state,
-  flags: activeFlags(j).map((f) => f.kind),
-  openQuestions: ownerQuestions(j).length,
-  lastActivity: j.last_activity_at ?? null,
-});
+const newestProgress = (j: Job) => [...(j.progress ?? [])].sort((a, b) => ms(b.at) - ms(a.at))[0];
+
+const boardJob = (j: Job): BoardJob => {
+  const p = newestProgress(j);
+  return {
+    id: j.id,
+    title: j.title,
+    state: j.state,
+    flags: activeFlags(j).map((f) => f.kind),
+    openQuestions: ownerQuestions(j).length,
+    lastActivity: j.last_activity_at ?? null,
+    lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
+  };
+};
 
 /** The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first. */
 export function buildBoard(jobs: Job[], lane: Lane): LaneBoard {

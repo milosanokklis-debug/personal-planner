@@ -1,6 +1,29 @@
+import { ConsolePane } from "@/components/work-mode/console-pane";
+import { WorkShell } from "@/components/work-mode/shell";
+import type { ConsoleSnapshot } from "@/lib/ops/console";
+import { jobRef } from "@/lib/ops/console-view";
+import { withHub } from "@/lib/ops/hub";
+import { pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+
 export const dynamic = "force-dynamic";
 
-/** Placeholder while the lane console UI is built. */
-export default function WorkMode() {
-  return <main className="p-6 font-mono text-sm">Work Mode is being rebuilt as the lane console.</main>;
+/** The lane console. ?about=<job id> pre-fills the composer with that job's reference. */
+export default async function WorkModeConsole({ searchParams }: { searchParams: SearchParams }) {
+  const lane = await pageLane(searchParams);
+  const about = (await searchParams).about;
+  const aboutId = typeof about === "string" && about ? about : null;
+  const [side, snap, job] = await Promise.all([
+    sidebarBoard(lane),
+    withHub(async (c): Promise<ConsoleSnapshot> => {
+      const [console, messages] = await Promise.all([c.getConsole(lane), c.consoleMessages(lane)]);
+      return { console, messages };
+    }),
+    aboutId ? withHub((c) => c.getJob(aboutId)) : null,
+  ]);
+  const draft = job?.ok && job.value.lane === lane ? jobRef(job.value) : undefined;
+  return (
+    <WorkShell lane={lane} {...side}>
+      <ConsolePane key={`${lane}:${draft ?? ""}`} lane={lane} initial={snap.ok ? snap.value : null} draft={draft} />
+    </WorkShell>
+  );
 }
