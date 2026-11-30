@@ -117,10 +117,10 @@ export type ProjectRow = {
 const RUNNING: JobState[] = ["claimed", "running", "building", "qualifying", "approved", "ready"];
 const WAITING: JobState[] = ["questions", "needs_answers", "awaiting_approval"];
 
-/** Jobs grouped by repo, newest activity first. */
-export function projectRows(jobs: Job[]): ProjectRow[] {
+/** Jobs grouped by repo, newest activity first. With a lane, only that lane's jobs count (a repo can be in both). */
+export function projectRows(jobs: Job[], lane?: Lane): ProjectRow[] {
   const by = new Map<string, Job[]>();
-  for (const j of jobs) by.set(j.repo, [...(by.get(j.repo) ?? []), j]);
+  for (const j of jobs) if (!lane || j.lane === lane) by.set(j.repo, [...(by.get(j.repo) ?? []), j]);
   const rows = [...by.entries()].map(([repo, list]): ProjectRow => {
     const sorted = [...list].sort((a, b) => (ms(b.last_activity_at) || 0) - (ms(a.last_activity_at) || 0));
     const byState: Partial<Record<JobState, number>> = {};
