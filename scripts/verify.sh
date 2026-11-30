@@ -2,20 +2,31 @@
 # Green light = this script exits 0. The pre-push hook and CI both run it.
 # It guesses your stack; replace the guesses with your real lint/typecheck/test commands as the project grows.
 # Set VERIFY_REQUIRE_TESTS=1 to fail when no checks are found.
+# CI knobs (all unset = run everything, as the pre-push hook does):
+#   VERIFY_STAGES=lint,typecheck,test,other  run only these stages ("other" = the Python/Cargo/Go probes)
+#   VERIFY_SHARD=1/3                         pass --shard=1/3 to vitest (test stage only)
+#   VERIFY_SKIP_INSTALL=1                    skip npm ci (node_modules restored from an exact cache hit)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 ran=0
+stages=",${VERIFY_STAGES:-lint,typecheck,test,other},"
+want() { [[ "$stages" == *",$1,"* ]]; }
 
 if [ -f package.json ]; then
-  if [ -n "${CI:-}" ] && [ -f package-lock.json ]; then npm ci --silent
+  if [ "${VERIFY_SKIP_INSTALL:-}" = 1 ] && [ -d node_modules ]; then echo "verify: node_modules restored from cache, skipping npm ci"
+  elif [ -n "${CI:-}" ] && [ -f package-lock.json ]; then npm ci --silent
   elif [ ! -d node_modules ]; then npm install --silent; fi
   for s in lint typecheck test; do
+    want "$s" || continue
     if node -e "process.exit(require('./package.json').scripts?.['$s'] ? 0 : 1)"; then
-      npm run -s "$s"; ran=1
+      if [ "$s" = test ] && [ -n "${VERIFY_SHARD:-}" ]; then npm run -s test -- "--shard=$VERIFY_SHARD"
+      else npm run -s "$s"; fi
+      ran=1
     fi
   done
 fi
 
+if want other; then
 py_tests=0
 compgen -G "test_*.py" >/dev/null || compgen -G "tests/*.py" >/dev/null || compgen -G "test/*.py" >/dev/null && py_tests=1
 if [ -f pyproject.toml ] || [ -f requirements.txt ] || [ "$py_tests" = 1 ]; then
@@ -38,6 +49,7 @@ fi
 
 [ -f Cargo.toml ] && { cargo test --quiet; ran=1; }
 [ -f go.mod ] && { go test ./...; ran=1; }
+fi
 
 if [ "$ran" = 0 ]; then
   echo "verify: no checks found — add your test command to scripts/verify.sh"

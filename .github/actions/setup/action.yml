@@ -1,0 +1,19 @@
+# Node 22 + node_modules cache. An exact cache hit sets VERIFY_SKIP_INSTALL=1 so verify.sh skips npm ci.
+name: setup
+description: Set up Node 22 and restore node_modules
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: nm-${{ runner.os }}-node22-${{ hashFiles('package-lock.json', 'vendor/*.tgz') }}
+    - name: Skip npm ci on an exact cache hit
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      run: echo "VERIFY_SKIP_INSTALL=1" >> "$GITHUB_ENV"

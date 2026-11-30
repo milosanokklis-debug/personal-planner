@@ -28,11 +28,48 @@ jobs:
           curl -sSfL "$base/gitleaks_8.30.1_checksums.txt" | grep "_linux_x64.tar.gz" | sha256sum -c -
           tar xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
           ./gitleaks git --no-banner --redact -v .
-  verify:
-    name: verify
+  # verify is split into parallel jobs; the required check `verify` is the aggregator at the bottom.
+  lint:
+    name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Run scripts/verify.sh
-        run: bash scripts/verify.sh
+      - uses: ./.github/actions/setup
+      - name: Lint
+        run: VERIFY_STAGES=lint,other bash scripts/verify.sh
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Typecheck
+        run: VERIFY_STAGES=typecheck bash scripts/verify.sh
+  test:
+    name: test (${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Test shard
+        run: |
+          echo "nproc=$(nproc)"
+          VERIFY_STAGES=test VERIFY_SHARD=${{ matrix.shard }}/6 bash scripts/verify.sh
+  verify:
+    name: verify
+    needs: [lint, typecheck, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every verify job must have succeeded (skipped or cancelled is a failure)
+        run: |
+          echo '${{ toJSON(needs) }}' | grep -o '"result": *"[a-z]*"'
+          [ "${{ needs.lint.result }}" = success ] && [ "${{ needs.typecheck.result }}" = success ] && [ "${{ needs.test.result }}" = success ]
