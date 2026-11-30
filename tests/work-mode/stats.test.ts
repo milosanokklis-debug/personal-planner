@@ -79,6 +79,13 @@ describe("projects", () => {
     expect(slugToRepo("o~r~x")).toBeNull();
     expect(slugToRepo("..")).toBeNull();
   });
+
+  it("round-trips every sidebar link: encoded (as in the URL) and decoded (as Next hands it over)", () => {
+    for (const r of ["acme/api", "me/dotfiles", "a.b/c-d_e"]) {
+      expect(slugToRepo(encodeURIComponent(repoToSlug(r)))).toBe(r);
+      expect(slugToRepo(decodeURIComponent(encodeURIComponent(repoToSlug(r))))).toBe(r);
+    }
+  });
 });
 
 describe("events", () => {

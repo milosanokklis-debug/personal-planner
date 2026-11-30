@@ -79,3 +79,23 @@ for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", {
     });
   }
 }
+
+// Regression: every repo link in the sidebar must render its pane (a server error shows "This page couldn't load").
+for (const lane of ["work", "personal"]) {
+  test(`every sidebar repo link renders: ${lane}`, async ({ page }) => {
+    await page.goto(`/ops/work-mode?lane=${lane}`);
+    const links = page.getByRole("navigation", { name: "Repos" }).first().locator('a[href*="/ops/work-mode/repo/"]');
+    await expect(links.first()).toBeVisible();
+    // Retry: the dev server may reload the page once while it compiles.
+    const read = () => links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
+    await expect.poll(() => read().then((h) => h.length, () => 0)).toBeGreaterThan(0);
+    const hrefs = await read();
+    for (const href of hrefs) {
+      const res = await page.goto(href);
+      expect(res?.status(), href).toBe(200);
+      const repo = decodeURIComponent(href.split("/repo/")[1].split("?")[0]).replace("~", "/");
+      await expect(page.locator("#repo-title"), href).toHaveText(repo);
+      await expect(page.getByText("This page couldn't load")).toHaveCount(0);
+    }
+  });
+}
