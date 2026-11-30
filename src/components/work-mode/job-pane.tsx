@@ -69,7 +69,7 @@ export function JobPane({ initial }: { initial: JobView }) {
           <span>{stateLabel(job.state)}</span>
         </span>
         {job.step ? <span className="font-mono text-xs text-wm-subtle">step {job.step.step} of {job.step.of}</span> : null}
-        <Link href={`/ops/work-mode?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
+        <Link href={`/ops/work-mode/console?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
           <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
         </Link>
       </header>

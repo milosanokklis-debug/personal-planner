@@ -87,16 +87,35 @@ another origin. It shows as "Hub refused the planner".
 
 ## Work Mode: the lane console (hub contract v3.16)
 
-`/ops/work-mode` looks like Claude Code: dark, dense, monospace accents, on the `wm-*` tokens. It is one console per
-lane, with no session list and no device picker. The old dashboards (overview, personal tasks, charts) and the
-concierge-backed thread are gone from Work Mode. `/ops/tasks`, `/ops/jobs` and the concierge chat are unchanged.
+`/ops/work-mode` looks like Claude Code: dark, dense, monospace accents, on the `wm-*` tokens. Its home is a dashboard
+for the current lane, and there is one console per lane, with no session list and no device picker. The old
+dashboards (overview, personal tasks, charts) and the concierge-backed thread are gone from Work Mode. `/ops/tasks`,
+`/ops/jobs` and the concierge chat are unchanged.
 
 - **Sidebar.** It lists the active lane's repos, built from that lane's jobs only. A repo in both lanes shows only
   that lane's jobs and questions. Each repo has a state dot (amber needs you, green running, blue review, grey idle) and
-  its open owner-question count, and expands to its jobs. Console and New job sit at the top. The words
+  its open owner-question count, and expands to its jobs. Dashboard, Console and New job sit at the top; the current
+  one is marked. The words
   **Personal · Work** at the bottom switch the lane: `?lane=`, remembered in the `wm_lane` cookie (query, then cookie,
   then work). The sidebar refreshes every 15 s. On phone width it is a drawer behind the menu button.
-- **Console** (`/ops/work-mode?lane=`): the transcript of owner prompts, console output, collapsed tool calls, status
+- **Dashboard** (`/ops/work-mode?lane=`): one per lane. Every number comes from that lane's jobs only, so a repo in
+  both lanes shows only this lane's counts and questions. It loads the job list once on the server (sidebar and
+  dashboard share it) and refreshes from `GET /api/ops/console/:lane/dashboard` every 15 s while the tab is visible.
+  - **Lane statistics**: open jobs (of all jobs in the lane), needs you (and how many HELPMEE), running (and in
+    review), open jobs with a devops flag, done / failed / PRs over the last 7 days, PR pass rate and median build
+    time (both inferred from job state and progress, as on `/ops/jobs`).
+  - **Needs you**: open jobs that are awaiting approval, needs answers or questions, have an active `helpmee` or
+    `question` flag, or have an unanswered owner question (a question with no audience counts as the owner's).
+    Closed jobs never show, even with a flag nobody cleared; cleared flags, answered questions and questions for
+    BigBossSteven do not count. HELPMEE first, then awaiting approval, then the rest, newest activity first. Each
+    job shows its reasons and links to its job page: **Help**, **Approve or reject** or **Answer**.
+  - **Repos overview**: repos with at least one open job, newest activity first, each with its status dot, open and
+    total job counts, open owner questions and job counts by state (lifecycle order). It links to the repo page.
+    Repos with only closed jobs are left out here but still count in the totals.
+  - **Console window**: the lane console in a fixed-height box (same polling, Stop, New conversation and composer),
+    with **Open full console**. When the hub is down the statistics say why and the console window shows offline.
+  - `?about=<job id>` on this route redirects to the console route below, so old links keep working.
+- **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
   `?after=<seq>` every 2 s while a turn is queued, running or stopping, and every 10 s otherwise. Enter sends,
@@ -116,6 +135,7 @@ concierge-backed thread are gone from Work Mode. `/ops/tasks`, `/ops/jobs` and t
 | `POST /api/ops/console/:lane/messages` `{text}` (1 to 20,000 chars) | `POST /v1/consoles/:lane/messages` |
 | `POST /api/ops/console/:lane/stop`, `/reset` | `POST /v1/consoles/:lane/stop`, `/reset` |
 | `GET /api/ops/console/:lane/board` | `GET /v1/jobs`, grouped for the lane |
+| `GET /api/ops/console/:lane/dashboard` | `GET /v1/jobs`: the lane's statistics, active repos and needs-you list |
 | `GET /api/ops/console/jobs/:id` | `GET /v1/jobs/:id` |
 | `POST /api/ops/console/jobs/:id/cancel` `{note?}` | `POST /v1/jobs/:id/cancel` |
 
@@ -123,7 +143,8 @@ Answers, submit, approve and reject use the existing routes above. Each route ch
 the Origin, and the hub's error detail stays in the server log.
 
 **End-to-end tests.** `npm run e2e` runs Playwright against `tests/e2e/mock-hub.mjs`. It covers switching the lane,
-opening a job, answering a question, sending a console message, Ask the console and the phone drawer. It starts
+both lane dashboards, opening a job, answering a question, sending a console message, Ask the console and the phone
+drawer. It starts
 `next dev` on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
 user. CI does not run it (no browsers there); run it locally after `npx playwright install chromium`.
 `SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.

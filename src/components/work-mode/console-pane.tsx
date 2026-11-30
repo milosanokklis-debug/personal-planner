@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, RotateCcw, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, Maximize2, RotateCcw, Square } from "lucide-react";
 import type { Console, ConsoleMessage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
@@ -15,9 +15,10 @@ const BUSY: Console["state"][] = ["running", "queued", "stopping"];
 /**
  * The lane console as a Claude Code style transcript: owner prompts, console output, collapsed tool calls, status
  * lines, hub events and system notes; a running indicator with Stop; and the composer. Polls ?after=<seq> about every
- * 2 s while a turn is live, slower when idle. Every message body is shown as text.
+ * 2 s while a turn is live, slower when idle. Every message body is shown as text. `embedded`: a fixed-height window
+ * under the dashboard's h1, with an h2 and a link to the full console.
  */
-export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: ConsoleSnapshot | null; draft?: string }) {
+export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; initial: ConsoleSnapshot | null; draft?: string; embedded?: boolean }) {
   const [con, setCon] = React.useState<Console | null>(initial?.console ?? null);
   const [messages, setMessages] = React.useState<ConsoleMessage[]>(initial?.messages ?? []);
   const [text, setText] = React.useState(draft ?? "");
@@ -102,16 +103,22 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
 
   const state = con?.state ?? "idle";
   const busy = BUSY.includes(state);
+  const Title = embedded ? "h2" : "h1";
   return (
-    <section aria-labelledby="console-title" className="flex h-full flex-col">
-      <header className="flex min-h-12 shrink-0 items-center gap-3 border-b border-wm-border px-4">
-        <h1 id="console-title" className="font-mono text-base font-semibold">
+    <section aria-labelledby="console-title" className={embedded ? "flex h-96 flex-col overflow-hidden rounded border border-wm-border bg-wm-panel" : "flex h-full flex-col"}>
+      <header className={`flex min-h-12 shrink-0 items-center border-b border-wm-border px-4 ${embedded ? "flex-wrap gap-x-3 gap-y-1 py-1.5" : "gap-3"}`}>
+        <Title id="console-title" className="font-mono text-base font-semibold">
           <span className="text-wm-subtle">❯</span> {lane} console
-        </h1>
+        </Title>
         <span className="font-mono text-xs text-wm-subtle">{con ? state : "offline"}</span>
         <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} className={`${BUTTON} ml-auto`}>
           <RotateCcw aria-hidden className="size-3" /> New conversation
         </button>
+        {embedded ? (
+          <Link href={`/ops/work-mode/console?lane=${lane}`} className={BUTTON}>
+            <Maximize2 aria-hidden className="size-3" /> Open full console
+          </Link>
+        ) : null}
       </header>
 
       <Transcript messages={messages} unavailable={initial === null && messages.length === 0} />

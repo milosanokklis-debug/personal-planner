@@ -59,6 +59,7 @@ const messagesRoute = () => import("@/app/api/ops/console/[lane]/messages/route"
 const stopRoute = () => import("@/app/api/ops/console/[lane]/stop/route");
 const resetRoute = () => import("@/app/api/ops/console/[lane]/reset/route");
 const boardRoute = () => import("@/app/api/ops/console/[lane]/board/route");
+const dashboardRoute = () => import("@/app/api/ops/console/[lane]/dashboard/route");
 const jobRoute = () => import("@/app/api/ops/console/jobs/[id]/route");
 const cancelRoute = () => import("@/app/api/ops/console/jobs/[id]/cancel/route");
 
@@ -133,10 +134,11 @@ describe("auth and origin", () => {
       await (await stopRoute()).POST(post("/api/ops/console/work/stop"), l),
       await (await resetRoute()).POST(post("/api/ops/console/work/reset"), l),
       await (await boardRoute()).GET(get("/api/ops/console/work/board"), l),
+      await (await dashboardRoute()).GET(get("/api/ops/console/work/dashboard"), l),
       await (await jobRoute()).GET(get("/api/ops/console/jobs/j1"), j),
       await (await cancelRoute()).POST(post("/api/ops/console/jobs/j1/cancel"), j),
     ];
-    expect(results.map((r) => r.status)).toEqual([401, 401, 401, 401, 401, 401, 401]);
+    expect(results.map((r) => r.status)).toEqual([401, 401, 401, 401, 401, 401, 401, 401]);
     expect(calls).toEqual([]);
   });
 
@@ -188,6 +190,33 @@ describe("board, job and cancel", () => {
     expect(b.lane).toBe("personal");
     expect(b.repos.map((r: { repo: string }) => r.repo)).toEqual(["o/r"]);
     expect((await (await boardRoute()).GET(get("/api/ops/console/x/board"), ctx({ lane: "x" }))).status).toBe(404);
+  });
+
+  it("the dashboard is the lane's own: its repos, needs-you and totals only", async () => {
+    const res = await (await dashboardRoute()).GET(get("/api/ops/console/personal/dashboard"), ctx({ lane: "personal" }));
+    expect(res.status).toBe(200);
+    const d = await res.json();
+    expect(d.lane).toBe("personal");
+    expect(d.repos.map((r: { repo: string }) => r.repo)).toEqual(["o/r"]);
+    expect(d.stats).toMatchObject({ total: 1, open: 1 });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/jobs"]);
+    expect((await (await dashboardRoute()).GET(get("/api/ops/console/x/dashboard"), ctx({ lane: "x" }))).status).toBe(404);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("the dashboard answers a hub failure the way the board does", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const fail of [500, 401]) {
+      failWith = fail;
+      const board = await (await boardRoute()).GET(get("/api/ops/console/work/board"), ctx({ lane: "work" }));
+      const dash = await (await dashboardRoute()).GET(get("/api/ops/console/work/dashboard"), ctx({ lane: "work" }));
+      expect(dash.status).toBe(board.status);
+      expect(await dash.json()).toEqual(await board.json());
+    }
+    delete process.env.OPS_HUB_URL;
+    const dash = await (await dashboardRoute()).GET(get("/api/ops/console/work/dashboard"), ctx({ lane: "work" }));
+    expect(dash.status).toBe(503);
+    expect(await dash.json()).toEqual({ error: "hub_not_configured" });
   });
 
   it("AC-4.7 one job comes back as the job view", async () => {

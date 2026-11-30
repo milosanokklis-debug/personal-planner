@@ -23,6 +23,38 @@ test("toggle the lane with the words at the bottom; the lane is remembered", asy
   await expect(repos.getByText("me/dotfiles")).toBeVisible();
 });
 
+test("each lane has its own dashboard: needs-you links to act, active repos, and a console window", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work");
+  const needs = page.getByRole("region", { name: "Needs you" });
+  const repos = page.getByRole("region", { name: "Repos overview" });
+  await expect(needs.getByRole("link", { name: "Approve or reject: Dark mode" })).toHaveAttribute("href", "/ops/work-mode/job/job-w3");
+  await expect(needs.getByRole("link", { name: "Answer: Add rate limiting" })).toHaveAttribute("href", "/ops/work-mode/job/job-w1");
+  await expect(needs.getByText("Fix login redirect")).toHaveCount(0);
+  await expect(repos.getByRole("link", { name: "acme/web" })).toBeVisible();
+  await expect(repos.getByRole("link", { name: "acme/api" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message to the work console" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open full console" })).toHaveAttribute("href", "/ops/work-mode/console?lane=work");
+
+  await page.getByRole("navigation", { name: "Lane" }).first().getByRole("link", { name: "Personal" }).click();
+  await expect(page).toHaveURL(/lane=personal/);
+  await expect(repos.getByRole("link", { name: "me/dotfiles" })).toBeVisible();
+  await expect(repos.getByText("acme/web")).toHaveCount(0);
+  // acme/api has only a done job in the personal lane: not an active repo, and nothing to do.
+  await expect(repos.getByText("acme/api")).toHaveCount(0);
+  await expect(needs.getByText(/Nothing needs you/)).toBeVisible();
+  await expect(needs.getByText("Personal fork notes")).toHaveCount(0);
+  await expect(needs.getByText("Dark mode")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message to the personal console" })).toBeVisible();
+});
+
+test("the sidebar Console item opens the full console", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work");
+  await page.locator("aside").getByRole("link", { name: "Console", exact: true }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/console\?lane=work/);
+  await expect(page.getByRole("heading", { level: 1, name: /work console/ })).toBeVisible();
+  await expect(page.getByRole("log")).toBeVisible();
+});
+
 test("open a job from the sidebar and answer its question", async ({ page }) => {
   await page.goto("/ops/work-mode?lane=work");
   const repos = page.getByRole("navigation", { name: "Repos" }).first();
@@ -40,7 +72,7 @@ test("open a job from the sidebar and answer its question", async ({ page }) => 
 });
 
 test("send a console message and watch the turn run", async ({ page }) => {
-  await page.goto("/ops/work-mode?lane=work");
+  await page.goto("/ops/work-mode/console?lane=work");
   await expect(page.getByRole("log").getByText(/per user or per IP/)).toBeVisible();
   const box = page.getByRole("textbox", { name: "Message to the work console" });
   await box.fill("What needs me?");
@@ -56,7 +88,14 @@ test("send a console message and watch the turn run", async ({ page }) => {
 test("Ask the console about a job pre-fills the composer", async ({ page }) => {
   await page.goto("/ops/work-mode/job/job-w2");
   await page.getByRole("link", { name: "Ask the console about this" }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/console\?lane=work&about=job-w2/);
   await expect(page.getByRole("textbox", { name: "Message to the work console" })).toHaveValue(/job-w2.*acme\/api.*Fix login redirect/);
+});
+
+test("an old /ops/work-mode?about= link redirects to the full console", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work&about=job-w2");
+  await expect(page).toHaveURL(/\/ops\/work-mode\/console\?lane=work&about=job-w2/);
+  await expect(page.getByRole("textbox", { name: "Message to the work console" })).toHaveValue(/job-w2/);
 });
 
 test("phone width: the sidebar is a drawer", async ({ page }) => {
@@ -70,7 +109,7 @@ test("phone width: the sidebar is a drawer", async ({ page }) => {
 });
 
 for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
+  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
     test(`no horizontal overflow: ${path} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto(path);

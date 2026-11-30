@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, Menu, Plus, SquareTerminal, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, LayoutDashboard, Menu, Plus, SquareTerminal, X } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE } from "@/lib/ops/console-view";
 import type { LaneBoard } from "@/lib/ops/work-mode-board";
@@ -25,13 +25,15 @@ type Props = {
   boardError?: string;
   activeRepo?: string;
   activeJob?: string;
+  /** The sidebar item of the current page, marked aria-current. */
+  activeView?: "dashboard" | "console" | "new";
   children: React.ReactNode;
 };
 
 /**
  * Work Mode's frame, shaped like Claude Code: a dense sidebar with the active lane's repos and, at its foot, a Personal / Work switch; the main pane on the right. On phone width the sidebar is a drawer.
  */
-export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, children }: Props) {
+export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, activeView, children }: Props) {
   const [board, setBoard] = React.useState(initial);
   const [drawer, setDrawer] = React.useState(false);
   const openButton = React.useRef<HTMLButtonElement>(null);
@@ -65,7 +67,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
     return () => clearInterval(t);
   }, [lane]);
 
-  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} />;
+  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} activeView={activeView} />;
   return (
     <div className="flex h-dvh bg-wm-panel text-sm leading-relaxed text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-wm-card focus:px-3 focus:py-1.5">
@@ -113,7 +115,11 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
 
 const ITEM = "flex items-center gap-2 rounded px-2 py-1.5 text-wm-muted hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue";
 
-function Sidebar({ lane, board, boardError, activeRepo, activeJob }: Omit<Props, "children">) {
+function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView }: Omit<Props, "children">) {
+  const item = (view: Props["activeView"]) => ({
+    "aria-current": activeView === view ? ("page" as const) : undefined,
+    className: `${ITEM} min-h-8 ${activeView === view ? "bg-wm-card text-wm-text" : ""}`,
+  });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-wm-border px-3">
@@ -124,10 +130,13 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob }: Omit<Props,
         <span className="font-mono text-[13px] text-wm-subtle">/ work-mode</span>
       </div>
       <div className="grid gap-0.5 p-2">
-        <Link href={`/ops/work-mode?lane=${lane}`} className={`${ITEM} min-h-8`}>
+        <Link href={`/ops/work-mode?lane=${lane}`} {...item("dashboard")}>
+          <LayoutDashboard aria-hidden className="size-3.5" /> Dashboard
+        </Link>
+        <Link href={`/ops/work-mode/console?lane=${lane}`} {...item("console")}>
           <SquareTerminal aria-hidden className="size-3.5" /> Console
         </Link>
-        <Link href={`/ops/work-mode/new?lane=${lane}`} className={`${ITEM} min-h-8`}>
+        <Link href={`/ops/work-mode/new?lane=${lane}`} {...item("new")}>
           <Plus aria-hidden className="size-3.5" /> New job
         </Link>
       </div>
