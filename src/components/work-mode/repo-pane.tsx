@@ -1,10 +1,9 @@
 import Link from "next/link";
 import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
-import { StatusDot, stateLabel } from "./bits";
+import { StatusDot, shortDateTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** One repo of the lane: its jobs with state, flags, open questions and last progress. */
 export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
@@ -12,7 +11,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
     <section aria-labelledby="repo-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex h-11 items-center gap-3 border-b border-wm-border bg-wm-panel px-4">
         <StatusDot status={repo.status} />
-        <h1 id="repo-title" className="font-mono text-xs font-semibold">{repo.repo}</h1>
+        <h1 id="repo-title" translate="no" className="truncate font-mono text-xs font-semibold">{repo.repo}</h1>
         <span className="font-mono text-[11px] text-wm-subtle">{lane} · {repo.jobs.length} job{repo.jobs.length === 1 ? "" : "s"}</span>
       </header>
       <ul className="divide-y divide-wm-border">
@@ -21,7 +20,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
             <Link href={jobHref(j.id)} className="grid gap-1 px-4 py-2.5 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <StatusDot state={j.state} />
-                <span className="font-medium">{j.title}</span>
+                <span className="min-w-0 font-medium break-words">{j.title}</span>
                 <span className="font-mono text-[11px] text-wm-subtle">{stateLabel(j.state)}</span>
                 {j.flags.map((f) => (
                   <span key={f} className={`rounded px-1.5 font-mono text-[11px] ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
@@ -32,7 +31,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
                 <span className="truncate pl-4 font-mono text-[11px] text-wm-muted">
                   <span aria-hidden>⎿ </span>
                   {j.lastProgress.step != null && j.lastProgress.of != null ? `[${j.lastProgress.step}/${j.lastProgress.of}] ` : ""}
-                  {j.lastProgress.text} <span className="text-wm-subtle">· {when(j.lastProgress.at)}</span>
+                  {j.lastProgress.text} <span className="text-wm-subtle">· {shortDateTime(j.lastProgress.at)}</span>
                 </span>
               ) : null}
             </Link>

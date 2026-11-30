@@ -92,7 +92,7 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Sidebar" className="fixed inset-0 z-40 flex md:hidden">
+    <div role="dialog" aria-modal="true" aria-label="Sidebar" className="fixed inset-0 z-40 flex overscroll-contain md:hidden">
       <div className="relative flex w-[min(20rem,85vw)] flex-col border-r border-wm-border bg-wm-frame">
         <button ref={close} type="button" aria-label="Close sidebar" onClick={onClose}
           className="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
@@ -169,11 +169,11 @@ function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoa
         <Link href={repoHref(repo.repo, lane)} aria-current={active && !activeJob ? "page" : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 pr-1 text-wm-text hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
           <StatusDot status={repo.status} />
-          <span className="truncate font-mono text-xs">{repo.repo}</span>
+          <span translate="no" className="truncate font-mono text-xs">{repo.repo}</span>
         </Link>
         {repo.openQuestions > 0 ? (
           <span role="img" aria-label={`${repo.openQuestions} open question${repo.openQuestions === 1 ? "" : "s"}`}
-            className="mr-1 rounded bg-wm-amber-dim px-1.5 font-mono text-[11px] text-wm-amber">
+            className="mr-1 rounded bg-wm-amber-dim px-1.5 font-mono text-[11px] text-wm-amber tabular-nums">
             {repo.openQuestions}
           </span>
         ) : null}

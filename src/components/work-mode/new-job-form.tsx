@@ -38,14 +38,14 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
       </h1>
       <div className="grid gap-1">
         <label htmlFor={repoId} className="font-mono text-[11px] tracking-wide text-wm-muted uppercase">Repo</label>
-        <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} required maxLength={200} placeholder="owner/name"
+        <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
           className="w-full rounded border border-wm-border bg-wm-backdrop px-2.5 py-1.5 font-mono text-[13px] placeholder:text-wm-subtle focus-visible:border-wm-blue focus-visible:outline-none" />
         <datalist id={listId}>
           {repos.map((r) => <option key={r} value={r} />)}
         </datalist>
       </div>
-      <DictationField label="Title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
-      <DictationField label="Description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why" />
+      <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
+      <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
       {error ? <p role="alert" className="text-xs text-wm-red">{error}</p> : null}
       <div>
         <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} className={BUTTON_PRIMARY}>Create draft</button>

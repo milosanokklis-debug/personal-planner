@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
-import { BUTTON, BUTTON_PRIMARY, DictationField, StatusDot, postJson, stateLabel } from "./bits";
+import { BUTTON, BUTTON_PRIMARY, DictationField, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /**
  * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
@@ -62,9 +61,9 @@ export function JobPane({ initial }: { initial: JobView }) {
   return (
     <article aria-labelledby="job-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2">
-        <Link href={repoHref(job.repo, job.lane)} className="font-mono text-xs text-wm-muted hover:text-wm-text">{job.repo}</Link>
+        <Link href={repoHref(job.repo, job.lane)} translate="no" className="font-mono text-xs text-wm-muted hover:text-wm-text">{job.repo}</Link>
         <span aria-hidden className="text-wm-subtle">/</span>
-        <h1 id="job-title" className="min-w-0 font-semibold">{job.title}</h1>
+        <h1 id="job-title" className="min-w-0 font-semibold break-words text-pretty">{job.title}</h1>
         <span className="inline-flex items-center gap-1.5 rounded border border-wm-border px-1.5 py-0.5 font-mono text-[11px]">
           <StatusDot state={job.state} />
           <span>{stateLabel(job.state)}</span>
@@ -113,7 +112,7 @@ export function JobPane({ initial }: { initial: JobView }) {
               {job.progress.map((p) => (
                 <li key={p.id} className="grid gap-0.5">
                   <div className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-wm-subtle">
-                    <time dateTime={p.at}>{when(p.at)}</time>
+                    <time dateTime={p.at}>{shortDateTime(p.at)}</time>
                     <span>{p.actor}</span>
                     {p.step != null && p.of != null ? <span>step {p.step}/{p.of}</span> : null}
                     {p.issueUrl ? <a href={p.issueUrl} target="_blank" rel="noreferrer" className="text-wm-blue hover:underline">issue</a> : null}
@@ -173,11 +172,11 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
         if (text.trim() && (await onAnswer(text.trim()))) setText("");
       }}
     >
-      <p className="whitespace-pre-wrap">
+      <p className="break-words whitespace-pre-wrap">
         {question.audience === "steven" ? <span className="mr-2 font-mono text-[11px] text-wm-subtle">for steven</span> : null}
         {question.text}
       </p>
-      <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} placeholder="Type or dictate the answer" />
+      <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder="Type or dictate the answer…" />
       <div>
         <button type="submit" disabled={disabled || !text.trim()} className={BUTTON_PRIMARY}>Send answer</button>
       </div>
@@ -193,7 +192,7 @@ function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: s
   if (!submit && !approve && !reject && !cancel) return null;
   return (
     <Section title="Actions">
-      {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} placeholder="Optional for approve, needed to reject" /> : null}
+      {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" /> : null}
       {noteError ? <p role="alert" className="text-xs text-wm-red">{noteError}</p> : null}
       <div className="flex flex-wrap gap-2">
         {submit ? <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/submit`)}>Submit to Qualifier</button> : null}

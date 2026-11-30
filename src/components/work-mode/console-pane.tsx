@@ -7,7 +7,7 @@ import type { Console, ConsoleMessage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { displayOf, mergeMessages, pollDelay, type Display } from "@/lib/ops/console-view";
-import { BUTTON, MicButton, appendPhrase, postJson } from "./bits";
+import { BUTTON, MicButton, appendPhrase, postJson, shortTime } from "./bits";
 import { jobHref } from "./shell";
 
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
@@ -136,7 +136,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
                 void send();
               }
             }}
-            placeholder="Ask about any job, or tell the console what to do. Enter sends, Shift+Enter adds a line."
+            name="message" placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…"
             className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-[13px] text-wm-text placeholder:text-wm-subtle focus:outline-none" />
           <div className="flex items-center gap-2 px-2 pb-2">
             <MicButton onText={(t) => setText((v) => appendPhrase(v, t))} />
@@ -179,7 +179,6 @@ function Transcript({ messages, unavailable }: { messages: ConsoleMessage[]; una
   );
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 function Entry({ d, at }: { d: Display; at: string }) {
   switch (d.type) {
@@ -187,15 +186,15 @@ function Entry({ d, at }: { d: Display; at: string }) {
       return (
         <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2">
           <span aria-hidden className="font-mono text-wm-blue">❯</span>
-          <p className="min-w-0 flex-1 font-mono whitespace-pre-wrap">{d.text}</p>
-          <time dateTime={at} className="shrink-0 font-mono text-[11px] text-wm-subtle">{time(at)}</time>
+          <p className="min-w-0 flex-1 font-mono break-words whitespace-pre-wrap">{d.text}</p>
+          <time dateTime={at} className="shrink-0 font-mono text-[11px] text-wm-subtle">{shortTime(at)}</time>
         </div>
       );
     case "text":
       return (
         <div data-role="text" className="flex gap-2 pl-1">
           <span aria-hidden className="font-mono text-wm-text">⏺</span>
-          <p className="min-w-0 flex-1 leading-relaxed whitespace-pre-wrap">{d.text}</p>
+          <p className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
         </div>
       );
     case "tool":
@@ -241,13 +240,13 @@ function Entry({ d, at }: { d: Display; at: string }) {
           <span aria-hidden className="text-wm-amber">⚑</span>
           <span className="text-wm-amber">{d.event}</span>
           {d.jobId ? (
-            <Link href={jobHref(d.jobId)} className="text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">
+            <Link href={jobHref(d.jobId)} translate="no" className="break-all text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">
               {[d.repo, d.title].filter(Boolean).join(" · ") || d.jobId}
             </Link>
           ) : null}
           {d.state ? <span className="text-wm-subtle">{d.state.replaceAll("_", " ")}</span> : null}
           {d.text ? <span className="basis-full whitespace-pre-wrap text-wm-muted">{d.text}</span> : null}
-          <time dateTime={at} className="ml-auto text-[11px] text-wm-subtle">{time(at)}</time>
+          <time dateTime={at} className="ml-auto text-[11px] text-wm-subtle">{shortTime(at)}</time>
         </div>
       );
   }

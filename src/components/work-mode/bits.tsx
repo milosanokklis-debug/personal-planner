@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Mic, MicOff } from "lucide-react";
 import type { JobState } from "@ops-hub/client";
-import type { ProjectStatus } from "@/lib/ops/work-mode-stats";
+import { TZ, type ProjectStatus } from "@/lib/ops/work-mode-stats";
 import { useDictation } from "./use-dictation";
 
 /** Small shared pieces of the Work Mode console UI. */
@@ -33,6 +33,11 @@ export function StatusDot({ status, state }: { status?: ProjectStatus; state?: J
       className={`inline-block size-2 shrink-0 rounded-full ${failed ? "bg-wm-red" : s.cls}`} />
   );
 }
+
+/** Times in the planner's time zone, so the server render and the browser agree. */
+export const shortTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+export const shortDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** Appends a dictated phrase to a text value. */
 export const appendPhrase = (v: string, t: string) => (v.trim() ? `${v.trimEnd()} ${t}` : t);
@@ -65,23 +70,24 @@ type FieldProps = {
   placeholder?: string;
   maxLength?: number;
   required?: boolean;
+  name?: string;
   onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
 };
 
 const INPUT = "w-full rounded border border-wm-border bg-wm-backdrop px-2.5 py-1.5 text-[13px] text-wm-text placeholder:text-wm-subtle focus-visible:border-wm-blue focus-visible:outline-none";
 
 /** A labelled text input or textarea with its mic button. */
-export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, onKeyDown }: FieldProps) {
+export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, onKeyDown }: FieldProps) {
   const id = React.useId();
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={hideLabel ? "sr-only" : "font-mono text-[11px] tracking-wide text-wm-muted uppercase"}>{label}</label>
       <div className="flex items-start gap-2">
         {multiline ? (
-          <textarea id={id} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}
+          <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}
             placeholder={placeholder} maxLength={maxLength} required={required} className={`${INPUT} resize-y`} />
         ) : (
-          <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+          <input id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
             maxLength={maxLength} required={required} className={INPUT} />
         )}
         <MicButton onText={(t) => onChange(appendPhrase(value, t))} />
