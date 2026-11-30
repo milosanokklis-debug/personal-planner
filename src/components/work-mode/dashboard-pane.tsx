@@ -107,10 +107,10 @@ function NeedsYou({ lane, jobs }: { lane: Lane; jobs: LaneDashboard["needsYou"] 
                   ))}
                 </span>
               </span>
-              <Link href={jobHref(j.id)}
+              <Link href={jobHref(j.id)} aria-label={`${j.action}: ${j.title}`}
                 className={`inline-flex min-h-8 items-center rounded border px-2.5 font-mono text-[13px] focus-visible:outline-2 focus-visible:outline-wm-blue ${
                   j.action === "Help" ? "border-wm-red/80 text-wm-red hover:bg-wm-red-dim" : "border-wm-border-strong text-wm-text hover:bg-wm-card-2"}`}>
-                {j.action}<span className="sr-only">: {j.title}</span>
+                {j.action}
               </Link>
             </li>
           ))}

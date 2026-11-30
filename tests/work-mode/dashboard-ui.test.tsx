@@ -81,7 +81,8 @@ describe("lane dashboard", () => {
     renderDash(DASH);
     const list = screen.getByRole("region", { name: "Needs you" });
     const items = within(list).getAllByRole("listitem").filter((li) => li.parentElement?.closest("li") === null);
-    expect(items.map((li) => within(li).getByRole("link").textContent)).toEqual(["Help: Fix CI", "Approve or reject: Dark mode", "Answer: Rate limits"]);
+    expect(items.map((li) => within(li).getByRole("link").getAttribute("aria-label"))).toEqual(["Help: Fix CI", "Approve or reject: Dark mode", "Answer: Rate limits"]);
+    expect(items.map((li) => within(li).getByRole("link").textContent)).toEqual(["Help", "Approve or reject", "Answer"]);
     expect(within(list).getByRole("link", { name: "Approve or reject: Dark mode" }).getAttribute("href")).toBe("/ops/work-mode/job/j3");
     expect(within(list).getByRole("link", { name: "Answer: Rate limits" }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
     expect(within(list).getByText("HELPMEE")).toBeTruthy();
