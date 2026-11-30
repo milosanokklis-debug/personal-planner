@@ -101,7 +101,7 @@ const pr = (o: Partial<JobPr>): JobPr => ({
 });
 
 describe("PR counts", () => {
-  it("counts opened, merged and closed-unmerged per repo and per day, and open now", () => {
+  it("counts opened, merged and closed-unmerged per repo and per day, and how many of them are still open", () => {
     const prs = [
       pr({}), // opened today, open
       pr({ opened_at: iso(2 * 1440), merged_at: iso(60), closed_at: iso(60), state: "merged" }),

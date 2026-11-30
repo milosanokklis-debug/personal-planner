@@ -227,7 +227,7 @@ function Prs({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number }) 
       {!c || c.repos.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
         <div className="grid gap-3 py-3">
           <p className="px-4 font-mono text-[13px] text-wm-subtle">
-            Last {c.days} days: <span className="text-wm-text">{c.totals.opened} opened · {c.totals.merged} merged · {c.totals.closed} closed</span> · {c.totals.open} open now
+            Last {c.days} days: <span className="text-wm-text">{c.totals.opened} opened · {c.totals.merged} merged · {c.totals.closed} closed</span> · {c.totals.open} of them still open
             {c.inferred ? ` · ${c.inferred} counted merged from the job` : ""}
           </p>
           <div className="overflow-x-auto px-2">
@@ -239,7 +239,7 @@ function Prs({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number }) 
                   <th scope="col" className={`${TH} text-right`}>Opened</th>
                   <th scope="col" className={`${TH} text-right`}>Merged</th>
                   <th scope="col" className={`${TH} text-right`}>Closed</th>
-                  <th scope="col" className={`${TH} text-right`}>Open now</th>
+                  <th scope="col" className={`${TH} text-right`}>Still open</th>
                 </tr>
               </thead>
               <tbody>

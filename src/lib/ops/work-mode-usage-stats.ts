@@ -188,8 +188,9 @@ export type PrCounts = {
 
 /**
  * PRs opened, merged and closed without merge per repo and per day over the last `days` days (in `tz`), and how many
- * are open now. The hub's PR record is the source; a PR the webhook never closed but whose job is done counts as
- * merged (not open), since repos without the webhook leave their rows open.
+ * of the PRs in the window are still open (the hub list starts `days` ago). The hub's PR record is the source; a PR
+ * the webhook never closed but whose job is done counts as merged (not open), since repos without the webhook leave
+ * their rows open.
  */
 export function prCounts(prs: JobPr[], lane: Lane, now: number, days = 14, tz = TZ): PrCounts {
   const keys = lastDays(now, days, tz);
