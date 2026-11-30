@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Job } from "@ops-hub/client";
+import { projectRows } from "@/lib/ops/work-mode-stats";
+import { buildBoard, jobView, loadLaneBoard } from "@/lib/ops/work-mode-board";
+
+const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" };
+const at = (min: number) => new Date(Date.parse("2026-11-29T12:00:00Z") - min * 60_000).toISOString();
+const job = (over: Partial<Job>): Job => ({
+  id: "j", lane: "work", repo: "o/r", path: ".", title: "T", prompt: "P", idempotency_key: "k", state: "building",
+  lease_expires_at: null, attempts: 0, pr_url: null, note: null, questions: [], progress: [], flags: [], last_activity_at: at(10), ...over,
+});
+const q = (id: string, jobId: string, answer: string | null = null, audience: "owner" | "steven" = "owner") => ({
+  id, job_id: jobId, text: `question ${id}`, answer, asked_at: at(30), answered_at: answer ? at(5) : null, audience,
+});
+const flag = (kind: "question" | "helpmee" | "stalled" | "devops", cleared = false) => ({
+  id: `f-${kind}`, job_id: "x", kind, reason: `${kind} reason`, set_by: "device:pc", set_at: at(20), cleared_at: cleared ? at(1) : null, cleared_by: null,
+});
+
+// One repo in both lanes, plus a repo only in the personal lane.
+const JOBS: Job[] = [
+  job({ id: "w1", repo: "o/shared", state: "needs_answers", last_activity_at: at(5), questions: [q("qw1", "w1")], flags: [flag("question"), flag("stalled", true)] }),
+  job({ id: "w2", repo: "o/shared", state: "building", last_activity_at: at(50) }),
+  job({ id: "w3", repo: "o/web", state: "done", last_activity_at: at(500) }),
+  job({ id: "p1", lane: "personal", repo: "o/shared", state: "awaiting_approval", last_activity_at: at(1), questions: [q("qp1", "p1"), q("qp2", "p1")] }),
+  job({ id: "p2", lane: "personal", repo: "me/dots", state: "draft", last_activity_at: at(2) }),
+];
+
+describe("projectRows with a lane", () => {
+  it("AC-3.1 counts only the lane's jobs and leaves out other lanes' repos", () => {
+    const rows = projectRows(JOBS, "work");
+    expect(rows.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
+    const shared = rows.find((r) => r.repo === "o/shared")!;
+    expect(shared.jobs).toBe(2);
+    expect(shared.openQuestions).toBe(1);
+    expect(shared.lane).toBe("work");
+    expect(shared.byState).toEqual({ needs_answers: 1, building: 1 });
+  });
+
+  it("AC-3.1 without a lane it still groups every job", () => {
+    const shared = projectRows(JOBS).find((r) => r.repo === "o/shared")!;
+    expect(shared.jobs).toBe(3);
+    expect(shared.openQuestions).toBe(3);
+  });
+});
+
+describe("lane board", () => {
+  it("AC-3.2 lists the lane's repos, newest first, each with its status, questions and jobs", () => {
+    const board = buildBoard(JOBS, "personal");
+    expect(board.lane).toBe("personal");
+    expect(board.repos.map((r) => r.repo)).toEqual(["o/shared", "me/dots"]);
+    const shared = board.repos[0];
+    expect(shared.status).toBe("needs_you");
+    expect(shared.openQuestions).toBe(2);
+    expect(shared.jobs.map((j) => j.id)).toEqual(["p1"]);
+    expect(shared.jobs[0]).toMatchObject({ id: "p1", title: "T", state: "awaiting_approval", openQuestions: 2, flags: [] });
+    expect(board.repos[1]).toMatchObject({ repo: "me/dots", status: "idle", openQuestions: 0 });
+  });
+
+  it("AC-3.2 a job lists only its active flags and jobs inside a repo are newest first", () => {
+    const board = buildBoard(JOBS, "work");
+    const shared = board.repos.find((r) => r.repo === "o/shared")!;
+    expect(shared.jobs.map((j) => j.id)).toEqual(["w1", "w2"]);
+    expect(shared.jobs[0].flags).toEqual(["question"]);
+    expect(board.repos.find((r) => r.repo === "o/web")!.status).toBe("done");
+  });
+
+  describe("loading from the hub", () => {
+    let calls = 0;
+    let fail: number | null = null;
+    beforeEach(() => {
+      Object.assign(process.env, ENV);
+      calls = 0;
+      fail = null;
+      vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request) => {
+        const url = new URL(typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url);
+        calls++;
+        if (fail) return new Response(JSON.stringify({ error: "boom", detail: "" }), { status: fail, headers: { "content-type": "application/json" } });
+        if (url.pathname === "/v1/jobs") return Response.json(JOBS);
+        return Response.json({ error: "not_found", detail: "" }, { status: 404 });
+      }));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      for (const k of Object.keys(ENV)) delete process.env[k];
+    });
+
+    it("AC-3.2 loads the lane board with a fresh hub call each time", async () => {
+      const a = await loadLaneBoard("work");
+      const b = await loadLaneBoard("work");
+      expect(a.ok && a.value.repos.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
+      expect(b.ok).toBe(true);
+      expect(calls).toBe(2);
+    });
+
+    it("AC-3.3 a hub failure is a result, never a throw", async () => {
+      fail = 500;
+      await expect(loadLaneBoard("work")).resolves.toMatchObject({ ok: false, reason: "hub_error" });
+      delete process.env.OPS_HUB_URL;
+      await expect(loadLaneBoard("personal")).resolves.toEqual({ ok: false, reason: "not_configured" });
+    });
+  });
+});
+
+describe("job view", () => {
+  const full = job({
+    id: "j9", repo: "o/api", title: "Rate limits", state: "awaiting_approval", brief: "Adds limits", note: null,
+    pr_url: "https://github.com/o/api/pull/3",
+    progress: [
+      { id: "a", job_id: "j9", at: at(30), actor: "qualifier", text: "Read the repo", issue_url: "javascript:alert(1)", pr_url: null, step: 1, of: 3 },
+      { id: "b", job_id: "j9", at: at(10), actor: "qualifier", text: "Wrote the brief", issue_url: "https://github.com/o/api/issues/4", pr_url: null, step: 2, of: 3 },
+    ],
+    flags: [flag("helpmee"), flag("devops", true)],
+    questions: [q("old", "j9", "yes"), q("open1", "j9", null, "steven")],
+  });
+
+  it("AC-3.4 has the state, progress newest first, safe links, active flags and open questions first", () => {
+    const v = jobView(full);
+    expect(v).toMatchObject({ id: "j9", lane: "work", repo: "o/api", title: "Rate limits", state: "awaiting_approval", brief: "Adds limits" });
+    expect(v.progress.map((p) => p.text)).toEqual(["Wrote the brief", "Read the repo"]);
+    expect(v.progress[0].issueUrl).toBe("https://github.com/o/api/issues/4");
+    expect(v.progress[1].issueUrl).toBeNull();
+    expect(v.prUrl).toBe("https://github.com/o/api/pull/3");
+    expect(v.step).toEqual({ step: 2, of: 3 });
+    expect(v.flags).toEqual([{ kind: "helpmee", reason: "helpmee reason", setAt: at(20) }]);
+    expect(v.questions.map((x) => x.id)).toEqual(["open1", "old"]);
+    expect(v.questions[0]).toMatchObject({ audience: "steven", answer: null });
+  });
+
+  it("AC-3.4 a javascript: PR link is dropped", () => {
+    expect(jobView(job({ pr_url: "javascript:alert(1)" })).prUrl).toBeNull();
+  });
+
+  it("AC-3.4 offers only the actions the state allows", () => {
+    expect(jobView(job({ state: "draft" })).actions).toEqual({ submit: true, approve: false, reject: false, cancel: true });
+    expect(jobView(job({ state: "awaiting_approval" })).actions).toEqual({ submit: false, approve: true, reject: true, cancel: true });
+    expect(jobView(job({ state: "building" })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: true });
+    for (const state of ["done", "failed", "dead"] as const) {
+      expect(jobView(job({ state })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: false });
+    }
+  });
+});

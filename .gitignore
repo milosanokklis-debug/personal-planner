@@ -19,3 +19,7 @@ next-env.d.ts
 # playwright MCP output
 .playwright-mcp/
 .lab/
+
+# Playwright e2e output
+/test-results/
+/playwright-report/

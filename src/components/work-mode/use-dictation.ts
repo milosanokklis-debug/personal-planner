@@ -68,10 +68,12 @@ export function useDictation(onFinal: (text: string) => void) {
       }
       setInterim(pending);
     };
+    // Handlers of a recogniser that was replaced (a quick stop and start) change nothing.
     r.onerror = (e) => {
-      if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Dictation stopped.");
+      if (rec.current === r && e.error !== "aborted") setError(ERRORS[e.error] ?? "Dictation stopped.");
     };
     r.onend = () => {
+      if (rec.current !== r) return;
       setListening(false);
       setInterim("");
     };

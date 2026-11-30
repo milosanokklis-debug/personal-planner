@@ -5,53 +5,10 @@ import { Mic } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import { Button } from "@/components/ui/button";
 import { stateLabel, type ChatMessage } from "@/lib/ops/chat-shape";
+import { useDictation } from "@/components/work-mode/use-dictation";
 import { usePoll } from "./use-poll";
 
 type Quick = { text: string; items: { type: string; id: string; title: string; start_at?: string; due_at?: string | null }[] };
-type Recognition = {
-  lang: string; interimResults: boolean; start: () => void; stop: () => void;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null;
-};
-
-/** Browser dictation where the browser offers it (Chrome, Edge, Safari); the text box also takes the OS dictation. */
-const speechCtor = () => {
-  const w = window as unknown as Record<string, unknown>;
-  return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => Recognition) | undefined;
-};
-
-const noSubscribe = () => () => {};
-
-function useDictation(onText: (t: string) => void, onError: (m: string) => void) {
-  const [on, setOn] = React.useState(false);
-  // false on the server and during hydration, so both renders match
-  const supported = React.useSyncExternalStore(noSubscribe, () => !!speechCtor(), () => false);
-  const rec = React.useRef<Recognition | null>(null);
-  React.useEffect(() => () => rec.current?.stop(), []);
-  const toggle = () => {
-    if (on) return rec.current?.stop();
-    const Ctor = speechCtor();
-    if (!Ctor) return;
-    const r = new Ctor();
-    r.lang = "en-US";
-    r.interimResults = false;
-    r.onresult = (e) => onText(Array.from(e.results).map((x) => x[0]?.transcript ?? "").join(" "));
-    r.onend = () => setOn(false);
-    r.onerror = (e) => {
-      setOn(false);
-      onError(e.error === "not-allowed" ? "Microphone access was refused." : "Dictation stopped.");
-    };
-    rec.current = r;
-    try {
-      r.start();
-      setOn(true);
-    } catch {
-      setOn(false);
-    }
-  };
-  return { supported, on, toggle };
-}
-
 const VISIBLE = 6;
 const EXPANDED_KEY = "concierge-chat-expanded";
 const expandedEvent = "concierge-chat-expanded-change";
@@ -111,7 +68,7 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
     await reload();
     setHidden(false);
   };
-  const dictation = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)), setError);
+  const dictation = useDictation((t) => setText((x) => (x ? `${x} ${t}` : t)));
   // One client id per message: a retry after a lost answer reuses it, so the server stores and sends it once.
   const pendingId = React.useRef<string | null>(null);
   const files = useAttachments({ scope: "concierge", onChange: () => { pendingId.current = null; } });
@@ -207,11 +164,11 @@ export function ChatPanel({ configured, initial }: { configured: boolean; initia
           <div className="flex items-center gap-2">
             <Button type="submit" disabled={!canSend}>{files.busy ? "Uploading…" : "Send"}</Button>
             {dictation.supported ? (
-              <Button type="button" variant="outline" aria-pressed={dictation.on} onClick={dictation.toggle}>
-                <Mic aria-hidden /> {dictation.on ? "Stop dictation" : "Dictate"}
+              <Button type="button" variant="outline" aria-pressed={dictation.listening} onClick={dictation.toggle}>
+                <Mic aria-hidden /> {dictation.listening ? "Stop dictation" : "Dictate"}
               </Button>
             ) : null}
-            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+            {error || dictation.error ? <p role="alert" className="text-sm text-danger">{error ?? dictation.error}</p> : null}
           </div>
         </form>
       </AttachmentDropZone>

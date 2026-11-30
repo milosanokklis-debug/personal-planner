@@ -1,0 +1,100 @@
+import type { FlagKind, Job, JobState, Lane, Question } from "@ops-hub/client";
+import { activeFlags } from "./board";
+import { withHub, type HubResult } from "./hub";
+import { safeHref } from "./labels";
+import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
+
+/** Work Mode's sidebar and views: one lane's repos and jobs, and one job in detail. Client-safe types. */
+export type BoardJob = {
+  id: string;
+  title: string;
+  state: JobState;
+  flags: FlagKind[];
+  openQuestions: number;
+  lastActivity: string | null;
+  /** The newest progress entry, for the repo view. */
+  lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
+};
+export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
+export type LaneBoard = { lane: Lane; repos: BoardRepo[] };
+
+export type JobView = {
+  id: string;
+  lane: Lane;
+  repo: string;
+  title: string;
+  state: JobState;
+  prompt: string;
+  brief: string | null;
+  note: string | null;
+  prUrl: string | null;
+  lastActivity: string | null;
+  step: { step: number; of: number } | null;
+  progress: { id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null }[];
+  flags: { kind: FlagKind; reason: string; setAt: string }[];
+  questions: Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience">[];
+  actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
+};
+
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0) || 0;
+
+const newestProgress = (j: Job) => [...(j.progress ?? [])].sort((a, b) => ms(b.at) - ms(a.at))[0];
+
+const boardJob = (j: Job): BoardJob => {
+  const p = newestProgress(j);
+  return {
+    id: j.id,
+    title: j.title,
+    state: j.state,
+    flags: activeFlags(j).map((f) => f.kind),
+    openQuestions: ownerQuestions(j).length,
+    lastActivity: j.last_activity_at ?? null,
+    lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
+  };
+};
+
+/** The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first. */
+export function buildBoard(jobs: Job[], lane: Lane): LaneBoard {
+  const inLane = jobs.filter((j) => j.lane === lane).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
+  return {
+    lane,
+    repos: projectRows(inLane, lane).map((r) => ({
+      repo: r.repo,
+      status: r.status,
+      openQuestions: r.openQuestions,
+      lastActivity: r.lastActivity,
+      jobs: inLane.filter((j) => j.repo === r.repo).map(boardJob),
+    })),
+  };
+}
+
+/** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */
+export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub(async (c) => buildBoard(await c.listJobs(), lane));
+
+export function jobView(j: Job): JobView {
+  const progress = [...(j.progress ?? [])].sort((a, b) => ms(b.at) - ms(a.at));
+  const last = progress.find((p) => p.step != null && p.of != null);
+  const open = !isClosed(j);
+  const questions = [...(j.questions ?? [])].sort((a, b) => Number(a.answer !== null) - Number(b.answer !== null));
+  return {
+    id: j.id,
+    lane: j.lane,
+    repo: j.repo,
+    title: j.title,
+    state: j.state,
+    prompt: j.prompt,
+    brief: j.brief ?? null,
+    note: j.decision_note ?? j.note ?? null,
+    prUrl: safeHref(prUrlOf(j)),
+    lastActivity: j.last_activity_at ?? null,
+    step: last ? { step: last.step!, of: last.of! } : null,
+    progress: progress.map((p) => ({
+      id: p.id, at: p.at, actor: p.actor, text: p.text, issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
+    })),
+    flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: f.reason, setAt: f.set_at })),
+    questions: questions.map((q) => ({
+      id: q.id, text: q.text, asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",
+    })),
+    actions: { submit: j.state === "draft", approve: j.state === "awaiting_approval", reject: j.state === "awaiting_approval", cancel: open },
+  };
+}

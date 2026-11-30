@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConsoleMessage } from "@ops-hub/client";
+import type { LaneBoard, JobView } from "@/lib/ops/work-mode-board";
+import type { ConsoleSnapshot } from "@/lib/ops/console";
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/ops/work-mode",
+  useRouter: () => nav,
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+import { ConsolePane } from "@/components/work-mode/console-pane";
+import { JobPane } from "@/components/work-mode/job-pane";
+import { NewJobForm } from "@/components/work-mode/new-job-form";
+import { WorkShell } from "@/components/work-mode/shell";
+
+const BOARD: LaneBoard = {
+  lane: "work",
+  repos: [
+    {
+      repo: "acme/api", status: "needs_you", openQuestions: 2, lastActivity: "2026-11-29T00:00:00Z",
+      jobs: [
+        { id: "j1", title: "Rate limits", state: "needs_answers", flags: ["question"], openQuestions: 2, lastActivity: null },
+        { id: "j2", title: "Login fix", state: "building", flags: [], openQuestions: 0, lastActivity: null },
+      ],
+    },
+    { repo: "acme/web", status: "running", openQuestions: 0, lastActivity: null, jobs: [{ id: "j3", title: "Dark mode", state: "building", flags: [], openQuestions: 0, lastActivity: null }] },
+  ],
+};
+const msg = (seq: number, over: Partial<ConsoleMessage>): ConsoleMessage => ({
+  seq, lane: "work", role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
+});
+const snapshot = (state: ConsoleSnapshot["console"]["state"], messages: ConsoleMessage[]): ConsoleSnapshot => ({
+  console: { lane: "work", state, session_id: "s", reset_at: null, status: state === "running" ? "Reading the board" : null, last_seq: messages.at(-1)?.seq ?? 0, pending: { owner: false, events: 0 }, turn: null },
+  messages,
+});
+const JOB: JobView = {
+  id: "j1", lane: "work", repo: "acme/api", title: "Rate limits", state: "needs_answers", prompt: "Add limits", brief: null, note: null,
+  prUrl: "https://github.com/acme/api/pull/3", lastActivity: null, step: { step: 2, of: 3 },
+  progress: [{ id: "p1", at: "2026-11-29T00:00:00Z", actor: "qualifier", text: "Asked the owner", issueUrl: null, prUrl: null, step: 2, of: 3 }],
+  flags: [{ kind: "question", reason: "Needs the owner", setAt: "2026-11-29T00:00:00Z" }],
+  questions: [{ id: "q1", text: "Per user or per IP?", asked_at: "2026-11-29T00:00:00Z", answer: null, answered_at: null, answered_by: null, audience: "owner" }],
+  actions: { submit: false, approve: false, reject: false, cancel: true },
+};
+
+type Call = { url: string; method: string; body: unknown };
+let calls: Call[] = [];
+let reply: (url: string, method: string) => unknown = () => ({});
+const w = window as unknown as Record<string, unknown>;
+
+beforeEach(() => {
+  calls = [];
+  reply = () => ({});
+  vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    calls.push({ url: String(u), method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const b = reply(String(u), method);
+    return new Response(JSON.stringify(b), { status: method === "POST" && String(u).endsWith("/messages") ? 201 : 200, headers: { "content-type": "application/json" } });
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  delete w.webkitSpeechRecognition;
+  document.cookie = "wm_lane=; path=/; max-age=0";
+});
+
+describe("shell and sidebar", () => {
+  it("AC-7.1 lists only the board's repos with state and open questions, and a repo expands to its jobs", () => {
+    render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
+    const side = screen.getAllByRole("navigation", { name: "Repos" })[0];
+    expect(within(side).getByRole("link", { name: /acme\/api/ }).getAttribute("href")).toBe("/ops/work-mode/repo/acme~api?lane=work");
+    expect(within(side).getByText("acme/web")).toBeTruthy();
+    expect(within(side).getByLabelText("2 open questions")).toBeTruthy();
+    expect(within(side).getByLabelText("Needs you")).toBeTruthy();
+    expect(within(side).queryByRole("link", { name: /Rate limits/ })).toBeNull();
+    const toggle = within(side).getByRole("button", { name: "Show jobs of acme/api" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(side).getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    expect(screen.getByText("main")).toBeTruthy();
+  });
+
+  it("AC-7.1 the words Personal · Work at the bottom switch the lane, the current one marked, and the lane is remembered", () => {
+    render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
+    const lanes = screen.getAllByRole("navigation", { name: "Lane" })[0];
+    const personal = within(lanes).getByRole("link", { name: "Personal" });
+    const work = within(lanes).getByRole("link", { name: "Work" });
+    expect(personal.getAttribute("href")).toBe("/ops/work-mode?lane=personal");
+    expect(work.getAttribute("aria-current")).toBe("page");
+    expect(personal.getAttribute("aria-current")).toBeNull();
+    expect(document.cookie).toContain("wm_lane=work");
+  });
+
+  it("AC-7.6 at phone width a menu button opens the sidebar as a drawer and closes it", () => {
+    render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open sidebar" }));
+    const drawer = screen.getByRole("dialog", { name: "Sidebar" });
+    expect(within(drawer).getByRole("navigation", { name: "Repos" })).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close sidebar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("console pane", () => {
+  const MESSAGES = [
+    msg(1, { role: "owner", body: { text: "what is stuck?" } }),
+    msg(2, { role: "event", kind: "event", body: { type: "question.asked", job_id: "j1", repo: "acme/api", title: "Rate limits", state: "needs_answers", text: "Per user?" } }),
+    msg(3, { kind: "tool", body: { name: "Bash", input: { command: "ops-hub jobs" }, result: "3 jobs" } }),
+    msg(4, { kind: "status", body: { text: "Checking the PR" } }),
+    msg(5, { body: { text: "Rate limits waits on you." } }),
+    msg(6, { role: "system", body: { text: "New conversation." } }),
+  ];
+
+  it("AC-7.2 shows owner, console, event, status and system messages distinctly, tool calls collapsed", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", MESSAGES)} />);
+    const log = screen.getByRole("log");
+    expect(within(log).getByText("what is stuck?").closest("[data-role]")!.getAttribute("data-role")).toBe("owner");
+    expect(within(log).getByText("Rate limits waits on you.").closest("[data-role]")!.getAttribute("data-role")).toBe("text");
+    expect(within(log).getByText(/Per user\?/).closest("[data-role]")!.getAttribute("data-role")).toBe("event");
+    expect(within(log).getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    expect(within(log).getByText("Checking the PR").closest("[data-role]")!.getAttribute("data-role")).toBe("status");
+    expect(within(log).getByText("New conversation.").closest("[data-role]")!.getAttribute("data-role")).toBe("system");
+    const tool = within(log).getByText("Bash").closest("details")!;
+    expect(tool.open).toBe(false);
+    expect(within(tool).getByText("3 jobs")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("AC-7.2 a running console shows the running indicator with its status line and Stop", async () => {
+    reply = (url) => (url.includes("/stop") ? { ...snapshot("stopping", []).console } : snapshot("running", []));
+    render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+    expect(screen.getByRole("status").textContent).toMatch(/Reading the board/);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/console/work/stop")).toBe(true));
+  });
+
+  it("AC-7.2 New conversation asks first, then resets the session", async () => {
+    reply = () => snapshot("idle", []).console;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(calls.filter((c) => c.url.endsWith("/reset"))).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/console/work/reset")).toBe(true));
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("AC-7.2 polls with ?after=<last seq> and appends new messages", async () => {
+    vi.useFakeTimers();
+    reply = () => snapshot("running", [msg(7, { body: { text: "fresh output" } })]);
+    render(<ConsolePane lane="work" initial={snapshot("running", MESSAGES)} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(calls.some((c) => c.method === "GET" && c.url === "/api/ops/console/work?after=6")).toBe(true);
+    expect(screen.getByText("fresh output")).toBeTruthy();
+  });
+
+  it("AC-7.3 Enter sends the composer text to the lane's console and clears it", async () => {
+    reply = (_url, method) => (method === "POST" ? msg(7, { role: "owner", body: { text: "status?" } }) : snapshot("queued", []));
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    const box = screen.getByRole("textbox", { name: "Message to the work console" });
+    fireEvent.change(box, { target: { value: "status?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")).toEqual({ url: "/api/ops/console/work/messages", method: "POST", body: { text: "status?" } }));
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
+    expect(screen.getByRole("log").textContent).toContain("status?");
+  });
+
+  it("AC-7.3 Shift+Enter keeps typing, and a draft pre-fills the composer", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} draft="About job j1 (acme/api): " />);
+    const box = screen.getByRole("textbox", { name: "Message to the work console" }) as HTMLTextAreaElement;
+    expect(box.value).toBe("About job j1 (acme/api): ");
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+});
+
+describe("job pane", () => {
+  it("AC-7.4 shows state, progress, flags and open questions, and an answer posts to the question", async () => {
+    reply = () => JOB;
+    render(<JobPane initial={JOB} />);
+    expect(screen.getByText("needs answers")).toBeTruthy();
+    expect(screen.getByText("Asked the owner")).toBeTruthy();
+    expect(screen.getByText(/Needs the owner/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /pull\/3|PR/ }).getAttribute("href")).toBe("https://github.com/acme/api/pull/3");
+    const answer = screen.getByRole("textbox", { name: "Answer: Per user or per IP?" });
+    fireEvent.change(answer, { target: { value: "Per user" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")).toEqual({ url: "/api/ops/questions/q1/answer", method: "POST", body: { answer: "Per user" } }));
+  });
+
+  it("AC-7.4 shows only the actions the state allows, and Ask the console links with the job reference", () => {
+    const { unmount } = render(<JobPane initial={JOB} />);
+    expect(screen.getByRole("button", { name: "Cancel job" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Submit to Qualifier" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Ask the console about this" }).getAttribute("href")).toBe("/ops/work-mode?lane=work&about=j1");
+    unmount();
+    render(<JobPane initial={{ ...JOB, state: "awaiting_approval", actions: { submit: false, approve: true, reject: true, cancel: true } }} />);
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+  });
+
+  it("AC-7.4 approve and cancel call their routes", async () => {
+    reply = () => JOB;
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<JobPane initial={{ ...JOB, state: "awaiting_approval", actions: { submit: false, approve: true, reject: true, cancel: true } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/jobs/j1/approve")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel job" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/console/jobs/j1/cancel")).toBe(true));
+  });
+});
+
+describe("dictation in Work Mode", () => {
+  class Rec {
+    start() {}
+    stop() {}
+  }
+
+  it("AC-7.5 no mic button without Web Speech", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    render(<JobPane initial={JOB} />);
+    render(<NewJobForm lane="work" repos={["acme/api"]} />);
+    expect(screen.queryAllByRole("button", { name: /dictat/i })).toHaveLength(0);
+  });
+
+  it("AC-7.5 with Web Speech every text input has a mic button", () => {
+    w.webkitSpeechRecognition = Rec;
+    const a = render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    expect(within(a.container).getAllByRole("button", { name: /dictat/i })).toHaveLength(1);
+    const b = render(<JobPane initial={{ ...JOB, state: "awaiting_approval", actions: { submit: false, approve: true, reject: true, cancel: true } }} />);
+    // the answer box and the decision note
+    expect(within(b.container).getAllByRole("button", { name: /dictat/i })).toHaveLength(2);
+    const c = render(<NewJobForm lane="work" repos={["acme/api"]} />);
+    // title and description
+    expect(within(c.container).getAllByRole("button", { name: /dictat/i })).toHaveLength(2);
+  });
+
+  it("AC-7.5 the new job form creates a draft in the lane", async () => {
+    reply = () => ({ id: "job-9" });
+    render(<NewJobForm lane="personal" repos={["me/dots"]} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Repo" }), { target: { value: "me/dots" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Tidy" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "Clean zshrc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    await waitFor(() => expect(calls[0]).toMatchObject({ url: "/api/ops/coding", method: "POST", body: { lane: "personal", repo: "me/dots", title: "Tidy", description: "Clean zshrc" } }));
+    expect((calls[0].body as { idempotency_key: string }).idempotency_key).toBeTruthy();
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/job/job-9"));
+  });
+});

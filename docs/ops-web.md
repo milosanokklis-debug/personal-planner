@@ -47,10 +47,10 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.6.0 (contract v3, with the v3.12 device commands) is vendored as `vendor/ops-hub-client-0.6.0.tgz`.
-The release is on a private repo, so CI and the Docker build cannot download it. 0.6.0 was packed from the ops-hub
-branch (`cd packages/client && npm pack`) before its release; replace it with the release asset once
-`client-v0.6.0` is cut. To update it:
+`@ops-hub/client` 0.8.0 (contract v3, with the v3.16 lane console) is vendored as `vendor/ops-hub-client-0.8.0.tgz`.
+The release is on a private repo, so CI and the Docker build cannot download it. 0.8.0 has no release yet; it was
+packed from ops-hub main (`cd packages/client && npm pack`), as 0.6.0 was. Replace it with the release asset once
+`client-v0.8.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -85,6 +85,49 @@ When the hub is down, the hub pages say "Hub unavailable". The ops API routes an
 409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for
 another origin. It shows as "Hub refused the planner".
 
+## Work Mode: the lane console (hub contract v3.16)
+
+`/ops/work-mode` looks like Claude Code: dark, dense, monospace accents, on the `wm-*` tokens. It is one console per
+lane, with no session list and no device picker. The old dashboards (overview, personal tasks, charts) and the
+concierge-backed thread are gone from Work Mode. `/ops/tasks`, `/ops/jobs` and the concierge chat are unchanged.
+
+- **Sidebar.** It lists the active lane's repos, built from that lane's jobs only. A repo in both lanes shows only
+  that lane's jobs and questions. Each repo has a state dot (amber needs you, green running, blue review, grey idle) and
+  its open owner-question count, and expands to its jobs. Console and New job sit at the top. The words
+  **Personal · Work** at the bottom switch the lane: `?lane=`, remembered in the `wm_lane` cookie (query, then cookie,
+  then work). The sidebar refreshes every 15 s. On phone width it is a drawer behind the menu button.
+- **Console** (`/ops/work-mode?lane=`): the transcript of owner prompts, console output, collapsed tool calls, status
+  lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
+  with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
+  `?after=<seq>` every 2 s while a turn is queued, running or stopping, and every 10 s otherwise. Enter sends,
+  Shift+Enter adds a line. `?about=<job id>` pre-fills the composer with the job reference.
+- **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
+- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
+  description and brief. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
+  closed), and **Ask the console about this**. It refreshes every 10 s.
+- **New job** (`/ops/work-mode/new?lane=`): a v3 draft through `POST /api/ops/coding`.
+- **Dictation.** One hook, `src/components/work-mode/use-dictation.ts` (Web Speech, no dependency). The concierge
+  chat panel uses it too. Every Work Mode text input has a mic button, hidden where the browser has no Web Speech.
+  Esc stops it.
+
+| Route | Hub call |
+|---|---|
+| `GET /api/ops/console/:lane?after=<seq>` | `GET /v1/consoles/:lane` and `GET /v1/consoles/:lane/messages` (`after`, else the latest) |
+| `POST /api/ops/console/:lane/messages` `{text}` (1 to 20,000 chars) | `POST /v1/consoles/:lane/messages` |
+| `POST /api/ops/console/:lane/stop`, `/reset` | `POST /v1/consoles/:lane/stop`, `/reset` |
+| `GET /api/ops/console/:lane/board` | `GET /v1/jobs`, grouped for the lane |
+| `GET /api/ops/console/jobs/:id` | `GET /v1/jobs/:id` |
+| `POST /api/ops/console/jobs/:id/cancel` `{note?}` | `POST /v1/jobs/:id/cancel` |
+
+Answers, submit, approve and reject use the existing routes above. Each route checks the session, every POST checks
+the Origin, and the hub's error detail stays in the server log.
+
+**End-to-end tests.** `npm run e2e` runs Playwright against `tests/e2e/mock-hub.mjs`. It covers switching the lane,
+opening a job, answering a question, sending a console message, Ask the console and the phone drawer. It starts
+`next dev` on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
+user. CI does not run it (no browsers there); run it locally after `npx playwright install chromium`.
+`SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.
+
 ## Update all devices (hub contract v3.12)
 
 The `/settings` page has a Devices card with **Update all devices**: `POST /api/ops/commands` asks the hub
@@ -96,7 +139,7 @@ button is disabled with a notice. Each device's opsctl listener claims its comma
 
 ## Coding jobs (web-jobs, hub contract v3)
 
-Built on `@ops-hub/client` 0.6.0. The site uses no model; the browser never calls the hub.
+Built on `@ops-hub/client` (now 0.8.0). The site uses no model; the browser never calls the hub.
 
 | Page | What it does |
 |---|---|
