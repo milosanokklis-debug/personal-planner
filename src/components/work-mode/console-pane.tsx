@@ -7,7 +7,7 @@ import type { Console, ConsoleMessage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { displayOf, mergeMessages, pollDelay, type Display } from "@/lib/ops/console-view";
-import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, postJson, shortTime } from "./bits";
+import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, postJson, shortTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
 
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
@@ -24,11 +24,14 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState<"stop" | "reset" | null>(null);
-  const lastSeq = React.useRef(0);
+  // The poll cursor moves only with what a poll returned: an owner message just posted can have a higher seq than an
+  // event the hub logged before it, which the next poll must still fetch.
+  const polledSeq = React.useRef(initial?.messages.at(-1)?.seq ?? 0);
   const stateRef = React.useRef<Console["state"]>(initial?.console.state ?? "idle");
+  // Bumped by each send, stop or reset: a poll started before it must not overwrite the newer state.
+  const actionGen = React.useRef(0);
   const wake = React.useRef<() => void>(() => {});
   React.useEffect(() => {
-    lastSeq.current = messages.at(-1)?.seq ?? 0;
     stateRef.current = con?.state ?? "idle";
   });
 
@@ -42,13 +45,17 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
     const tick = async () => {
       if (!document.hidden) {
         try {
-          const q = lastSeq.current ? `?after=${lastSeq.current}` : "";
+          const gen = actionGen.current;
+          const q = polledSeq.current ? `?after=${polledSeq.current}` : "";
           const res = await fetch(`/api/ops/console/${lane}${q}`);
           if (res.ok && alive) {
             const s = (await res.json()) as ConsoleSnapshot;
-            stateRef.current = s.console.state;
-            setCon(s.console);
+            polledSeq.current = Math.max(polledSeq.current, s.messages.at(-1)?.seq ?? 0);
             setMessages((m) => mergeMessages(m, s.messages));
+            if (gen === actionGen.current) {
+              stateRef.current = s.console.state;
+              setCon(s.console);
+            }
           }
         } catch {
           // the next poll tries again
@@ -72,6 +79,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
     const r = await postJson<ConsoleMessage>(`/api/ops/console/${lane}/messages`, { text: t });
     setSending(false);
     if (!r.ok) return setError(`${r.error} Your text is still in the box.`);
+    actionGen.current++;
     setText("");
     setMessages((m) => mergeMessages(m, [r.value]));
     setCon((c) => (c && c.state === "idle" ? { ...c, state: "queued" } : c));
@@ -86,6 +94,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
     const r = await postJson<Console>(`/api/ops/console/${lane}/${path}`);
     setPending(null);
     if (!r.ok) return setError(r.error);
+    actionGen.current++;
     setCon(r.value);
     stateRef.current = r.value.state;
     wake.current();
@@ -250,7 +259,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
               {[d.repo, d.title].filter(Boolean).join(" · ") || d.jobId}
             </Link>
           ) : null}
-          {d.state ? <span className="text-wm-subtle">{d.state.replaceAll("_", " ")}</span> : null}
+          {d.state ? <span className="text-wm-subtle">{stateLabel(d.state)}</span> : null}
           {d.text ? <span className="basis-full whitespace-pre-wrap text-wm-muted">{d.text}</span> : null}
           <time dateTime={at} className="ml-auto text-[11px] text-wm-subtle">{shortTime(at)}</time>
         </div>

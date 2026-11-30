@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth/session";
 import { ConsolePane } from "@/components/work-mode/console-pane";
 import { WorkShell } from "@/components/work-mode/shell";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 /** The lane console. ?about=<job id> pre-fills the composer with that job's reference. */
 export default async function WorkModeConsole({ searchParams }: { searchParams: SearchParams }) {
+  // Each page checks the session itself: a layout does not re-run on client navigation.
+  await requireUser();
   const lane = await pageLane(searchParams);
   const about = (await searchParams).about;
   const aboutId = typeof about === "string" && about ? about : null;

@@ -11,8 +11,8 @@ export function mergeMessages(have: ConsoleMessage[], incoming: ConsoleMessage[]
   return [...by.values()].sort((a, b) => a.seq - b.seq);
 }
 
-export const FAST_POLL_MS = 2_000;
-export const IDLE_POLL_MS = 10_000;
+const FAST_POLL_MS = 2_000;
+const IDLE_POLL_MS = 10_000;
 /** About every 2 s while a turn runs, is due or is stopping; slower when idle. */
 export const pollDelay = (state: ConsoleState) => (state === "running" || state === "queued" || state === "stopping" ? FAST_POLL_MS : IDLE_POLL_MS);
 

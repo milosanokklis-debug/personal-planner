@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth/session";
 import { notFound } from "next/navigation";
 import { JobPane } from "@/components/work-mode/job-pane";
 import { WorkShell } from "@/components/work-mode/shell";
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 /** One job; the lane is the job's own. */
 export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
+  // Each page checks the session itself: a layout does not re-run on client navigation.
+  await requireUser();
   const { id } = await params;
   const r = await withHub((c) => c.getJob(id));
   if (!r.ok && r.reason === "hub_error" && r.status === 404) notFound();

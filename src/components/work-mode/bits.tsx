@@ -22,7 +22,7 @@ const STATE_STATUS: Record<JobState, ProjectStatus> = {
   questions: "needs_you", needs_answers: "needs_you", awaiting_approval: "needs_you", review: "review", done: "done", failed: "done", dead: "done",
 };
 
-export const stateLabel = (s: JobState) => s.replaceAll("_", " ");
+export const stateLabel = (s: string) => s.replaceAll("_", " ");
 
 /** A status glyph with its meaning as the accessible name; `decorative` when the state is also written next to it. */
 export function StatusDot({ status, state, decorative }: { status?: ProjectStatus; state?: JobState; decorative?: boolean }) {
@@ -72,7 +72,6 @@ type FieldProps = {
   maxLength?: number;
   required?: boolean;
   name?: string;
-  onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
 };
 
 /** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); #62626c is Work Mode only. */
@@ -81,14 +80,14 @@ export const FIELD_BORDER = "border-[#62626c] hover:border-wm-muted";
 export const INPUT = `w-full rounded border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue md:text-[13px]`;
 
 /** A labelled text input or textarea with its mic button. */
-export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, onKeyDown }: FieldProps) {
+export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name }: FieldProps) {
   const id = React.useId();
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={hideLabel ? "sr-only" : "font-mono text-[11px] tracking-wide text-wm-muted uppercase"}>{label}</label>
       <div className="flex items-start gap-2">
         {multiline ? (
-          <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}
+          <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder} maxLength={maxLength} required={required} className={`${INPUT} resize-y`} />
         ) : (
           <input id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}

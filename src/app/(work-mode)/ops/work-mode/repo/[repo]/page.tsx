@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth/session";
 import { RepoPane } from "@/components/work-mode/repo-pane";
 import { WorkShell } from "@/components/work-mode/shell";
 import { pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
@@ -7,6 +8,8 @@ export const dynamic = "force-dynamic";
 
 /** One repo of the lane (segment owner~name). */
 export default async function RepoPage({ params, searchParams }: { params: Promise<{ repo: string }>; searchParams: SearchParams }) {
+  // Each page checks the session itself: a layout does not re-run on client navigation.
+  await requireUser();
   const lane = await pageLane(searchParams);
   const repo = slugToRepo((await params).repo);
   const side = await sidebarBoard(lane);

@@ -50,7 +50,7 @@ export function JobPane({ initial }: { initial: JobView }) {
       setError(r.error);
       return false;
     }
-    await reload();
+    // The server render brings the new job and sidebar; JobPane takes the new `initial`.
     router.refresh();
     return true;
   }
