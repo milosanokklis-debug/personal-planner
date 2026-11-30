@@ -11,7 +11,7 @@ export default async function NewJobPage({ searchParams }: { searchParams: Searc
   const lane = await pageLane(searchParams);
   const side = await sidebarBoard(lane);
   return (
-    <WorkShell lane={lane} {...side}>
+    <WorkShell lane={lane} {...side} activeView="new">
       <div className="h-full overflow-y-auto">
         <NewJobForm lane={lane} repos={side.board?.repos.map((r) => r.repo) ?? []} />
       </div>

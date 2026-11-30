@@ -98,6 +98,14 @@ describe("shell and sidebar", () => {
     expect(within(lanes).getAllByRole("link").filter((l) => l.getAttribute("aria-current"))).toHaveLength(1);
   });
 
+  it("the sidebar has Dashboard and Console items: Console opens the full console route", () => {
+    render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
+    const aside = screen.getAllByRole("navigation", { name: "Lane" })[0].closest("aside")!;
+    expect(within(aside).getByRole("link", { name: "Console" }).getAttribute("href")).toBe("/ops/work-mode/console?lane=work");
+    expect(within(aside).getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/ops/work-mode?lane=work");
+    expect(within(aside).getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/ops/work-mode?lane=work");
+  });
+
   it("AC-7.6 at phone width a menu button opens the sidebar as a drawer and closes it", () => {
     render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -281,7 +289,7 @@ describe("job pane", () => {
     expect(screen.getByRole("button", { name: "Cancel job" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Submit to Qualifier" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Ask the console about this" }).getAttribute("href")).toBe("/ops/work-mode?lane=work&about=j1");
+    expect(screen.getByRole("link", { name: "Ask the console about this" }).getAttribute("href")).toBe("/ops/work-mode/console?lane=work&about=j1");
     unmount();
     render(<JobPane initial={{ ...JOB, state: "awaiting_approval", actions: { submit: false, approve: true, reject: true, cancel: true } }} />);
     expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();

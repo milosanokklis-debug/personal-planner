@@ -40,7 +40,7 @@ test("open a job from the sidebar and answer its question", async ({ page }) => 
 });
 
 test("send a console message and watch the turn run", async ({ page }) => {
-  await page.goto("/ops/work-mode?lane=work");
+  await page.goto("/ops/work-mode/console?lane=work");
   await expect(page.getByRole("log").getByText(/per user or per IP/)).toBeVisible();
   const box = page.getByRole("textbox", { name: "Message to the work console" });
   await box.fill("What needs me?");
@@ -56,7 +56,14 @@ test("send a console message and watch the turn run", async ({ page }) => {
 test("Ask the console about a job pre-fills the composer", async ({ page }) => {
   await page.goto("/ops/work-mode/job/job-w2");
   await page.getByRole("link", { name: "Ask the console about this" }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/console\?lane=work&about=job-w2/);
   await expect(page.getByRole("textbox", { name: "Message to the work console" })).toHaveValue(/job-w2.*acme\/api.*Fix login redirect/);
+});
+
+test("an old /ops/work-mode?about= link redirects to the full console", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work&about=job-w2");
+  await expect(page).toHaveURL(/\/ops\/work-mode\/console\?lane=work&about=job-w2/);
+  await expect(page.getByRole("textbox", { name: "Message to the work console" })).toHaveValue(/job-w2/);
 });
 
 test("phone width: the sidebar is a drawer", async ({ page }) => {
@@ -70,7 +77,7 @@ test("phone width: the sidebar is a drawer", async ({ page }) => {
 });
 
 for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
+  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
     test(`no horizontal overflow: ${path} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto(path);
