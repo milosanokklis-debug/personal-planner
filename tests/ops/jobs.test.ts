@@ -37,7 +37,6 @@ const req = (method: string, path: string, body?: unknown, origin: string | null
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
-const good = { lane: "work", repo: "milosanokklis-debug/personal-planner", path: "src/lib", title: "Fix it", prompt: "Fix the bug", idempotency_key: "job-form-1" };
 
 beforeEach(() => {
   h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
@@ -48,38 +47,17 @@ afterEach(() => {
   for (const k of Object.keys(ENV)) delete process.env[k];
 });
 
-describe("POST /api/ops/jobs", () => {
-  it("AC-4.1 sends lane, repo, path, title, prompt and idempotency_key to the hub", async () => {
-    stubHub((c) => Response.json(job({ id: "j1", ...(c.body as object) }), { status: 201 }));
-    const { POST } = await import("@/app/api/ops/jobs/route");
-    const res = await POST(req("POST", "/api/ops/jobs", good));
-    expect(res.status).toBe(201);
-    expect(calls).toEqual([{ method: "POST", url: "https://hub.test/v1/jobs", body: good }]);
-    expect((await res.json()).id).toBe("j1");
-  });
-
-  it.each([
-    { ...good, lane: "home" },
-    { ...good, repo: "" },
-    { ...good, path: undefined },
-    { ...good, title: "  " },
-    { ...good, prompt: undefined },
-    { ...good, idempotency_key: "" },
-  ])("AC-4.1 bad body %j gets 400 and no hub call", async (b) => {
+describe("POST /api/ops/jobs (v1 path removed)", () => {
+  it("the route exports no POST, so Next answers 405 and no job is created that nothing claims", async () => {
     stubHub(() => Response.json({}));
-    const { POST } = await import("@/app/api/ops/jobs/route");
-    const res = await POST(req("POST", "/api/ops/jobs", b));
-    expect(res.status).toBe(400);
+    const mod = await import("@/app/api/ops/jobs/route");
+    expect("POST" in mod).toBe(false);
+    expect(typeof mod.GET).toBe("function");
     expect(calls).toHaveLength(0);
   });
 
-  it("AC-4.1 a foreign Origin gets 403; no session gets 401; neither calls the hub", async () => {
-    stubHub(() => Response.json({}));
-    const { POST } = await import("@/app/api/ops/jobs/route");
-    expect((await POST(req("POST", "/api/ops/jobs", good, "https://evil.test"))).status).toBe(403);
-    h.user = null;
-    expect((await POST(req("POST", "/api/ops/jobs", good))).status).toBe(401);
-    expect(calls).toHaveLength(0);
+  it("validateJob is gone from the jobs lib (v3 drafts go through /api/ops/coding)", async () => {
+    expect("validateJob" in (await import("@/lib/ops/jobs"))).toBe(false);
   });
 });
 

@@ -7,13 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { DeviceView } from "@/lib/ops/devices";
 import { LANES, formatDue } from "@/lib/ops/labels";
+import { filterByLane } from "@/lib/ops/lane";
 import { usePoll } from "./use-poll";
 
 const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
-function Register({ onDone }: { onDone: () => void }) {
+function Register({ lane: initialLane, onDone }: { lane: Lane; onDone: () => void }) {
   const [name, setName] = React.useState("");
-  const [lane, setLane] = React.useState<Lane>("personal");
+  const [lane, setLane] = React.useState<Lane>(initialLane);
   const [key, setKey] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
@@ -64,12 +65,14 @@ function Register({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function DevicesPanel({ initial }: { initial: DeviceView[] }) {
-  const { data: devices, down, reload } = usePoll<DeviceView[]>("/api/ops/devices", "devices", initial);
+/** `lane` keeps only that lane's devices, applied to the polled list too. */
+export function DevicesPanel({ initial, lane = null }: { initial: DeviceView[]; lane?: Lane | null }) {
+  const { data, down, reload } = usePoll<DeviceView[]>("/api/ops/devices", "devices", initial);
+  const devices = filterByLane(data, lane);
   return (
     <section aria-labelledby="devices-heading" className="flex flex-col gap-3">
       <h2 id="devices-heading" className="text-lg font-semibold">Devices</h2>
-      <Register onDone={() => void reload()} />
+      <Register key={lane ?? "none"} lane={lane ?? "personal"} onDone={() => void reload()} />
       {down ? <p role="status" className="text-sm text-danger">Hub unavailable: showing the last list.</p> : null}
       {devices.length === 0 ? <p className="text-muted">No devices registered.</p> : (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">

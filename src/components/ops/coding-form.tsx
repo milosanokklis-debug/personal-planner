@@ -11,10 +11,10 @@ import { useOpsCall } from "./use-ops-call";
 
 const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
-/** A coding task: becomes a draft job in the chosen lane. The key is made once per filled-in form, so a retry returns the same job. */
-export function CodingForm() {
+/** A coding task: becomes a draft job in the chosen lane (starts on `lane`; give it key={lane} so a tab switch re-seeds it). The key is made once per filled-in form, so a retry returns the same job. */
+export function CodingForm({ lane: initialLane = "personal" }: { lane?: Lane }) {
   const { call, busy, error } = useOpsCall();
-  const [lane, setLane] = React.useState<Lane>("personal");
+  const [lane, setLane] = React.useState<Lane>(initialLane);
   const [repo, setRepo] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");

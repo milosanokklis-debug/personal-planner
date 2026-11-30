@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { validateAttachmentIds } from "@/lib/attachments/shared";
 import { attachmentNote, threadWhere, withNote } from "@/lib/attachments/store";
-import { sendToConcierge } from "./concierge";
+import { conciergeConversationId, sendToConcierge } from "./concierge";
 import { engineFor } from "./engine";
 import type { Lane } from "./lane";
 import { opsOwnerId } from "./owner";
@@ -13,7 +13,7 @@ import { REPO_RE } from "./work-mode-stats";
 /**
  * Work mode threads: the same outbox as the concierge chat (src/lib/ops/chat.ts), over its own table, with one
  * conversation per project ("work:<owner>/<repo>") or the personal lane ("personal"). A message is stored first, then
- * delivered; while the concierge is unreachable it stays queued and goes later, oldest first. The conversation id is
+ * delivered; while the concierge is unreachable it stays queued and goes later, oldest first within its lane. The conversation id is
  * always derived here from the validated lane and project, never taken from the browser.
  */
 export const MAX_TEXT = 4000;
@@ -71,9 +71,12 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
   const speechEngine = speechEngineOf(db, userId);
   const queued = db.prepare("SELECT id, lane, project, conversation_id, text, attempts FROM ops_thread_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
     .all(userId) as { id: string; lane: Lane; project: string | null; conversation_id: string; text: string; attempts: number }[];
+  // Each lane can have its own concierge: one that is down holds back only its own lane's messages.
+  const blocked = new Set<Lane>();
   for (const q of queued) {
+    if (blocked.has(q.lane)) continue;
     const text = `${engineFor(q.lane).tag(q.project)}\n${withNote(q.text, attachmentNote(db, userId, q.id, threadWhere(q)))}`;
-    const r = await sendToConcierge({ conversation_id: q.conversation_id, message_id: q.id, text, ...(speechEngine ? { speech_engine: speechEngine } : {}) });
+    const r = await sendToConcierge({ conversation_id: conciergeConversationId(q.conversation_id), message_id: q.id, text, ...(speechEngine ? { speech_engine: speechEngine } : {}) }, q.lane);
     const now = new Date().toISOString();
     if (r.ok) {
       db.prepare("UPDATE ops_thread_messages SET state='sent', reply=?, sent_at=?, attempts=attempts+1, last_error=NULL WHERE id=? AND user_id=?").run(r.reply, now, q.id, userId);
@@ -84,7 +87,7 @@ async function deliverQueued(db: Db, userId: string): Promise<void> {
       continue;
     }
     db.prepare("UPDATE ops_thread_messages SET attempts=attempts+1, last_error=? WHERE id=? AND user_id=?").run(r.reason, q.id, userId);
-    return; // still unreachable or refused: keep this and everything after it queued, in order
+    blocked.add(q.lane); // still unreachable or refused: keep this and the rest of its lane queued, in order
   }
 }
 

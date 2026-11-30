@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const scope = validateScope(p.get("lane"), p.get("project"));
   if (!scope.ok) return json({ error: scope.error }, 400);
   const db = getDb();
-  return json({ configured: conciergeConfigured(), messages: withAttachments(db, user.id, listThread(db, user.id, conversationOf(scope.value)), threadWhere(scope.value)) });
+  return json({ configured: conciergeConfigured(scope.value.lane), messages: withAttachments(db, user.id, listThread(db, user.id, conversationOf(scope.value)), threadWhere(scope.value)) });
 }
 
 /** Body {text, id?, lane, project?}: stored first, then sent. 200 when the concierge answered, 202 when queued. */

@@ -72,3 +72,22 @@ describe("work lane", () => {
     expect(calHref("day", "2026-11-24", "all")).toBe("/calendar?view=day&date=2026-11-24&layer=all");
   });
 });
+
+describe("jobs page lane tabs", () => {
+  it("a missing, 'all' or junk ?lane is personal; 'work' is work", async () => {
+    const { jobsTabLane } = await import("@/lib/ops/lane");
+    expect(jobsTabLane(undefined)).toBe("personal");
+    expect(jobsTabLane("all")).toBe("personal");
+    expect(jobsTabLane("bogus")).toBe("personal");
+    expect(jobsTabLane(["work"])).toBe("personal");
+    expect(jobsTabLane("personal")).toBe("personal");
+    expect(jobsTabLane("work")).toBe("work");
+  });
+
+  it("devices filter by lane like jobs", async () => {
+    const { filterByLane } = await import("@/lib/ops/lane");
+    const devices = [{ id: "d1", lane: "work" as const }, { id: "d2", lane: "personal" as const }];
+    expect(filterByLane(devices, "work").map((d) => d.id)).toEqual(["d1"]);
+    expect(filterByLane(devices, "personal").map((d) => d.id)).toEqual(["d2"]);
+  });
+});
