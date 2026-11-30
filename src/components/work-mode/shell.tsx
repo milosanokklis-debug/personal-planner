@@ -35,6 +35,11 @@ type Props = {
 export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, children }: Props) {
   const [board, setBoard] = React.useState(initial);
   const [drawer, setDrawer] = React.useState(false);
+  const openButton = React.useRef<HTMLButtonElement>(null);
+  const closeDrawer = React.useCallback(() => {
+    setDrawer(false);
+    openButton.current?.focus();
+  }, []);
   // A new server render (navigation, router.refresh) brings a fresher board.
   const [prev, setPrev] = React.useState(initial);
   if (initial !== prev) {
@@ -67,10 +72,11 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-wm-card focus:px-3 focus:py-1.5">
         Skip to content
       </a>
-      <aside className="hidden w-72 shrink-0 border-r border-wm-border bg-wm-frame md:flex md:flex-col">{sidebar}</aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <aside inert={drawer} className="hidden w-72 shrink-0 border-r border-wm-border bg-wm-frame md:flex md:flex-col">{sidebar}</aside>
+      {/* While the drawer is open the page behind it is inert: Tab stays in the drawer. */}
+      <div className="flex min-w-0 flex-1 flex-col" inert={drawer}>
         <header className="flex h-11 shrink-0 items-center gap-2 border-b border-wm-border bg-wm-frame px-3 md:hidden">
-          <button type="button" aria-label="Open sidebar" onClick={() => setDrawer(true)}
+          <button ref={openButton} type="button" aria-label="Open sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}
             className="grid size-8 place-items-center rounded text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
             <Menu aria-hidden className="size-4" />
           </button>
@@ -78,15 +84,16 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
         </header>
         <main id="wm-main" className="min-h-0 flex-1">{children}</main>
       </div>
-      {drawer ? <Drawer onClose={() => setDrawer(false)}>{sidebar}</Drawer> : null}
+      {drawer ? <Drawer onClose={closeDrawer}>{sidebar}</Drawer> : null}
     </div>
   );
 }
 
 function Drawer({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   const close = React.useRef<HTMLButtonElement>(null);
+  // Focus moves in once, on open; the board poll re-rendering the drawer must not move it again.
+  React.useEffect(() => close.current?.focus(), []);
   React.useEffect(() => {
-    close.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -118,15 +125,15 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob }: Omit<Props,
         <span className="font-mono text-xs text-wm-subtle">/ work-mode</span>
       </div>
       <div className="grid gap-0.5 p-2">
-        <Link href={`/ops/work-mode?lane=${lane}`} className={ITEM}>
+        <Link href={`/ops/work-mode?lane=${lane}`} className={`${ITEM} min-h-8`}>
           <SquareTerminal aria-hidden className="size-3.5" /> Console
         </Link>
-        <Link href={`/ops/work-mode/new?lane=${lane}`} className={ITEM}>
+        <Link href={`/ops/work-mode/new?lane=${lane}`} className={`${ITEM} min-h-8`}>
           <Plus aria-hidden className="size-3.5" /> New job
         </Link>
       </div>
       <nav aria-label="Repos" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <h2 className="px-2 pt-2 pb-1 font-mono text-[11px] tracking-widest text-wm-subtle uppercase">Repos</h2>
+        <p aria-hidden className="px-2 pt-2 pb-1 font-mono text-[11px] tracking-widest text-wm-subtle uppercase">Repos</p>
         {board === null ? (
           <p className="px-2 py-1 text-xs text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
         ) : board.repos.length === 0 ? (
@@ -139,12 +146,12 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob }: Omit<Props,
           </ul>
         )}
       </nav>
-      <nav aria-label="Lane" className="flex shrink-0 items-center justify-center gap-2 border-t border-wm-border py-3 font-mono text-xs">
+      <nav aria-label="Lane" className="flex shrink-0 items-center justify-center gap-1 border-t border-wm-border py-2 font-mono text-xs">
         {LANES.map((l, i) => (
           <React.Fragment key={l.lane}>
             {i > 0 ? <span aria-hidden className="text-wm-subtle">·</span> : null}
             <Link href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined}
-              className={`rounded px-1.5 py-0.5 focus-visible:outline-2 focus-visible:outline-wm-blue ${
+              className={`inline-flex min-h-8 items-center rounded px-2 focus-visible:outline-2 focus-visible:outline-wm-blue ${
                 l.lane === lane ? "font-semibold text-wm-text underline decoration-wm-blue decoration-2 underline-offset-4" : "text-wm-subtle hover:text-wm-text"}`}>
               {l.label}
             </Link>
@@ -161,13 +168,13 @@ function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoa
   return (
     <li>
       <div className={`flex items-center rounded ${active ? "bg-wm-card" : ""}`}>
-        <button type="button" aria-expanded={open} aria-controls={listId} aria-label={`${open ? "Hide" : "Show"} jobs of ${repo.repo}`}
+        <button type="button" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`${open ? "Hide" : "Show"} jobs of ${repo.repo}`}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-6 shrink-0 place-items-center rounded text-wm-subtle hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+          className="grid size-7 shrink-0 place-items-center rounded text-wm-subtle hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
           <ChevronRight aria-hidden className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         </button>
         <Link href={repoHref(repo.repo, lane)} aria-current={active && !activeJob ? "page" : undefined}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 pr-1 text-wm-text hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+          className="flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded py-1 pr-1 text-wm-text hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
           <StatusDot status={repo.status} />
           <span translate="no" className="truncate font-mono text-xs">{repo.repo}</span>
         </Link>
@@ -183,11 +190,17 @@ function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoa
           {repo.jobs.map((j) => (
             <li key={j.id}>
               <Link href={jobHref(j.id)} aria-current={j.id === activeJob ? "page" : undefined}
-                className={`flex items-center gap-2 rounded px-2 py-0.5 text-xs hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${
+                className={`flex min-h-7 items-center gap-2 rounded px-2 py-1 text-xs hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${
                   j.id === activeJob ? "bg-wm-card text-wm-text" : "text-wm-muted"}`}>
                 <StatusDot state={j.state} />
                 <span className="truncate">{j.title}</span>
-                {j.openQuestions > 0 ? <span className="ml-auto font-mono text-[11px] text-wm-amber">?{j.openQuestions}</span> : null}
+                {j.openQuestions > 0 ? (
+                  <span className="ml-auto font-mono text-[11px] text-wm-amber tabular-nums">
+                    <span aria-hidden>?</span>
+                    {j.openQuestions}
+                    <span className="sr-only"> open question{j.openQuestions === 1 ? "" : "s"}</span>
+                  </span>
+                ) : null}
               </Link>
             </li>
           ))}

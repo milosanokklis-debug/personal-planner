@@ -7,7 +7,7 @@ import type { Console, ConsoleMessage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { displayOf, mergeMessages, pollDelay, type Display } from "@/lib/ops/console-view";
-import { BUTTON, MicButton, appendPhrase, postJson, shortTime } from "./bits";
+import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, postJson, shortTime } from "./bits";
 import { jobHref } from "./shell";
 
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
@@ -23,6 +23,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
   const [text, setText] = React.useState(draft ?? "");
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<"stop" | "reset" | null>(null);
   const lastSeq = React.useRef(0);
   const stateRef = React.useRef<Console["state"]>(initial?.console.state ?? "idle");
   const wake = React.useRef<() => void>(() => {});
@@ -81,7 +82,9 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
   async function act(path: "stop" | "reset") {
     if (path === "reset" && !window.confirm("Start a new conversation? The console forgets this session; the history stays.")) return;
     setError(null);
+    setPending(path);
     const r = await postJson<Console>(`/api/ops/console/${lane}/${path}`);
+    setPending(null);
     if (!r.ok) return setError(r.error);
     setCon(r.value);
     stateRef.current = r.value.state;
@@ -97,7 +100,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
           <span className="text-wm-subtle">❯</span> {lane} console
         </h1>
         <span className="font-mono text-[11px] text-wm-subtle">{con ? state : "offline"}</span>
-        <button type="button" onClick={() => act("reset")} className={`${BUTTON} ml-auto`}>
+        <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} className={`${BUTTON} ml-auto`}>
           <RotateCcw aria-hidden className="size-3" /> New conversation
         </button>
       </header>
@@ -105,19 +108,22 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
       <Transcript messages={messages} unavailable={initial === null && messages.length === 0} />
 
       <div className="shrink-0 border-t border-wm-border bg-wm-frame px-4 pt-2 pb-3">
-        <div role="status" aria-live="polite" className="flex min-h-7 items-center gap-2 font-mono text-xs">
-          {busy ? (
-            <>
-              <span aria-hidden className="text-wm-amber motion-safe:animate-pulse">✻</span>
-              <span className="text-wm-amber">{state === "stopping" ? "Stopping…" : state === "queued" ? "Waiting for the PC…" : "Working…"}</span>
-              {con?.status ? <span className="truncate text-wm-muted">{con.status}</span> : null}
-            </>
-          ) : state === "error" ? (
-            <span className="text-wm-red">The last turn ended with an error.</span>
-          ) : null}
+        <div className="flex min-h-7 items-center gap-2 font-mono text-xs">
+          <p role="status" className="flex min-w-0 items-center gap-2">
+            {busy ? (
+              <>
+                <span aria-hidden className="text-wm-amber motion-safe:animate-pulse">✻</span>
+                <span className="text-wm-amber">{state === "stopping" ? "Stopping…" : state === "queued" ? "Waiting for the PC…" : "Working…"}</span>
+                {con?.status ? <span className="truncate text-wm-muted">{con.status}</span> : null}
+              </>
+            ) : state === "error" ? (
+              <span className="text-wm-red">The last turn ended with an error. Send a message to try again.</span>
+            ) : null}
+          </p>
           {state === "running" || state === "queued" ? (
-            <button type="button" onClick={() => act("stop")} className={`${BUTTON} ml-auto border-wm-red/60 text-wm-red`}>
-              <Square aria-hidden className="size-3" /> Stop
+            <button type="button" onClick={() => act("stop")} disabled={pending === "stop"} aria-busy={pending === "stop"}
+              className={`${BUTTON} ml-auto border-wm-red/60 text-wm-red`}>
+              <Square aria-hidden className="size-3" /> {pending === "stop" ? "Stopping…" : "Stop"}
             </button>
           ) : null}
         </div>
@@ -126,7 +132,7 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
             e.preventDefault();
             void send();
           }}
-          className="rounded border border-wm-border-strong bg-wm-backdrop focus-within:border-wm-blue"
+          className={`rounded border ${FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue`}
         >
           <label htmlFor="console-text" className="sr-only">Message to the {lane} console</label>
           <textarea id="console-text" rows={3} value={text} maxLength={20_000} onChange={(e) => setText(e.target.value)}
@@ -137,11 +143,11 @@ export function ConsolePane({ lane, initial, draft }: { lane: Lane; initial: Con
               }
             }}
             name="message" placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…"
-            className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-[13px] text-wm-text placeholder:text-wm-subtle focus:outline-none" />
+            className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-[13px] placeholder:text-wm-subtle focus:outline-none" />
           <div className="flex items-center gap-2 px-2 pb-2">
-            <MicButton onText={(t) => setText((v) => appendPhrase(v, t))} />
-            {error ? <p role="alert" className="text-xs text-wm-red">{error}</p> : null}
-            <button type="submit" aria-label="Send" disabled={!text.trim() || sending}
+            <MicButton field={`the ${lane} console message`} onText={(t) => setText((v) => appendPhrase(v, t))} />
+            {error ? <p role="alert" className="min-w-0 text-xs break-words text-wm-red">{error}</p> : null}
+            <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={!text.trim() || sending}
               className="ml-auto grid size-7 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
               <ArrowUp aria-hidden className="size-4" />
             </button>
@@ -162,7 +168,7 @@ function Transcript({ messages, unavailable }: { messages: ConsoleMessage[]; una
     if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) end.current?.scrollIntoView?.({ block: "end" });
   }, [last]);
   return (
-    <div ref={box} role="log" aria-label="Console transcript" aria-live="polite" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <div ref={box} role="log" aria-label="Console transcript" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       {unavailable ? <p className="font-mono text-xs text-wm-amber">The console could not be loaded from the hub. Retrying…</p> : null}
       {!unavailable && messages.length === 0 ? (
         <p className="font-mono text-xs text-wm-subtle">No messages yet. The console also speaks up when a job in this lane changes.</p>
@@ -238,7 +244,7 @@ function Entry({ d, at }: { d: Display; at: string }) {
       return (
         <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/30 bg-wm-amber-dim px-3 py-1.5 font-mono text-xs">
           <span aria-hidden className="text-wm-amber">⚑</span>
-          <span className="text-wm-amber">{d.event}</span>
+          <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
           {d.jobId ? (
             <Link href={jobHref(d.jobId)} translate="no" className="break-all text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">
               {[d.repo, d.title].filter(Boolean).join(" · ") || d.jobId}

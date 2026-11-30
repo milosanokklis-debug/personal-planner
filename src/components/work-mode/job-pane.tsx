@@ -59,13 +59,13 @@ export function JobPane({ initial }: { initial: JobView }) {
   const open = job.questions.filter((q) => q.answer === null);
   const answered = job.questions.filter((q) => q.answer !== null);
   return (
-    <article aria-labelledby="job-title" className="h-full overflow-y-auto">
+    <article aria-labelledby="job-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2">
-        <Link href={repoHref(job.repo, job.lane)} translate="no" className="font-mono text-xs text-wm-muted hover:text-wm-text">{job.repo}</Link>
+        <Link href={repoHref(job.repo, job.lane)} translate="no" className="font-mono text-xs break-all text-wm-muted hover:text-wm-text">{job.repo}</Link>
         <span aria-hidden className="text-wm-subtle">/</span>
         <h1 id="job-title" className="min-w-0 font-semibold break-words text-pretty">{job.title}</h1>
         <span className="inline-flex items-center gap-1.5 rounded border border-wm-border px-1.5 py-0.5 font-mono text-[11px]">
-          <StatusDot state={job.state} />
+          <StatusDot state={job.state} decorative />
           <span>{stateLabel(job.state)}</span>
         </span>
         {job.step ? <span className="font-mono text-[11px] text-wm-subtle">step {job.step.step} of {job.step.of}</span> : null}
@@ -74,14 +74,14 @@ export function JobPane({ initial }: { initial: JobView }) {
         </Link>
       </header>
 
-      <div className="grid max-w-3xl gap-6 px-4 py-4">
-        {error ? <p role="alert" className="rounded border border-wm-red/40 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
+      <div className="grid max-w-3xl min-w-0 gap-6 px-4 py-4">
+        {error ? <p role="alert" className="break-words rounded border border-wm-red/40 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
           <div className="flex flex-wrap items-center gap-2">
             {job.prUrl ? (
               <a href={job.prUrl} target="_blank" rel="noreferrer" className={BUTTON}>
-                <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}
+                <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}<span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
             {job.flags.map((f) => (
@@ -115,10 +115,10 @@ export function JobPane({ initial }: { initial: JobView }) {
                     <time dateTime={p.at}>{shortDateTime(p.at)}</time>
                     <span>{p.actor}</span>
                     {p.step != null && p.of != null ? <span>step {p.step}/{p.of}</span> : null}
-                    {p.issueUrl ? <a href={p.issueUrl} target="_blank" rel="noreferrer" className="text-wm-blue hover:underline">issue</a> : null}
-                    {p.prUrl ? <a href={p.prUrl} target="_blank" rel="noreferrer" className="text-wm-blue hover:underline">pull request</a> : null}
+                    {p.issueUrl ? <a href={p.issueUrl} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">issue</a> : null}
+                    {p.prUrl ? <a href={p.prUrl} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">pull request</a> : null}
                   </div>
-                  <p className="whitespace-pre-wrap">{p.text}</p>
+                  <p className="break-words whitespace-pre-wrap">{p.text}</p>
                 </li>
               ))}
             </ol>
@@ -132,8 +132,8 @@ export function JobPane({ initial }: { initial: JobView }) {
             <ul className="grid gap-2">
               {answered.map((q) => (
                 <li key={q.id} className="grid gap-0.5">
-                  <p className="text-wm-muted">{q.text}</p>
-                  <p className="font-mono text-xs"><span className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
+                  <p className="break-words text-wm-muted">{q.text}</p>
+                  <p className="font-mono text-xs break-words"><span aria-hidden className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
                 </li>
               ))}
             </ul>
@@ -143,8 +143,8 @@ export function JobPane({ initial }: { initial: JobView }) {
         <details className="rounded border border-wm-border">
           <summary className="cursor-pointer px-3 py-1.5 font-mono text-xs text-wm-muted hover:text-wm-text">{job.brief ? "Brief and description" : "Description"}</summary>
           <div className="grid gap-3 border-t border-wm-border p-3">
-            {job.brief ? <p className="whitespace-pre-wrap">{job.brief}</p> : null}
-            <p className="whitespace-pre-wrap text-wm-muted">{job.prompt}</p>
+            {job.brief ? <p className="break-words whitespace-pre-wrap">{job.brief}</p> : null}
+            <p className="break-words whitespace-pre-wrap text-wm-muted">{job.prompt}</p>
             {job.note ? <p className="font-mono text-xs text-wm-subtle">Note: {job.note}</p> : null}
           </div>
         </details>
@@ -155,7 +155,7 @@ export function JobPane({ initial }: { initial: JobView }) {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 gap-2">
       <h2 className="font-mono text-[11px] tracking-widest text-wm-subtle uppercase">{title}</h2>
       {children}
     </section>
@@ -164,12 +164,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questions"][number]; disabled: boolean; onAnswer: (a: string) => Promise<boolean> }) {
   const [text, setText] = React.useState("");
+  const [sending, setSending] = React.useState(false);
   return (
     <form
       className="grid gap-2 rounded border border-wm-amber/30 bg-wm-card p-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (text.trim() && (await onAnswer(text.trim()))) setText("");
+        if (!text.trim()) return;
+        setSending(true);
+        const ok = await onAnswer(text.trim());
+        setSending(false);
+        if (ok) setText("");
       }}
     >
       <p className="break-words whitespace-pre-wrap">
@@ -178,7 +183,7 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
       </p>
       <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder="Type or dictate the answer…" />
       <div>
-        <button type="submit" disabled={disabled || !text.trim()} className={BUTTON_PRIMARY}>Send answer</button>
+        <button type="submit" disabled={disabled || !text.trim()} aria-busy={sending} className={BUTTON_PRIMARY}>{sending ? "Sending…" : "Send answer"}</button>
       </div>
     </form>
   );
