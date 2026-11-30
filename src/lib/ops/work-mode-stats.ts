@@ -112,7 +112,7 @@ export type ProjectRow = {
   threadable: boolean;
 };
 
-const RUNNING: JobState[] = ["claimed", "running", "building", "qualifying", "approved", "ready"];
+export const RUNNING: JobState[] = ["claimed", "running", "building", "qualifying", "approved", "ready"];
 const WAITING: JobState[] = ["questions", "needs_answers", "awaiting_approval"];
 
 /** Jobs grouped by repo, newest activity first. With a lane, only that lane's jobs count (a repo can be in both). */
