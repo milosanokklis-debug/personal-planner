@@ -60,22 +60,22 @@ export function JobPane({ initial }: { initial: JobView }) {
   const answered = job.questions.filter((q) => q.answer !== null);
   return (
     <article aria-labelledby="job-title" className="h-full scroll-pt-14 overflow-y-auto">
-      <header className="sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2">
-        <Link href={repoHref(job.repo, job.lane)} translate="no" className="font-mono text-xs break-all text-wm-muted hover:text-wm-text">{job.repo}</Link>
+      <header className="sticky top-0 z-10 flex min-min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2">
+        <Link href={repoHref(job.repo, job.lane)} translate="no" className="font-mono text-[13px] break-all text-wm-muted hover:text-wm-text">{job.repo}</Link>
         <span aria-hidden className="text-wm-subtle">/</span>
-        <h1 id="job-title" className="min-w-0 font-semibold break-words text-pretty">{job.title}</h1>
-        <span className="inline-flex items-center gap-1.5 rounded border border-wm-border px-1.5 py-0.5 font-mono text-[11px]">
+        <h1 id="job-title" className="min-w-0 text-base font-semibold break-words text-pretty">{job.title}</h1>
+        <span className="inline-flex items-center gap-1.5 rounded border border-wm-border px-1.5 py-0.5 font-mono text-xs">
           <StatusDot state={job.state} decorative />
           <span>{stateLabel(job.state)}</span>
         </span>
-        {job.step ? <span className="font-mono text-[11px] text-wm-subtle">step {job.step.step} of {job.step.of}</span> : null}
+        {job.step ? <span className="font-mono text-xs text-wm-subtle">step {job.step.step} of {job.step.of}</span> : null}
         <Link href={`/ops/work-mode?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
           <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
         </Link>
       </header>
 
       <div className="grid max-w-3xl min-w-0 gap-6 px-4 py-4">
-        {error ? <p role="alert" className="break-words rounded border border-wm-red/40 bg-wm-red-dim px-3 py-2 text-xs text-wm-red">{error}</p> : null}
+        {error ? <p role="alert" className="break-words rounded border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -85,7 +85,7 @@ export function JobPane({ initial }: { initial: JobView }) {
               </a>
             ) : null}
             {job.flags.map((f) => (
-              <span key={f.kind} className={`rounded px-2 py-0.5 font-mono text-[11px] ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
+              <span key={f.kind} className={`rounded px-2 py-0.5 font-mono text-xs ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
                 {`${f.kind} — ${f.reason}`}
               </span>
             ))}
@@ -111,7 +111,7 @@ export function JobPane({ initial }: { initial: JobView }) {
             <ol className="grid gap-1.5 border-l border-wm-border pl-3">
               {job.progress.map((p) => (
                 <li key={p.id} className="grid gap-0.5">
-                  <div className="flex flex-wrap items-baseline gap-x-2 font-mono text-[11px] text-wm-subtle">
+                  <div className="flex flex-wrap items-baseline gap-x-2 font-mono text-xs text-wm-subtle">
                     <time dateTime={p.at}>{shortDateTime(p.at)}</time>
                     <span>{p.actor}</span>
                     {p.step != null && p.of != null ? <span>step {p.step}/{p.of}</span> : null}
@@ -123,7 +123,7 @@ export function JobPane({ initial }: { initial: JobView }) {
               ))}
             </ol>
           ) : (
-            <p className="text-xs text-wm-subtle">No progress yet.</p>
+            <p className="text-[13px] text-wm-subtle">No progress yet.</p>
           )}
         </Section>
 
@@ -133,7 +133,7 @@ export function JobPane({ initial }: { initial: JobView }) {
               {answered.map((q) => (
                 <li key={q.id} className="grid gap-0.5">
                   <p className="break-words text-wm-muted">{q.text}</p>
-                  <p className="font-mono text-xs break-words"><span aria-hidden className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
+                  <p className="font-mono text-[13px] break-words"><span aria-hidden className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
                 </li>
               ))}
             </ul>
@@ -141,11 +141,11 @@ export function JobPane({ initial }: { initial: JobView }) {
         ) : null}
 
         <details className="rounded border border-wm-border">
-          <summary className="cursor-pointer px-3 py-1.5 font-mono text-xs text-wm-muted hover:text-wm-text">{job.brief ? "Brief and description" : "Description"}</summary>
+          <summary className="cursor-pointer px-3 py-1.5 font-mono text-[13px] text-wm-muted hover:text-wm-text">{job.brief ? "Brief and description" : "Description"}</summary>
           <div className="grid gap-3 border-t border-wm-border p-3">
             {job.brief ? <p className="break-words whitespace-pre-wrap">{job.brief}</p> : null}
             <p className="break-words whitespace-pre-wrap text-wm-muted">{job.prompt}</p>
-            {job.note ? <p className="font-mono text-xs text-wm-subtle">Note: {job.note}</p> : null}
+            {job.note ? <p className="font-mono text-[13px] text-wm-subtle">Note: {job.note}</p> : null}
           </div>
         </details>
       </div>
@@ -156,7 +156,7 @@ export function JobPane({ initial }: { initial: JobView }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid min-w-0 gap-2">
-      <h2 className="font-mono text-[11px] tracking-widest text-wm-subtle uppercase">{title}</h2>
+      <h2 className="font-mono text-xs font-semibold tracking-wider text-wm-muted uppercase">{title}</h2>
       {children}
     </section>
   );
@@ -167,7 +167,7 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
   const [sending, setSending] = React.useState(false);
   return (
     <form
-      className="grid gap-2 rounded border border-wm-amber/30 bg-wm-card p-3"
+      className="grid gap-2 rounded border border-wm-amber/60 bg-wm-card p-3"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!text.trim()) return;
@@ -178,7 +178,7 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
       }}
     >
       <p className="break-words whitespace-pre-wrap">
-        {question.audience === "steven" ? <span className="mr-2 font-mono text-[11px] text-wm-subtle">for steven</span> : null}
+        {question.audience === "steven" ? <span className="mr-2 font-mono text-xs text-wm-subtle">for steven</span> : null}
         {question.text}
       </p>
       <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder="Type or dictate the answer…" />
@@ -198,7 +198,7 @@ function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: s
   return (
     <Section title="Actions">
       {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" /> : null}
-      {noteError ? <p role="alert" className="text-xs text-wm-red">{noteError}</p> : null}
+      {noteError ? <p role="alert" className="text-[13px] text-wm-red">{noteError}</p> : null}
       <div className="flex flex-wrap gap-2">
         {submit ? <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/submit`)}>Submit to Qualifier</button> : null}
         {approve ? (
@@ -215,7 +215,7 @@ function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: s
           </button>
         ) : null}
         {cancel ? (
-          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/50 text-wm-red`}
+          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/80 text-wm-red`}
             onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(`/api/ops/console/jobs/${id}/cancel`, note.trim() ? { note: note.trim() } : {})}>
             Cancel job
           </button>

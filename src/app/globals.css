@@ -33,6 +33,7 @@
   --wm-card-2: #1c1c20;
   --wm-border: #242428;
   --wm-border-strong: #303036;
+  --wm-field-border: #62626c;
   --wm-text: #f2f2f3;
   --wm-muted: #a3a3ab;
   --wm-subtle: #8e8e98;
@@ -78,6 +79,7 @@
   --color-wm-card-2: var(--wm-card-2);
   --color-wm-border: var(--wm-border);
   --color-wm-border-strong: var(--wm-border-strong);
+  --color-wm-field-border: var(--wm-field-border);
   --color-wm-text: var(--wm-text);
   --color-wm-muted: var(--wm-muted);
   --color-wm-subtle: var(--wm-subtle);

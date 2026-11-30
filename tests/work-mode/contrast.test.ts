@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -69,5 +69,40 @@ describe("contrast (WCAG AA, 4.5:1)", () => {
   // Focus rings and state indicators are UI edges: 3:1.
   it("the focus ring (wm-blue) on the panel and card", () => {
     for (const bg of ["wm-panel", "wm-card"]) expect(ratio(tok("wm-blue"), tok(bg))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Work mode: every pair in use (WCAG AA)", () => {
+  const backdrop = tok("wm-backdrop");
+  const tones = ["green", "amber", "red", "blue"];
+  const panels = ["wm-panel", "wm-frame"];
+
+  it.each(["wm-text", "wm-muted", "wm-subtle", ...tones.map((t) => `wm-${t}`)])("%s on wm-backdrop (composer, inputs)", (fg) => {
+    expect(ratio(tok(fg), backdrop)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(tones.flatMap((t) => panels.map((bg) => [t, bg])))("wm-%s on its dim tint over %s", (t, bg) => {
+    expect(ratio(tok(`wm-${t}`), over(tok(`wm-${t}-dim`), tok(bg)))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("the placeholder colour (wm-subtle) on wm-backdrop", () => {
+    expect(ratio(tok("wm-subtle"), backdrop)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Input and mic-button edges (WCAG 1.4.11), on the backdrop and the panel they sit in.
+  it.each(["wm-backdrop", "wm-panel", "wm-frame"])("the field border on %s", (bg) => {
+    expect(ratio(tok("wm-field-border"), tok(bg))).toBeGreaterThanOrEqual(3);
+  });
+
+  // Every tinted border class in Work mode (border-wm-red/60 ...) at its alpha, on each surface it can sit on.
+  const dir = join(process.cwd(), "src/components/work-mode");
+  const used = new Set<string>();
+  for (const f of readdirSync(dir)) {
+    for (const m of readFileSync(join(dir, f), "utf8").matchAll(/border-wm-(green|amber|red|blue)\/(\d+)/g)) used.add(`${m[1]}/${m[2]}`);
+  }
+  it("finds the tinted borders", () => expect(used.size).toBeGreaterThan(0));
+  it.each([...used].flatMap((u) => ["wm-panel", "wm-frame", "wm-card"].map((bg) => [u, bg])))("border-wm-%s on %s", (u, bg) => {
+    const [t, a] = u.split("/");
+    expect(ratio(over(tok(`wm-${t}`), tok(bg), +a / 100), tok(bg))).toBeGreaterThanOrEqual(3);
   });
 });

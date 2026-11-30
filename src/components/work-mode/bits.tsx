@@ -29,7 +29,7 @@ export function StatusDot({ status, state, decorative }: { status?: ProjectStatu
   const s = STATUS[status ?? (state ? STATE_STATUS[state] : "idle")];
   const label = state ? stateLabel(state) : s.label;
   const failed = state === "failed" || state === "dead";
-  const cls = `inline-grid w-3 shrink-0 place-items-center font-mono text-[11px] leading-none ${failed ? "text-wm-red" : s.cls}`;
+  const cls = `inline-grid w-3.5 shrink-0 place-items-center font-mono text-xs leading-none ${failed ? "text-wm-red" : s.cls}`;
   if (decorative) return <span aria-hidden className={cls}>{failed ? "✕" : s.glyph}</span>;
   return <span role="img" aria-label={label} title={label} className={cls}>{failed ? "✕" : s.glyph}</span>;
 }
@@ -50,12 +50,12 @@ export function MicButton({ onText, field }: { onText: (t: string) => void; fiel
     <span className="inline-flex items-center gap-2">
       <button type="button" onClick={d.toggle} aria-pressed={d.listening} aria-label={`Dictate into ${field}`}
         title={d.listening ? "Stop dictation (Esc)" : "Dictate"}
-        className={`grid size-7 place-items-center rounded border focus-visible:outline-2 focus-visible:outline-wm-blue ${
+        className={`grid size-8 place-items-center rounded border focus-visible:outline-2 focus-visible:outline-wm-blue ${
           d.listening ? "border-wm-red bg-wm-red-dim text-wm-red" : `${FIELD_BORDER} text-wm-muted hover:text-wm-text`}`}>
         {d.listening ? <MicOff aria-hidden className="size-3.5" /> : <Mic aria-hidden className="size-3.5" />}
       </button>
-      <span className="max-w-48 truncate text-xs text-wm-subtle italic" aria-live="polite">{d.interim}</span>
-      {d.error ? <span role="alert" className="text-xs text-wm-red">{d.error}</span> : null}
+      <span className="max-w-48 truncate text-[13px] text-wm-subtle italic" aria-live="polite">{d.interim}</span>
+      {d.error ? <span role="alert" className="text-[13px] text-wm-red">{d.error}</span> : null}
     </span>
   );
 }
@@ -74,17 +74,17 @@ type FieldProps = {
   name?: string;
 };
 
-/** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); #62626c is Work Mode only. */
-export const FIELD_BORDER = "border-[#62626c] hover:border-wm-muted";
+/** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); --wm-field-border is Work Mode only. */
+export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; dense 13px from md up. */
-export const INPUT = `w-full rounded border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue md:text-[13px]`;
+export const INPUT = `w-full rounded border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue md:text-sm`;
 
 /** A labelled text input or textarea with its mic button. */
 export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name }: FieldProps) {
   const id = React.useId();
   return (
     <div className="grid gap-1">
-      <label htmlFor={id} className={hideLabel ? "sr-only" : "font-mono text-[11px] tracking-wide text-wm-muted uppercase"}>{label}</label>
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase"}>{label}</label>
       <div className="flex items-start gap-2">
         {multiline ? (
           <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
@@ -100,9 +100,9 @@ export function DictationField({ label, value, onChange, hideLabel, rows = 3, mu
 }
 
 export const BUTTON =
-  "inline-flex h-7 items-center gap-1.5 rounded border border-wm-border-strong px-2.5 font-mono text-xs text-wm-text hover:border-wm-border-strong hover:bg-wm-card-2 focus-visible:outline-2 focus-visible:outline-wm-blue disabled:opacity-50";
+  "inline-flex min-h-8 items-center gap-1.5 rounded border border-wm-border-strong px-2.5 font-mono text-[13px] text-wm-text hover:border-wm-border-strong hover:bg-wm-card-2 focus-visible:outline-2 focus-visible:outline-wm-blue disabled:opacity-50";
 export const BUTTON_PRIMARY =
-  "inline-flex h-7 items-center gap-1.5 rounded bg-wm-text px-3 font-mono text-xs font-semibold text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-50";
+  "inline-flex min-h-8 items-center gap-1.5 rounded bg-wm-text px-3 font-mono text-[13px] font-semibold text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-50";
 
 /** POST JSON to a same-origin route; the parsed body, or an error message. */
 export async function postJson<T>(url: string, body: unknown = {}): Promise<{ ok: true; value: T } | { ok: false; error: string }> {

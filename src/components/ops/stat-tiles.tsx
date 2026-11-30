@@ -22,7 +22,7 @@ const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateStrin
 export function StatTile({ label, value, hint, tone = "plain", className = "" }: { label: string; value: React.ReactNode; hint?: string; tone?: TileTone; className?: string }) {
   return (
     <div className={`flex min-h-[92px] min-w-0 flex-col justify-between gap-1 bg-wm-card px-4 py-3 ${className}`}>
-      <dt className="font-mono text-2xs uppercase tracking-[0.14em] text-wm-muted">{label}</dt>
+      <dt className="font-mono text-xs uppercase tracking-[0.14em] text-wm-muted">{label}</dt>
       <dd className={`text-2xl font-semibold tabular-nums ${TONE[tone]}`}>{value}</dd>
       {hint ? <dd className="text-xs text-wm-muted">{hint}</dd> : null}
     </div>
@@ -79,7 +79,7 @@ export function Last7Days({ series }: { series: OpsStats["last7"]["series"] }) {
     <ol aria-label="Per day, last 7 days" className="grid grid-cols-7 gap-px rounded-tile border border-wm-border-strong bg-wm-border-strong">
       {series.map((d) => (
         <li key={d.day} className="flex min-w-0 flex-col gap-1 bg-wm-card p-1.5 text-xs tabular-nums sm:p-2">
-          <span className="font-mono text-2xs uppercase text-wm-muted">{dayLabel(d.day)}</span>
+          <span className="font-mono text-xs uppercase text-wm-muted">{dayLabel(d.day)}</span>
           <span className="text-wm-green"><span aria-hidden="true">✓ </span><span className="sr-only">done </span>{d.done}</span>
           <span className="text-wm-red"><span aria-hidden="true">✕ </span><span className="sr-only">failed </span>{d.failed}</span>
           <span className="text-wm-blue"><span aria-hidden="true">PR </span><span className="sr-only">PRs </span>{d.prs}</span>
