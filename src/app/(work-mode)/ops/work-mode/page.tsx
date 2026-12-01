@@ -4,7 +4,7 @@ import { ConsolePane } from "@/components/work-mode/console-pane";
 import { DashboardPane } from "@/components/work-mode/dashboard-pane";
 import { UsagePanels } from "@/components/work-mode/usage-panels";
 import { WorkShell } from "@/components/work-mode/shell";
-import type { ConsoleSnapshot } from "@/lib/ops/console";
+import { loadConsoleSnapshot } from "@/lib/ops/console";
 import { withHub } from "@/lib/ops/hub";
 import { buildBoard } from "@/lib/ops/work-mode-board";
 import { buildDashboard } from "@/lib/ops/work-mode-dashboard";
@@ -19,7 +19,7 @@ const requestTime = () => Date.now();
 /** The lane dashboard: statistics, the jobs that need the owner, active repos, usage panels and a small console window. */
 export default async function WorkModeHome({ searchParams }: { searchParams: SearchParams }) {
   // Each page checks the session itself: a layout does not re-run on client navigation.
-  await requireUser();
+  const user = await requireUser();
   const lane = await pageLane(searchParams);
   // Old "Ask the console" links: the full console has its own route now.
   const about = (await searchParams).about;
@@ -31,10 +31,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
       const jobs = await c.listJobs();
       return { board: buildBoard(jobs, lane), dash: buildDashboard(jobs, lane, now) };
     }),
-    withHub(async (c): Promise<ConsoleSnapshot> => {
-      const [console, messages] = await Promise.all([c.getConsole(lane), c.consoleMessages(lane)]);
-      return { console, messages };
-    }),
+    withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),
   ]);
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];

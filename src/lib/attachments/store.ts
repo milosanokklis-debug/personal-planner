@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -33,8 +33,8 @@ const filePath = (userId: string, id: string) => join(userDir(userId), id);
 /** scope + project from a request: project is an owner/repo for 'project' and absent otherwise. */
 export function validateWhere(scope: unknown, project: unknown): { ok: true; value: Where } | { ok: false; error: string } {
   const p = project === undefined || project === null || project === "" ? null : project;
-  if (scope === "concierge" || scope === "personal") return p === null ? { ok: true, value: { scope, project: null } } : { ok: false, error: `the ${scope} scope has no project` };
-  if (scope !== "project") return { ok: false, error: "scope must be concierge, personal or project" };
+  if (scope === "concierge" || scope === "personal" || scope === "console") return p === null ? { ok: true, value: { scope, project: null } } : { ok: false, error: `the ${scope} scope has no project` };
+  if (scope !== "project") return { ok: false, error: "scope must be concierge, personal, project or console" };
   if (typeof p !== "string" || p.length > 200 || !REPO_RE.test(p)) return { ok: false, error: "project must be owner/repo" };
   return { ok: true, value: { scope, project: p } };
 }
@@ -76,12 +76,22 @@ export function checkType(name: string, bytes: Uint8Array): string {
   return mime;
 }
 
+/** An any-type upload's stored Content-Type: the allowlist one when the bytes match it, else opaque bytes. */
+function anyMime(name: string, bytes: Uint8Array): string {
+  try {
+    return checkType(name, bytes);
+  } catch (e) {
+    if (e instanceof AttachmentError) return "application/octet-stream";
+    throw e;
+  }
+}
+
 /** Validates and stores one upload (unlinked). Throws AttachmentError with a clear message and status. */
 export function saveAttachment(db: Db, userId: string, file: { name: string; bytes: Uint8Array }, where: Where, now = new Date()): Attachment {
   const name = sanitizeName(file.name);
   if (file.bytes.byteLength === 0) throw new AttachmentError("That file is empty.");
   if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentError(SIZE_ERROR, 413);
-  const mime = checkType(name, file.bytes);
+  const mime = anyType(where.scope) ? anyMime(name, file.bytes) : checkType(name, file.bytes);
   sweepAttachments(db, now);
   const id = randomBytes(16).toString("hex");
   mkdirSync(userDir(userId), { recursive: true, mode: 0o700 });
@@ -129,15 +139,24 @@ export function deleteAttachment(db: Db, userId: string, id: string): "deleted" 
 export function linkToMessage(db: Db, userId: string, ids: string[], messageId: string, where: Where): void {
   if (!ids.length) return;
   db.transaction(() => {
-    for (const id of ids) {
-      const row = getRow(db, userId, id);
-      if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
-      if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
-      if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
-    }
+    sendable(db, userId, ids, where, messageId);
     const link = db.prepare("UPDATE ops_attachments SET message_id=? WHERE id=? AND user_id=?");
     for (const id of ids) link.run(messageId, id, userId);
   })();
+}
+
+/**
+ * The owner's uploads for ids, in order, when each can be sent with a message (messageId, or a new one when null) in
+ * this scope and project. Throws AttachmentError as linkToMessage does.
+ */
+export function sendable(db: Db, userId: string, ids: string[], where: Where, messageId: string | null = null): Attachment[] {
+  return ids.map((id) => {
+    const row = getRow(db, userId, id);
+    if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
+    if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
+    if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
+    return { id: row.id, name: row.name, size: row.size, mime: row.mime };
+  });
 }
 
 /** Undoes linkToMessage for a message that could not be stored. */
@@ -165,7 +184,11 @@ export function withAttachments<M extends { id: string }>(db: Db, userId: string
 const NOTE_MAX = 1000;
 /** The plain-text note added to the text sent to the concierge: names and sizes only, or "" when there are none. */
 export function attachmentNote(db: Db, userId: string, messageId: string, where: Where): string {
-  const list = listForMessages(db, userId, [messageId], where).get(messageId) ?? [];
+  return noteOf(listForMessages(db, userId, [messageId], where).get(messageId) ?? []);
+}
+
+/** The "[Attachments: …]" note for a list of files, or "" for none. */
+export function noteOf(list: Attachment[]): string {
   if (!list.length) return "";
   const parts: string[] = [];
   let len = 0;
@@ -228,6 +251,20 @@ export function sweepAttachments(db: Db, now = new Date()): void {
 /** A Work mode thread's attachment scope: a work thread's files stay with its project. */
 export const threadWhere = (s: { lane: "work" | "personal"; project: string | null }): Where =>
   s.lane === "work" ? { scope: "project", project: s.project } : { scope: "personal", project: null };
+
+/** Work mode console messages: an owner message's files are linked as "<lane>:<seq>" once the hub has given it a seq. */
+export const CONSOLE_WHERE: Where = { scope: "console", project: null };
+export const consoleMessageId = (lane: string, seq: number) => `${lane}:${seq}`;
+
+/** Adds their files to the lane's owner messages. */
+export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
+  const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
+  const map = listForMessages(db, userId, ids, CONSOLE_WHERE);
+  return messages.map((m) => {
+    const files = m.role === "owner" ? map.get(consoleMessageId(lane, m.seq)) : undefined;
+    return files ? { ...m, attachments: files } : m;
+  });
+}
 
 /** Images the concierge's model is shown: at most 4 per message and 20 MB in all; other files go as metadata only. */
 export const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -293,7 +330,7 @@ export function getJobAttachment(db: Db, userId: string, jobId: string, id: stri
 
 /** A stored file as a forced download with safe headers (no sniffing, no caching, sandboxed). */
 export function fileResponse(a: Attachment & { bytes: Buffer }): Response {
-  // Only allowlisted types are stored; anything else is served as opaque bytes.
+  // Only an allowlisted name with its allowlisted type keeps it; anything else is served as opaque bytes.
   const type = MIME_BY_EXT[extOf(a.name)] === a.mime ? a.mime : "application/octet-stream";
   return new Response(new Uint8Array(a.bytes), {
     headers: {

@@ -4,7 +4,9 @@ export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 export const MAX_NAME = 120;
 
-export type AttachmentScope = "concierge" | "personal" | "project";
+export type AttachmentScope = "concierge" | "personal" | "project" | "console";
+/** Only the concierge keeps the type allowlist; Work mode scopes take any file type. */
+export const anyType = (scope: AttachmentScope) => scope !== "concierge";
 export type Attachment = { id: string; name: string; size: number; mime: string };
 
 /** Allowed extensions and the Content-Type each is stored and served with. */
@@ -55,9 +57,9 @@ export function humanSize(bytes: number): string {
 }
 
 /** The browser-side check before uploading: null when fine, else the message to show. */
-export function clientCheck(file: { name: string; size: number }): string | null {
+export function clientCheck(file: { name: string; size: number }, scope: AttachmentScope = "concierge"): string | null {
   const name = sanitizeName(file.name);
-  if (!MIME_BY_EXT[extOf(name)]) return `"${name}" can't be attached. ${TYPE_ERROR}`;
+  if (!anyType(scope) && !MIME_BY_EXT[extOf(name)]) return `"${name}" can't be attached. ${TYPE_ERROR}`;
   if (file.size === 0) return `"${name}" is empty.`;
   if (file.size > MAX_ATTACHMENT_BYTES) return `"${name}" is too large (max 5 MB).`;
   return null;
