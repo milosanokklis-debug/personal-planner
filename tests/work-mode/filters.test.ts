@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { JobState } from "@ops-hub/client";
+import type { JobState } from "@/lib/ops/job-state";
 import type { BoardJob } from "@/lib/ops/work-mode-board";
-import { DEFAULT_FILTER, agentsOf, filterJobs, type JobFilter } from "@/lib/ops/work-mode-filters";
+import { DEFAULT_FILTER, agentsOf, filterJobs, isLiveJob, stateGroup, type JobFilter } from "@/lib/ops/work-mode-filters";
 
 const NOW = Date.parse("2026-11-29T12:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
@@ -33,6 +33,13 @@ describe("filterJobs", () => {
   it("state group needs_you", () => {
     const jobs = (["questions", "needs_answers", "awaiting_approval", "building"] as JobState[]).map((s) => j(s, s));
     expect(ids(filterJobs(jobs, f({ group: "needs_you" }), NOW))).toEqual(["questions", "needs_answers", "awaiting_approval"]);
+  });
+  it("cancelled is not live and has its own group", () => {
+    expect(isLiveJob("cancelled")).toBe(false);
+    expect(stateGroup("cancelled")).toBe("cancelled");
+    const jobs = (["cancelled", "failed", "done"] as JobState[]).map((s) => j(s, s));
+    expect(ids(filterJobs(jobs, f({ group: "cancelled" }), NOW))).toEqual(["cancelled"]);
+    expect(ids(filterJobs(jobs, f({ group: "failed" }), NOW))).toEqual(["failed"]);
   });
   it("agent and none narrow; filters combine", () => {
     const jobs = [j("a", "building", { agent: "ui-builder" }), j("b", "done", { agent: "ui-builder" }), j("c", "building", { agent: null }), j("d", "building")];

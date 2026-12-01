@@ -139,6 +139,7 @@ describe("job view", () => {
     expect(jobView(job({ state: "draft" })).actions).toEqual({ submit: true, approve: false, reject: false, cancel: true });
     expect(jobView(job({ state: "awaiting_approval" })).actions).toEqual({ submit: false, approve: true, reject: true, cancel: true });
     expect(jobView(job({ state: "building" })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: true });
+    expect(jobView({ ...job({}), state: "cancelled" }).actions.cancel).toBe(false);
     for (const state of ["done", "failed", "dead"] as const) {
       expect(jobView(job({ state })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: false });
     }
