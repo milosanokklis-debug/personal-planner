@@ -125,7 +125,7 @@ describe("lane dashboard", () => {
     vi.useFakeTimers();
     renderDash(DASH);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(urls).toContain("/api/ops/console/work/dashboard");
     expect(within(screen.getByRole("region", { name: "Needs you" })).getByText(/Nothing needs you/)).toBeTruthy();

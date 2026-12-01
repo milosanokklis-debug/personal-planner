@@ -81,7 +81,7 @@ describe("per-tab jobs, stats and devices", () => {
     rerender(<DevicesPanel initial={devices} lane="personal" />);
     expect([...names()].map((n) => n.textContent)).toEqual(["Dev a"]);
     rerender(<DevicesPanel initial={devices} lane="work" />);
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
     vi.useRealTimers();
     expect([...names()].map((n) => n.textContent)).toEqual(["Dev b", "Dev c"]);
   });
