@@ -7,11 +7,17 @@ import { parseLane, type Lane } from "./lane";
 /** A console message as the planner serves it: an owner message carries its files. */
 export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
 
-/** Loaded plus newly polled messages, one per seq (the newer copy wins), oldest first. */
-export function mergeMessages<M extends ConsoleMessage>(have: M[], incoming: M[]): M[] {
-  const by = new Map<number, M>();
+/**
+ * Loaded plus newly polled messages, one per seq (the newer copy wins, but keeps the older copy's files when it has
+ * none: a poll can read a message before its files are linked), oldest first.
+ */
+export function mergeMessages(have: ConsoleEntry[], incoming: ConsoleEntry[]): ConsoleEntry[] {
+  const by = new Map<number, ConsoleEntry>();
   for (const m of have) by.set(m.seq, m);
-  for (const m of incoming) by.set(m.seq, m);
+  for (const m of incoming) {
+    const files = m.attachments ?? by.get(m.seq)?.attachments;
+    by.set(m.seq, files ? { ...m, attachments: files } : m);
+  }
   return [...by.values()].sort((a, b) => a.seq - b.seq);
 }
 
