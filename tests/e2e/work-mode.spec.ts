@@ -138,3 +138,30 @@ for (const lane of ["work", "personal"]) {
     }
   });
 }
+
+const REPO_PAGE = "/ops/work-mode/repo/acme~api?lane=work";
+
+test("repo filter: Live hides done jobs, All shows them, State = Done leaves only that job", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(REPO_PAGE);
+  const pane = page.getByRole("region", { name: "acme/api" });
+  await expect(pane.getByText("Fix login redirect")).toBeVisible();
+  await expect(pane.getByText("Old cleanup")).toHaveCount(0);
+  await pane.getByRole("button", { name: "All", exact: true }).click();
+  await expect(pane.getByText("Old cleanup")).toBeVisible();
+  await pane.getByLabel("State").selectOption("done");
+  await expect(pane.getByText("Old cleanup")).toBeVisible();
+  await expect(pane.getByText("Fix login redirect")).toHaveCount(0);
+  await expect(pane.getByText("Showing 1 of 3 jobs")).toBeVisible();
+});
+
+test("repo filter: phone shows the selects behind Filters and does not scroll sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(REPO_PAGE);
+  await expect(page.getByLabel("State")).toBeHidden();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await expect(page.getByLabel("State")).toBeVisible();
+  await expect(page.getByLabel("Builder")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+});
