@@ -1,4 +1,4 @@
-// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes the planner uses).
+// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat, drive and allow-merge the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
 // POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
@@ -28,6 +28,12 @@ function seed() {
     }),
     job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60) }),
     job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme." }),
+    // v3.25 PLAN jobs: one the Qualifier asked about (with a chat), one in review waiting for the merge permission.
+    job({
+      id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),
+      questions: [{ id: "q-w5", job_id: "job-w5", text: "Search titles only, or bodies too?", answer: null, asked_at: ago(8), answered_at: null, audience: "owner" }],
+    }),
+    job({ id: "job-w6", lane: "work", repo: "acme/web", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
     job({ id: "job-p2", lane: "personal", repo: "acme/api", title: "Personal fork notes", state: "done", last_activity_at: ago(300) }),
@@ -69,13 +75,23 @@ function seed() {
     pr({ url: "https://github.com/acme/web/pull/4", job_id: "job-w9", repo: "acme/web", lane: "work", opened_at: ago(2000), closed_at: ago(1900), state: "closed", job_state: "failed" }),
     pr({ url: "https://github.com/me/dotfiles/pull/1", job_id: "job-p0", repo: "me/dotfiles", lane: "personal", opened_at: ago(500), merged_at: ago(400), closed_at: ago(400), state: "merged", job_state: "done" }),
   ];
-  return { jobs, consoles, messages, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
+  const chat = [];
+  return { jobs, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
 }
 let db;
 function reset() {
   db = seed();
   addMessage("work", "event", "event", { type: "question.asked", job_id: "job-w1", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", actor: "device:pc", data: {}, text: "Per user or per IP?" });
   addMessage("work", "console", "text", { text: "The qualifier on acme/api asks whether limits are per user or per IP." });
+  addChat("job-w5", "owner", "text", { text: "Plan a search page for the docs." });
+  addChat("job-w5", "qualifier", "tool", { name: "Grep", input: "search", result: "no search yet" });
+  addChat("job-w5", "qualifier", "text", { text: "Should search cover titles only, or the bodies too?" });
+}
+
+function addChat(jobId, role, kind, body) {
+  const m = { seq: ++db.seq, job_id: jobId, role, kind, body, actor: role === "owner" ? "person:owner" : "device:pc", created_at: new Date().toISOString() };
+  db.chat.push(m);
+  return m;
 }
 
 function addMessage(lane, role, kind, body) {
@@ -154,6 +170,24 @@ async function handle(req, res) {
     const j = findJob(decodeURIComponent(m[1]));
     if (!j) return err(res, 404, "not_found");
     j.state = { submit: "qualifying", approve: "approved", reject: "draft", cancel: "dead" }[m[2]];
+    return send(res, 200, j);
+  }
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive|allow-merge)$/))) {
+    const j = findJob(decodeURIComponent(m[1]));
+    if (!j) return err(res, 404, "not_found");
+    if (m[2] === "chat" && req.method === "GET") {
+      const after = Number(url.searchParams.get("after") ?? 0);
+      return send(res, 200, db.chat.filter((x) => x.job_id === j.id && x.seq > after));
+    }
+    if (m[2] === "chat") {
+      const msg = addChat(j.id, "owner", "text", { text: body.text });
+      for (const q of j.questions) if (q.answer === null) Object.assign(q, { answer: body.text, answered_at: msg.created_at, answered_by: "person:owner" });
+      j.state = "qualifying";
+      setTimeout(() => addChat(j.id, "qualifier", "text", { text: `Noted: ${body.text}` }), 800);
+      return send(res, 201, msg);
+    }
+    if (m[2] === "drive") j.drive = body.drive;
+    else Object.assign(j, { merge_allowed_at: new Date().toISOString(), merge_allowed_by: "person:owner" });
     return send(res, 200, j);
   }
   if ((m = p.match(/^\/v1\/questions\/([^/]+)\/answer$/))) {
