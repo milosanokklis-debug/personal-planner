@@ -59,6 +59,12 @@ describe("PRs from hub jobs", () => {
     expect(s.last7.failed).toBe(1);
   });
 
+  it("a cancelled job with a PR does not lower the PR pass rate", () => {
+    const cancelled: ReadJob = { ...job({ pr_url: "https://github.com/o/r/pull/2" }), state: "cancelled" };
+    const s = opsStats([job({ state: "done", pr_url: "https://github.com/o/r/pull/1" }), cancelled], NOW);
+    expect(s.passRate).toEqual({ rate: 1, passed: 1, total: 1 });
+  });
+
   it("success rate is done over finished jobs; the rest is in progress", () => {
     expect(jobOutcomes(jobs)).toEqual({ done: 2, failed: 1, inProgress: 1, total: 4, successRate: 2 / 3 });
     expect(jobOutcomes([job({})]).successRate).toBeNull();
