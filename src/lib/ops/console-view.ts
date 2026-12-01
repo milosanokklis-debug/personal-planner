@@ -3,9 +3,12 @@ import { parseLane, type Lane } from "./lane";
 
 /** Client-safe helpers for Work Mode's console transcript. Every body is data: shown as text, never as markup. */
 
+/** A lane console message or a PLAN job's chat message (hub v3.25): both render through the same transcript. */
+export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string };
+
 /** Loaded plus newly polled messages, one per seq (the newer copy wins), oldest first. */
-export function mergeMessages(have: ConsoleMessage[], incoming: ConsoleMessage[]): ConsoleMessage[] {
-  const by = new Map<number, ConsoleMessage>();
+export function mergeMessages<M extends TranscriptMessage>(have: M[], incoming: M[]): M[] {
+  const by = new Map<number, M>();
   for (const m of have) by.set(m.seq, m);
   for (const m of incoming) by.set(m.seq, m);
   return [...by.values()].sort((a, b) => a.seq - b.seq);
@@ -26,7 +29,7 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const shown = (v: unknown): string | null => (v === undefined || v === null ? null : typeof v === "string" ? v : JSON.stringify(v, null, 2));
 const textOf = (body: Record<string, unknown>) => str(body.text) ?? JSON.stringify(body);
 
-export function displayOf(m: ConsoleMessage): Display {
+export function displayOf(m: TranscriptMessage): Display {
   const b = m.body ?? {};
   if (m.role === "event" || m.kind === "event") {
     return { type: "event", event: str(b.type) ?? "event", jobId: str(b.job_id), repo: str(b.repo), title: str(b.title), state: str(b.state), text: str(b.text) };

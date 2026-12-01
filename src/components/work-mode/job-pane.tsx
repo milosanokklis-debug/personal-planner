@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
-import { BUTTON, BUTTON_PRIMARY, DictationField, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BUTTON, BUTTON_PRIMARY, DictationField, DriveField, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { JobChatPane } from "./job-chat-pane";
 import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
@@ -91,6 +92,10 @@ export function JobPane({ initial }: { initial: JobView }) {
             ))}
           </div>
         ) : null}
+
+        {job.plan?.drive === "plan" ? <JobChatPane jobId={job.id} state={job.state} canChat={job.plan.canChat} /> : null}
+
+        {job.plan ? <PlanControls job={job} plan={job.plan} busy={busy} run={run} /> : null}
 
         {open.length ? (
           <Section title={`Questions (${open.length})`}>
@@ -186,6 +191,26 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
         <button type="submit" disabled={disabled || !text.trim()} aria-busy={sending} className={BUTTON_PRIMARY}>{sending ? "Sending…" : "Send answer"}</button>
       </div>
     </form>
+  );
+}
+
+/** Hub v3.25: the Plan/Auto toggle before approval, and the owner's merge permission for a PLAN job in review. */
+function PlanControls({ job, plan, busy, run }: { job: JobView; plan: NonNullable<JobView["plan"]>; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean> }) {
+  const id = encodeURIComponent(job.id);
+  if (!plan.canChangeDrive && !plan.canAllowMerge && !plan.mergeAllowedAt) return null;
+  return (
+    <div className="grid gap-2">
+      {plan.canChangeDrive ? <DriveField value={plan.drive} disabled={busy} onChange={(drive) => void run(`/api/ops/jobs/${id}/drive`, { drive })} /> : null}
+      {plan.canAllowMerge ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => void run(`/api/ops/jobs/${id}/allow-merge`)}>Allow merge</button>
+          <span className="text-[13px] text-wm-muted">The listener merges the PR once its checks are green.</span>
+        </div>
+      ) : null}
+      {plan.mergeAllowedAt ? (
+        <p className="font-mono text-[13px] text-wm-muted"><span aria-hidden className="text-wm-green">✓</span> Merge allowed <time dateTime={plan.mergeAllowedAt}>{shortDateTime(plan.mergeAllowedAt)}</time></p>
+      ) : null}
+    </div>
   );
 }
 

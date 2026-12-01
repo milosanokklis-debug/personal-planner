@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { BUTTON_PRIMARY, DictationField, INPUT, postJson } from "./bits";
+import { BUTTON_PRIMARY, DictationField, DriveField, INPUT, postJson } from "./bits";
 import { jobHref } from "./shell";
 
 /** A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit. */
@@ -47,16 +47,7 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
       </div>
       <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
       <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
-      <fieldset className="grid gap-1">
-        <legend className="font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase">Drive</legend>
-        {([["auto", "Auto", "The agents run it end to end; BigBossSteven answers first."], ["plan", "Plan", "Shape the plan with the Qualifier in a chat; it merges only when you allow it."]] as const).map(([v, label, hint]) => (
-          <label key={v} className="flex items-baseline gap-2 text-sm text-wm-text">
-            <input type="radio" name="drive" value={v} checked={drive === v} onChange={() => setDrive(v)} className="accent-wm-blue" />
-            <span className="font-semibold">{label}</span>
-            <span className="text-[13px] text-wm-muted">{hint}</span>
-          </label>
-        ))}
-      </fieldset>
+      <DriveField value={drive} onChange={setDrive} />
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
         <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
