@@ -78,12 +78,13 @@ export type Outcomes = { done: number; failed: number; inProgress: number; total
 export function jobOutcomes(jobs: Job[]): Outcomes {
   let done = 0;
   let failed = 0;
+  let cancelled = 0;
   for (const j of jobs) {
     if (j.state === "done") done++;
     else if (j.state === "failed" || j.state === "dead") failed++;
+    else if (j.state === "cancelled") cancelled++;
   }
   const finished = done + failed;
-  const cancelled = jobs.filter((j) => j.state === "cancelled").length;
   return { done, failed, inProgress: jobs.length - finished - cancelled, total: jobs.length, successRate: finished ? done / finished : null };
 }
 
@@ -319,7 +320,7 @@ export function opsStats(jobs: Job[], now: number, tz = TZ): OpsStats {
   for (const j of jobs) counts.set(j.state, (counts.get(j.state) ?? 0) + 1);
   const byState = JOB_STATE_ORDER.filter((k) => counts.has(k)).map((key) => ({ key, count: counts.get(key)! }));
 
-  const closedPr = jobs.filter((j) => isClosed(j) && prUrlOf(j));
+  const closedPr = jobs.filter((j) => isClosed(j) && j.state !== "cancelled" && prUrlOf(j));
   const passed = closedPr.filter((j) => j.state === "done").length;
 
   const keys = lastDays(now, 7, tz);
