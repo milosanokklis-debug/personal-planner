@@ -57,9 +57,9 @@ export function humanSize(bytes: number): string {
 }
 
 /** The browser-side check before uploading: null when fine, else the message to show. */
-export function clientCheck(file: { name: string; size: number }): string | null {
+export function clientCheck(file: { name: string; size: number }, scope: AttachmentScope = "concierge"): string | null {
   const name = sanitizeName(file.name);
-  if (!MIME_BY_EXT[extOf(name)]) return `"${name}" can't be attached. ${TYPE_ERROR}`;
+  if (!anyType(scope) && !MIME_BY_EXT[extOf(name)]) return `"${name}" can't be attached. ${TYPE_ERROR}`;
   if (file.size === 0) return `"${name}" is empty.`;
   if (file.size > MAX_ATTACHMENT_BYTES) return `"${name}" is too large (max 5 MB).`;
   return null;
