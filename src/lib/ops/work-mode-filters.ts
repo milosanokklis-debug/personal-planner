@@ -1,9 +1,9 @@
-import type { JobState } from "@ops-hub/client";
+import type { JobState } from "./job-state";
 import type { BoardJob } from "./work-mode-board";
 import { TZ, dayKey } from "./work-mode-stats";
 
 /** Repo page job filters: pure functions of board jobs and `now`. Client-safe. */
-export const LIVE_EXCLUDED: JobState[] = ["draft", "done", "failed", "dead"];
+export const LIVE_EXCLUDED: JobState[] = ["draft", "done", "failed", "dead", "cancelled"];
 export const isLiveJob = (state: JobState) => !LIVE_EXCLUDED.includes(state);
 
 export const STATE_GROUPS = {
@@ -13,6 +13,7 @@ export const STATE_GROUPS = {
   draft: { label: "Draft", states: ["draft"] },
   done: { label: "Done", states: ["done"] },
   failed: { label: "Failed", states: ["failed", "dead"] },
+  cancelled: { label: "Cancelled", states: ["cancelled"] },
 } as const satisfies Record<string, { label: string; states: readonly string[] }>;
 export type StateGroup = keyof typeof STATE_GROUPS;
 

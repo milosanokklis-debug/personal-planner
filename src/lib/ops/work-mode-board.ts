@@ -1,4 +1,5 @@
-import type { FlagKind, Job, JobState, Lane, Question } from "@ops-hub/client";
+import type { FlagKind, Lane, Question } from "@ops-hub/client";
+import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { withHub, type HubResult } from "./hub";
 import { safeHref } from "./labels";

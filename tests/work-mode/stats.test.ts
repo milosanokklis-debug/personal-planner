@@ -4,6 +4,7 @@ import {
   buildStartAt, completionTrend, dayKey, eventActivity, formatDuration, jobOutcomes, lastDays, opsStats, prActivity, projectRows, repoToSlug, slugToRepo,
   tasksByKind, tasksByStatus, upcomingDeadlines, usageSeries,
 } from "@/lib/ops/work-mode-stats";
+import type { Job as ReadJob } from "@/lib/ops/job-state";
 
 // Noon in New York on Fri 27 Nov 2026.
 const NOW = Date.parse("2026-11-27T17:00:00Z");
@@ -48,6 +49,20 @@ describe("PRs from hub jobs", () => {
     expect(at("2026-11-25")).toMatchObject({ opened: 1, closed: 1 });
     expect(at("2026-11-26")).toMatchObject({ opened: 0, closed: 1 });
     expect(s).toMatchObject({ open: 1, opened: 3, closed: 2 });
+  });
+
+  it("a cancelled job is closed but counts as neither done nor failed", () => {
+    const cancelled: ReadJob = { ...job({}), state: "cancelled" };
+    expect(jobOutcomes([job({ state: "done" }), cancelled])).toEqual({ done: 1, failed: 0, inProgress: 0, total: 2, successRate: 1 });
+    const s = opsStats([cancelled, job({ state: "failed" })], NOW);
+    expect(s.byState.map((c) => c.key)).toEqual(["failed", "cancelled"]);
+    expect(s.last7.failed).toBe(1);
+  });
+
+  it("a cancelled job with a PR does not lower the PR pass rate", () => {
+    const cancelled: ReadJob = { ...job({ pr_url: "https://github.com/o/r/pull/2" }), state: "cancelled" };
+    const s = opsStats([job({ state: "done", pr_url: "https://github.com/o/r/pull/1" }), cancelled], NOW);
+    expect(s.passRate).toEqual({ rate: 1, passed: 1, total: 1 });
   });
 
   it("success rate is done over finished jobs; the rest is in progress", () => {
