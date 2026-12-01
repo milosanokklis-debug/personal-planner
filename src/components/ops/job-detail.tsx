@@ -128,7 +128,7 @@ export function JobDetail({ job }: { job: Job }) {
   );
 }
 
-/** The job page: re-reads the job every 10 s so the Builder's progress shows as it is posted. */
+/** The job page: re-reads the job every 30 s so the Builder's progress shows as it is posted. */
 export function JobLive({ initial }: { initial: Job }) {
   const { data, down } = usePoll<Job[]>("/api/ops/jobs", "jobs", [initial]);
   const job = data.find((j) => j.id === initial.id) ?? initial;

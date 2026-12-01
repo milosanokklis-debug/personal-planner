@@ -9,7 +9,7 @@ import type { LaneBoard } from "@/lib/ops/work-mode-board";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { StatusDot } from "./bits";
 
-const BOARD_POLL_MS = 15_000;
+const BOARD_POLL_MS = 30_000;
 const LANES: { lane: Lane; label: string }[] = [
   { lane: "personal", label: "Personal" },
   { lane: "work", label: "Work" },
