@@ -16,6 +16,12 @@ describe("console view helpers", () => {
     expect(mergeMessages([], [])).toEqual([]);
   });
 
+  it("a newer copy without files keeps the files the older copy had (a poll that raced the link)", () => {
+    const files = [{ id: "a".repeat(32), name: "a.bin", size: 3, mime: "application/octet-stream" }];
+    const m = mergeMessages([{ ...msg(2, { role: "owner" }), attachments: files }], [msg(2, { role: "owner" })]);
+    expect(m[0].attachments).toEqual(files);
+  });
+
   it("AC-5.2 polls every 2 s while a turn is live or due, slower when idle", () => {
     for (const s of ["running", "queued", "stopping"] as const) expect(pollDelay(s)).toBe(2000);
     for (const s of ["idle", "error"] as const) expect(pollDelay(s)).toBeGreaterThanOrEqual(8000);

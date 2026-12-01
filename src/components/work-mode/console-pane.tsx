@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { Maximize2, RotateCcw, Square } from "lucide-react";
-import type { Console, ConsoleMessage } from "@ops-hub/client";
+import type { Console } from "@ops-hub/client";
+import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
-import { mergeMessages, pollDelay } from "@/lib/ops/console-view";
+import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
 import { BUTTON, postJson } from "./bits";
 import { Composer, Transcript } from "./transcript";
 
@@ -20,9 +21,10 @@ const BUSY: Console["state"][] = ["running", "queued", "stopping"];
  */
 export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; initial: ConsoleSnapshot | null; draft?: string; embedded?: boolean }) {
   const [con, setCon] = React.useState<Console | null>(initial?.console ?? null);
-  const [messages, setMessages] = React.useState<ConsoleMessage[]>(initial?.messages ?? []);
+  const [messages, setMessages] = React.useState<ConsoleEntry[]>(initial?.messages ?? []);
   const [text, setText] = React.useState(draft ?? "");
   const [sending, setSending] = React.useState(false);
+  const files = useAttachments({ scope: "console" });
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState<"stop" | "reset" | null>(null);
   // The poll cursor moves only with what a poll returned: an owner message just posted can have a higher seq than an
@@ -74,14 +76,15 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
 
   async function send() {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!canSend) return;
     setSending(true);
     setError(null);
-    const r = await postJson<ConsoleMessage>(`/api/ops/console/${lane}/messages`, { text: t });
+    const r = await postJson<ConsoleEntry>(`/api/ops/console/${lane}/messages`, files.ids.length ? { text: t, attachments: files.ids } : { text: t });
     setSending(false);
     if (!r.ok) return setError(`${r.error} Your text is still in the box.`);
     actionGen.current++;
     setText("");
+    files.clear();
     setMessages((m) => mergeMessages(m, [r.value]));
     setCon((c) => (c && c.state === "idle" ? { ...c, state: "queued" } : c));
     stateRef.current = "queued";
@@ -103,6 +106,7 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
 
   const state = con?.state ?? "idle";
   const busy = BUSY.includes(state);
+  const canSend = (text.trim() !== "" || files.ids.length > 0) && !sending && !files.busy;
   const Title = embedded ? "h2" : "h1";
   return (
     <section aria-labelledby="console-title" className={embedded ? "flex h-96 flex-col overflow-hidden rounded border border-wm-border bg-wm-panel" : "flex h-full flex-col"}>
@@ -145,7 +149,7 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
           ) : null}
         </div>
         <Composer id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
-          onSend={() => void send()} sending={sending} error={error}
+          onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
           placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
       </div>
     </section>

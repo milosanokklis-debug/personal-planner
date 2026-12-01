@@ -3,6 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
+import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
 import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
@@ -38,7 +40,7 @@ export function Transcript({ messages, label, empty, unavailable }: { messages: 
       <ol className="grid gap-3.5">
         {messages.map((m) => (
           <li key={m.seq}>
-            <Entry d={displayOf(m)} at={m.created_at} />
+            <Entry d={displayOf(m)} at={m.created_at} files={m.attachments} />
           </li>
         ))}
       </ol>
@@ -57,13 +59,16 @@ export function Transcript({ messages, label, empty, unavailable }: { messages: 
 }
 
 
-function Entry({ d, at }: { d: Display; at: string }) {
+function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] }) {
   switch (d.type) {
     case "owner":
       return (
         <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2.5">
           <span aria-hidden className="font-mono text-wm-blue">❯</span>
-          <p className="min-w-0 flex-1 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
+            <AttachmentLinks items={files} tone="wm" className="mt-1.5 justify-start" />
+          </div>
           <time dateTime={at} className="shrink-0 font-mono text-xs text-wm-subtle">{shortTime(at)}</time>
         </div>
       );
@@ -129,12 +134,15 @@ function Entry({ d, at }: { d: Display; at: string }) {
   }
 }
 
-/** The composer: Enter sends, Shift+Enter adds a line; dictation appends. `disabled` makes it read-only. */
-export function Composer({ id, label, mic, value, onChange, onSend, sending, error, placeholder, disabled }: {
-  id: string; label: string; mic: string; value: string; onChange: React.Dispatch<React.SetStateAction<string>>; onSend: () => void; sending: boolean; error: string | null;
-  placeholder: string; disabled?: boolean;
+/**
+ * The composer: Enter sends, Shift+Enter adds a line; dictation appends. `canSend` is the caller's (text or files,
+ * nothing pending). `files`: attachments, with a picker and a drop zone. `disabled` makes it read-only.
+ */
+export function Composer({ id, label, mic, value, onChange, onSend, sending, canSend, error, placeholder, files, disabled }: {
+  id: string; label: string; mic: string; value: string; onChange: React.Dispatch<React.SetStateAction<string>>; onSend: () => void; sending: boolean;
+  canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean;
 }) {
-  return (
+  const form = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -153,13 +161,15 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, err
         name="message" placeholder={placeholder}
         className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-sm placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed" />
       <div className="flex items-center gap-2 px-2 pb-2">
+        {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
-        <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={disabled || !value.trim() || sending}
+        <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={disabled || !canSend}
           className="ml-auto grid size-8 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
           <ArrowUp aria-hidden className="size-4" />
         </button>
       </div>
     </form>
   );
+  return files ? <AttachmentDropZone attachments={files} tone="wm">{form}</AttachmentDropZone> : form;
 }

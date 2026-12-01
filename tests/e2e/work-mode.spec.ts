@@ -165,3 +165,22 @@ test("repo filter: phone shows the selects behind Filters and does not scroll si
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });
+
+test("attach a file of any type to a console message on the Work page and download it", async ({ page }) => {
+  await page.goto("/ops/work-mode?lane=work");
+  await page.getByTestId("attachment-input").setInputFiles({ name: "data.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 3, 255]) });
+  await expect(page.getByRole("list", { name: "Attachments" }).getByText("data.bin")).toBeVisible();
+  await page.getByRole("textbox", { name: "Message to the work console" }).fill("Here is the dump");
+  await page.getByRole("button", { name: "Send" }).click();
+  const link = page.getByRole("log").getByRole("link", { name: /data\.bin/ });
+  await expect(link).toBeVisible();
+  await expect(link).toContainText("5 B");
+  const href = await link.getAttribute("href");
+  expect(href).toMatch(/^\/api\/attachments\/[a-f0-9]{32}$/);
+  const res = await page.request.get(href!);
+  expect(res.headers()["content-disposition"]).toMatch(/^attachment;/);
+  expect(res.headers()["content-type"]).toBe("application/octet-stream");
+  expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/consoles/work/messages", body: { text: "Here is the dump\n[Attachments: data.bin (5 B)]" } });
+  await page.reload();
+  await expect(page.getByRole("log").getByRole("link", { name: /data\.bin/ })).toHaveAttribute("href", href!);
+});

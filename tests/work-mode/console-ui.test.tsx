@@ -344,3 +344,65 @@ describe("dictation in Work Mode", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/job/job-9"));
   });
 });
+
+describe("console attachments", () => {
+  class FakeXHR {
+    static all: FakeXHR[] = [];
+    upload = { onprogress: null };
+    onload: (() => void) | null = null;
+    status = 0;
+    responseText = "";
+    body: FormData | null = null;
+    open() {}
+    send(b: FormData) { this.body = b; FakeXHR.all.push(this); }
+    abort() {}
+    respond(status: number, body: unknown) {
+      this.status = status;
+      this.responseText = JSON.stringify(body);
+      this.onload?.();
+    }
+  }
+  const ID = "a".repeat(32);
+  const FILE = { id: ID, name: "notes.bin", size: 3, mime: "application/octet-stream" };
+  const pick = (name: string, size: number) => {
+    const f = new File(["x"], name);
+    Object.defineProperty(f, "size", { value: size });
+    fireEvent.change(screen.getByTestId("attachment-input"), { target: { files: [f] } });
+  };
+  const sendButton = () => screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
+  beforeEach(() => {
+    FakeXHR.all = [];
+    vi.stubGlobal("XMLHttpRequest", FakeXHR);
+  });
+
+  it("a file of any type uploads with scope console, sends with the message, shows as a download link, and the chips clear", async () => {
+    reply = (_url, method) => (method === "POST" ? { ...msg(7, { role: "owner", body: { text: "[Attachments: notes.bin (3 B)]" } }), attachments: [FILE] } : snapshot("queued", []));
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} embedded />);
+    pick("notes.bin", 3);
+    expect(FakeXHR.all[0].body?.get("scope")).toBe("console");
+    expect(sendButton().disabled).toBe(true);
+    act(() => FakeXHR.all[0].respond(200, FILE));
+    expect(screen.getByRole("list", { name: "Attachments" }).textContent).toContain("notes.bin");
+    expect(sendButton().disabled).toBe(false);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ text: "", attachments: [ID] }));
+    const link = await screen.findByRole("link", { name: /notes\.bin/ });
+    expect(link.getAttribute("href")).toBe(`/api/attachments/${ID}`);
+    expect(link.textContent).toContain("3 B");
+    expect(link.closest("[data-role='owner']")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  });
+
+  it("owner messages from the snapshot show their files", () => {
+    render(<ConsolePane lane="work" initial={{ ...snapshot("idle", []), messages: [{ ...msg(1, { role: "owner", body: { text: "see file" } }), attachments: [FILE] }] }} />);
+    expect(screen.getByRole("link", { name: /notes\.bin/ }).getAttribute("href")).toBe(`/api/attachments/${ID}`);
+  });
+
+  it("a file over 5 MB shows the error and Send stays disabled with no text", () => {
+    render(<ConsolePane lane="personal" initial={snapshot("idle", [])} />);
+    pick("big.iso", 5 * 1024 * 1024 + 1);
+    expect(screen.getByRole("alert").textContent).toBe('"big.iso" is too large (max 5 MB).');
+    expect(FakeXHR.all).toHaveLength(0);
+    expect(sendButton().disabled).toBe(true);
+  });
+});

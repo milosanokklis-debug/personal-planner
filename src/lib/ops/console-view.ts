@@ -1,16 +1,28 @@
 import type { ConsoleMessage, ConsoleState } from "@ops-hub/client";
+import type { Attachment } from "@/lib/attachments/shared";
 import { parseLane, type Lane } from "./lane";
 
 /** Client-safe helpers for Work Mode's console transcript. Every body is data: shown as text, never as markup. */
 
-/** A lane console message or a PLAN job's chat message (hub v3.25): both render through the same transcript. */
-export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string };
+/** A console message as the planner serves it: an owner message carries its files. */
+export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
 
-/** Loaded plus newly polled messages, one per seq (the newer copy wins), oldest first. */
+/** A lane console entry or a PLAN job's chat message (hub v3.25): both render through the same transcript. */
+export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string; attachments?: Attachment[] };
+
+/**
+ * Loaded plus newly polled messages, one per seq (the newer copy wins, but keeps the older copy's files when it has
+ * none: a poll can read a message before its files are linked), oldest first.
+ */
+export function mergeMessages(have: ConsoleEntry[], incoming: ConsoleEntry[]): ConsoleEntry[];
+export function mergeMessages<M extends TranscriptMessage>(have: M[], incoming: M[]): M[];
 export function mergeMessages<M extends TranscriptMessage>(have: M[], incoming: M[]): M[] {
   const by = new Map<number, M>();
   for (const m of have) by.set(m.seq, m);
-  for (const m of incoming) by.set(m.seq, m);
+  for (const m of incoming) {
+    const files = m.attachments ?? by.get(m.seq)?.attachments;
+    by.set(m.seq, files ? { ...m, attachments: files } : m);
+  }
   return [...by.values()].sort((a, b) => a.seq - b.seq);
 }
 

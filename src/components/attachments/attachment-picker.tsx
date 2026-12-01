@@ -3,14 +3,14 @@
 import * as React from "react";
 import { FileText, Paperclip, X } from "lucide-react";
 import {
-  ACCEPT, type Attachment, type AttachmentScope, MAX_ATTACHMENTS_PER_MESSAGE, clientCheck, humanSize, sanitizeName,
+  ACCEPT, type Attachment, type AttachmentScope, MAX_ATTACHMENTS_PER_MESSAGE, anyType, clientCheck, humanSize, sanitizeName,
 } from "@/lib/attachments/shared";
 import { cn } from "@/lib/utils";
 
 /**
  * The attachment control shared by the concierge chat and the Work mode threads: an attach button, drag-and-drop and
- * paste over the composer, and one chip per file with its upload progress. Each file is checked in the browser (type,
- * 5 MB, empty) and uploaded at once; the message then carries only the ids.
+ * paste over the composer, and one chip per file with its upload progress. Each file is checked in the browser (type
+ * for the concierge only, 5 MB, empty) and uploaded at once; the message then carries only the ids.
  */
 export type Item = { key: string; name: string; size: number; status: "uploading" | "done" | "error"; progress: number; id?: string; error?: string };
 export type Tone = "app" | "wm";
@@ -79,7 +79,7 @@ export function useAttachments({ scope, project = null, onChange }: { scope: Att
     const room = MAX_ATTACHMENTS_PER_MESSAGE - items.length;
     const fresh: [Item, File][] = [];
     for (const file of files) {
-      const bad = clientCheck(file);
+      const bad = clientCheck(file, scope);
       if (bad) errors.push(bad);
       else if (fresh.length >= room) {
         errors.push(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`);
@@ -142,6 +142,7 @@ export function useAttachments({ scope, project = null, onChange }: { scope: Att
   }, [idsKey]);
 
   return {
+    scope,
     items,
     ids,
     busy: items.some((x) => x.status === "uploading"),
@@ -202,7 +203,7 @@ function AttachButton({ attachments, disabled, tone = "app" }: { attachments: At
         ref={input}
         type="file"
         multiple
-        accept={ACCEPT}
+        accept={anyType(attachments.scope) ? undefined : ACCEPT}
         hidden
         data-testid="attachment-input"
         onChange={(e) => {
