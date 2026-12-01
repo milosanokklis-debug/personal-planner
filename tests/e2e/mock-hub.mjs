@@ -13,7 +13,7 @@ function seed() {
   });
   const jobs = [
     job({
-      id: "job-w1", lane: "work", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", last_activity_at: ago(4),
+      id: "job-w1", lane: "work", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", agent: "ops-builder", last_activity_at: ago(4),
       questions: [{ id: "q-w1", job_id: "job-w1", text: "Per user or per IP?", answer: null, asked_at: ago(4), answered_at: null, audience: "owner" }],
       flags: [{ id: "f1", job_id: "job-w1", kind: "question", reason: "Needs the owner", set_by: "device:pc", set_at: ago(4), cleared_at: null, cleared_by: null }],
       progress: [
@@ -22,10 +22,11 @@ function seed() {
       ],
     }),
     job({
-      id: "job-w2", lane: "work", repo: "acme/api", title: "Fix login redirect", state: "building", last_activity_at: ago(30),
+      id: "job-w2", lane: "work", repo: "acme/api", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
       progress: [{ id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 }],
       pr_url: "https://github.com/acme/api/pull/12",
     }),
+    job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60) }),
     job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme." }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
