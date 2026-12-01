@@ -9,7 +9,7 @@ import { StatTile } from "@/components/ops/stat-tiles";
 import { StatusDot, shortDateTime, stateLabel } from "./bits";
 import { jobHref, repoHref } from "./shell";
 
-const DASHBOARD_POLL_MS = 15_000;
+const DASHBOARD_POLL_MS = 30_000;
 const pct = (r: number | null) => (r === null ? "–" : `${Math.round(r * 100)}%`);
 const CHIP = "rounded px-1.5 font-mono text-xs";
 
