@@ -26,6 +26,11 @@ const JOBS: Job[] = [
 ];
 
 describe("projectRows with a lane", () => {
+  it("sets agent on each board job", () => {
+    const board = buildBoard([job({ id: "a1", agent: "ui-builder" }), job({ id: "a2" })], "work");
+    expect(board.repos[0].jobs.map((x) => [x.id, x.agent]).sort()).toEqual([["a1", "ui-builder"], ["a2", null]]);
+  });
+
   it("AC-3.1 counts only the lane's jobs and leaves out other lanes' repos", () => {
     const rows = projectRows(JOBS, "work");
     expect(rows.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);

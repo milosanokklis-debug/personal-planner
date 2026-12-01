@@ -12,6 +12,7 @@ export type BoardJob = {
   flags: FlagKind[];
   openQuestions: number;
   lastActivity: string | null;
+  agent?: string | null;
   /** The newest progress entry, for the repo view. */
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
@@ -49,6 +50,7 @@ const boardJob = (j: Job): BoardJob => {
     flags: activeFlags(j).map((f) => f.kind),
     openQuestions: ownerQuestions(j).length,
     lastActivity: j.last_activity_at ?? null,
+    agent: j.agent ?? null,
     lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
   };
 };
