@@ -9,6 +9,7 @@ import { Composer, Transcript } from "./transcript";
 
 const FAST_POLL_MS = 2_000;
 const SLOW_POLL_MS = 10_000;
+const WAKE_MS = 60_000;
 
 /** What the Qualifier is doing, by job state (hub v3.25 PLAN drive). */
 const STATUS: Partial<Record<JobState, string>> = {
@@ -30,10 +31,12 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
   const [error, setError] = React.useState<string | null>(null);
   // The cursor moves only with what a poll returned (an owner message just posted can outrun the Qualifier's).
   const polledSeq = React.useRef(0);
-  const fast = React.useRef(state === "qualifying");
+  const qualifying = React.useRef(state === "qualifying");
   React.useEffect(() => {
-    fast.current = state === "qualifying";
+    qualifying.current = state === "qualifying";
   });
+  // A send polls fast for a while even before the job's state (polled by the page every 10 s) says qualifying.
+  const fastUntil = React.useRef(0);
   const wake = React.useRef<() => void>(() => {});
   const url = `/api/ops/jobs/${encodeURIComponent(jobId)}/chat`;
 
@@ -58,10 +61,10 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
           if (alive) setLoaded(false);
         }
       }
-      if (alive) schedule(fast.current ? FAST_POLL_MS : SLOW_POLL_MS);
+      if (alive) schedule(qualifying.current || Date.now() < fastUntil.current ? FAST_POLL_MS : SLOW_POLL_MS);
     };
     wake.current = () => {
-      fast.current = true;
+      fastUntil.current = Date.now() + WAKE_MS;
       schedule(FAST_POLL_MS);
     };
     void tick();
