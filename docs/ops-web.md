@@ -47,10 +47,12 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
-`@ops-hub/client` 0.9.0 (contract v3.18: the lane console plus usage windows, agent runs and the PR record) is
-vendored as `vendor/ops-hub-client-0.9.0.tgz`. The release is on a private repo, so CI and the Docker build cannot
-download it. 0.9.0 has no release yet; it was packed from the ops-hub v3.18 branch (`cd packages/client && npm run
-build && npm pack`), as 0.6.0 and 0.8.0 were. Replace it with the release asset once `client-v0.9.0` is cut. To update it:
+`@ops-hub/client` 0.12.0 (contract v3.25: the job drive, the Qualifier chat and merge permission, on top of the
+lane console, usage windows, agent runs and the PR record) is vendored as `vendor/ops-hub-client-0.12.0.tgz`. The
+release is on a private repo, so CI and the Docker build cannot download it. 0.12.0 has no release yet; it was packed
+from the ops-hub v3.25 branch (`cd packages/client && npm pack`, which builds first), as 0.6.0, 0.8.0 and 0.9.0
+were. Re-pack it if that branch changes the client before it merges, and replace it with the release asset once
+`client-v0.12.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -173,6 +175,8 @@ Built on `@ops-hub/client` (now 0.9.0). The site uses no model; the browser neve
 | `POST /api/ops/coding` | `POST /v1/jobs` with `flow: "v3"` |
 | `POST /api/ops/jobs/:id/submit` | `POST /v1/jobs/:id/submit` |
 | `POST /api/ops/jobs/:id/approve` `{note?}`, `/reject` `{note}` | `POST /v1/jobs/:id/approve`, `/reject` |
+| `GET /api/ops/jobs/:id/chat?after=`, `POST /api/ops/jobs/:id/chat` `{text}` | `GET /v1/jobs/:id/chat`, `POST /v1/jobs/:id/chat` (v3.25: a PLAN job's Qualifier chat) |
+| `POST /api/ops/jobs/:id/drive` `{drive}`, `/allow-merge` `{note?}` | `POST /v1/jobs/:id/drive`, `/allow-merge` (v3.25) |
 | `POST /api/ops/questions/:id/answer` | `POST /v1/questions/:id/answer` (a person's answer clears the question or HELPMEE flag on the hub) |
 | `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/speak` |
 

@@ -7,12 +7,17 @@ import { parseLane, type Lane } from "./lane";
 /** A console message as the planner serves it: an owner message carries its files. */
 export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
 
+/** A lane console entry or a PLAN job's chat message (hub v3.25): both render through the same transcript. */
+export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string; attachments?: Attachment[] };
+
 /**
  * Loaded plus newly polled messages, one per seq (the newer copy wins, but keeps the older copy's files when it has
  * none: a poll can read a message before its files are linked), oldest first.
  */
-export function mergeMessages(have: ConsoleEntry[], incoming: ConsoleEntry[]): ConsoleEntry[] {
-  const by = new Map<number, ConsoleEntry>();
+export function mergeMessages(have: ConsoleEntry[], incoming: ConsoleEntry[]): ConsoleEntry[];
+export function mergeMessages<M extends TranscriptMessage>(have: M[], incoming: M[]): M[];
+export function mergeMessages<M extends TranscriptMessage>(have: M[], incoming: M[]): M[] {
+  const by = new Map<number, M>();
   for (const m of have) by.set(m.seq, m);
   for (const m of incoming) {
     const files = m.attachments ?? by.get(m.seq)?.attachments;
@@ -36,7 +41,7 @@ const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const shown = (v: unknown): string | null => (v === undefined || v === null ? null : typeof v === "string" ? v : JSON.stringify(v, null, 2));
 const textOf = (body: Record<string, unknown>) => str(body.text) ?? JSON.stringify(body);
 
-export function displayOf(m: ConsoleMessage): Display {
+export function displayOf(m: TranscriptMessage): Display {
   const b = m.body ?? {};
   if (m.role === "event" || m.kind === "event") {
     return { type: "event", event: str(b.type) ?? "event", jobId: str(b.job_id), repo: str(b.repo), title: str(b.title), state: str(b.state), text: str(b.text) };

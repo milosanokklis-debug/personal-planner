@@ -16,7 +16,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@ops-hub/client": "file:vendor/ops-hub-client-0.9.0.tgz",
+    "@ops-hub/client": "file:vendor/ops-hub-client-0.12.0.tgz",
     "arctic": "^3.7.0",
     "better-sqlite3": "^13.1.1",
     "class-variance-authority": "^0.7.1",

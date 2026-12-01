@@ -2,15 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Maximize2, RotateCcw, Square } from "lucide-react";
+import { Maximize2, RotateCcw, Square } from "lucide-react";
 import type { Console } from "@ops-hub/client";
-import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
-import type { Attachment } from "@/lib/attachments/shared";
+import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
-import { displayOf, mergeMessages, pollDelay, type ConsoleEntry, type Display } from "@/lib/ops/console-view";
-import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, postJson, shortTime, stateLabel } from "./bits";
-import { jobHref } from "./shell";
+import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
+import { BUTTON, postJson } from "./bits";
+import { Composer, Transcript } from "./transcript";
 
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
 
@@ -126,7 +125,8 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
         ) : null}
       </header>
 
-      <Transcript messages={messages} unavailable={initial === null && messages.length === 0} />
+      <Transcript messages={messages} label="Console transcript" unavailable={initial === null && messages.length === 0 ? "The console could not be loaded from the hub. Retrying…" : null}
+        empty="No messages yet. The console also speaks up when a job in this lane changes." />
 
       <div className="shrink-0 border-t border-wm-border bg-wm-frame px-4 pt-2 pb-3">
         <div className="flex min-min-h-8 items-center gap-2 font-mono text-[13px]">
@@ -148,159 +148,10 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
             </button>
           ) : null}
         </div>
-        <AttachmentDropZone attachments={files} tone="wm">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-            className={`rounded border ${FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue`}
-          >
-            <label htmlFor="console-text" className="sr-only">Message to the {lane} console</label>
-            <textarea id="console-text" rows={3} value={text} maxLength={20_000} onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-              name="message" placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…"
-              className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-sm placeholder:text-wm-subtle focus:outline-none" />
-            <div className="flex items-center gap-2 px-2 pb-2">
-              <AttachmentPicker attachments={files} tone="wm" />
-              <MicButton field={`the ${lane} console message`} onText={(t) => setText((v) => appendPhrase(v, t))} />
-              {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
-              <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={!canSend}
-                className="ml-auto grid size-8 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
-                <ArrowUp aria-hidden className="size-4" />
-              </button>
-            </div>
-          </form>
-        </AttachmentDropZone>
+        <Composer id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
+          onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
+          placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
       </div>
     </section>
   );
 }
-
-function Transcript({ messages, unavailable }: { messages: ConsoleEntry[]; unavailable: boolean }) {
-  const box = React.useRef<HTMLDivElement>(null);
-  const pinned = React.useRef(true);
-  const [isPinned, setIsPinned] = React.useState(true);
-  const last = messages.at(-1)?.seq;
-  const setPin = (v: boolean) => {
-    pinned.current = v;
-    setIsPinned((p) => (p === v ? p : v));
-  };
-  // Follow new output (and open at the bottom) while pinned.
-  React.useLayoutEffect(() => {
-    const b = box.current;
-    if (b && pinned.current) b.scrollTop = b.scrollHeight;
-  }, [last, messages.length]);
-  return (
-    <div className="relative min-h-0 flex-1">
-    <div ref={box} role="log" aria-label="Console transcript" className="h-full overflow-y-auto px-4 py-3"
-      onScroll={(e) => {
-        const b = e.currentTarget;
-        setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);
-      }}>
-      {unavailable ? <p className="font-mono text-[13px] text-wm-amber">The console could not be loaded from the hub. Retrying…</p> : null}
-      {!unavailable && messages.length === 0 ? (
-        <p className="font-mono text-[13px] text-wm-subtle">No messages yet. The console also speaks up when a job in this lane changes.</p>
-      ) : null}
-      <ol className="grid gap-3.5">
-        {messages.map((m) => (
-          <li key={m.seq}>
-            <Entry d={displayOf(m)} at={m.created_at} files={m.attachments} />
-          </li>
-        ))}
-      </ol>
-    </div>
-    {isPinned ? null : (
-      <button type="button" className={`${BUTTON} absolute right-4 bottom-3 shadow`}
-        onClick={() => {
-          setPin(true);
-          if (box.current) box.current.scrollTop = box.current.scrollHeight;
-        }}>
-        <ArrowDown aria-hidden className="size-4" /> Jump to bottom
-      </button>
-    )}
-    </div>
-  );
-}
-
-
-function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] }) {
-  switch (d.type) {
-    case "owner":
-      return (
-        <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2.5">
-          <span aria-hidden className="font-mono text-wm-blue">❯</span>
-          <div className="min-w-0 flex-1">
-            <p className="font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
-            <AttachmentLinks items={files} tone="wm" className="mt-1.5 justify-start" />
-          </div>
-          <time dateTime={at} className="shrink-0 font-mono text-xs text-wm-subtle">{shortTime(at)}</time>
-        </div>
-      );
-    case "text":
-      return (
-        <div data-role="text" className="flex gap-2 pl-1">
-          <span aria-hidden className="font-mono text-wm-text">⏺</span>
-          <p className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
-        </div>
-      );
-    case "tool":
-      return (
-        <details data-role="tool" className="group ml-5 rounded border border-wm-border bg-wm-frame">
-          <summary className="flex cursor-pointer items-center gap-2 px-2 py-1 font-mono text-[13px] text-wm-muted hover:text-wm-text">
-            <span aria-hidden className="text-wm-green">⏺</span>
-            <span className="font-semibold text-wm-text">{d.name}</span>
-            {d.input ? <span className="truncate text-wm-subtle">{d.input.split("\n").slice(0, 3).join(" ").slice(0, 120)}</span> : null}
-          </summary>
-          <div className="grid gap-1 border-t border-wm-border p-2">
-            {d.input ? <pre className="max-h-64 overflow-auto font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-wm-muted">{d.input}</pre> : null}
-            {d.result !== null ? (
-              <pre className="max-h-64 overflow-auto border-l-2 border-wm-border-strong pl-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">{d.result}</pre>
-            ) : null}
-          </div>
-        </details>
-      );
-    case "status":
-      return (
-        <p data-role="status" className="ml-5 font-mono text-[13px] text-wm-subtle">
-          <span aria-hidden>⎿ </span>
-          <span>{d.text}</span>
-        </p>
-      );
-    case "error":
-      return (
-        <p data-role="error" className="ml-5 rounded border border-wm-red/80 bg-wm-red-dim px-2 py-1 font-mono text-[13px] whitespace-pre-wrap text-wm-red">
-          {d.text}
-        </p>
-      );
-    case "system":
-      return (
-        <p data-role="system" className="flex items-center gap-2 font-mono text-xs text-wm-subtle">
-          <span aria-hidden className="h-px flex-1 bg-wm-border" />
-          <span>{d.text}</span>
-          <span aria-hidden className="h-px flex-1 bg-wm-border" />
-        </p>
-      );
-    case "event":
-      return (
-        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 font-mono text-[13px]">
-          <span aria-hidden className="text-wm-amber">⚑</span>
-          <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
-          {d.jobId ? (
-            <Link href={jobHref(d.jobId)} translate="no" className="break-all text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">
-              {[d.repo, d.title].filter(Boolean).join(" · ") || d.jobId}
-            </Link>
-          ) : null}
-          {d.state ? <span className="text-wm-subtle">{stateLabel(d.state)}</span> : null}
-          {d.text ? <span className="basis-full whitespace-pre-wrap text-wm-muted">{d.text}</span> : null}
-          <time dateTime={at} className="ml-auto text-xs text-wm-subtle">{shortTime(at)}</time>
-        </div>
-      );
-  }
-}
-

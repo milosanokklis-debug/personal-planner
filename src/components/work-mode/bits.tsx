@@ -122,3 +122,24 @@ export function hubError(e: string | undefined, status: number): string {
   if (e === "hub_unauthorized") return "The hub refused the planner.";
   return e ? `Failed: ${e}` : `Failed (${status}).`;
 }
+
+const DRIVES = [
+  ["auto", "Auto", "The agents run it end to end; BigBossSteven answers first."],
+  ["plan", "Plan", "Shape the plan with the Qualifier in a chat; it merges only when you allow it."],
+] as const;
+
+/** The Plan/Auto choice (hub v3.25) on the new-job form and a job's page. */
+export function DriveField({ value, onChange, disabled }: { value: "auto" | "plan"; onChange: (v: "auto" | "plan") => void; disabled?: boolean }) {
+  return (
+    <fieldset className="grid gap-1" disabled={disabled}>
+      <legend className="font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase">Drive</legend>
+      {DRIVES.map(([v, label, hint]) => (
+        <label key={v} className="flex items-baseline gap-2 text-sm text-wm-text">
+          <input type="radio" name="drive" value={v} checked={value === v} onChange={() => onChange(v)} className="accent-wm-blue" />
+          <span className="font-semibold">{label}</span>
+          <span className="text-[13px] text-wm-muted">{hint}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}

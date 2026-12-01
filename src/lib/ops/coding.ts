@@ -1,4 +1,4 @@
-import type { JobInput, Lane } from "@ops-hub/client";
+import type { Drive, JobInput, Lane } from "@ops-hub/client";
 import { LANES } from "./labels";
 
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -16,8 +16,13 @@ export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
   if (!title) return { ok: false, error: "title is required" };
   if (!prompt) return { ok: false, error: "description is required" };
   if (!key) return { ok: false, error: "idempotency_key is required" };
-  return { ok: true, value: { lane: b.lane as Lane, repo, path: ".", title, prompt, idempotency_key: key, flow: "v3" } };
+  if (b.drive !== undefined && b.drive !== "plan" && b.drive !== "auto") return { ok: false, error: "drive must be plan or auto" };
+  // Auto is the hub's default: only plan is sent, so an auto job is created exactly as before (hub v3.25).
+  return { ok: true, value: { lane: b.lane as Lane, repo, path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(b.drive === "plan" ? { drive: "plan" as const } : {}) } };
 }
+
+/** A job's drive from a request body (hub v3.25): plan or auto, else null. */
+export const parseDrive = (v: unknown): Drive | null => (v === "plan" || v === "auto" ? v : null);
 
 /** Approve takes an optional note; reject needs one. */
 export function validateDecision(b: Record<string, unknown>, needNote: boolean): Valid<string | undefined> {
