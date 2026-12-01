@@ -55,6 +55,26 @@ describe("JobChatPane", () => {
     expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/chat", method: "POST", body: { text: "Bodies too" } });
   });
 
+  it("after a send it keeps polling about every 2 s while the Qualifier answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+      await screen.findByText("Plan a search page");
+      const box = screen.getByRole("textbox", { name: "Message to the Qualifier" });
+      fireEvent.change(box, { target: { value: "Bodies too" } });
+      reply = (u, m) => (m === "POST" ? chat(3, { role: "owner", body: { text: "Bodies too" } }) : []);
+      fireEvent.keyDown(box, { key: "Enter" });
+      await screen.findByText("Bodies too");
+      const polls = () => calls.filter((c) => c.method === "GET" && c.url.includes("after=")).length;
+      const before = polls();
+      await vi.advanceTimersByTimeAsync(2_500);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(polls() - before).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("approved: the composer is disabled and the transcript stays readable", async () => {
     render(<JobChatPane jobId="j1" state="approved" canChat={false} />);
     await screen.findByText("Plan a search page");
