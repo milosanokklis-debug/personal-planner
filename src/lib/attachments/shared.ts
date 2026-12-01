@@ -4,7 +4,9 @@ export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 export const MAX_NAME = 120;
 
-export type AttachmentScope = "concierge" | "personal" | "project";
+export type AttachmentScope = "concierge" | "personal" | "project" | "console";
+/** Only the concierge keeps the type allowlist; Work mode scopes take any file type. */
+export const anyType = (scope: AttachmentScope) => scope !== "concierge";
 export type Attachment = { id: string; name: string; size: number; mime: string };
 
 /** Allowed extensions and the Content-Type each is stored and served with. */

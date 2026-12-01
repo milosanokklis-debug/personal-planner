@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -33,8 +33,8 @@ const filePath = (userId: string, id: string) => join(userDir(userId), id);
 /** scope + project from a request: project is an owner/repo for 'project' and absent otherwise. */
 export function validateWhere(scope: unknown, project: unknown): { ok: true; value: Where } | { ok: false; error: string } {
   const p = project === undefined || project === null || project === "" ? null : project;
-  if (scope === "concierge" || scope === "personal") return p === null ? { ok: true, value: { scope, project: null } } : { ok: false, error: `the ${scope} scope has no project` };
-  if (scope !== "project") return { ok: false, error: "scope must be concierge, personal or project" };
+  if (scope === "concierge" || scope === "personal" || scope === "console") return p === null ? { ok: true, value: { scope, project: null } } : { ok: false, error: `the ${scope} scope has no project` };
+  if (scope !== "project") return { ok: false, error: "scope must be concierge, personal, project or console" };
   if (typeof p !== "string" || p.length > 200 || !REPO_RE.test(p)) return { ok: false, error: "project must be owner/repo" };
   return { ok: true, value: { scope, project: p } };
 }
@@ -76,12 +76,22 @@ export function checkType(name: string, bytes: Uint8Array): string {
   return mime;
 }
 
+/** An any-type upload's stored Content-Type: the allowlist one when the bytes match it, else opaque bytes. */
+function anyMime(name: string, bytes: Uint8Array): string {
+  try {
+    return checkType(name, bytes);
+  } catch (e) {
+    if (e instanceof AttachmentError) return "application/octet-stream";
+    throw e;
+  }
+}
+
 /** Validates and stores one upload (unlinked). Throws AttachmentError with a clear message and status. */
 export function saveAttachment(db: Db, userId: string, file: { name: string; bytes: Uint8Array }, where: Where, now = new Date()): Attachment {
   const name = sanitizeName(file.name);
   if (file.bytes.byteLength === 0) throw new AttachmentError("That file is empty.");
   if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentError(SIZE_ERROR, 413);
-  const mime = checkType(name, file.bytes);
+  const mime = anyType(where.scope) ? anyMime(name, file.bytes) : checkType(name, file.bytes);
   sweepAttachments(db, now);
   const id = randomBytes(16).toString("hex");
   mkdirSync(userDir(userId), { recursive: true, mode: 0o700 });
@@ -293,7 +303,7 @@ export function getJobAttachment(db: Db, userId: string, jobId: string, id: stri
 
 /** A stored file as a forced download with safe headers (no sniffing, no caching, sandboxed). */
 export function fileResponse(a: Attachment & { bytes: Buffer }): Response {
-  // Only allowlisted types are stored; anything else is served as opaque bytes.
+  // Only an allowlisted name with its allowlisted type keeps it; anything else is served as opaque bytes.
   const type = MIME_BY_EXT[extOf(a.name)] === a.mime ? a.mime : "application/octet-stream";
   return new Response(new Uint8Array(a.bytes), {
     headers: {
