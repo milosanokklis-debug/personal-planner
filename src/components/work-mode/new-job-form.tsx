@@ -12,6 +12,7 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
   const [repo, setRepo] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [drive, setDrive] = React.useState<"auto" | "plan">("auto");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // One key per filled-in form, so a double submit makes one job.
@@ -27,7 +28,7 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const r = await postJson<{ id: string }>("/api/ops/coding", { lane, repo: repo.trim(), title: title.trim(), description: description.trim(), idempotency_key: key });
+        const r = await postJson<{ id: string }>("/api/ops/coding", { lane, repo: repo.trim(), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
         setBusy(false);
         if (!r.ok) return setError(r.error);
         router.push(jobHref(r.value.id));
@@ -46,6 +47,16 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
       </div>
       <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
       <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
+      <fieldset className="grid gap-1">
+        <legend className="font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase">Drive</legend>
+        {([["auto", "Auto", "The agents run it end to end; BigBossSteven answers first."], ["plan", "Plan", "Shape the plan with the Qualifier in a chat; it merges only when you allow it."]] as const).map(([v, label, hint]) => (
+          <label key={v} className="flex items-baseline gap-2 text-sm text-wm-text">
+            <input type="radio" name="drive" value={v} checked={drive === v} onChange={() => setDrive(v)} className="accent-wm-blue" />
+            <span className="font-semibold">{label}</span>
+            <span className="text-[13px] text-wm-muted">{hint}</span>
+          </label>
+        ))}
+      </fieldset>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
         <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
