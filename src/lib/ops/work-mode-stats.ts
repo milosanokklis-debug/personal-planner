@@ -1,4 +1,5 @@
-import type { HubEvent, Job, JobState, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from "@ops-hub/client";
+import type { HubEvent, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from "@ops-hub/client";
+import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { TASK_KINDS } from "./labels";
 
@@ -29,7 +30,7 @@ const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.N
 
 // ---- jobs ----
 
-export const CLOSED_STATES: JobState[] = ["done", "failed", "dead"];
+export const CLOSED_STATES: JobState[] = ["done", "failed", "dead", "cancelled"];
 export const isClosed = (j: Pick<Job, "state">) => CLOSED_STATES.includes(j.state);
 
 const firstPrEntry = (j: Job) =>
@@ -73,7 +74,7 @@ export function prActivity(jobs: Job[], now: number, days = 30, tz = TZ): PrStat
 
 export type Outcomes = { done: number; failed: number; inProgress: number; total: number; successRate: number | null };
 
-/** Done vs failed (failed + dead); everything else is still in progress. The rate is of finished jobs, null when none. */
+/** Done vs failed (failed + dead); cancelled is neither; everything else is still in progress. The rate is of finished jobs, null when none. */
 export function jobOutcomes(jobs: Job[]): Outcomes {
   let done = 0;
   let failed = 0;
@@ -82,7 +83,8 @@ export function jobOutcomes(jobs: Job[]): Outcomes {
     else if (j.state === "failed" || j.state === "dead") failed++;
   }
   const finished = done + failed;
-  return { done, failed, inProgress: jobs.length - finished, total: jobs.length, successRate: finished ? done / finished : null };
+  const cancelled = jobs.filter((j) => j.state === "cancelled").length;
+  return { done, failed, inProgress: jobs.length - finished - cancelled, total: jobs.length, successRate: finished ? done / finished : null };
 }
 
 /** Owner questions still waiting (older jobs have no audience; those are the owner's too). */
@@ -262,7 +264,7 @@ export function usageSeries(samples: UsageSample[], now: number, days = 7): Usag
 /** Every job state in lifecycle order. */
 export const JOB_STATE_ORDER: JobState[] = [
   "draft", "qualifying", "needs_answers", "questions", "awaiting_approval", "approved", "ready", "claimed", "running", "building",
-  "review", "done", "failed", "dead",
+  "review", "done", "failed", "cancelled", "dead",
 ];
 
 export type OpsDay = { day: string; done: number; failed: number; prs: number };

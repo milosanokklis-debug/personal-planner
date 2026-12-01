@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Mic, MicOff } from "lucide-react";
-import type { JobState } from "@ops-hub/client";
+import type { JobState } from "@/lib/ops/job-state";
 import { TZ, type ProjectStatus } from "@/lib/ops/work-mode-stats";
 import { useDictation } from "./use-dictation";
 
@@ -19,7 +19,7 @@ const STATUS: Record<ProjectStatus, { label: string; glyph: string; cls: string 
 
 const STATE_STATUS: Record<JobState, ProjectStatus> = {
   draft: "idle", ready: "running", claimed: "running", qualifying: "running", approved: "running", building: "running", running: "running",
-  questions: "needs_you", needs_answers: "needs_you", awaiting_approval: "needs_you", review: "review", done: "done", failed: "done", dead: "done",
+  questions: "needs_you", needs_answers: "needs_you", awaiting_approval: "needs_you", review: "review", done: "done", failed: "done", dead: "done", cancelled: "done",
 };
 
 export const stateLabel = (s: string) => s.replaceAll("_", " ");
@@ -29,9 +29,10 @@ export function StatusDot({ status, state, decorative }: { status?: ProjectStatu
   const s = STATUS[status ?? (state ? STATE_STATUS[state] : "idle")];
   const label = state ? stateLabel(state) : s.label;
   const failed = state === "failed" || state === "dead";
+  const glyph = failed ? "✕" : state === "cancelled" ? "⊘" : s.glyph;
   const cls = `inline-grid w-3.5 shrink-0 place-items-center font-mono text-xs leading-none ${failed ? "text-wm-red" : s.cls}`;
-  if (decorative) return <span aria-hidden className={cls}>{failed ? "✕" : s.glyph}</span>;
-  return <span role="img" aria-label={label} title={label} className={cls}>{failed ? "✕" : s.glyph}</span>;
+  if (decorative) return <span aria-hidden className={cls}>{glyph}</span>;
+  return <span role="img" aria-label={label} title={label} className={cls}>{glyph}</span>;
 }
 
 /** Times in the planner's time zone, so the server render and the browser agree. */

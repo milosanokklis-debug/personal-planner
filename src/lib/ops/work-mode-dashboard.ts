@@ -1,4 +1,5 @@
-import type { Job, JobState, Lane } from "@ops-hub/client";
+import type { Lane } from "@ops-hub/client";
+import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { JOB_STATE_ORDER, RUNNING, isClosed, opsStats, ownerQuestions, projectRows, type OpsStats, type ProjectStatus } from "./work-mode-stats";
 
