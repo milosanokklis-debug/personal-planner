@@ -93,7 +93,7 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
         </h2>
       </header>
       <Transcript messages={messages} label="Qualifier chat" unavailable={loaded === false && messages.length === 0 ? "The chat could not be loaded from the hub. Retrying…" : null}
-        empty="No messages yet. Tell the Qualifier what you want; it answers here." />
+        empty={loaded === null ? "Loading the chat…" : canChat ? "No messages yet. Tell the Qualifier what you want; it answers here." : "No messages."} />
       <div className="shrink-0 border-t border-wm-border bg-wm-frame px-4 pt-2 pb-3">
         {status ? (
           <p role="status" className="flex min-h-8 items-center gap-2 font-mono text-[13px]">
