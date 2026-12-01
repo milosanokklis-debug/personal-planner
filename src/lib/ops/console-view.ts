@@ -1,11 +1,15 @@
 import type { ConsoleMessage, ConsoleState } from "@ops-hub/client";
+import type { Attachment } from "@/lib/attachments/shared";
 import { parseLane, type Lane } from "./lane";
 
 /** Client-safe helpers for Work Mode's console transcript. Every body is data: shown as text, never as markup. */
 
+/** A console message as the planner serves it: an owner message carries its files. */
+export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
+
 /** Loaded plus newly polled messages, one per seq (the newer copy wins), oldest first. */
-export function mergeMessages(have: ConsoleMessage[], incoming: ConsoleMessage[]): ConsoleMessage[] {
-  const by = new Map<number, ConsoleMessage>();
+export function mergeMessages<M extends ConsoleMessage>(have: M[], incoming: M[]): M[] {
+  const by = new Map<number, M>();
   for (const m of have) by.set(m.seq, m);
   for (const m of incoming) by.set(m.seq, m);
   return [...by.values()].sort((a, b) => a.seq - b.seq);

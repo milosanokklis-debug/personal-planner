@@ -139,15 +139,24 @@ export function deleteAttachment(db: Db, userId: string, id: string): "deleted" 
 export function linkToMessage(db: Db, userId: string, ids: string[], messageId: string, where: Where): void {
   if (!ids.length) return;
   db.transaction(() => {
-    for (const id of ids) {
-      const row = getRow(db, userId, id);
-      if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
-      if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
-      if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
-    }
+    sendable(db, userId, ids, where, messageId);
     const link = db.prepare("UPDATE ops_attachments SET message_id=? WHERE id=? AND user_id=?");
     for (const id of ids) link.run(messageId, id, userId);
   })();
+}
+
+/**
+ * The owner's uploads for ids, in order, when each can be sent with a message (messageId, or a new one when null) in
+ * this scope and project. Throws AttachmentError as linkToMessage does.
+ */
+export function sendable(db: Db, userId: string, ids: string[], where: Where, messageId: string | null = null): Attachment[] {
+  return ids.map((id) => {
+    const row = getRow(db, userId, id);
+    if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
+    if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
+    if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
+    return { id: row.id, name: row.name, size: row.size, mime: row.mime };
+  });
 }
 
 /** Undoes linkToMessage for a message that could not be stored. */
@@ -175,7 +184,11 @@ export function withAttachments<M extends { id: string }>(db: Db, userId: string
 const NOTE_MAX = 1000;
 /** The plain-text note added to the text sent to the concierge: names and sizes only, or "" when there are none. */
 export function attachmentNote(db: Db, userId: string, messageId: string, where: Where): string {
-  const list = listForMessages(db, userId, [messageId], where).get(messageId) ?? [];
+  return noteOf(listForMessages(db, userId, [messageId], where).get(messageId) ?? []);
+}
+
+/** The "[Attachments: …]" note for a list of files, or "" for none. */
+export function noteOf(list: Attachment[]): string {
   if (!list.length) return "";
   const parts: string[] = [];
   let len = 0;
@@ -238,6 +251,20 @@ export function sweepAttachments(db: Db, now = new Date()): void {
 /** A Work mode thread's attachment scope: a work thread's files stay with its project. */
 export const threadWhere = (s: { lane: "work" | "personal"; project: string | null }): Where =>
   s.lane === "work" ? { scope: "project", project: s.project } : { scope: "personal", project: null };
+
+/** Work mode console messages: an owner message's files are linked as "<lane>:<seq>" once the hub has given it a seq. */
+export const CONSOLE_WHERE: Where = { scope: "console", project: null };
+export const consoleMessageId = (lane: string, seq: number) => `${lane}:${seq}`;
+
+/** Adds their files to the lane's owner messages. */
+export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
+  const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
+  const map = listForMessages(db, userId, ids, CONSOLE_WHERE);
+  return messages.map((m) => {
+    const files = m.role === "owner" ? map.get(consoleMessageId(lane, m.seq)) : undefined;
+    return files ? { ...m, attachments: files } : m;
+  });
+}
 
 /** Images the concierge's model is shown: at most 4 per message and 20 MB in all; other files go as metadata only. */
 export const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
