@@ -9,6 +9,8 @@ import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } fr
 export type BoardJob = {
   id: string;
   title: string;
+  repo: string;
+  relatedRepos: string[];
   state: JobState;
   flags: FlagKind[];
   openQuestions: number;
@@ -75,6 +77,8 @@ const boardJob = (j: Job): BoardJob => {
   return {
     id: j.id,
     title: j.title,
+    repo: j.repo,
+    relatedRepos: j.related_repos ?? [],
     state: j.state,
     flags: activeFlags(j).map((f) => f.kind),
     openQuestions: ownerQuestions(j).length,
@@ -97,6 +101,13 @@ export function buildBoard(jobs: Job[], lane: Lane): LaneBoard {
       jobs: inLane.filter((j) => j.repo === r.repo).map(boardJob),
     })),
   };
+}
+
+/** Every open job of the lane, newest activity first (no activity last). */
+export function liveJobs(board: LaneBoard): BoardJob[] {
+  const seen = new Map<string, BoardJob>();
+  for (const r of board.repos) for (const j of r.jobs) if (!isClosed(j)) seen.set(j.id, j);
+  return [...seen.values()].sort((a, b) => ms(b.lastActivity) - ms(a.lastActivity));
 }
 
 /** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */

@@ -6,7 +6,7 @@ import { DEFAULT_FILTER, agentsOf, filterJobs, isLiveJob, stateGroup, type JobFi
 const NOW = Date.parse("2026-11-29T12:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 const j = (id: string, state: JobState, over: Partial<BoardJob> = {}): BoardJob => ({
-  id, title: id, state, flags: [], openQuestions: 0, lastActivity: hoursAgo(1), ...over,
+  id, title: id, repo: "o/r", relatedRepos: [], state, flags: [], openQuestions: 0, lastActivity: hoursAgo(1), ...over,
 });
 const ids = (jobs: BoardJob[]) => jobs.map((x) => x.id);
 const f = (over: Partial<JobFilter>): JobFilter => ({ ...DEFAULT_FILTER, show: "all", ...over });

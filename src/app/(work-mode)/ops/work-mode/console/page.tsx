@@ -4,7 +4,7 @@ import { WorkShell } from "@/components/work-mode/shell";
 import { loadConsoleSnapshot } from "@/lib/ops/console";
 import { jobRef } from "@/lib/ops/console-view";
 import { withHub } from "@/lib/ops/hub";
-import { pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+import { pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export default async function WorkModeConsole({ searchParams }: { searchParams: 
   ]);
   const draft = job?.ok && job.value.lane === lane ? jobRef(job.value) : undefined;
   return (
-    <WorkShell lane={lane} {...side} activeView="console">
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="console">
       <ConsolePane key={`${lane}:${draft ?? ""}`} lane={lane} initial={snap.ok ? snap.value : null} draft={draft} />
     </WorkShell>
   );

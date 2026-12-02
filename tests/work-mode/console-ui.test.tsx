@@ -23,11 +23,11 @@ const BOARD: LaneBoard = {
     {
       repo: "acme/api", status: "needs_you", openQuestions: 2, lastActivity: "2026-11-29T00:00:00Z",
       jobs: [
-        { id: "j1", title: "Rate limits", state: "needs_answers", flags: ["question"], openQuestions: 2, lastActivity: null },
-        { id: "j2", title: "Login fix", state: "building", flags: [], openQuestions: 0, lastActivity: null },
+        { id: "j1", title: "Rate limits", repo: "acme/api", relatedRepos: [], state: "needs_answers", flags: ["question"], openQuestions: 2, lastActivity: null },
+        { id: "j2", title: "Login fix", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 0, lastActivity: null },
       ],
     },
-    { repo: "acme/web", status: "running", openQuestions: 0, lastActivity: null, jobs: [{ id: "j3", title: "Dark mode", state: "building", flags: [], openQuestions: 0, lastActivity: null }] },
+    { repo: "acme/web", status: "running", openQuestions: 0, lastActivity: null, jobs: [{ id: "j3", title: "Dark mode", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 0, lastActivity: null }] },
   ],
 };
 const msg = (seq: number, over: Partial<ConsoleMessage>): ConsoleMessage => ({

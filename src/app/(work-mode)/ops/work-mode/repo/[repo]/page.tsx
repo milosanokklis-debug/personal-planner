@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { RepoPane } from "@/components/work-mode/repo-pane";
 import { WorkShell } from "@/components/work-mode/shell";
-import { pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+import { pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 import { slugToRepo } from "@/lib/ops/work-mode-stats";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function RepoPage({ params, searchParams }: { params: Promi
   const side = await sidebarBoard(lane);
   const row = repo ? side.board?.repos.find((r) => r.repo === repo) : undefined;
   return (
-    <WorkShell lane={lane} {...side} activeRepo={repo ?? undefined}>
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeRepo={repo ?? undefined}>
       {row ? (
         <RepoPane lane={lane} repo={row} />
       ) : (
