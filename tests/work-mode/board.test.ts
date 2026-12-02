@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
 import { projectRows } from "@/lib/ops/work-mode-stats";
-import { buildBoard, jobView, loadLaneBoard } from "@/lib/ops/work-mode-board";
+import { buildBoard, jobView, liveJobs, loadLaneBoard } from "@/lib/ops/work-mode-board";
 
 const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" };
 const at = (min: number) => new Date(Date.parse("2026-11-29T12:00:00Z") - min * 60_000).toISOString();
@@ -143,5 +143,20 @@ describe("job view", () => {
     for (const state of ["done", "failed", "dead"] as const) {
       expect(jobView(job({ state })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: false });
     }
+  });
+});
+
+describe("liveJobs", () => {
+  it("lists open jobs newest first with their repos, and leaves out closed ones", () => {
+    const board = buildBoard([
+      job({ id: "b1", repo: "acme/api", related_repos: ["acme/web"], state: "building", last_activity_at: at(60) }),
+      job({ id: "d1", repo: "acme/web", state: "done", last_activity_at: at(1) }),
+      job({ id: "n1", repo: "acme/web", state: "needs_answers", last_activity_at: at(5) }),
+    ], "work");
+    const live = liveJobs(board);
+    expect(live.map((x) => x.id)).toEqual(["n1", "b1"]);
+    expect(live[1].repo).toBe("acme/api");
+    expect(live[1].relatedRepos).toEqual(["acme/web"]);
+    expect(live[0].relatedRepos).toEqual([]);
   });
 });
