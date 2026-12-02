@@ -111,3 +111,24 @@ describe("Work mode: every pair in use (WCAG AA)", () => {
     expect(ratio(over(tok(`wm-${t}`), tok(bg), +a / 100), tok(bg))).toBeGreaterThanOrEqual(3);
   });
 });
+
+// The redesign's lane pairs (DESIGN.md §3e): the active rail item and list row, the signal rail, the brackets and
+// text over the grid, in both lanes.
+describe("Work mode redesign: lane pairs", () => {
+  const lanes = ["blue", "green"];
+  it.each(lanes.flatMap((t) => ["wm-text", "wm-muted", `wm-${t}`].map((fg) => [fg, t])))("%s on the %s dim tint over wm-backdrop (rail item)", (fg, t) => {
+    expect(ratio(tok(fg), over(tok(`wm-${t}-dim`), tok("wm-backdrop")))).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(lanes)("wm-text on the %s dim tint over wm-frame (active list row)", (t) => {
+    expect(ratio(tok("wm-text"), over(tok(`wm-${t}-dim`), tok("wm-frame")))).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(lanes)("the %s signal rail over wm-frame (UI edge)", (t) => {
+    expect(ratio(over(tok(`wm-${t}-rail`), tok("wm-frame")), tok("wm-frame"))).toBeGreaterThanOrEqual(3);
+  });
+  it.each(lanes)("the %s brackets over wm-card (UI edge)", (t) => {
+    expect(ratio(over(tok(`wm-${t}-bracket`), tok("wm-card")), tok("wm-card"))).toBeGreaterThanOrEqual(3);
+  });
+  it.each(lanes)("wm-subtle over the %s grid on wm-panel", (t) => {
+    expect(ratio(tok("wm-subtle"), over(tok(`wm-${t}-grid`), tok("wm-panel")))).toBeGreaterThanOrEqual(4.5);
+  });
+});
