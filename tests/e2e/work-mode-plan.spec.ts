@@ -17,7 +17,8 @@ test("clicking a PLAN job opens its Qualifier chat; sent text shows", async ({ p
   await expect(page).toHaveURL(/\/ops\/work-mode\/job\/job-w5/);
   const log = page.getByRole("log", { name: "Qualifier chat" });
   await expect(log.getByText("Should search cover titles only, or the bodies too?")).toBeVisible();
-  await expect(log.getByText("Grep")).toBeVisible();
+  // Tool entries are hidden in chats since #118.
+  await expect(log.getByText("Grep")).toHaveCount(0);
   const box = page.getByRole("textbox", { name: "Message to the Qualifier" });
   await box.fill("Bodies too");
   await box.press("Enter");

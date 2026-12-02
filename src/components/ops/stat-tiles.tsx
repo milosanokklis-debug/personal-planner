@@ -18,13 +18,22 @@ export const stateLabel = (s: string) => s.replace(/_/g, " ");
 /** "2026-11-27" -> "Nov 27" (the key is already a local day, so format it as UTC). */
 const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 
+/** Classes per look: "ops" (Jobs and devices) and "wm" (the Work Mode dashboard, Archivo label and condensed figure). */
+const VARIANT = {
+  ops: { tile: "min-h-[92px]", label: "font-mono text-xs uppercase tracking-[0.14em] text-wm-muted", value: "text-2xl font-semibold", hint: "text-xs text-wm-muted" },
+  wm: { tile: "min-h-24", label: "text-xs leading-4 font-medium text-wm-muted", value: "text-[34px] leading-9 font-semibold font-stretch-75%", hint: "text-xs leading-4 text-wm-muted" },
+} as const;
+
 /** One square tile: a label, a big tabular value and an optional hint. A `dt`/`dd` group, so use it inside a `dl`. */
-export function StatTile({ label, value, hint, tone = "plain", className = "" }: { label: string; value: React.ReactNode; hint?: string; tone?: TileTone; className?: string }) {
+export function StatTile({ label, value, hint, tone = "plain", className = "", variant = "ops" }: {
+  label: string; value: React.ReactNode; hint?: string; tone?: TileTone; className?: string; variant?: keyof typeof VARIANT;
+}) {
+  const v = VARIANT[variant];
   return (
-    <div className={`flex min-h-[92px] min-w-0 flex-col justify-between gap-1 bg-wm-card px-4 py-3 ${className}`}>
-      <dt className="font-mono text-xs uppercase tracking-[0.14em] text-wm-muted">{label}</dt>
-      <dd className={`text-2xl font-semibold tabular-nums ${TONE[tone]}`}>{value}</dd>
-      {hint ? <dd className="text-xs text-wm-muted">{hint}</dd> : null}
+    <div className={`flex ${v.tile} min-w-0 flex-col justify-between gap-1 bg-wm-card px-4 py-3 ${className}`}>
+      <dt className={v.label}>{label}</dt>
+      <dd className={`${v.value} tabular-nums ${TONE[tone]}`}>{value}</dd>
+      {hint ? <dd className={v.hint}>{hint}</dd> : null}
     </div>
   );
 }

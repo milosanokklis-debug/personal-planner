@@ -19,7 +19,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeRepo={r.ok ? r.value.repo : undefined} activeJob={id}>
-      {r.ok ? <JobPane initial={jobView(r.value)} /> : <p className="p-4 font-mono text-[13px] text-wm-amber">{FAILURE_TEXT[r.reason]}</p>}
+      {r.ok ? <JobPane initial={jobView(r.value)} /> : <p className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
     </WorkShell>
   );
 }

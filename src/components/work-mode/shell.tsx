@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, LayoutDashboard, Menu, Plus, SquareTerminal, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, FolderGit2, LayoutDashboard, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { StatusDot } from "./bits";
+import { MotionToggle, useWmMotion } from "./motion-toggle";
 
 const BOARD_POLL_MS = 30_000;
 const LANES: { lane: Lane; label: string }[] = [
@@ -33,7 +34,9 @@ type Props = {
 };
 
 /**
- * Work Mode's frame, shaped like Claude Code: a dense sidebar with the active lane's repos and, at its foot, a Personal / Work switch; the main pane on the right. On phone width the sidebar is a drawer.
+ * Work Mode's frame: a split sidebar (an icon rail and the lane's repo list, edged by the lane's signal rail) and the
+ * main pane on its lane grid. `data-wm-lane` recolours the frame; `data-wm-live` runs the rail pulse while an agent
+ * works. On phone width the sidebar is a drawer.
  */
 export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, activeView, sidebarView = "repos", children }: Props) {
   const [view, setView] = React.useState(sidebarView);
@@ -44,6 +47,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
   const [board, setBoard] = React.useState(initial);
   const [drawer, setDrawer] = React.useState(false);
   const openButton = React.useRef<HTMLButtonElement>(null);
+  const motion = useWmMotion();
   const closeDrawer = React.useCallback(() => {
     setDrawer(false);
     openButton.current?.focus();
@@ -74,23 +78,25 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
     return () => clearInterval(t);
   }, [lane]);
 
+  const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;
   return (
-    <div className="flex h-dvh bg-wm-panel text-sm leading-relaxed text-wm-text">
-      <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-wm-card focus:px-3 focus:py-1.5">
+    <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
+      <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
       </a>
-      <aside inert={drawer} className="hidden w-72 shrink-0 border-r border-wm-border bg-wm-frame md:flex md:flex-col">{sidebar}</aside>
+      <aside inert={drawer} className="hidden w-[280px] shrink-0 md:flex">{sidebar}</aside>
       {/* While the drawer is open the page behind it is inert: Tab stays in the drawer. */}
-      <div className="flex min-w-0 flex-1 flex-col" inert={drawer}>
-        <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-wm-border bg-wm-frame px-3 md:hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
+        <div aria-hidden="true" data-wm-decor="grid" className="wm-grid pointer-events-none absolute inset-0 z-0 overflow-hidden"><span /></div>
+        <header className="relative z-[1] flex h-12 shrink-0 items-center gap-2 border-b border-wm-border bg-wm-frame px-3 md:hidden">
           <button ref={openButton} type="button" aria-label="Open sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}
-            className="grid size-8 place-items-center rounded text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
-            <Menu aria-hidden className="size-4" />
+            className="wm-hover grid size-8 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+            <Menu aria-hidden className="size-3.5" />
           </button>
-          <span className="font-mono text-[13px] text-wm-muted">work-mode · <span className={lane === "personal" ? "text-wm-green" : "text-wm-blue"}>{lane}</span></span>
+          <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
-        <main id="wm-main" className="min-h-0 flex-1">{children}</main>
+        <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
       </div>
       {drawer ? <Drawer onClose={closeDrawer}>{sidebar}</Drawer> : null}
     </div>
@@ -108,138 +114,162 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
   }, [onClose]);
   return (
     <div role="dialog" aria-modal="true" aria-label="Sidebar" className="fixed inset-0 z-40 flex overscroll-contain md:hidden">
-      <div className="relative flex w-[min(20rem,85vw)] flex-col border-r border-wm-border bg-wm-frame">
+      <div className="relative flex w-[min(20rem,85vw)]">
         <button ref={close} type="button" aria-label="Close sidebar" onClick={onClose}
-          className="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
-          <X aria-hidden className="size-4" />
+          className="wm-hover absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+          <X aria-hidden className="size-3.5" />
         </button>
         {children}
       </div>
-      <button type="button" aria-hidden tabIndex={-1} className="flex-1 bg-black/60" onClick={onClose} />
+      <button type="button" aria-hidden tabIndex={-1} className="flex-1 bg-wm-scrim" onClick={onClose} />
     </div>
   );
 }
 
-const ITEM = "flex items-center gap-2 rounded px-2 py-1.5 text-wm-muted hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue";
+const FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue";
+/** A rail item: a 12px icon over a 12px condensed label; 44px tall from md, 52px in the drawer. */
+const RAIL_BASE = `wm-rail-item wm-hover flex w-full items-center justify-center px-0.5 text-xs leading-[14px] font-medium font-stretch-75% whitespace-nowrap ${FOCUS}`;
+const RAIL_ITEM = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-2 pb-1.5 md:min-h-11`;
+const RAIL_CALENDAR = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-1.5 pb-1 md:min-h-10`;
+const LANE_WORD = `${RAIL_BASE} min-h-10 md:min-h-8`;
+const ICON = { "aria-hidden": true, className: "size-3", strokeWidth: 1.75 } as const;
 
-function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
-  const item = (view: Props["activeView"]) => ({
-    "aria-current": activeView === view ? ("page" as const) : undefined,
-    className: `${ITEM} min-h-8 ${activeView === view ? "bg-wm-card text-wm-text" : ""}`,
-  });
+function RailLink({ href, icon: Icon, label, current, narrow }: { href: string; icon: LucideIcon; label: string; current: boolean; narrow?: boolean }) {
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-wm-border px-3">
-        <Link href="/calendar" aria-label="Back to calendar" className="grid size-6 place-items-center rounded text-wm-subtle hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
-          <ArrowLeft aria-hidden className="size-3.5" />
-        </Link>
-        <span className="font-mono text-[13px] font-semibold tracking-wide">golem</span>
-        <span className="font-mono text-[13px] text-wm-subtle">/ work-mode</span>
+    <Link href={href} aria-current={current ? "page" : undefined} className={RAIL_ITEM}>
+      <Icon {...ICON} />
+      <span className={narrow ? "font-stretch-[70%]" : undefined}>{label}</span>
+    </Link>
+  );
+}
+
+function Rail({ lane, activeView, view, onView }: { lane: Lane; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void }) {
+  return (
+    <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
+      <Link href="/calendar" aria-label="Back to calendar" className={RAIL_CALENDAR}>
+        <ArrowLeft {...ICON} />
+        <span aria-hidden>Calendar</span>
+      </Link>
+      <RailLink href={`/ops/work-mode?lane=${lane}`} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
+      <RailLink href={`/ops/work-mode/console?lane=${lane}`} icon={SquareTerminal} label="Console" current={activeView === "console"} />
+      <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />
+      <div role="group" aria-label="Sidebar view" className="mt-3 grid">
+        {(["repos", "jobs"] as const).map((v) => {
+          const Icon = v === "repos" ? FolderGit2 : ListTree;
+          return (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)} className={RAIL_ITEM}>
+              <Icon {...ICON} />
+              <span>{v === "repos" ? "Repos" : "Jobs"}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="grid gap-0.5 p-2">
-        <Link href={`/ops/work-mode?lane=${lane}`} {...item("dashboard")}>
-          <LayoutDashboard aria-hidden className="size-3.5" /> Dashboard
-        </Link>
-        <Link href={`/ops/work-mode/console?lane=${lane}`} {...item("console")}>
-          <SquareTerminal aria-hidden className="size-3.5" /> Console
-        </Link>
-        <Link href={`/ops/work-mode/new?lane=${lane}`} {...item("new")}>
-          <Plus aria-hidden className="size-3.5" /> New job
-        </Link>
-      </div>
-      <div role="group" aria-label="Sidebar view" className="mx-2 mb-1 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-wm-panel p-1">
-        {(["repos", "jobs"] as const).map((v) => (
-          <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)}
-            className={`min-h-8 rounded-md border text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-wm-blue ${
-              view === v ? "border-wm-blue bg-wm-blue-dim text-wm-blue" : "border-transparent text-wm-muted hover:bg-wm-card hover:text-wm-text"}`}>
-            {v === "repos" ? "Repos" : "Jobs"}
-          </button>
+      <div className="flex-1" />
+      <MotionToggle className={RAIL_ITEM} />
+      <nav aria-label="Lane" className="grid">
+        {LANES.map((l) => (
+          <Link key={l.lane} href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined} data-lane-word="" className={LANE_WORD}>
+            {l.label}
+          </Link>
         ))}
-      </div>
-      {view === "jobs" ? (
-        <nav aria-label="Live jobs" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {board === null ? (
-            <p className="px-2 py-1.5 text-[13px] text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
-          ) : liveJobs(board).length === 0 ? (
-            <p className="px-2 py-1.5 text-[13px] text-wm-subtle">No live jobs right now.</p>
-          ) : (
-            <ul className="grid gap-0.5">
-              {liveJobs(board).map((j) => <LiveJobItem key={j.id} job={j} active={j.id === activeJob} />)}
-            </ul>
-          )}
-        </nav>
-      ) : (
-        <nav aria-label="Repos" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          <p aria-hidden className="px-2 pt-2 pb-1 font-mono text-xs font-semibold tracking-wider text-wm-muted uppercase">Repos</p>
-          {board === null ? (
-            <p className="px-2 py-1.5 text-[13px] text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
-          ) : board.repos.length === 0 ? (
-            <p className="px-2 py-1.5 text-[13px] text-wm-subtle">No jobs in this lane yet.</p>
-          ) : (
-            <ul className="grid gap-0.5">
-              {board.repos.map((r) => (
-                <RepoItem key={r.repo} lane={lane} repo={r} active={r.repo === activeRepo} activeJob={activeJob} />
-              ))}
-            </ul>
-          )}
-        </nav>
-      )}
-      <nav aria-label="Lane" className="shrink-0 border-t border-wm-border p-3">
-        <p className="mb-2 font-mono text-xs text-wm-subtle">Lane</p>
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-wm-panel p-1">
-          {LANES.map((l) => (
-            <Link key={l.lane} href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined}
-              className={`inline-flex min-h-10 items-center justify-center rounded-md border text-sm font-semibold focus-visible:outline-2 focus-visible:outline-wm-blue ${
-                l.lane !== lane ? "border-transparent text-wm-muted hover:bg-wm-card hover:text-wm-text"
-                  : l.lane === "personal" ? "border-wm-green bg-wm-green-dim text-wm-green" : "border-wm-blue bg-wm-blue-dim text-wm-blue"}`}>
-              {l.label}
-            </Link>
-          ))}
-        </div>
       </nav>
     </div>
+  );
+}
+
+const NOTE = "px-2 py-2 text-[13px] leading-4";
+/** The list column's scroll box; its scrollbar sits on the left so the rows' taps still meet the signal rail. */
+const LIST = "min-h-0 flex-1 overflow-y-auto py-1 pl-2 [direction:rtl] *:[direction:ltr]";
+
+function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
+  return (
+    <div className="flex h-full min-h-0 w-full">
+      <Rail lane={lane} activeView={activeView} view={view} onView={onView} />
+      <div className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
+        <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-wm-border px-3 pr-12 md:h-10 md:pr-3">
+          <span className="text-[14px] leading-4 font-bold font-stretch-75%">golem</span>
+          <span className="font-wm-mono text-xs leading-4 font-stretch-[87.5%] text-wm-subtle">/ work-mode</span>
+        </div>
+        {view === "jobs" ? (
+          <nav aria-label="Live jobs" className={LIST}>
+            {board === null ? (
+              <p className={`${NOTE} text-wm-amber`}>{boardError ?? "The hub is unavailable."}</p>
+            ) : liveJobs(board).length === 0 ? (
+              <p className={`${NOTE} text-wm-subtle`}>No live jobs right now.</p>
+            ) : (
+              <ul className="grid gap-px">
+                {liveJobs(board).map((j) => <LiveJobItem key={j.id} job={j} active={j.id === activeJob} />)}
+              </ul>
+            )}
+          </nav>
+        ) : (
+          <nav aria-label="Repos" className={LIST}>
+            {board === null ? (
+              <p className={`${NOTE} text-wm-amber`}>{boardError ?? "The hub is unavailable."}</p>
+            ) : board.repos.length === 0 ? (
+              <p className={`${NOTE} text-wm-subtle`}>No jobs in this lane yet.</p>
+            ) : (
+              <ul className="grid gap-px">
+                {board.repos.map((r) => (
+                  <RepoItem key={r.repo} lane={lane} repo={r} active={r.repo === activeRepo} activeJob={activeJob} />
+                ))}
+              </ul>
+            )}
+          </nav>
+        )}
+        <span aria-hidden="true" data-wm-decor="signal-rail" className="pointer-events-none absolute top-12 right-0 bottom-0 w-px bg-wm-rail shadow-[0_0_4px_var(--wm-glow),0_0_10px_var(--wm-glow)] md:top-10" />
+        <span aria-hidden="true" className="wm-pulse pointer-events-none absolute top-12 right-0 bottom-0 z-[2] w-px overflow-hidden md:top-10"><span /></span>
+      </div>
+    </div>
+  );
+}
+
+const SLUG = "truncate font-wm-mono text-sm leading-4 font-stretch-75%";
+const COUNT = "font-wm-mono text-xs leading-4 text-wm-amber tabular-nums";
+
+function QuestionCount({ n }: { n: number }) {
+  return (
+    <span className={`ml-auto ${COUNT}`}>
+      <span aria-hidden>?</span>
+      {n}
+      <span className="sr-only"> open question{n === 1 ? "" : "s"}</span>
+    </span>
   );
 }
 
 function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoard["repos"][number]; active: boolean; activeJob?: string }) {
   const [open, setOpen] = React.useState(active);
   const listId = React.useId();
+  const current = active && !activeJob;
   return (
     <li>
-      <div className={`flex items-center rounded ${active ? "bg-wm-card" : ""}`}>
+      <div data-active={current} className="wm-tap wm-hover flex min-h-8 items-center rounded-tile md:min-h-[26px]">
         <button type="button" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`${open ? "Hide" : "Show"} jobs of ${repo.repo}`}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-8 shrink-0 place-items-center rounded text-wm-subtle hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
-          <ChevronRight aria-hidden className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+          className={`wm-hover grid h-8 w-8 shrink-0 place-items-center rounded-tile text-wm-subtle hover:text-wm-text md:h-[26px] md:w-6 ${FOCUS}`}>
+          <ChevronRight aria-hidden strokeWidth={2} className={`size-2.5 transition-transform duration-[120ms] ease-out ${open ? "rotate-90" : ""}`} />
         </button>
-        <Link href={repoHref(repo.repo, lane)} aria-current={active && !activeJob ? "page" : undefined}
-          className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded py-1.5 pr-1 text-wm-text hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+        <Link href={repoHref(repo.repo, lane)} aria-current={current ? "page" : undefined}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-tile py-[5px] pr-2 text-wm-text ${FOCUS}`}>
           <StatusDot status={repo.status} />
-          <span translate="no" className="truncate font-mono text-[13px]">{repo.repo}</span>
+          <span translate="no" title={repo.repo} className={SLUG}>{repo.repo}</span>
         </Link>
         {repo.openQuestions > 0 ? (
           <span role="img" aria-label={`${repo.openQuestions} open question${repo.openQuestions === 1 ? "" : "s"}`}
-            className="mr-1 rounded bg-wm-amber-dim px-1.5 font-mono text-xs text-wm-amber tabular-nums">
+            className={`mr-3 rounded-tile bg-wm-amber-dim px-1 ${COUNT}`}>
             {repo.openQuestions}
           </span>
         ) : null}
       </div>
       {open ? (
-        <ul id={listId} className="ml-6 grid gap-0.5 border-l border-wm-border py-0.5 pl-1">
+        <ul id={listId} className="ml-5 grid gap-px border-l border-wm-border">
           {repo.jobs.map((j) => (
             <li key={j.id}>
               <Link href={jobHref(j.id)} aria-current={j.id === activeJob ? "page" : undefined}
-                className={`flex min-h-8 items-center gap-2 rounded px-2 py-1.5 text-[13px] hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${
-                  j.id === activeJob ? "bg-wm-card text-wm-text" : "text-wm-muted"}`}>
+                className={`wm-tap wm-hover flex min-h-8 items-center gap-1.5 rounded-tile py-1 pr-3 pl-2 text-[13px] leading-4 text-wm-muted md:min-h-6 ${FOCUS}`}>
                 <StatusDot state={j.state} />
                 <span className="truncate">{j.title}</span>
-                {j.openQuestions > 0 ? (
-                  <span className="ml-auto font-mono text-xs text-wm-amber tabular-nums">
-                    <span aria-hidden>?</span>
-                    {j.openQuestions}
-                    <span className="sr-only"> open question{j.openQuestions === 1 ? "" : "s"}</span>
-                  </span>
-                ) : null}
+                {j.openQuestions > 0 ? <QuestionCount n={j.openQuestions} /> : null}
               </Link>
             </li>
           ))}
@@ -253,21 +283,15 @@ function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
   return (
     <li>
       <Link href={jobHref(job.id)} aria-current={active ? "page" : undefined}
-        className={`flex min-h-8 items-center gap-2 rounded px-2 py-1.5 text-[13px] hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${active ? "bg-wm-card text-wm-text" : "text-wm-muted"}`}>
+        className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[13px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
         <StatusDot state={job.state} />
         <span className="min-w-0 flex-1">
           <span title={job.title} className="block truncate">{job.title}</span>
-          <span translate="no" className="block truncate font-mono text-xs text-wm-subtle">
+          <span translate="no" className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">
             {job.repo.split("/").pop()}{job.relatedRepos.length > 0 ? ` +${job.relatedRepos.length}` : ""}
           </span>
         </span>
-        {job.openQuestions > 0 ? (
-          <span className="font-mono text-xs text-wm-amber tabular-nums">
-            <span aria-hidden>?</span>
-            {job.openQuestions}
-            <span className="sr-only"> open question{job.openQuestions === 1 ? "" : "s"}</span>
-          </span>
-        ) : null}
+        {job.openQuestions > 0 ? <QuestionCount n={job.openQuestions} /> : null}
       </Link>
     </li>
   );

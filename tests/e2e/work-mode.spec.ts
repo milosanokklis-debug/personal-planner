@@ -184,3 +184,27 @@ test("attach a file of any type to a console message on the Work page and downlo
   await page.reload();
   await expect(page.getByRole("log").getByRole("link", { name: /data\.bin/ })).toHaveAttribute("href", href!);
 });
+
+test("the Motion switch turns animation off, stays off after a reload, and the pages still render cleanly", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode?lane=work");
+  const frame = page.locator("[data-wm-frame]");
+  const motion = page.locator("aside").getByRole("switch", { name: "Motion" });
+  await expect(frame).toHaveAttribute("data-wm-motion", "on");
+  await motion.click();
+  await expect(frame).toHaveAttribute("data-wm-motion", "off");
+  await page.reload();
+  await expect(frame).toHaveAttribute("data-wm-motion", "off");
+  await expect(motion).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
+  await page.goto("/ops/work-mode/console?lane=work");
+  await expect(frame).toHaveAttribute("data-wm-motion", "off");
+  await expect(page.getByRole("log")).toBeVisible();
+  await page.goto("/ops/work-mode/job/job-w1");
+  await expect(frame).toHaveAttribute("data-wm-motion", "off");
+  await expect(page.getByRole("heading", { name: "Add rate limiting" })).toBeVisible();
+  expect(errors).toEqual([]);
+});

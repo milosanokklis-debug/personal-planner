@@ -1,0 +1,117 @@
+{
+  "site": "work-mode",
+  "note": "No image files and no generated art (DESIGN.md §7). Paths are relative to docs/work-mode-design/. The two Tier 0 entries are code the builder writes; the fonts are fetched and self-hosted by next/font/google at build time, with no font file in the repo.",
+  "assets": [
+    {
+      "id": "status-marks",
+      "path": "../../src/components/work-mode/bits.tsx",
+      "kind": "icon",
+      "tier": 0,
+      "tool": {
+        "name": "hand-written inline SVG (JSX)",
+        "component": "StatusDot"
+      },
+      "generation": {
+        "description": "Seven status marks as inline SVG in StatusDot: viewBox 0 0 8 8, width/height 8 in a 10 px box, strokeWidth 1.25, currentColor, fill none unless noted, aria-hidden on the svg (the wrapping span keeps role img, aria-label, title and the colour class). needs you: filled diamond M4 .6 7.4 4 4 7.4 .6 4Z; running: ring r 3.4 plus filled left half M4 .6A3.4 3.4 0 0 0 4 7.4Z, carries wm-breathe; in review: ring r 3.4 plus filled dot r 1.4; idle: ring r 3.4; done: check M1.3 4.2 3.2 6.1 6.8 1.9 with round caps; failed or dead: cross M1.6 1.6 6.4 6.4M6.4 1.6 1.6 6.4; cancelled: ring r 3.4 plus slash M1.6 6.4 6.4 1.6.",
+        "seed": null,
+        "algorithms": []
+      },
+      "licence": {
+        "output": "original work, owned by project",
+        "upstream": "none"
+      },
+      "used_in": [
+        "src/components/work-mode/bits.tsx#StatusDot",
+        "src/components/work-mode/shell.tsx (sidebar rows)",
+        "dashboard, job, repo panes"
+      ],
+      "review": {
+        "status": "picked",
+        "by": "builder"
+      }
+    },
+    {
+      "id": "cyber-css",
+      "path": "../../src/app/globals.css",
+      "kind": "shader",
+      "tier": 0,
+      "tool": {
+        "name": "hand-written CSS",
+        "section": "the Work Mode block between the .ops-dark rules and .wm-scroll,"
+      },
+      "generation": {
+        "description": "CSS only, no canvas or WebGL: the cyber detail set of DESIGN.md §7b. Signal rail (1 px at 70% lane on the list column's right edge), row taps (6 x 1 at 35%, active 10 x 2 with a 4 px glow), rail pulse (24 px lane segment while a job runs), rail item bar (2 px lane), 24 px grid at 6% lane on the main pane ground with a slow drift, 8 px corner brackets at 60% lane on the stat strip and composers, 4 px focus glow at 25% blue, the keyframes and the data-wm-motion off gate. Colours only via var(--wm-*) from the first :root block.",
+        "seed": null,
+        "algorithms": []
+      },
+      "licence": {
+        "output": "original work, owned by project",
+        "upstream": "none"
+      },
+      "used_in": [
+        "src/app/globals.css (Work Mode block, between .ops-dark and .wm-scroll,)",
+        "src/components/work-mode/shell.tsx (signal rail, pulse, grid, taps, rail items)",
+        "src/components/work-mode/dashboard-pane.tsx (stat strip brackets)",
+        "src/components/work-mode/transcript.tsx (composer brackets)",
+        "src/app/(work-mode)/ops/work-mode/loading.tsx (neutral grid)"
+      ],
+      "review": {
+        "status": "picked",
+        "by": "builder"
+      }
+    },
+    {
+      "id": "font-archivo",
+      "path": "../../src/app/(work-mode)/ops/work-mode/layout.tsx",
+      "kind": "font",
+      "tier": "third-party",
+      "tool": {
+        "name": "next/font/google",
+        "call": "Archivo({ subsets: [\"latin\"], axes: [\"wdth\"], variable: \"--wm-font-sans\", display: \"swap\" })",
+        "next_version": "16.4.6",
+        "axes_verified": "font-data.json: wdth 62-125, wght 100-900"
+      },
+      "licence": {
+        "output": "unmodified font files, fetched and self-hosted by next/font/google at build time; no font file committed to the repo",
+        "upstream": "OFL-1.1",
+        "licence_file": "DESIGN.md",
+        "licence_location": "SIL Open Font License 1.1, full text at ofl/archivo/OFL.txt in the google/fonts repository; recorded in DESIGN.md §4. No OFL text is in this repo because no font file is."
+      },
+      "used_in": [
+        "src/app/(work-mode)/ops/work-mode/layout.tsx (the builder adds the import)",
+        "--wm-font-sans / font-wm-sans"
+      ],
+      "review": {
+        "status": "auto-pass",
+        "by": "assets"
+      }
+    },
+    {
+      "id": "font-martian-mono",
+      "path": "../../src/app/(work-mode)/ops/work-mode/layout.tsx",
+      "kind": "font",
+      "tier": "third-party",
+      "tool": {
+        "name": "next/font/google",
+        "call": "Martian_Mono({ subsets: [\"latin\"], axes: [\"wdth\"], variable: \"--wm-font-mono\", display: \"swap\" })",
+        "next_version": "16.4.6",
+        "axes_verified": "font-data.json: wdth 75-112.5, wght 100-800"
+      },
+      "licence": {
+        "output": "unmodified font files, fetched and self-hosted by next/font/google at build time; no font file committed to the repo",
+        "upstream": "OFL-1.1",
+        "licence_file": "DESIGN.md",
+        "licence_location": "SIL Open Font License 1.1, full text at ofl/martianmono/OFL.txt in the google/fonts repository; recorded in DESIGN.md §4. No OFL text is in this repo because no font file is."
+      },
+      "used_in": [
+        "src/app/(work-mode)/ops/work-mode/layout.tsx (the builder adds the import)",
+        "--wm-font-mono / font-wm-mono",
+        ".wm-root --font-mono"
+      ],
+      "review": {
+        "status": "auto-pass",
+        "by": "assets"
+      }
+    }
+  ]
+}

@@ -4,7 +4,8 @@ import * as React from "react";
 import type { JobChatMessage } from "@ops-hub/client";
 import type { JobState } from "@/lib/ops/job-state";
 import { mergeMessages } from "@/lib/ops/console-view";
-import { postJson } from "./bits";
+import { H2, postJson } from "./bits";
+import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
 
 const FAST_POLL_MS = 2_000;
@@ -88,19 +89,20 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
   }
 
   const status = canChat ? STATUS[state] : "The chat is read-only now.";
+  const enter = useEnter();
   return (
-    <section aria-labelledby="chat-title" className="flex h-[28rem] flex-col overflow-hidden rounded border border-wm-border bg-wm-panel">
+    <section aria-labelledby="chat-title" className="flex h-[28rem] flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card">
       <header className="flex min-h-10 shrink-0 items-center gap-3 border-b border-wm-border px-4">
-        <h2 id="chat-title" className="font-mono text-sm font-semibold">
+        <h2 id="chat-title" className={H2}>
           <span className="text-wm-subtle">❯</span> Qualifier chat
         </h2>
       </header>
-      <Transcript messages={messages} label="Qualifier chat" unavailable={loaded === false && messages.length === 0 ? "The chat could not be loaded from the hub. Retrying…" : null}
+      <Transcript className={enterCls(enter)} messages={messages} label="Qualifier chat" unavailable={loaded === false && messages.length === 0 ? "The chat could not be loaded from the hub. Retrying…" : null}
         empty={loaded === null ? "Loading the chat…" : canChat ? "No messages yet. Tell the Qualifier what you want; it answers here." : "No messages."} />
       <div className="shrink-0 border-t border-wm-border bg-wm-frame px-4 pt-2 pb-3">
         {status ? (
-          <p role="status" className="flex min-h-8 items-center gap-2 font-mono text-[13px]">
-            {state === "qualifying" && canChat ? <span aria-hidden className="text-wm-amber motion-safe:animate-pulse">✻</span> : null}
+          <p role="status" className="flex min-h-8 items-center gap-2 font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]">
+            {state === "qualifying" && canChat ? <span aria-hidden className="wm-breathe text-wm-amber">✻</span> : null}
             <span className={state === "qualifying" && canChat ? "text-wm-amber" : "text-wm-muted"}>{status}</span>
           </p>
         ) : null}
