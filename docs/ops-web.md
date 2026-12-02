@@ -176,7 +176,7 @@ Built on `@ops-hub/client` (now 0.9.0). The site uses no model; the browser neve
 | `POST /api/ops/jobs/:id/submit` | `POST /v1/jobs/:id/submit` |
 | `POST /api/ops/jobs/:id/approve` `{note?}`, `/reject` `{note}` | `POST /v1/jobs/:id/approve`, `/reject` |
 | `GET /api/ops/jobs/:id/chat?after=`, `POST /api/ops/jobs/:id/chat` `{text}` | `GET /v1/jobs/:id/chat`, `POST /v1/jobs/:id/chat` (v3.25: a PLAN job's Qualifier chat) |
-| `POST /api/ops/jobs/:id/drive` `{drive}`, `/allow-merge` `{note?}` | `POST /v1/jobs/:id/drive`, `/allow-merge` (v3.25) |
+| `POST /api/ops/jobs/:id/drive` `{drive}` | `POST /v1/jobs/:id/drive` (v3.25) |
 | `POST /api/ops/questions/:id/answer` | `POST /v1/questions/:id/answer` (a person's answer clears the question or HELPMEE flag on the hub) |
 | `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/speak` |
 
