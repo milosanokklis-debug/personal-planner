@@ -9,7 +9,7 @@ import { withHub } from "@/lib/ops/hub";
 import { buildBoard } from "@/lib/ops/work-mode-board";
 import { buildDashboard } from "@/lib/ops/work-mode-dashboard";
 import { loadLaneUsage } from "@/lib/ops/work-mode-usage";
-import { FAILURE_TEXT, pageLane, type SearchParams } from "@/lib/ops/work-mode-page";
+import { FAILURE_TEXT, pageLane, pageSidebarView, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   ]);
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
-    <WorkShell lane={lane} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
       <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}>
         <UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />
         <ConsolePane key={lane} lane={lane} initial={snap.ok ? snap.value : null} embedded />

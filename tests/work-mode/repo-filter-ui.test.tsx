@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ 
 import { RepoPane } from "@/components/work-mode/repo-pane";
 
 const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-const job = (id: string, title: string, state: BoardRepo["jobs"][number]["state"], over = {}) => ({ id, title, state, flags: [], openQuestions: 0, lastActivity: ago(1), ...over });
+const job = (id: string, title: string, state: BoardRepo["jobs"][number]["state"], over = {}) => ({ id, title, state, repo: "acme/api", relatedRepos: [], flags: [], openQuestions: 0, lastActivity: ago(1), ...over });
 const REPO: BoardRepo = {
   repo: "acme/api", status: "running", openQuestions: 0, lastActivity: null,
   jobs: [job("a", "Building job", "building", { agent: "ui-builder" }), job("b", "Done job", "done", { lastActivity: ago(48) }), job("c", "Draft job", "draft"), job("d", "Dead job", "dead")],

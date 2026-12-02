@@ -57,6 +57,10 @@ export function displayOf(m: TranscriptMessage): Display {
 /** The composer's prefix for "Ask the console about this". */
 export const jobRef = (j: { id: string; repo: string; title: string }) => `About job ${j.id} (${j.repo}, "${j.title}"): `;
 
+export const SIDEBAR_VIEW_COOKIE = "wm_sidebar";
+export type SidebarView = "repos" | "jobs";
+export const resolveSidebarView = (v: string | undefined): SidebarView => (v === "jobs" ? "jobs" : "repos");
+
 export const LANE_COOKIE = "wm_lane";
 /** ?lane= wins, then the remembered cookie, else work. */
 export function resolveLane(query: string | string[] | null | undefined, cookie: string | null | undefined): Lane {

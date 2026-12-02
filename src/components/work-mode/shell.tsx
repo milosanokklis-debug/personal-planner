@@ -4,8 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, LayoutDashboard, Menu, Plus, SquareTerminal, X } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
-import { LANE_COOKIE } from "@/lib/ops/console-view";
-import type { LaneBoard } from "@/lib/ops/work-mode-board";
+import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
+import { liveJobs, type BoardJob, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { StatusDot } from "./bits";
 
@@ -27,13 +27,20 @@ type Props = {
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
   activeView?: "dashboard" | "console" | "new";
+  /** What the sidebar lists, from the wm_sidebar cookie. */
+  sidebarView?: SidebarView;
   children: React.ReactNode;
 };
 
 /**
  * Work Mode's frame, shaped like Claude Code: a dense sidebar with the active lane's repos and, at its foot, a Personal / Work switch; the main pane on the right. On phone width the sidebar is a drawer.
  */
-export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, activeView, children }: Props) {
+export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, activeView, sidebarView = "repos", children }: Props) {
+  const [view, setView] = React.useState(sidebarView);
+  const chooseView = (v: SidebarView) => {
+    setView(v);
+    document.cookie = `${SIDEBAR_VIEW_COOKIE}=${v}; path=/; max-age=31536000; samesite=lax`;
+  };
   const [board, setBoard] = React.useState(initial);
   const [drawer, setDrawer] = React.useState(false);
   const openButton = React.useRef<HTMLButtonElement>(null);
@@ -67,7 +74,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
     return () => clearInterval(t);
   }, [lane]);
 
-  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} activeView={activeView} />;
+  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;
   return (
     <div className="flex h-dvh bg-wm-panel text-sm leading-relaxed text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-wm-card focus:px-3 focus:py-1.5">
@@ -115,7 +122,7 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
 
 const ITEM = "flex items-center gap-2 rounded px-2 py-1.5 text-wm-muted hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue";
 
-function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView }: Omit<Props, "children">) {
+function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
   const item = (view: Props["activeView"]) => ({
     "aria-current": activeView === view ? ("page" as const) : undefined,
     className: `${ITEM} min-h-8 ${activeView === view ? "bg-wm-card text-wm-text" : ""}`,
@@ -140,20 +147,43 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView }:
           <Plus aria-hidden className="size-3.5" /> New job
         </Link>
       </div>
-      <nav aria-label="Repos" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <p aria-hidden className="px-2 pt-2 pb-1 font-mono text-xs font-semibold tracking-wider text-wm-muted uppercase">Repos</p>
-        {board === null ? (
-          <p className="px-2 py-1.5 text-[13px] text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
-        ) : board.repos.length === 0 ? (
-          <p className="px-2 py-1.5 text-[13px] text-wm-subtle">No jobs in this lane yet.</p>
-        ) : (
-          <ul className="grid gap-0.5">
-            {board.repos.map((r) => (
-              <RepoItem key={r.repo} lane={lane} repo={r} active={r.repo === activeRepo} activeJob={activeJob} />
-            ))}
-          </ul>
-        )}
-      </nav>
+      <div role="group" aria-label="Sidebar view" className="mx-2 mb-1 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-wm-panel p-1">
+        {(["repos", "jobs"] as const).map((v) => (
+          <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)}
+            className={`min-h-8 rounded-md border text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-wm-blue ${
+              view === v ? "border-wm-blue bg-wm-blue-dim text-wm-blue" : "border-transparent text-wm-muted hover:bg-wm-card hover:text-wm-text"}`}>
+            {v === "repos" ? "Repos" : "Jobs"}
+          </button>
+        ))}
+      </div>
+      {view === "jobs" ? (
+        <nav aria-label="Live jobs" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {board === null ? (
+            <p className="px-2 py-1.5 text-[13px] text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
+          ) : liveJobs(board).length === 0 ? (
+            <p className="px-2 py-1.5 text-[13px] text-wm-subtle">No live jobs right now.</p>
+          ) : (
+            <ul className="grid gap-0.5">
+              {liveJobs(board).map((j) => <LiveJobItem key={j.id} job={j} active={j.id === activeJob} />)}
+            </ul>
+          )}
+        </nav>
+      ) : (
+        <nav aria-label="Repos" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          <p aria-hidden className="px-2 pt-2 pb-1 font-mono text-xs font-semibold tracking-wider text-wm-muted uppercase">Repos</p>
+          {board === null ? (
+            <p className="px-2 py-1.5 text-[13px] text-wm-amber">{boardError ?? "The hub is unavailable."}</p>
+          ) : board.repos.length === 0 ? (
+            <p className="px-2 py-1.5 text-[13px] text-wm-subtle">No jobs in this lane yet.</p>
+          ) : (
+            <ul className="grid gap-0.5">
+              {board.repos.map((r) => (
+                <RepoItem key={r.repo} lane={lane} repo={r} active={r.repo === activeRepo} activeJob={activeJob} />
+              ))}
+            </ul>
+          )}
+        </nav>
+      )}
       <nav aria-label="Lane" className="shrink-0 border-t border-wm-border p-3">
         <p className="mb-2 font-mono text-xs text-wm-subtle">Lane</p>
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-wm-panel p-1">
@@ -215,6 +245,30 @@ function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoa
           ))}
         </ul>
       ) : null}
+    </li>
+  );
+}
+
+function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
+  return (
+    <li>
+      <Link href={jobHref(job.id)} aria-current={active ? "page" : undefined}
+        className={`flex min-h-8 items-center gap-2 rounded px-2 py-1.5 text-[13px] hover:bg-wm-card hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${active ? "bg-wm-card text-wm-text" : "text-wm-muted"}`}>
+        <StatusDot state={job.state} />
+        <span className="min-w-0 flex-1">
+          <span title={job.title} className="block truncate">{job.title}</span>
+          <span translate="no" className="block truncate font-mono text-xs text-wm-subtle">
+            {job.repo.split("/").pop()}{job.relatedRepos.length > 0 ? ` +${job.relatedRepos.length}` : ""}
+          </span>
+        </span>
+        {job.openQuestions > 0 ? (
+          <span className="font-mono text-xs text-wm-amber tabular-nums">
+            <span aria-hidden>?</span>
+            {job.openQuestions}
+            <span className="sr-only"> open question{job.openQuestions === 1 ? "" : "s"}</span>
+          </span>
+        ) : null}
+      </Link>
     </li>
   );
 }

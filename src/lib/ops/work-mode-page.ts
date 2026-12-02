@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { Lane } from "./lane";
-import { LANE_COOKIE, resolveLane } from "./console-view";
+import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, resolveLane, resolveSidebarView } from "./console-view";
 import type { HubFailure } from "./hub";
 import { loadLaneBoard, type LaneBoard } from "./work-mode-board";
 
@@ -10,6 +10,10 @@ export type SearchParams = Promise<Record<string, string | string[] | undefined>
 /** ?lane=, else the remembered lane, else work. */
 export async function pageLane(searchParams: SearchParams): Promise<Lane> {
   return resolveLane((await searchParams).lane, (await cookies()).get(LANE_COOKIE)?.value);
+}
+
+export async function pageSidebarView() {
+  return resolveSidebarView((await cookies()).get(SIDEBAR_VIEW_COOKIE)?.value);
 }
 
 export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {

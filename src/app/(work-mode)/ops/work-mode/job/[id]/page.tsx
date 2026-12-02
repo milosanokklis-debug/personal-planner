@@ -4,7 +4,7 @@ import { JobPane } from "@/components/work-mode/job-pane";
 import { WorkShell } from "@/components/work-mode/shell";
 import { withHub } from "@/lib/ops/hub";
 import { jobView } from "@/lib/ops/work-mode-board";
-import { FAILURE_TEXT, pageLane, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+import { FAILURE_TEXT, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const lane = r.ok ? r.value.lane : await pageLane(searchParams);
   const side = await sidebarBoard(lane);
   return (
-    <WorkShell lane={lane} {...side} activeRepo={r.ok ? r.value.repo : undefined} activeJob={id}>
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeRepo={r.ok ? r.value.repo : undefined} activeJob={id}>
       {r.ok ? <JobPane initial={jobView(r.value)} /> : <p className="p-4 font-mono text-[13px] text-wm-amber">{FAILURE_TEXT[r.reason]}</p>}
     </WorkShell>
   );
