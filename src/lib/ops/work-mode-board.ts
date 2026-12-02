@@ -36,19 +36,16 @@ export type JobView = {
   flags: { kind: FlagKind; reason: string; setAt: string }[];
   questions: Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience">[];
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
-  /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat, drive or Allow merge then. */
+  /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
   plan?: PlanView | null;
 };
 
 /** A job's drive and what the owner may do with it now (hub v3.25). */
 export type PlanView = {
   drive: Drive;
-  mergeAllowedAt: string | null;
   /** The Qualifier chat is writable (draft to awaiting_approval); read-only later. */
   canChat: boolean;
   canChangeDrive: boolean;
-  /** A PLAN job in review without permission yet. */
-  canAllowMerge: boolean;
 };
 
 /** The states in which the owner writes in the chat or changes the drive (hub v3.25). */
@@ -59,10 +56,8 @@ export function planView(j: Job): PlanView | null {
   const open = PLAN_OPEN_STATES.includes(j.state);
   return {
     drive: j.drive,
-    mergeAllowedAt: j.merge_allowed_at ?? null,
     canChat: j.drive === "plan" && open,
     canChangeDrive: open,
-    canAllowMerge: j.drive === "plan" && j.state === "review" && !j.merge_allowed_at,
   };
 }
 

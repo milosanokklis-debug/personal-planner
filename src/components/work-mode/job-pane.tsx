@@ -194,24 +194,11 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
   );
 }
 
-/** Hub v3.25: the Plan/Auto toggle before approval, and the owner's merge permission for a PLAN job in review. */
+/** Hub v3.25: the Plan/Auto toggle before approval. */
 function PlanControls({ job, plan, busy, run }: { job: JobView; plan: NonNullable<JobView["plan"]>; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean> }) {
   const id = encodeURIComponent(job.id);
-  if (!plan.canChangeDrive && !plan.canAllowMerge && !plan.mergeAllowedAt) return null;
-  return (
-    <div className="grid gap-2">
-      {plan.canChangeDrive ? <DriveField value={plan.drive} disabled={busy} onChange={(drive) => void run(`/api/ops/jobs/${id}/drive`, { drive })} /> : null}
-      {plan.canAllowMerge ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => void run(`/api/ops/jobs/${id}/allow-merge`)}>Allow merge</button>
-          <span className="text-[13px] text-wm-muted">The listener merges the PR once its checks are green.</span>
-        </div>
-      ) : null}
-      {plan.mergeAllowedAt ? (
-        <p className="font-mono text-[13px] text-wm-muted"><span aria-hidden className="text-wm-green">✓</span> Merge allowed <time dateTime={plan.mergeAllowedAt}>{shortDateTime(plan.mergeAllowedAt)}</time></p>
-      ) : null}
-    </div>
-  );
+  if (!plan.canChangeDrive) return null;
+  return <DriveField value={plan.drive} disabled={busy} onChange={(drive) => void run(`/api/ops/jobs/${id}/drive`, { drive })} />;
 }
 
 function Actions({ job, busy, run }: { job: JobView; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean> }) {

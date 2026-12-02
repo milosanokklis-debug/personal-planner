@@ -1,4 +1,4 @@
-// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat, drive and allow-merge the planner uses).
+// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
 // POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
@@ -172,7 +172,7 @@ async function handle(req, res) {
     j.state = { submit: "qualifying", approve: "approved", reject: "draft", cancel: "dead" }[m[2]];
     return send(res, 200, j);
   }
-  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive|allow-merge)$/))) {
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive)$/))) {
     const j = findJob(decodeURIComponent(m[1]));
     if (!j) return err(res, 404, "not_found");
     if (m[2] === "chat" && req.method === "GET") {
@@ -186,8 +186,7 @@ async function handle(req, res) {
       setTimeout(() => addChat(j.id, "qualifier", "text", { text: `Noted: ${body.text}` }), 800);
       return send(res, 201, msg);
     }
-    if (m[2] === "drive") j.drive = body.drive;
-    else Object.assign(j, { merge_allowed_at: new Date().toISOString(), merge_allowed_by: "person:owner" });
+    j.drive = body.drive;
     return send(res, 200, j);
   }
   if ((m = p.match(/^\/v1\/questions\/([^/]+)\/answer$/))) {

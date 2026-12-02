@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { JobChatMessage } from "@ops-hub/client";
-import type { JobView } from "@/lib/ops/work-mode-board";
+import type { Job, JobChatMessage } from "@ops-hub/client";
+import { planView, type JobView } from "@/lib/ops/work-mode-board";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode", useRouter: () => nav, useSearchParams: () => new URLSearchParams() }));
@@ -19,7 +19,7 @@ const JOB: JobView = {
   lastActivity: null, step: null, progress: [], flags: [], questions: [], actions: { submit: false, approve: false, reject: false, cancel: true },
 };
 const plan = (over: Partial<NonNullable<JobView["plan"]>> = {}): JobView["plan"] => ({
-  drive: "plan", mergeAllowedAt: null, canChat: true, canChangeDrive: true, canAllowMerge: false, ...over,
+  drive: "plan", canChat: true, canChangeDrive: true, ...over,
 });
 
 type Call = { url: string; method: string; body: unknown };
@@ -101,11 +101,11 @@ describe("JobPane drive", () => {
     await waitFor(() => expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/drive", method: "POST", body: { drive: "auto" } }));
   });
 
-  it("in review without permission: Allow merge posts allow-merge", async () => {
-    render(<JobPane initial={{ ...JOB, state: "review", plan: plan({ canChat: false, canChangeDrive: false, canAllowMerge: true }) }} />);
-    expect(screen.queryByRole("group", { name: "Drive" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Allow merge" }));
-    await waitFor(() => expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/allow-merge", method: "POST", body: {} }));
+  it("AC-5 a PLAN job in review shows no Allow merge and no Merge allowed, even with merge_allowed_at set", () => {
+    const view = planView({ drive: "plan", state: "review", merge_allowed_at: "2026-12-01T00:00:00Z", merge_allowed_by: "person:owner" } as Job);
+    render(<JobPane initial={{ ...JOB, state: "review", plan: view }} />);
+    expect(screen.queryByRole("button", { name: "Allow merge" })).toBeNull();
+    expect(screen.queryByText(/Merge allowed/)).toBeNull();
   });
 
   it("an AUTO job has no chat; a job without a drive has no chat, toggle or Allow merge", () => {
