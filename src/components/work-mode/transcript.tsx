@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
+import { BODY, BUTTON, FIELD_BORDER, MONO, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
 
 /**
@@ -14,7 +14,11 @@ import { jobHref } from "./shell";
  * notes, following new output while scrolled to the bottom. Every body is shown as text. Used by the lane console and
  * a PLAN job's Qualifier chat.
  */
-export function Transcript({ messages, label, empty, unavailable }: { messages: TranscriptMessage[]; label: string; empty: string; unavailable: string | null }) {
+export function Transcript({ messages, label, empty, unavailable, className = "", padded = false }: {
+  messages: TranscriptMessage[]; label: string; empty: string; unavailable: string | null; className?: string;
+  /** The full-page console: wider gutters from md. */
+  padded?: boolean;
+}) {
   const box = React.useRef<HTMLDivElement>(null);
   const pinned = React.useRef(true);
   const [isPinned, setIsPinned] = React.useState(true);
@@ -29,15 +33,15 @@ export function Transcript({ messages, label, empty, unavailable }: { messages: 
     if (b && pinned.current) b.scrollTop = b.scrollHeight;
   }, [last, messages.length]);
   return (
-    <div className="relative min-h-0 flex-1">
-    <div ref={box} role="log" aria-label={label} className="h-full overflow-y-auto px-4 py-3"
+    <div className={`relative min-h-0 flex-1 ${className}`}>
+    <div ref={box} role="log" aria-label={label} className={`h-full overflow-y-auto ${padded ? "px-4 py-4 md:px-6" : "px-4 py-3"}`}
       onScroll={(e) => {
         const b = e.currentTarget;
         setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);
       }}>
-      {unavailable ? <p className="font-mono text-[13px] text-wm-amber">{unavailable}</p> : null}
-      {!unavailable && messages.length === 0 ? <p className="font-mono text-[13px] text-wm-subtle">{empty}</p> : null}
-      <ol className="grid gap-3.5">
+      {unavailable ? <p className="text-[13px] leading-5 text-wm-amber">{unavailable}</p> : null}
+      {!unavailable && messages.length === 0 ? <p className="text-[13px] leading-5 text-wm-subtle">{empty}</p> : null}
+      <ol className="grid max-w-[960px] gap-3.5">
         {messages.map((m) => {
           const d = displayOf(m);
           return d ? (
@@ -49,7 +53,7 @@ export function Transcript({ messages, label, empty, unavailable }: { messages: 
       </ol>
     </div>
     {isPinned ? null : (
-      <button type="button" className={`${BUTTON} absolute right-4 bottom-3 shadow`}
+      <button type="button" className={`${BUTTON} absolute right-4 bottom-3 bg-wm-card shadow`}
         onClick={() => {
           setPin(true);
           if (box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -66,38 +70,38 @@ function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] 
   switch (d.type) {
     case "owner":
       return (
-        <div data-role="owner" className="flex gap-2 rounded border-l-2 border-wm-blue bg-wm-card px-3 py-2.5">
-          <span aria-hidden className="font-mono text-wm-blue">❯</span>
+        <div data-role="owner" className="flex gap-2 rounded-tile border-l-2 border-wm-lane bg-wm-card px-3 py-2.5">
+          <span aria-hidden className={`text-wm-lane ${BODY}`}>❯</span>
           <div className="min-w-0 flex-1">
-            <p className="font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
+            <p className={`break-words whitespace-pre-wrap ${BODY}`}>{d.text}</p>
             <AttachmentLinks items={files} tone="wm" className="mt-1.5 justify-start" />
           </div>
-          <time dateTime={at} className="shrink-0 font-mono text-xs text-wm-subtle">{shortTime(at)}</time>
+          <time dateTime={at} className={`shrink-0 text-xs leading-[22px] text-wm-subtle ${MONO}`}>{shortTime(at)}</time>
         </div>
       );
     case "text":
       return (
         <div data-role="text" className="flex gap-2 pl-1">
-          <span aria-hidden className="font-mono text-wm-text">⏺</span>
-          <p className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
+          <span aria-hidden className={`text-wm-text ${BODY}`}>⏺</span>
+          <p className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${BODY}`}>{d.text}</p>
         </div>
       );
     case "status":
       return (
-        <p data-role="status" className="ml-5 font-mono text-[13px] text-wm-subtle">
+        <p data-role="status" className={`ml-5 text-sm leading-5 text-wm-subtle ${MONO}`}>
           <span aria-hidden>⎿ </span>
           <span>{d.text}</span>
         </p>
       );
     case "error":
       return (
-        <p data-role="error" className="ml-5 rounded border border-wm-red/80 bg-wm-red-dim px-2 py-1 font-mono text-[13px] whitespace-pre-wrap text-wm-red">
+        <p data-role="error" className={`ml-5 rounded-tile border border-wm-red/80 bg-wm-red-dim px-2 py-1 text-sm leading-5 whitespace-pre-wrap text-wm-red ${MONO}`}>
           {d.text}
         </p>
       );
     case "system":
       return (
-        <p data-role="system" className="flex items-center gap-2 font-mono text-xs text-wm-subtle">
+        <p data-role="system" className={`flex items-center gap-2 text-xs leading-4 text-wm-subtle ${MONO}`}>
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
           <span>{d.text}</span>
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
@@ -105,7 +109,7 @@ function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] 
       );
     case "event":
       return (
-        <div data-role="event" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 font-mono text-[13px]">
+        <div data-role="event" className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-tile border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 text-sm leading-5 ${MONO}`}>
           <span aria-hidden className="text-wm-amber">⚑</span>
           <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
           {d.jobId ? (
@@ -135,8 +139,9 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
         e.preventDefault();
         onSend();
       }}
-      className={`rounded border ${FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue`}
+      className={`wm-composer relative rounded-tile border ${FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue ${disabled ? "opacity-60" : ""}`}
     >
+      <span aria-hidden="true" data-wm-decor="brackets" className="wm-brackets pointer-events-none absolute -inset-[4px]" />
       <label htmlFor={id} className="sr-only">{label}</label>
       <textarea id={id} rows={3} value={value} maxLength={20_000} disabled={disabled} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -145,14 +150,14 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
             onSend();
           }
         }}
-        name="message" placeholder={placeholder}
-        className="block w-full resize-none bg-transparent px-3 py-2 font-mono text-base text-wm-text md:text-sm placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed" />
+        name="message" placeholder={placeholder} data-wm-bare=""
+        className="block w-full resize-none bg-transparent px-3 py-2 font-wm-mono text-base font-stretch-[87.5%] text-wm-text placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed md:text-sm" />
       <div className="flex items-center gap-2 px-2 pb-2">
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
         <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={disabled || !canSend}
-          className="ml-auto grid size-8 place-items-center rounded bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
+          className="wm-hover ml-auto grid size-8 place-items-center rounded-tile bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
           <ArrowUp aria-hidden className="size-4" />
         </button>
       </div>

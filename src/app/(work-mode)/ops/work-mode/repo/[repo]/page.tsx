@@ -19,7 +19,7 @@ export default async function RepoPage({ params, searchParams }: { params: Promi
       {row ? (
         <RepoPane lane={lane} repo={row} />
       ) : (
-        <p className="p-4 font-mono text-[13px] text-wm-subtle">{side.board ? `No jobs for ${repo ?? "this repo"} in the ${lane} lane.` : side.boardError}</p>
+        <p className="px-4 py-5 text-[13px] text-wm-subtle md:px-6">{side.board ? `No jobs for ${repo ?? "this repo"} in the ${lane} lane.` : side.boardError}</p>
       )}
     </WorkShell>
   );

@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { BUTTON_PRIMARY, DictationField, DriveField, INPUT, postJson } from "./bits";
+import { BUTTON_PRIMARY, DictationField, DriveField, H1, INPUT, LABEL, postJson } from "./bits";
+import { enterCls, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
 
 /** A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit. */
@@ -19,11 +20,12 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
   const [key] = React.useState(() => crypto.randomUUID());
   const repoId = React.useId();
   const listId = React.useId();
+  const enter = useEnter();
 
   return (
     <form
       aria-labelledby="new-job-title"
-      className="grid max-w-2xl gap-4 px-4 py-4"
+      className={`grid max-w-2xl gap-4 px-4 py-6 md:px-6 ${enterCls(enter)}`}
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -34,13 +36,13 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
         router.push(jobHref(r.value.id));
       }}
     >
-      <h1 id="new-job-title" className="font-mono text-base font-semibold">
+      <h1 id="new-job-title" className={H1}>
         <span className="text-wm-subtle">+</span> New job in the {lane} lane
       </h1>
       <div className="grid gap-1">
-        <label htmlFor={repoId} className="font-mono text-xs font-semibold tracking-wide text-wm-muted uppercase">Repo</label>
+        <label htmlFor={repoId} className={LABEL}>Repo</label>
         <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-          className={`${INPUT} font-mono`} />
+          className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
         <datalist id={listId}>
           {repos.map((r) => <option key={r} value={r} />)}
         </datalist>

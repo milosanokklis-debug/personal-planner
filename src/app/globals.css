@@ -25,27 +25,45 @@
   --cta-fg: #1a1a1a;
   --overlay: rgb(6 8 14 / 0.6);
 
-  /* Work mode dashboard (scoped names, used only under /ops/work-mode). */
-  --wm-backdrop: #050506;
-  --wm-frame: #0b0b0d;
-  --wm-panel: #111113;
-  --wm-card: #151518;
-  --wm-card-2: #1c1c20;
-  --wm-border: #242428;
-  --wm-border-strong: #303036;
-  --wm-field-border: #62626c;
-  --wm-text: #f2f2f3;
-  --wm-muted: #a3a3ab;
-  --wm-subtle: #8e8e98;
-  --wm-blue: #3d95ff;
-  --wm-blue-dim: rgb(61 149 255 / 0.12);
-  --wm-green: #22c55e;
-  --wm-green-dim: rgb(34 197 94 / 0.14);
-  --wm-amber: #f5b301;
-  --wm-amber-dim: rgb(245 179 1 / 0.14);
-  --wm-red: #f4685a;
-  --wm-red-dim: rgb(244 104 90 / 0.14);
-  --wm-dot-off: #1e1e22;
+  /* Work mode (scoped names, used only under /ops/work-mode and .ops-dark). Round 2 C. */
+  --wm-backdrop: #020304;
+  --wm-frame: #05070a;
+  --wm-panel: #080a0e;
+  --wm-card: #0c0f14;
+  --wm-card-2: #12161d;
+  --wm-border: #202833;
+  --wm-border-strong: #2f3a47;
+  --wm-field-border: #6e7a8a;
+  --wm-text: #f1f4f8;
+  --wm-muted: #b6bfcb;
+  --wm-subtle: #9aa5b3;
+  --wm-blue: #4f9bff;
+  --wm-blue-dim: rgb(79 155 255 / 0.13);
+  --wm-green: #34d08a;
+  --wm-green-dim: rgb(52 208 138 / 0.13);
+  --wm-amber: #f3b53f;
+  --wm-amber-dim: rgb(243 181 63 / 0.13);
+  --wm-red: #ff7366;
+  --wm-red-dim: rgb(255 115 102 / 0.13);
+  --wm-dot-off: #1a2029;
+  /* Per-lane alpha variants, literal so the contrast test can read them. */
+  --wm-blue-rail: rgb(79 155 255 / 0.7);
+  --wm-green-rail: rgb(52 208 138 / 0.7);
+  --wm-blue-tick: rgb(79 155 255 / 0.35);
+  --wm-green-tick: rgb(52 208 138 / 0.35);
+  --wm-blue-grid: rgb(79 155 255 / 0.06);
+  --wm-green-grid: rgb(52 208 138 / 0.06);
+  --wm-blue-bracket: rgb(79 155 255 / 0.6);
+  --wm-green-bracket: rgb(52 208 138 / 0.6);
+  --wm-blue-glow: rgb(79 155 255 / 0.4);
+  --wm-green-glow: rgb(52 208 138 / 0.4);
+  --wm-focus-glow: rgb(79 155 255 / 0.25);
+  --wm-scrim: rgb(2 3 4 / 0.75);
+  --wm-dur-hover: 120ms;
+  --wm-dur-enter: 180ms;
+  --wm-stagger: 40ms;
+  --wm-ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --wm-ease-pulse: cubic-bezier(0.45, 0, 0.2, 1);
 }
 
 @theme inline {
@@ -92,6 +110,14 @@
   --color-wm-red: var(--wm-red);
   --color-wm-red-dim: var(--wm-red-dim);
   --color-wm-dot-off: var(--wm-dot-off);
+  --color-wm-lane: var(--wm-lane);
+  --color-wm-lane-dim: var(--wm-lane-dim);
+  --color-wm-rail: var(--wm-rail);
+  --color-wm-tick: var(--wm-tick);
+  --color-wm-bracket: var(--wm-bracket);
+  --color-wm-scrim: var(--wm-scrim);
+  --font-wm-sans: var(--wm-font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-wm-mono: var(--wm-font-mono), ui-monospace, monospace;
 
   /* shadcn standard names mapped onto the tokens. */
   --color-background: var(--canvas);
@@ -183,6 +209,224 @@
 }
 .ops-dark :where(button, input, select, textarea, summary) {
   border-radius: var(--radius-tile);
+}
+
+/*
+ * Work Mode frame (docs/work-mode-design/DESIGN.md): the motion gate, the lane aliases, the signal rail, taps, grid,
+ * brackets, rail items, focus glow and keyframes. Colours only through var(--wm-*); continuous effects only under
+ * [data-wm-motion="on"], so a missing attribute means still.
+ */
+[data-wm-motion="off"],
+[data-wm-motion="off"] *,
+[data-wm-motion="off"] *::before,
+[data-wm-motion="off"] *::after {
+  animation: none !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+[data-wm-frame][data-wm-lane="work"] {
+  --wm-lane: var(--wm-blue);
+  --wm-lane-dim: var(--wm-blue-dim);
+  --wm-rail: var(--wm-blue-rail);
+  --wm-tick: var(--wm-blue-tick);
+  --wm-grid: var(--wm-blue-grid);
+  --wm-bracket: var(--wm-blue-bracket);
+  --wm-glow: var(--wm-blue-glow);
+}
+[data-wm-frame][data-wm-lane="personal"] {
+  --wm-lane: var(--wm-green);
+  --wm-lane-dim: var(--wm-green-dim);
+  --wm-rail: var(--wm-green-rail);
+  --wm-tick: var(--wm-green-tick);
+  --wm-grid: var(--wm-green-grid);
+  --wm-bracket: var(--wm-green-bracket);
+  --wm-glow: var(--wm-green-glow);
+}
+/* The loading skeleton has no lane: neutral tones where the lane would go. */
+.wm-loading {
+  --wm-grid: var(--wm-border);
+  --wm-rail: var(--wm-border-strong);
+}
+
+.wm-root {
+  --font-mono: var(--wm-font-mono), ui-monospace, monospace;
+}
+/* Archivo's word space is tight, and closes up further at its narrow widths; Martian keeps its own grid. */
+.wm-root {
+  word-spacing: 0.06em;
+}
+.wm-root .font-stretch-75\% {
+  word-spacing: 0.12em;
+}
+.wm-root .font-wm-mono {
+  word-spacing: normal;
+}
+/* The 2px blue outline comes from each control's focus-visible classes; the glow is added here, never animated. */
+.wm-root :focus-visible:not([data-wm-bare]) {
+  box-shadow: 0 0 4px 1px var(--wm-focus-glow);
+}
+.wm-composer:focus-within {
+  box-shadow: 0 0 4px 1px var(--wm-focus-glow);
+}
+
+.wm-hover {
+  transition-property: background-color, color;
+  transition-duration: var(--wm-dur-hover);
+  transition-timing-function: ease-out;
+}
+
+/* Rail items: idle muted, hover card, active lane-dim with a 2px lane bar on the left edge. */
+.wm-rail-item {
+  position: relative;
+  color: var(--wm-muted);
+}
+.wm-root .wm-rail-item:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .wm-rail-item:hover {
+    background-color: var(--wm-card);
+    color: var(--wm-text);
+  }
+}
+.wm-rail-item[aria-current="page"],
+.wm-rail-item[aria-pressed="true"] {
+  background-color: var(--wm-lane-dim);
+  color: var(--wm-text);
+}
+.wm-rail-item[aria-current="page"] svg,
+.wm-rail-item[aria-pressed="true"] svg,
+.wm-rail-item[role="switch"][aria-checked="true"] svg {
+  color: var(--wm-lane);
+}
+.wm-rail-item[role="switch"][aria-checked="true"] {
+  color: var(--wm-text);
+}
+.wm-rail-item[role="switch"][aria-checked="false"] svg {
+  color: var(--wm-subtle);
+}
+.wm-rail-item[data-lane-word][aria-current="page"] {
+  color: var(--wm-lane);
+  font-weight: 600;
+}
+.wm-rail-item[aria-current="page"]::before,
+.wm-rail-item[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  background-color: var(--wm-lane);
+}
+
+/* Taps: each list row meets the signal rail with a 6x1 tick; the active row's is 10x2 with a glow. */
+.wm-tap {
+  position: relative;
+}
+.wm-tap::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 6px;
+  height: 1px;
+  background-color: var(--wm-tick);
+  pointer-events: none;
+  transition: background-color var(--wm-dur-hover) ease-out;
+}
+@media (hover: hover) {
+  .wm-tap:hover {
+    background-color: var(--wm-card);
+    color: var(--wm-text);
+  }
+  .wm-tap:hover::after {
+    background-color: var(--wm-rail);
+  }
+}
+.wm-tap[aria-current="page"],
+.wm-tap[data-active="true"] {
+  background-color: var(--wm-lane-dim);
+  color: var(--wm-text);
+}
+.wm-tap[aria-current="page"]::after,
+.wm-tap[data-active="true"]::after {
+  width: 10px;
+  height: 2px;
+  margin-top: -1px;
+  background-color: var(--wm-lane);
+  box-shadow: 0 0 4px var(--wm-glow);
+}
+
+/* The rail pulse: a 24px lane segment crossing the signal rail while an agent runs. */
+.wm-pulse > span {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to bottom, transparent, var(--wm-lane), transparent);
+  background-size: 1px 24px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+  transform: translateY(-100%);
+}
+[data-wm-motion="on"][data-wm-live="true"] .wm-pulse > span {
+  animation: wm-pulse 8s var(--wm-ease-pulse) infinite;
+}
+@keyframes wm-pulse {
+  0% {
+    transform: translateY(-100%);
+  }
+  30%,
+  100% {
+    transform: translateY(24px);
+  }
+}
+
+/* The 24px grid on the main pane's ground, oversized by one cell so the drift is seamless. */
+.wm-grid > span {
+  position: absolute;
+  inset: -24px;
+  background-image: linear-gradient(var(--wm-grid) 1px, transparent 1px), linear-gradient(90deg, var(--wm-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+[data-wm-motion="on"] .wm-grid > span {
+  animation: wm-grid-drift 60s linear infinite;
+}
+@keyframes wm-grid-drift {
+  to {
+    transform: translate3d(24px, 24px, 0);
+  }
+}
+
+/* Corner brackets: four 8px L-corners, 1px, around live numbers and live input. */
+.wm-brackets {
+  background-image:
+    linear-gradient(var(--wm-bracket), var(--wm-bracket)), linear-gradient(var(--wm-bracket), var(--wm-bracket)),
+    linear-gradient(var(--wm-bracket), var(--wm-bracket)), linear-gradient(var(--wm-bracket), var(--wm-bracket)),
+    linear-gradient(var(--wm-bracket), var(--wm-bracket)), linear-gradient(var(--wm-bracket), var(--wm-bracket)),
+    linear-gradient(var(--wm-bracket), var(--wm-bracket)), linear-gradient(var(--wm-bracket), var(--wm-bracket));
+  background-size: 8px 1px, 1px 8px, 8px 1px, 1px 8px, 8px 1px, 1px 8px, 8px 1px, 1px 8px;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+}
+
+[data-wm-motion="on"] .wm-breathe {
+  animation: wm-breathe 1.8s ease-in-out infinite;
+}
+@keyframes wm-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.wm-enter {
+  animation: wm-enter var(--wm-dur-enter) var(--wm-ease-enter) both;
+  animation-delay: calc(var(--wm-i, 0) * var(--wm-stagger));
+}
+@keyframes wm-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 /* Work Mode scrollbars: slim, from the --wm-* tokens only (Firefox and Chrome 121+ use the standard properties). */

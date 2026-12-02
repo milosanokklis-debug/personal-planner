@@ -5,33 +5,34 @@ import { useState } from "react";
 import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
 import { DEFAULT_FILTER, STATE_GROUPS, agentsOf, filterJobs, type JobFilter, type StateGroup } from "@/lib/ops/work-mode-filters";
-import { BUTTON, FIELD_BORDER, INPUT, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { BODY, BUTTON, FIELD_BORDER, INPUT, LABEL, MONO, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
 
 const RANGES: [JobFilter["range"], string][] = [["any", "Any time"], ["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["custom", "Custom"]];
-const SEG = "inline-flex min-h-8 items-center px-3 font-mono text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue";
+const SEG = "wm-hover inline-flex min-h-8 items-center px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue";
 const FIELD = `${INPUT} min-h-8 !w-auto`;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1 font-mono text-xs text-wm-muted">
+    <label className={`grid gap-1 ${LABEL}`}>
       {label}
       {children}
     </label>
   );
 }
 
-function FilterBar({ filter, set, agents, shown, total }: { filter: JobFilter; set: (f: JobFilter) => void; agents: string[]; shown: number; total: number }) {
+function FilterBar({ filter, set, agents, shown, total, className }: { filter: JobFilter; set: (f: JobFilter) => void; agents: string[]; shown: number; total: number; className: string }) {
   const [open, setOpen] = useState(false);
   const patch = (p: Partial<JobFilter>) => set({ ...filter, ...p });
   const active = [filter.range !== "any", filter.group !== "any", filter.agent !== "any"].filter(Boolean).length;
   return (
-    <div className="grid gap-3 border-b border-wm-border px-4 py-3">
+    <div style={stagger(0)} className={`grid gap-3 border-b border-wm-border px-4 py-3 md:px-6 ${className}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Show jobs" className={`inline-flex overflow-hidden rounded border ${FIELD_BORDER}`}>
+        <div role="group" aria-label="Show jobs" className={`inline-flex overflow-hidden rounded-tile border ${FIELD_BORDER}`}>
           {(["live", "all"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={filter.show === v} onClick={() => patch({ show: v })}
-              className={`${SEG} ${filter.show === v ? "bg-wm-text font-semibold text-wm-backdrop" : "text-wm-text hover:bg-wm-card-2"}`}>
+              className={`${SEG} ${filter.show === v ? "bg-wm-lane-dim font-semibold text-wm-lane" : "text-wm-text hover:bg-wm-card"}`}>
               {v === "live" ? "Live" : "All"}
             </button>
           ))}
@@ -39,7 +40,7 @@ function FilterBar({ filter, set, agents, shown, total }: { filter: JobFilter; s
         <button type="button" aria-expanded={open} aria-controls="repo-filters" onClick={() => setOpen(!open)} className={`${BUTTON} md:hidden`}>
           Filters{active ? ` (${active})` : ""}
         </button>
-        <p role="status" aria-live="polite" className="font-mono text-xs text-wm-muted">Showing {shown} of {total} jobs</p>
+        <p role="status" aria-live="polite" className="text-xs leading-4 text-wm-muted">Showing {shown} of {total} jobs</p>
       </div>
       <div id="repo-filters" className={`${open ? "flex" : "hidden"} flex-wrap items-end gap-3 md:flex`}>
         <Field label="Activity">
@@ -76,37 +77,38 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
   const [filter, setFilter] = useState<JobFilter>(DEFAULT_FILTER);
   const [now] = useState(() => Date.now());
   const jobs = filterJobs(repo.jobs, filter, now);
+  const enter = enterCls(useEnter());
   return (
     <section aria-labelledby="repo-title" className="h-full scroll-pt-14 overflow-y-auto">
-      <header className="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4">
+      <header className="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <StatusDot status={repo.status} />
-        <h1 id="repo-title" translate="no" className="truncate font-mono text-base font-semibold">{repo.repo}</h1>
-        <span className="font-mono text-xs text-wm-subtle">{lane} · {repo.jobs.length} job{repo.jobs.length === 1 ? "" : "s"}</span>
+        <h1 id="repo-title" translate="no" className="truncate font-wm-mono text-[18px] leading-6 font-medium font-stretch-[87.5%]">{repo.repo}</h1>
+        <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{lane} · {repo.jobs.length} job{repo.jobs.length === 1 ? "" : "s"}</span>
       </header>
-      {repo.jobs.length > 0 ? <FilterBar filter={filter} set={setFilter} agents={agentsOf(repo.jobs)} shown={jobs.length} total={repo.jobs.length} /> : null}
-      {repo.jobs.length === 0 ? <p className="px-4 py-3 font-mono text-[13px] text-wm-subtle">No jobs in this repo yet.</p> : null}
+      {repo.jobs.length > 0 ? <FilterBar filter={filter} set={setFilter} agents={agentsOf(repo.jobs)} shown={jobs.length} total={repo.jobs.length} className={enter} /> : null}
+      {repo.jobs.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No jobs in this repo yet.</p> : null}
       {repo.jobs.length > 0 && jobs.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 font-mono text-[13px] text-wm-subtle">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-wm-subtle md:px-6">
           <p>No jobs match these filters.</p>
           <button type="button" onClick={() => setFilter(DEFAULT_FILTER)} className={BUTTON}>Reset filters</button>
           {filter.show === "live" ? <button type="button" onClick={() => setFilter({ ...filter, show: "all" })} className={BUTTON}>Show all</button> : null}
         </div>
       ) : null}
-      <ul className="divide-y divide-wm-border">
+      <ul style={stagger(1)} className={`divide-y divide-wm-border ${enter}`}>
         {jobs.map((j) => (
           <li key={j.id}>
-            <Link href={jobHref(j.id)} className="grid gap-1.5 px-4 py-3.5 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue">
+            <Link href={jobHref(j.id)} className="wm-hover grid min-h-14 gap-1.5 px-4 py-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:px-6">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <StatusDot state={j.state} />
-                <span className="min-w-0 font-medium break-words">{j.title}</span>
-                <span className="font-mono text-xs text-wm-subtle">{stateLabel(j.state)}</span>
+                <span className={`min-w-0 font-medium break-words ${BODY}`}>{j.title}</span>
+                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
                 {j.flags.map((f) => (
-                  <span key={f} className={`rounded px-1.5 font-mono text-xs ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
+                  <span key={f} className={`rounded-tile px-1.5 text-xs leading-4 ${MONO} ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
                 ))}
-                {j.openQuestions > 0 ? <span className="font-mono text-xs text-wm-amber">{j.openQuestions} open question{j.openQuestions === 1 ? "" : "s"}</span> : null}
+                {j.openQuestions > 0 ? <span className={`rounded-tile bg-wm-amber-dim px-1.5 text-xs leading-4 text-wm-amber ${MONO}`}>{j.openQuestions} open question{j.openQuestions === 1 ? "" : "s"}</span> : null}
               </span>
               {j.lastProgress ? (
-                <span className="min-w-0 truncate pl-4 font-mono text-xs text-wm-muted">
+                <span className={`min-w-0 truncate pl-4 text-sm leading-4 text-wm-muted ${MONO}`}>
                   <span aria-hidden>⎿ </span>
                   {j.lastProgress.step != null && j.lastProgress.of != null ? `[${j.lastProgress.step}/${j.lastProgress.of}] ` : ""}
                   {j.lastProgress.text} <span className="text-wm-subtle">· {shortDateTime(j.lastProgress.at)}</span>
