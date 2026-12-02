@@ -12,8 +12,19 @@ const REDUCE = "(prefers-reduced-motion: reduce)";
 
 const reduceQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(REDUCE) : null);
 
+// Blocked storage (Safari with cookies blocked, a sandboxed frame, a full quota) throws; the choice then lasts for this page.
+let unsaved: WmMotion | null = null;
+
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
 function getSnapshot(): WmMotion {
-  const stored = localStorage.getItem(KEY);
+  const stored = unsaved ?? readStored();
   if (stored === "on" || stored === "off") return stored;
   return reduceQuery()?.matches ? "off" : "on";
 }
@@ -47,7 +58,12 @@ export const enterCls = (enter: boolean) => (enter ? "wm-enter" : "");
 export const stagger = (i: number) => ({ "--wm-i": i }) as React.CSSProperties;
 
 function setMotion(v: WmMotion) {
-  localStorage.setItem(KEY, v);
+  try {
+    localStorage.setItem(KEY, v);
+    unsaved = null;
+  } catch {
+    unsaved = v;
+  }
   window.dispatchEvent(new Event(EVENT));
 }
 
