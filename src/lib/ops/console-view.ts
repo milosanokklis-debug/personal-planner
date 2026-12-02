@@ -38,7 +38,6 @@ export type Display =
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const textOf = (body: Record<string, unknown>) => str(body.text) ?? JSON.stringify(body);
 
-/** Null for a tool call: the chats show agent text and flags only (older stored tool entries stay hidden too). */
 export function displayOf(m: TranscriptMessage): Display | null {
   const b = m.body ?? {};
   if (m.role === "event" || m.kind === "event") {
