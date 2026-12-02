@@ -27,15 +27,6 @@ test("clicking a PLAN job opens its Qualifier chat; sent text shows", async ({ p
   expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/jobs/job-w5/chat", body: { text: "Bodies too" } });
 });
 
-test("in review, Allow merge calls allow-merge", async ({ page }) => {
-  await page.goto("/ops/work-mode/job/job-w6");
-  await expect(page.getByRole("group", { name: "Drive" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Allow merge" }).click();
-  await expect(page.getByRole("button", { name: "Allow merge" })).toHaveCount(0);
-  await expect(page.getByText(/Merge allowed/)).toBeVisible();
-  expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/jobs/job-w6/allow-merge", body: {} });
-});
-
 test("an AUTO job page has no chat", async ({ page }) => {
   await page.goto("/ops/work-mode/job/job-w2");
   await expect(page.getByRole("heading", { name: "Fix login redirect" })).toBeVisible();

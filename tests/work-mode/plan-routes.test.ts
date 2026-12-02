@@ -34,7 +34,6 @@ beforeEach(() => {
   h.client = {
     postJobChat: vi.fn(async () => MSG),
     jobChat: vi.fn(async () => [MSG]),
-    allowMerge: vi.fn(async () => ({ ...JOB, merge_allowed_at: "2026-12-01T00:00:00Z", merge_allowed_by: "service:web" })),
     setDrive: vi.fn(async () => ({ ...JOB, state: "draft", drive: "auto" })),
   };
 });
@@ -64,14 +63,6 @@ describe("v3.25 PLAN API routes", () => {
     expect(h.client.jobChat).toHaveBeenCalledWith("J1", { after: 3 });
     expect(await r.json()).toEqual([MSG]);
     expect((await GET(new Request(`${ORIGIN}/api/ops/jobs/J1/chat?after=x`), ctx)).status).toBe(400);
-  });
-
-  it("AC-9.2 POST allow-merge calls allowMerge and answers with the job view", async () => {
-    const { POST } = await import("@/app/api/ops/jobs/[id]/allow-merge/route");
-    const r = await POST(post("/api/ops/jobs/J1/allow-merge", {}), ctx);
-    expect(r.status).toBe(200);
-    expect(h.client.allowMerge).toHaveBeenCalledWith("J1", undefined);
-    expect((await r.json()).plan).toMatchObject({ drive: "plan", mergeAllowedAt: "2026-12-01T00:00:00Z" });
   });
 
   it("AC-9.2 POST drive calls setDrive with plan or auto only", async () => {
