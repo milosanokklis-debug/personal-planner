@@ -66,3 +66,25 @@ None. Every existing test passes unchanged; the red tests from 93bb35b pass uned
   too few.
 - Check the rail pulse on a lane with a running repo (the mock has none in a running repo status at the moment of
   the shots; covered by the jsdom `data-wm-live` test).
+
+## Fix pass 1 (critique r1, 69/100)
+1. **One indicator per rail column.** `aria-pressed` Repos/Jobs lost the fill and the `::before` bar: the icon is
+   `--wm-lane`, the label `--wm-text`. Fill and bar stay on `aria-current` rail links and the active lane word.
+   DESIGN.md §5b's states table now has separate rows for the active page and the pressed view toggle, matching §2.2.
+2. **Usage layout.** "Claude usage per PC" is its own full-width row above a 2-column grid (`items-start`) of Token
+   use, Agents and Pull requests, so no panel stretches to its neighbour's height.
+3. **Composer at 390.** The tool row (attach, mic, send) sits behind a 1 px `--wm-border` rule with `py-2`; below `md`
+   the textarea is `min-h-28` (four 24 px lines), so the 4-line placeholder no longer runs into the buttons. Desktop
+   height is unchanged (`md:min-h-0`). Applies to the console and the Qualifier chat (shared `Composer`).
+4. **Signal rail.** `--wm-*-rail` 0.7 to 0.9 (blue 5.94:1, green 8.26:1 over frame), `--wm-*-tick` 0.35 to 0.55; the
+   rail span gets a static `shadow-[0_0_4px_var(--wm-glow)]`; the repo row's question count moved to `mr-3`.
+   `contrast.test.ts` passes; DESIGN.md §1, §3a, §3e, §5b, §6 and §7b updated to the new alphas.
+5. **Alignment.** The console foot (status line and composer) is wrapped in `max-w-[960px]`, as the transcript entries.
+   New job: the repo input is in the same flex row as the other fields with a 40 px `aria-hidden` spacer; measured,
+   all three fields now end at x 880 at 1440 (the critique's 32 px was the mic button alone; the mic group is 40 px
+   with its interim-text gap).
+- Deviation: where the browser has no Web Speech the mic buttons render nothing, so Title and Description widen by
+  48 px while the repo row keeps its spacer; accepted (Chromium, the target, has Web Speech).
+- Checks: `npm run lint` 0 errors (108 pre-existing warnings), `npm run typecheck` pass,
+  `npx vitest run tests/work-mode tests/ops` 635/635. shoot.mjs on the five pages at 1440 and 390: 0 console errors,
+  0 external requests, no overflow, fonts loaded.

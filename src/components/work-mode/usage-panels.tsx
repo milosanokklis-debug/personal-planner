@@ -61,11 +61,13 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
     );
   }
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4">
       <Windows lane={lane} data={data} now={now} />
-      <Tokens lane={lane} data={data} />
-      <Agents lane={lane} data={data} now={now} />
-      <Prs lane={lane} data={data} now={now} />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Tokens lane={lane} data={data} />
+        <Agents lane={lane} data={data} now={now} />
+        <Prs lane={lane} data={data} now={now} />
+      </div>
     </div>
   );
 }

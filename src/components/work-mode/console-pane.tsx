@@ -132,28 +132,30 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
         empty="No messages yet. The console also speaks up when a job in this lane changes." />
 
       <div className={`shrink-0 border-t border-wm-border bg-wm-frame pt-2 pb-3 ${embedded ? "px-4" : "px-4 md:px-6"}`}>
-        <div className="flex min-h-8 items-center gap-2 font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]">
-          <p role="status" className="flex min-w-0 items-center gap-2">
-            {busy ? (
-              <>
-                <span aria-hidden className="wm-breathe text-wm-amber">✻</span>
-                <span className="text-wm-amber">{state === "stopping" ? "Stopping…" : state === "queued" ? "Waiting for the PC…" : "Working…"}</span>
-                {con?.status ? <span className="truncate text-wm-muted">{con.status}</span> : null}
-              </>
-            ) : state === "error" ? (
-              <span className="font-wm-sans text-wm-red">The last turn ended with an error. Send a message to try again.</span>
+        <div className="max-w-[960px]">
+          <div className="flex min-h-8 items-center gap-2 font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]">
+            <p role="status" className="flex min-w-0 items-center gap-2">
+              {busy ? (
+                <>
+                  <span aria-hidden className="wm-breathe text-wm-amber">✻</span>
+                  <span className="text-wm-amber">{state === "stopping" ? "Stopping…" : state === "queued" ? "Waiting for the PC…" : "Working…"}</span>
+                  {con?.status ? <span className="truncate text-wm-muted">{con.status}</span> : null}
+                </>
+              ) : state === "error" ? (
+                <span className="font-wm-sans text-wm-red">The last turn ended with an error. Send a message to try again.</span>
+              ) : null}
+            </p>
+            {state === "running" || state === "queued" ? (
+              <button type="button" onClick={() => act("stop")} disabled={pending === "stop"} aria-busy={pending === "stop"}
+                className={`${BUTTON} ml-auto border-wm-red/80 text-wm-red`}>
+                <Square aria-hidden className="size-3" /> {pending === "stop" ? "Stopping…" : "Stop"}
+              </button>
             ) : null}
-          </p>
-          {state === "running" || state === "queued" ? (
-            <button type="button" onClick={() => act("stop")} disabled={pending === "stop"} aria-busy={pending === "stop"}
-              className={`${BUTTON} ml-auto border-wm-red/80 text-wm-red`}>
-              <Square aria-hidden className="size-3" /> {pending === "stop" ? "Stopping…" : "Stop"}
-            </button>
-          ) : null}
+          </div>
+          <Composer id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
+            onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
+            placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
         </div>
-        <Composer id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
-          onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
-          placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
       </div>
     </section>
   );

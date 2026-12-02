@@ -41,8 +41,11 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
       </h1>
       <div className="grid gap-1">
         <label htmlFor={repoId} className={LABEL}>Repo</label>
-        <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-          className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+        <div className="flex items-start gap-2">
+          <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+            className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+          <span aria-hidden="true" className="w-10 shrink-0" />
+        </div>
         <datalist id={listId}>
           {repos.map((r) => <option key={r} value={r} />)}
         </datalist>

@@ -47,10 +47,10 @@
   --wm-red-dim: rgb(255 115 102 / 0.13);
   --wm-dot-off: #1a2029;
   /* Per-lane alpha variants, literal so the contrast test can read them. */
-  --wm-blue-rail: rgb(79 155 255 / 0.7);
-  --wm-green-rail: rgb(52 208 138 / 0.7);
-  --wm-blue-tick: rgb(79 155 255 / 0.35);
-  --wm-green-tick: rgb(52 208 138 / 0.35);
+  --wm-blue-rail: rgb(79 155 255 / 0.9);
+  --wm-green-rail: rgb(52 208 138 / 0.9);
+  --wm-blue-tick: rgb(79 155 255 / 0.55);
+  --wm-green-tick: rgb(52 208 138 / 0.55);
   --wm-blue-grid: rgb(79 155 255 / 0.06);
   --wm-green-grid: rgb(52 208 138 / 0.06);
   --wm-blue-bracket: rgb(79 155 255 / 0.6);
@@ -290,9 +290,12 @@
     color: var(--wm-text);
   }
 }
-.wm-rail-item[aria-current="page"],
-.wm-rail-item[aria-pressed="true"] {
+.wm-rail-item[aria-current="page"] {
   background-color: var(--wm-lane-dim);
+  color: var(--wm-text);
+}
+/* A pressed view toggle is a setting, not the page: lane icon and text label, no fill and no bar. */
+.wm-rail-item[aria-pressed="true"] {
   color: var(--wm-text);
 }
 .wm-rail-item[aria-current="page"] svg,
@@ -310,8 +313,7 @@
   color: var(--wm-lane);
   font-weight: 600;
 }
-.wm-rail-item[aria-current="page"]::before,
-.wm-rail-item[aria-pressed="true"]::before {
+.wm-rail-item[aria-current="page"]::before {
   content: "";
   position: absolute;
   inset-block: 0;

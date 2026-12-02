@@ -151,8 +151,8 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
           }
         }}
         name="message" placeholder={placeholder} data-wm-bare=""
-        className="block w-full resize-none bg-transparent px-3 py-2 font-wm-mono text-base font-stretch-[87.5%] text-wm-text placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed md:text-sm" />
-      <div className="flex items-center gap-2 px-2 pb-2">
+        className="block min-h-28 w-full resize-none md:min-h-0 bg-transparent px-3 py-2 font-wm-mono text-base font-stretch-[87.5%] text-wm-text placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed md:text-sm" />
+      <div className="flex items-center gap-2 border-t border-wm-border px-2 py-2">
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
