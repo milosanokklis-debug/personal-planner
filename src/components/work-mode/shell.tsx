@@ -217,7 +217,7 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, v
             )}
           </nav>
         )}
-        <span aria-hidden="true" data-wm-decor="signal-rail" className="pointer-events-none absolute top-12 right-0 bottom-0 w-px bg-wm-rail shadow-[0_0_4px_var(--wm-glow)] md:top-10" />
+        <span aria-hidden="true" data-wm-decor="signal-rail" className="pointer-events-none absolute top-12 right-0 bottom-0 w-px bg-wm-rail shadow-[0_0_4px_var(--wm-glow),0_0_10px_var(--wm-glow)] md:top-10" />
         <span aria-hidden="true" className="wm-pulse pointer-events-none absolute top-12 right-0 bottom-0 z-[2] w-px overflow-hidden md:top-10"><span /></span>
       </div>
     </div>

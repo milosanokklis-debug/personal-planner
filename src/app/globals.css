@@ -49,8 +49,8 @@
   /* Per-lane alpha variants, literal so the contrast test can read them. */
   --wm-blue-rail: rgb(79 155 255 / 0.9);
   --wm-green-rail: rgb(52 208 138 / 0.9);
-  --wm-blue-tick: rgb(79 155 255 / 0.55);
-  --wm-green-tick: rgb(52 208 138 / 0.55);
+  --wm-blue-tick: rgb(79 155 255 / 0.8);
+  --wm-green-tick: rgb(52 208 138 / 0.8);
   --wm-blue-grid: rgb(79 155 255 / 0.06);
   --wm-green-grid: rgb(52 208 138 / 0.06);
   --wm-blue-bracket: rgb(79 155 255 / 0.6);
@@ -322,7 +322,7 @@
   background-color: var(--wm-lane);
 }
 
-/* Taps: each list row meets the signal rail with a 6x1 tick; the active row's is 10x2 with a glow. */
+/* Taps: each list row meets the signal rail with an 8x1 tick; the active row's is 12x2 with a glow. */
 .wm-tap {
   position: relative;
 }
@@ -331,7 +331,7 @@
   position: absolute;
   right: 0;
   top: 50%;
-  width: 6px;
+  width: 8px;
   height: 1px;
   background-color: var(--wm-tick);
   pointer-events: none;
@@ -353,7 +353,7 @@
 }
 .wm-tap[aria-current="page"]::after,
 .wm-tap[data-active="true"]::after {
-  width: 10px;
+  width: 12px;
   height: 2px;
   margin-top: -1px;
   background-color: var(--wm-lane);

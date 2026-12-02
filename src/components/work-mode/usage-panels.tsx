@@ -21,7 +21,7 @@ const CAPTION = "px-2 pb-1 text-left text-xs text-wm-muted";
 const TH = "px-2 py-1.5 text-left font-normal text-wm-muted";
 const TD = `px-2 py-1.5 text-sm leading-4 ${MONO}`;
 const NO_DATA = "No data yet.";
-const TONE: Record<Tone, string> = { green: "bg-wm-green", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-subtle" };
+const TONE: Record<Tone, string> = { green: "bg-wm-lane", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-subtle" };
 const PR_NOTE = "Opened comes from the jobs; merged and closed come from the GitHub webhook. A repo without the webhook keeps its PRs open on the hub, so a done job's PR counts as merged there.";
 
 /**
@@ -63,19 +63,19 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
   return (
     <div className="grid gap-4">
       <Windows lane={lane} data={data} now={now} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Tokens lane={lane} data={data} />
-        <Agents lane={lane} data={data} now={now} />
-        <Prs lane={lane} data={data} now={now} />
+      <div className="grid grid-cols-12 items-start gap-4">
+        <Tokens lane={lane} data={data} className="col-span-12 lg:col-span-7" />
+        <Agents lane={lane} data={data} now={now} className="col-span-12 lg:col-span-5" />
+        <Prs lane={lane} data={data} now={now} className="col-span-12" />
       </div>
     </div>
   );
 }
 
-function Panel({ title, children, extra }: { title: string; children: React.ReactNode; extra?: React.ReactNode }) {
+function Panel({ title, children, extra, className = "" }: { title: string; children: React.ReactNode; extra?: React.ReactNode; className?: string }) {
   const id = React.useId();
   return (
-    <section aria-labelledby={id} className={PANEL}>
+    <section aria-labelledby={id} className={`${PANEL} ${className}`}>
       <div className="flex min-h-10 items-center justify-between gap-2 border-b border-wm-border pr-2">
         <h2 id={id} className={PANEL_TITLE}>{title}</h2>
         {extra}
@@ -121,7 +121,7 @@ function Windows({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number
   );
 }
 
-function Tokens({ lane, data }: { lane: Lane; data: LaneUsage }) {
+function Tokens({ lane, data, className }: { lane: Lane; data: LaneUsage; className: string }) {
   const [days, setDays] = React.useState<1 | 7>(1);
   const v = tokenView(data.summaries[days], lane);
   const toggle = (
@@ -135,7 +135,7 @@ function Tokens({ lane, data }: { lane: Lane; data: LaneUsage }) {
     </div>
   );
   return (
-    <Panel title="Token use" extra={toggle}>
+    <Panel title="Token use" extra={toggle} className={className}>
       {!v || v.totals.runs === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
         <div className="grid gap-3 py-3">
           <p className={`px-4 text-[13px] leading-5 ${MONO}`}>
@@ -189,11 +189,11 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
   );
 }
 
-function Agents({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number }) {
-  if (!data.running && !data.recent) return <Panel title="Agents"><p className={NOTE}>{NO_DATA}</p></Panel>;
+function Agents({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
+  if (!data.running && !data.recent) return <Panel title="Agents" className={className}><p className={NOTE}>{NO_DATA}</p></Panel>;
   const v = agentsView(data.running ?? [], data.recent ?? [], lane, now);
   return (
-    <Panel title="Agents">
+    <Panel title="Agents" className={className}>
       <h3 className="px-4 pt-3 text-xs leading-4 font-medium text-wm-muted">Running now</h3>
       {v.running.length === 0 ? <p className={NOTE}>No agent is running in the {lane} lane.</p> : <AgentList rows={v.running} />}
       <h3 className="border-t border-wm-border px-4 pt-3 text-xs leading-4 font-medium text-wm-muted">Recent runs</h3>
@@ -207,9 +207,9 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
     <ul className="divide-y divide-wm-border">
       {rows.map((r) => (
         <li key={r.key} className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-2 text-xs leading-4 ${MONO}`}>
-          <span className="font-wm-sans text-[13px] font-medium text-wm-text">{r.role}</span>
+          <span className="font-wm-sans text-[13px] font-medium font-stretch-100% text-wm-text">{r.role}</span>
           {r.jobId ? (
-            <Link href={jobHref(r.jobId)} className="min-w-0 font-wm-sans text-[13px] break-words text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">{r.job}</Link>
+            <Link href={jobHref(r.jobId)} className="min-w-0 font-wm-sans text-[13px] font-normal font-stretch-100% break-words text-wm-blue underline decoration-wm-blue/50 underline-offset-2 hover:decoration-wm-blue">{r.job}</Link>
           ) : <span className="text-wm-subtle">no job</span>}
           <span translate="no" className="text-wm-subtle">{r.device}</span>
           <span className="text-wm-subtle">{r.running ? `since ${shortTime(r.startedAt)}` : shortDateTime(r.startedAt)} · {formatDuration(r.durationMs)}</span>
@@ -222,12 +222,12 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
   );
 }
 
-function Prs({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number }) {
+function Prs({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
   const c = data.prs ? prCounts(data.prs, lane, now) : null;
   const days = c ? c.series.filter((d) => d.opened + d.merged + d.closed > 0).reverse() : [];
   const info = <span title={PR_NOTE} aria-label={PR_NOTE} className="cursor-help text-xs text-wm-subtle">ⓘ</span>;
   return (
-    <Panel title="Pull requests" extra={info}>
+    <Panel title="Pull requests" extra={info} className={className}>
       {!c || c.repos.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
         <div className="grid gap-3 py-3">
           <p className="px-4 text-[13px] leading-5 text-wm-subtle">

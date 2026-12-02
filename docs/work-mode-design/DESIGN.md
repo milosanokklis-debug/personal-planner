@@ -53,11 +53,11 @@ turns "a job is running" into something you see without reading.
   `data-wm-motion="on|off"` and `data-wm-live="true|false"`. The CSS in §3 maps `data-wm-lane` to the `--wm-lane*`
   aliases.
 - **The signal rail.** An `aria-hidden`, `pointer-events-none` span in the list column: `absolute top-10 bottom-0
-  right-0 w-px bg-wm-rail`, with a static `box-shadow: 0 0 4px var(--wm-glow)`. It is the lane tone at 90%, and
+  right-0 w-px bg-wm-rail`, with a static `box-shadow: 0 0 4px var(--wm-glow), 0 0 10px var(--wm-glow)`. It is the lane tone at 90%, and
   starts under the 40 px header on desktop.
-- **Taps.** Each list row's `::after`: `right: 0; top: 50%; width: 6px; height: 1px; background: var(--wm-tick)`
-  (55%).
-- **The active tap.** The row with `aria-current="page"` (or the active repo): `width: 10px; height: 2px;
+- **Taps.** Each list row's `::after`: `right: 0; top: 50%; width: 8px; height: 1px; background: var(--wm-tick)`
+  (80%).
+- **The active tap.** The row with `aria-current="page"` (or the active repo): `width: 12px; height: 2px;
   margin-top: -1px; background: var(--wm-lane); box-shadow: 0 0 4px var(--wm-glow)` (glow at 40%).
 - **The pulse.** A second span over the rail, full height, `overflow: hidden`. Its full-height child carries a 24 px
   lane segment at its bottom edge and is translated through the column (construction in §6). It runs only when
@@ -128,8 +128,8 @@ So the CSS is placed like this:
   /* new: per-lane alpha variants (literal, so the contrast test can read them) */
   --wm-blue-rail: rgb(79 155 255 / 0.9);
   --wm-green-rail: rgb(52 208 138 / 0.9);
-  --wm-blue-tick: rgb(79 155 255 / 0.55);
-  --wm-green-tick: rgb(52 208 138 / 0.55);
+  --wm-blue-tick: rgb(79 155 255 / 0.8);
+  --wm-green-tick: rgb(52 208 138 / 0.8);
   --wm-blue-grid: rgb(79 155 255 / 0.06);
   --wm-green-grid: rgb(52 208 138 / 0.06);
   --wm-blue-bracket: rgb(79 155 255 / 0.6);
@@ -196,7 +196,7 @@ passes with these tokens. The lowest text pair is blue on its dim tint over card
 | `wm-subtle` over `wm-*-grid` over `wm-panel` (the brightest grid pixel) | 7.48 | 7.38 | 4.5 |
 
 For reference (already tested): `wm-muted` on `wm-backdrop` is 11.11, `wm-subtle` on `wm-backdrop` 8.26, `wm-text`
-on `wm-card` 17.40 and the field border on `wm-card` 4.40. Taps at 55% (2.82 and 3.60) and the column divider (1.39)
+on `wm-card` 17.40 and the field border on `wm-card` 4.40. Taps at 80% over `wm-frame` (4.86 and 6.65) and the column divider (1.39)
 are decorative and are not tested as UI edges.
 
 ## 4. Type
@@ -292,9 +292,9 @@ x=0                56 57                                   280
 ┌──────────────────┬┬────────────────────────────────────────┐
 │ ←  Calendar      ││ golem / work-mode                       │ 40  list header (border-b)
 ├──────────────────┤├────────────────────────────────────────┤│ ← signal rail (1px, 90%)
-│ ▌▦ Dashboard     ││ › ◐ acme/api                       2  ─┤ 26  repo row (tap 6px)
+│ ▌▦ Dashboard     ││ › ◐ acme/api                       2  ─┤ 26  repo row (tap 8px)
 │  ▸ Console       ││ › ◆ acme/web                          ─┤
-│  + New job       ││ ⌄ ◎ me/dotfiles                       ━┤ active: lane-dim fill, 10×2 tap + glow
+│  + New job       ││ ⌄ ◎ me/dotfiles                       ━┤ active: lane-dim fill, 12×2 tap + glow
 │                  ││   │ ◐ Add rate limiting               ─┤ 24  job sub-row, 1px guide
 │  ⌂ Repos   (on)  ││   │ ○ Dark mode                       ─┤
 │  ≡ Jobs          ││ › ○ …                                 ─┤
@@ -421,7 +421,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 │ │ ◆ title / repo chips      [Answer] │ │ ◐ acme/api  4 open … │ │
 │ └────────────────────────────────────┘ └───────────────────────┘ │
 │ ┌ usage panels: per-PC meters (full width) ───────────────────┐  │
-│ ┌ Token use ┐ ┌ Agents ┐ ┌ Pull requests ┐  (2-column grid)       │
+│ ┌ Token use (cols 1-7) ──────────────┐ ┌ Agents (8-12) ────────┐ │
+│ ┌ Pull requests (cols 1-12) ──────────────────────────────────┐  │
 │ ┌ ❯ work console (embedded, 384 high) ─────── [New conv][Open] ┐ │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -442,11 +443,18 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - Reason chips are Martian 12, `px-1.5`, 2 px radius, in red or amber dim.
   - Action links are 32 high, Archivo 500 13. Help is `border-wm-red/80 text-wm-red`; the rest are
     `border-wm-border-strong`.
+  - Repo rows: line 1 is the mark, the slug and the counts; line 2, indented 18 px to the slug, is one wrapping row
+    with 6 px gaps: the amber open-question chip first, then the by-state chips.
   - The by-state chips are `bg-wm-card-2 border-wm-border-strong`, Martian 12.
 - **Usage panels:** every panel as above.
-  - Meters: track `bg-wm-card-2` 6 px tall, 2 px radius; fill tones unchanged. The fill stays `style={{ width }}`
+  - Layout: the per-PC meters full width, then the same 12-column grid as the row above: Token use `lg:col-span-7`,
+    Agents `lg:col-span-5` (edges meet the Needs you / Repos overview split), Pull requests `col-span-12`.
+  - Meters: track `bg-wm-card-2` 6 px tall, 2 px radius. The normal fill is `--wm-lane` (blue on Work, green on
+    Personal); warning stays amber and limit red, thresholds unchanged. The fill stays `style={{ width }}`
     (data, not animated).
   - The token window buttons are 28 high. The active one is `border-wm-lane text-wm-text bg-wm-lane-dim`.
+  - Agents rows: the role name Archivo 100% width 500 13 `--wm-text`; the job link Archivo 100% 400 13
+    `text-wm-blue`, underlined (`decoration-wm-blue/50`); device, times and tokens stay Martian 12 subtle.
 - **Embedded console:** 384 high, `bg-wm-card`, header 48 with the h2 at 16.
 - **Phone:** h1 18; the stats are 2 columns with Last 7 days full width, brackets kept; then everything stacks with
   16 px gaps and gutters.
@@ -522,8 +530,10 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - Line 2: `⎿` and the last progress in Martian 12.5 muted with the time in subtle, `truncate`, `pl-4`.
 
 **New job** (`new/page.tsx`, `NewJobForm`):
-- The form is `max-w-2xl` (672), `px-6 py-6`, fields 16 apart.
-- The h1 "+ New job in the work lane" is Archivo 75% 650 22. The `+` is text in subtle, with the same copy.
+- The shared page header (56 from `md`, 48 below, `px-6`/`px-4`, `border-b border-wm-border`, `bg-wm-panel`) holds
+  the h1 "+ New job in the work lane", Archivo 75% 650 22. The `+` is text in subtle, with the same copy. The form
+  keeps `aria-labelledby` on the h1.
+- The form is `max-w-2xl` (672), `px-6 py-6` (24 px below the header), fields 16 apart.
 - Labels ("Repo", "Title", "Description") are Archivo 500 12 muted, without CSS uppercase. The visible case therefore
   changes from REPO to Repo, and the label text in the DOM is the same.
 - The repo input is `INPUT font-wm-mono`. Title is a single line and Description is 6 rows. Each keeps its mic button
@@ -609,7 +619,7 @@ The panels per pane are:
 | What | Construction | Timing |
 |---|---|---|
 | Row and rail item hover | `transition-property: background-color, color; transition-duration: var(--wm-dur-hover); transition-timing-function: ease-out` | 120 ms |
-| Tap brightening on hover | the tap's `background-color` from `--wm-tick` (55%) to `--wm-rail` (90%) | 120 ms ease-out |
+| Tap brightening on hover | the tap's `background-color` from `--wm-tick` (80%) to `--wm-rail` (90%) | 120 ms ease-out |
 | Chevron | `transform: rotate(90deg)`, 120 ms ease-out. Today it uses `motion-reduce:transition-none`; it is now governed by the off switch. | 120 ms |
 | Focus | outline and glow appear at once. `transition` never includes `outline` or `box-shadow`. | 0 |
 
@@ -665,7 +675,7 @@ visible 24 px square grid on the backdrop, no grain on panels. Physical mood: ca
 | Detail | Where | Job | Static or moving |
 |---|---|---|---|
 | Signal rail, 1 px at 90% lane with a static 4 px glow | the list column's right edge | which lane | static |
-| Taps, 6 × 1 at 55%; active 10 × 2 at 100% with a 4 px glow at 40% | every list row | which row | static, plus a 120 ms hover |
+| Taps, 8 × 1 at 80%; active 12 × 2 at 100% with a 4 px glow at 40% | every list row | which row | static, plus a 120 ms hover |
 | Rail pulse, a 24 px lane segment | over the signal rail, only while a job runs | an agent is working | moving |
 | Rail item bar, 2 px lane | the active rail item and the active lane word | which page or lane | static |
 | Grid, 24 px at 6% lane | the main pane ground only | depth | drifting |
@@ -701,7 +711,7 @@ Data stays whatever the hub returns. Nothing is invented: no charts, no extra st
 | Value | Source |
 |---|---|
 | Every `--wm-*` hex, the dims at 0.13 | given (round 2 A and C briefs, picked) |
-| Alpha variants: rail .70, tick .35, grid .06, bracket .60, glow .40, focus glow .25 | given (C brief); written here as literal tokens (decided) |
+| Alpha variants: rail .90, tick .80, grid .06, bracket .60, glow .40, focus glow .25 | given (C brief: rail .70, tick .35); rail raised to .90 in fix pass 1 and tick to .80 in fix pass 2 by the critique; written here as literal tokens (decided) |
 | `--wm-scrim` | decided (replaces `bg-black/60`) |
 | Contrast figures | measured (test formula, `<work>/scratch/contrast-*.mjs`) |
 | Sidebar 280 = 56 + 224; rows 26, 24, 36; rail items 44, 40, 32; icons 12; marks 8 in 10; drawer rail 52 and 40, rows 32 and 40 | given (C brief) |

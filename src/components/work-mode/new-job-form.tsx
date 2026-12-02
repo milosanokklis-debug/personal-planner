@@ -23,40 +23,44 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
   const enter = useEnter();
 
   return (
-    <form
-      aria-labelledby="new-job-title"
-      className={`grid max-w-2xl gap-4 px-4 py-6 md:px-6 ${enterCls(enter)}`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        const r = await postJson<{ id: string }>("/api/ops/coding", { lane, repo: repo.trim(), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
-        setBusy(false);
-        if (!r.ok) return setError(r.error);
-        router.push(jobHref(r.value.id));
-      }}
-    >
-      <h1 id="new-job-title" className={H1}>
-        <span className="text-wm-subtle">+</span> New job in the {lane} lane
-      </h1>
-      <div className="grid gap-1">
-        <label htmlFor={repoId} className={LABEL}>Repo</label>
-        <div className="flex items-start gap-2">
-          <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-            className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
-          <span aria-hidden="true" className="w-10 shrink-0" />
+    <>
+      <header className="flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
+        <h1 id="new-job-title" className={H1}>
+          <span className="text-wm-subtle">+</span> New job in the {lane} lane
+        </h1>
+      </header>
+      <form
+        aria-labelledby="new-job-title"
+        className={`grid max-w-2xl gap-4 px-4 py-6 md:px-6 ${enterCls(enter)}`}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          const r = await postJson<{ id: string }>("/api/ops/coding", { lane, repo: repo.trim(), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
+          setBusy(false);
+          if (!r.ok) return setError(r.error);
+          router.push(jobHref(r.value.id));
+        }}
+      >
+        <div className="grid gap-1">
+          <label htmlFor={repoId} className={LABEL}>Repo</label>
+          <div className="flex items-start gap-2">
+            <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+              className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+            <span aria-hidden="true" className="w-10 shrink-0" />
+          </div>
+          <datalist id={listId}>
+            {repos.map((r) => <option key={r} value={r} />)}
+          </datalist>
         </div>
-        <datalist id={listId}>
-          {repos.map((r) => <option key={r} value={r} />)}
-        </datalist>
-      </div>
-      <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
-      <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
-      <DriveField value={drive} onChange={setDrive} />
-      {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
-      <div>
-        <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
-      </div>
-    </form>
+        <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
+        <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
+        <DriveField value={drive} onChange={setDrive} />
+        {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
+        <div>
+          <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
+        </div>
+      </form>
+    </>
   );
 }

@@ -149,18 +149,20 @@ function Repos({ lane, repos, className }: { lane: Lane; repos: LaneDashboard["r
                   {r.open} open · {r.jobs} job{r.jobs === 1 ? "" : "s"}
                   {r.lastActivity ? ` · ${shortDateTime(r.lastActivity)}` : ""}
                 </span>
-                {r.openQuestions > 0 ? (
-                  <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`}>{r.openQuestions} open question{r.openQuestions === 1 ? "" : "s"}</span>
-                ) : null}
               </span>
-              <ul aria-label={`Jobs of ${r.repo} by state`} className="flex flex-wrap gap-1.5 pl-[18px]">
-                {r.byState.map((s) => (
-                  <li key={s.state} className={`inline-flex items-baseline gap-1.5 rounded-tile border border-wm-border-strong bg-wm-card-2 px-2 py-0.5 text-xs leading-4 ${MONO}`}>
-                    <span className="text-wm-muted">{stateLabel(s.state)}</span>
-                    <span className="text-wm-text">{s.count}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-wrap items-center gap-1.5 pl-[18px]">
+                {r.openQuestions > 0 ? (
+                  <span className={`${CHIP} border border-transparent py-0.5 bg-wm-amber-dim text-wm-amber`}>{r.openQuestions} open question{r.openQuestions === 1 ? "" : "s"}</span>
+                ) : null}
+                <ul role="list" aria-label={`Jobs of ${r.repo} by state`} className="contents">
+                  {r.byState.map((s) => (
+                    <li key={s.state} className={`inline-flex items-baseline gap-1.5 rounded-tile border border-wm-border-strong bg-wm-card-2 px-2 py-0.5 text-xs leading-4 ${MONO}`}>
+                      <span className="text-wm-muted">{stateLabel(s.state)}</span>
+                      <span className="text-wm-text">{s.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </li>
           ))}
         </ul>

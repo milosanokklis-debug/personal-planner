@@ -88,3 +88,32 @@ None. Every existing test passes unchanged; the red tests from 93bb35b pass uned
 - Checks: `npm run lint` 0 errors (108 pre-existing warnings), `npm run typecheck` pass,
   `npx vitest run tests/work-mode tests/ops` 635/635. shoot.mjs on the five pages at 1440 and 390: 0 console errors,
   0 external requests, no overflow, fonts loaded.
+
+## Fix pass 2 (critique r2, 69/100)
+1. **Signal rail and taps.** `--wm-blue-tick` / `--wm-green-tick` 0.55 to 0.8 (4.86:1 and 6.65:1 over `wm-frame`);
+   idle tap 6 × 1 to 8 × 1; active tap 10 × 2 to 12 × 2; the rail's static glow is now
+   `0 0 4px var(--wm-glow), 0 0 10px var(--wm-glow)`. Rail width, rail alpha (.90) and the pulse are unchanged.
+   DESIGN.md §1, §3a, §3e (contrast note), the sidebar wireframe, §6, §7b and §9 (whose provenance row still said
+   rail .70, tick .35) now give the current values.
+2. **Usage grid.** The Token use / Agents / Pull requests grid is `grid-cols-12`: Token use `lg:col-span-7`, Agents
+   `lg:col-span-5` (edges meet the Needs you / Repos overview split), Pull requests `col-span-12`. `Panel` takes an
+   optional `className` for the span. §5d wireframe and usage bullets updated.
+3. **Repos overview rows.** Line 2, indented 18 px to the slug, is one wrapping flex row with 6 px gaps: the amber
+   open-question chip first, then the by-state chips. The state list stays a `ul` with its aria-label but is
+   `display: contents` so its chips flow in the same row; it carries an explicit `role="list"` so the list role
+   survives in browsers that drop it on `contents`/unstyled lists. The wrapper is a `div` (a `ul` cannot sit in a
+   `span`), and the amber chip gets a transparent 1 px border so it is the same height as the bordered state chips.
+4. **New job header.** `NewJobForm` renders the shared page header (`min-h-12 md:min-h-14`, `px-4 md:px-6`,
+   `border-b border-wm-border`, `bg-wm-panel`) with the h1, then the form (`py-6`, 24 px below). The h1 keeps
+   `id="new-job-title"`, so the form's `aria-labelledby` is unchanged.
+5. **Meter fill.** The normal window tone renders `bg-wm-lane` (blue on Work, green on Personal); amber and red and
+   their thresholds are unchanged (`windowTone` untouched).
+6. **Agents rows.** The role name is Archivo 100% width 500 13 `--wm-text`; the job link Archivo 100% 400 13
+   `text-wm-blue`, underlined `decoration-wm-blue/50`. The rows' Martian meta is unchanged. Before, both inherited
+   the row's Martian 87.5% width.
+- KEEP items untouched: lane recolouring on the frame, the bracketed 4 × 2 stat strip and its phone version, the
+  Martian/Archivo split.
+- Checks: `npm run lint` 0 errors (108 pre-existing warnings), `npm run typecheck` pass,
+  `npx vitest run tests/work-mode tests/ops` 635/635. shoot.mjs on the four pages at 1440 and 390: 0 console errors,
+  0 external requests, no overflow, fonts loaded. The main pane scrolls inside its own container, so shoot.mjs takes
+  one stop; the lower dashboard was shot with a scratch script that scrolls the pane (work folder, not shipped).
