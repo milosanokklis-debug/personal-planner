@@ -10,7 +10,7 @@ import { BUTTON, FIELD_BORDER, MicButton, appendPhrase, shortTime, stateLabel } 
 import { jobHref } from "./shell";
 
 /**
- * A Claude Code style transcript: owner prompts, output, collapsed tool calls, status lines, hub events and system
+ * A Claude Code style transcript: owner prompts, output, status lines, hub events and system
  * notes, following new output while scrolled to the bottom. Every body is shown as text. Used by the lane console and
  * a PLAN job's Qualifier chat.
  */
@@ -38,11 +38,14 @@ export function Transcript({ messages, label, empty, unavailable }: { messages: 
       {unavailable ? <p className="font-mono text-[13px] text-wm-amber">{unavailable}</p> : null}
       {!unavailable && messages.length === 0 ? <p className="font-mono text-[13px] text-wm-subtle">{empty}</p> : null}
       <ol className="grid gap-3.5">
-        {messages.map((m) => (
-          <li key={m.seq}>
-            <Entry d={displayOf(m)} at={m.created_at} files={m.attachments} />
-          </li>
-        ))}
+        {messages.map((m) => {
+          const d = displayOf(m);
+          return d ? (
+            <li key={m.seq}>
+              <Entry d={d} at={m.created_at} files={m.attachments} />
+            </li>
+          ) : null;
+        })}
       </ol>
     </div>
     {isPinned ? null : (
@@ -78,22 +81,6 @@ function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] 
           <span aria-hidden className="font-mono text-wm-text">⏺</span>
           <p className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap">{d.text}</p>
         </div>
-      );
-    case "tool":
-      return (
-        <details data-role="tool" className="group ml-5 rounded border border-wm-border bg-wm-frame">
-          <summary className="flex cursor-pointer items-center gap-2 px-2 py-1 font-mono text-[13px] text-wm-muted hover:text-wm-text">
-            <span aria-hidden className="text-wm-green">⏺</span>
-            <span className="font-semibold text-wm-text">{d.name}</span>
-            {d.input ? <span className="truncate text-wm-subtle">{d.input.split("\n").slice(0, 3).join(" ").slice(0, 120)}</span> : null}
-          </summary>
-          <div className="grid gap-1 border-t border-wm-border p-2">
-            {d.input ? <pre className="max-h-64 overflow-auto font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-wm-muted">{d.input}</pre> : null}
-            {d.result !== null ? (
-              <pre className="max-h-64 overflow-auto border-l-2 border-wm-border-strong pl-2 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">{d.result}</pre>
-            ) : null}
-          </div>
-        </details>
       );
     case "status":
       return (

@@ -34,13 +34,8 @@ describe("console view helpers", () => {
     expect(displayOf(msg(4, { kind: "error", body: { text: "boom" } }))).toEqual({ type: "error", text: "boom" });
   });
 
-  it("AC-5.3 a tool call has its name, input and result as plain strings", () => {
-    const d = displayOf(msg(5, { kind: "tool", body: { name: "Bash", input: { command: "ls" }, result: "a\nb" } }));
-    expect(d).toEqual({ type: "tool", name: "Bash", input: JSON.stringify({ command: "ls" }, null, 2), result: "a\nb" });
-    const noResult = displayOf(msg(6, { kind: "tool", body: { name: "Read", input: "x.ts" } }));
-    expect(noResult).toEqual({ type: "tool", name: "Read", input: "x.ts", result: null });
-    const objResult = displayOf(msg(7, { kind: "tool", body: { name: 7, result: { ok: true } } }));
-    expect(objResult).toMatchObject({ type: "tool", name: "tool", result: JSON.stringify({ ok: true }, null, 2) });
+  it("a tool call, also an old stored one, is not displayed", () => {
+    expect(displayOf(msg(5, { kind: "tool", body: { name: "Bash", input: { command: "ls" }, result: "a" } }))).toBeNull();
   });
 
   it("AC-5.3 an event names its type, job, repo, title and text", () => {
