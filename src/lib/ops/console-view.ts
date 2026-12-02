@@ -33,23 +33,21 @@ export const pollDelay = (state: ConsoleState) => (state === "running" || state 
 
 export type Display =
   | { type: "owner" | "text" | "status" | "error" | "system"; text: string }
-  | { type: "tool"; name: string; input: string | null; result: string | null }
   | { type: "event"; event: string; jobId: string | null; repo: string | null; title: string | null; state: string | null; text: string | null };
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
-/** A string as is, anything else as pretty JSON; absent is null. */
-const shown = (v: unknown): string | null => (v === undefined || v === null ? null : typeof v === "string" ? v : JSON.stringify(v, null, 2));
 const textOf = (body: Record<string, unknown>) => str(body.text) ?? JSON.stringify(body);
 
-export function displayOf(m: TranscriptMessage): Display {
+/** Null for a tool call: the chats show agent text and flags only (older stored tool entries stay hidden too). */
+export function displayOf(m: TranscriptMessage): Display | null {
   const b = m.body ?? {};
   if (m.role === "event" || m.kind === "event") {
     return { type: "event", event: str(b.type) ?? "event", jobId: str(b.job_id), repo: str(b.repo), title: str(b.title), state: str(b.state), text: str(b.text) };
   }
+  if (m.kind === "tool") return null;
   if (m.kind === "error") return { type: "error", text: textOf(b) };
   if (m.role === "owner") return { type: "owner", text: textOf(b) };
   if (m.role === "system") return { type: "system", text: textOf(b) };
-  if (m.kind === "tool") return { type: "tool", name: str(b.name) ?? "tool", input: shown(b.input), result: shown(b.result) };
   if (m.kind === "status") return { type: "status", text: textOf(b) };
   return { type: "text", text: textOf(b) };
 }

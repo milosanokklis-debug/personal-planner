@@ -14,7 +14,7 @@ import { Composer, Transcript } from "./transcript";
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
 
 /**
- * The lane console as a Claude Code style transcript: owner prompts, console output, collapsed tool calls, status
+ * The lane console as a Claude Code style transcript: owner prompts, console output, status
  * lines, hub events and system notes; a running indicator with Stop; and the composer. Polls ?after=<seq> about every
  * 2 s while a turn is live, slower when idle. Every message body is shown as text. `embedded`: a fixed-height window
  * under the dashboard's h1, with an h2 and a link to the full console.

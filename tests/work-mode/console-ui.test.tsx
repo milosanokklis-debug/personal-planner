@@ -127,7 +127,7 @@ describe("console pane", () => {
     msg(6, { role: "system", body: { text: "New conversation." } }),
   ];
 
-  it("AC-7.2 shows owner, console, event, status and system messages distinctly, tool calls collapsed", () => {
+  it("AC-7.2 shows owner, console, event, status and system messages distinctly, and no tool calls", () => {
     render(<ConsolePane lane="work" initial={snapshot("idle", MESSAGES)} />);
     const log = screen.getByRole("log");
     expect(within(log).getByText("what is stuck?").closest("[data-role]")!.getAttribute("data-role")).toBe("owner");
@@ -136,9 +136,9 @@ describe("console pane", () => {
     expect(within(log).getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
     expect(within(log).getByText("Checking the PR").closest("[data-role]")!.getAttribute("data-role")).toBe("status");
     expect(within(log).getByText("New conversation.").closest("[data-role]")!.getAttribute("data-role")).toBe("system");
-    const tool = within(log).getByText("Bash").closest("details")!;
-    expect(tool.open).toBe(false);
-    expect(within(tool).getByText("3 jobs")).toBeTruthy();
+    expect(log.querySelector('[data-role="tool"]')).toBeNull();
+    expect(log.textContent).not.toContain("ops-hub jobs");
+    expect(log.textContent).not.toContain("3 jobs");
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
