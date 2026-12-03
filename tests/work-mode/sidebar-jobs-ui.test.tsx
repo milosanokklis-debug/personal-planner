@@ -9,13 +9,13 @@ import { WorkShell } from "@/components/work-mode/shell";
 const job = (id: string, title: string, state: BoardJob["state"]): BoardJob => ({
   id, title, state, flags: [], openQuestions: 0, lastActivity: "2026-11-29T12:00:00Z", repo: "acme/api", relatedRepos: ["acme/web"],
 });
-const board = (jobs: BoardJob[]): LaneBoard => ({ lane: "work", repos: [{ repo: "acme/api", status: "running", openQuestions: 0, lastActivity: null, jobs }] });
-const shell = (b: LaneBoard | null, view: "repos" | "jobs") => render(<WorkShell lane="work" board={b} sidebarView={view}><p>page</p></WorkShell>);
+const board = (jobs: BoardJob[]): LaneBoard => ({ lane: "work", repos: [{ repo: "acme/api", status: "running", openQuestions: 0, lastActivity: null, jobs }], projects: [] });
+const shell = (b: LaneBoard | null, view: "projects" | "jobs") => render(<WorkShell lane="work" board={b} sidebarView={view}><p>page</p></WorkShell>);
 afterEach(cleanup);
 
-describe("sidebar Repos / Jobs switch", () => {
+describe("sidebar Projects / Jobs switch", () => {
   it("Jobs lists open jobs only and remembers the choice", () => {
-    shell(board([job("a", "Building job", "building"), job("b", "Done job", "done")]), "repos");
+    shell(board([job("a", "Building job", "building"), job("b", "Done job", "done")]), "projects");
     const btn = screen.getAllByRole("button", { name: "Jobs" })[0];
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-pressed")).toBe("true");

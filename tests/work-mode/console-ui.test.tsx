@@ -29,6 +29,7 @@ const BOARD: LaneBoard = {
     },
     { repo: "acme/web", status: "running", openQuestions: 0, lastActivity: null, jobs: [{ id: "j3", title: "Dark mode", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 0, lastActivity: null }] },
   ],
+  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", done: 1, total: 2 }],
 };
 const msg = (seq: number, over: Partial<ConsoleMessage>): ConsoleMessage => ({
   seq, lane: "work", role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
@@ -70,19 +71,11 @@ afterEach(() => {
 });
 
 describe("shell and sidebar", () => {
-  it("AC-7.1 lists only the board's repos with state and open questions, and a repo expands to its jobs", () => {
+  it("AC-7.1 lists the board's projects, each linking to its page", () => {
     render(<WorkShell lane="work" board={BOARD}><p>main</p></WorkShell>);
-    const side = screen.getAllByRole("navigation", { name: "Repos" })[0];
-    expect(within(side).getByRole("link", { name: /acme\/api/ }).getAttribute("href")).toBe("/ops/work-mode/repo/acme~api?lane=work");
-    expect(within(side).getByText("acme/web")).toBeTruthy();
-    expect(within(side).getByLabelText("2 open questions")).toBeTruthy();
-    expect(within(side).getByLabelText("Needs you")).toBeTruthy();
-    expect(within(side).queryByRole("link", { name: /Rate limits/ })).toBeNull();
-    const toggle = within(side).getByRole("button", { name: "Show jobs of acme/api" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(within(side).getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    const side = screen.getAllByRole("navigation", { name: "Projects" })[0];
+    expect(within(side).getByRole("link", { name: /Search/ }).getAttribute("href")).toBe("/ops/work-mode/project/proj-1");
+    expect(within(side).queryByRole("link", { name: /acme\/api/ })).toBeNull();
     expect(screen.getByText("main")).toBeTruthy();
   });
 
@@ -111,7 +104,7 @@ describe("shell and sidebar", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open sidebar" }));
     const drawer = screen.getByRole("dialog", { name: "Sidebar" });
-    expect(within(drawer).getByRole("navigation", { name: "Repos" })).toBeTruthy();
+    expect(within(drawer).getByRole("navigation", { name: "Projects" })).toBeTruthy();
     fireEvent.click(within(drawer).getByRole("button", { name: "Close sidebar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

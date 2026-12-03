@@ -14,8 +14,9 @@ const BOARD: LaneBoard = {
       { id: "j1", title: "Rate limits", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 1, lastActivity: null },
     ] },
   ],
+  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", done: 1, total: 2 }],
 };
-const IDLE: LaneBoard = { lane: "personal", repos: [{ repo: "me/site", status: "idle", openQuestions: 0, lastActivity: null, jobs: [] }] };
+const IDLE: LaneBoard = { lane: "personal", repos: [{ repo: "me/site", status: "idle", openQuestions: 0, lastActivity: null, jobs: [] }], projects: [] };
 const aside = () => within(document.querySelector("aside") as HTMLElement);
 afterEach(() => {
   cleanup();
@@ -32,18 +33,16 @@ describe("redesigned sidebar", () => {
     expect(aside().getByRole("link", { name: "Back to calendar" }).getAttribute("href")).toBe("/calendar");
   });
 
-  it("keeps the Sidebar view switch between Repos and Live jobs", () => {
+  it("keeps the Sidebar view switch between Projects and Live jobs", () => {
     render(<WorkShell lane="work" board={BOARD}><p>page</p></WorkShell>);
     const group = within(aside().getByRole("group", { name: "Sidebar view" }));
-    expect(aside().getByRole("navigation", { name: "Repos" })).toBeTruthy();
+    expect(aside().getByRole("navigation", { name: "Projects" })).toBeTruthy();
     fireEvent.click(group.getByRole("button", { name: "Jobs" }));
     expect(group.getByRole("button", { name: "Jobs" }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(aside().getByRole("navigation", { name: "Live jobs" })).getByRole("link", { name: /Rate limits/ })).toBeTruthy();
-    fireEvent.click(group.getByRole("button", { name: "Repos" }));
-    const repos = within(aside().getByRole("navigation", { name: "Repos" }));
-    fireEvent.click(repos.getByRole("button", { name: "Show jobs of acme/api" }));
-    expect(repos.getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
-    expect(repos.getByLabelText("1 open question")).toBeTruthy();
+    const jobs = within(aside().getByRole("navigation", { name: "Live jobs" }));
+    expect(jobs.getByRole("link", { name: /Rate limits/ }).getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    fireEvent.click(group.getByRole("button", { name: "Projects" }));
+    expect(within(aside().getByRole("navigation", { name: "Projects" })).getByRole("link", { name: /Search/ }).getAttribute("href")).toBe("/ops/work-mode/project/proj-1");
   });
 
   it("keeps the Lane switch", () => {

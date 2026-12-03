@@ -36,7 +36,7 @@ describe("estimate (hub v3.32)", () => {
 
   it("the repo pane and the job pane show the badge", async () => {
     const { buildBoard, jobView } = await import("@/lib/ops/work-mode-board");
-    const board = buildBoard([job("e", { estimate: { ...EST, bucket: "XL" } }), job("n")], "personal");
+    const board = buildBoard([job("e", { estimate: { ...EST, bucket: "XL" } }), job("n")], "personal", []);
     const repo: BoardRepo = board.repos[0];
     const { RepoPane } = await import("@/components/work-mode/repo-pane");
     render(<RepoPane lane="personal" repo={repo} />);
