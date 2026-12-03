@@ -47,6 +47,23 @@ configured, and the calendar keeps working.
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
+### Owner actions are recorded as the owner (hub contract v3.29)
+
+On an owner action (answer a question, approve, reject, job chat, drive, submit, cancel, a console message) the
+backend also forwards the owner's own Access JWT, the `Cf-Access-Jwt-Assertion` Cloudflare put on the request, to the
+hub as `X-Owner-Access-Jwt`. Background calls (tick, sync, replan, page reads) do not send it. The hub then records
+`person:<owner email>` instead of `service:<client id>`, so Builders treat the answer as the owner's decision. The
+hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs/deploy.md`):
+
+| Hub secret | Value |
+|---|---|
+| `OWNER_FORWARD_CLIENT_IDS` | The planner's service-token client id (`OPS_HUB_ACCESS_CLIENT_ID`) |
+| `OWNER_FORWARD_AUD` | The AUD tag of the planner's own Access application (the planner's `ACCESS_AUD`) |
+| `OWNER_EMAILS` | The owner's email |
+
+The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
+the hub records `service:*` as before.
+
 `@ops-hub/client` 0.12.0 (contract v3.25: the job drive, the Qualifier chat and merge permission, on top of the
 lane console, usage windows, agent runs and the PR record) is vendored as `vendor/ops-hub-client-0.12.0.tgz`. The
 release is on a private repo, so CI and the Docker build cannot download it. 0.12.0 has no release yet; it was packed
