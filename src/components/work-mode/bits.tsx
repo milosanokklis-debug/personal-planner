@@ -17,7 +17,7 @@ const STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
   done: { label: "Done", cls: "text-wm-subtle" },
 };
 
-const STATE_STATUS: Record<JobState, ProjectStatus> = {
+export const STATE_STATUS: Record<JobState, ProjectStatus> = {
   draft: "idle", ready: "running", claimed: "running", qualifying: "running", approved: "running", building: "running", running: "running",
   questions: "needs_you", needs_answers: "needs_you", awaiting_approval: "needs_you", review: "review", done: "done", failed: "done", dead: "done", cancelled: "done",
 };

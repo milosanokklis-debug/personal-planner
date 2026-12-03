@@ -55,7 +55,7 @@ export type DashboardDay = {
   /** Jobs open with a known state, and jobs closed this day, by state. */
   byState: Partial<Record<JobState, number>>;
   /** Dated entries (progress, questions, flags, last activity) per repo. */
-  repos: Record<string, number>;
+  repos: Partial<Record<string, number>>;
 };
 export const SERIES_DAYS = 14;
 export type LaneDashboard = { lane: Lane; stats: DashboardStats; repos: DashboardRepo[]; needsYou: NeedsYouJob[]; series: DashboardDay[] };

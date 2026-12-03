@@ -6,22 +6,21 @@ import type { Lane } from "@/lib/ops/lane";
 import type { LaneUsage } from "@/lib/ops/work-mode-usage";
 import { formatDuration } from "@/lib/ops/work-mode-stats";
 import {
-  agentsView, formatCost, formatTokens, prCounts, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
+  agentsView, costByDay, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
-import { H2, MONO, shortDateTime, shortTime } from "./bits";
+import { shortDateTime, shortTime } from "./bits";
+import { Legend, LegendLine, LegendSquare, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
+import { CHIP, DASH_H2, DMONO, FOCUS, GRID, HINT, LEFT, LINK, NOTE, NO_DATA, PLATE, RIGHT, ROW, TITLE_BAR } from "./dash";
+import { useEnter } from "./motion-toggle";
 import { jobHref, repoHref } from "./shell";
 
 const USAGE_POLL_MS = 60_000;
-const PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card";
-const PANEL_TITLE = `px-4 ${H2}`;
-const NOTE = "px-4 py-3 text-[13px] leading-5 text-wm-subtle";
-const CHIP = `rounded-tile px-1.5 text-xs leading-4 ${MONO}`;
 const TABLE = "w-full text-xs leading-4";
-const CAPTION = "px-2 pb-1 text-left text-xs text-wm-muted";
-const TH = "px-2 py-1.5 text-left font-normal text-wm-muted";
-const TD = `px-2 py-1.5 text-sm leading-4 ${MONO}`;
-const NO_DATA = "No data yet.";
-const TONE: Record<Tone, string> = { green: "bg-wm-lane", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-subtle" };
+const CAPTION = "px-2 pb-1 text-left text-xs leading-4 text-wm-dash-muted";
+const TH = "px-2 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted";
+const TD = `px-2 py-1.5 text-xs leading-4 text-wm-dash-text ${DMONO}`;
+const RULE = "border-b border-wm-dash-line";
+const TONE: Record<Tone, string> = { green: "bg-wm-lane", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-dash-subtle" };
 const PR_NOTE = "Opened comes from the jobs; merged and closed come from the GitHub webhook. A repo without the webhook keeps its PRs open on the hub, so a done job's PR counts as merged there.";
 
 /**
@@ -32,6 +31,7 @@ const PR_NOTE = "Opened comes from the jobs; merged and closed come from the Git
 export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: Lane; initial: LaneUsage | null; now: number; error?: string }) {
   const [data, setData] = React.useState(initial);
   const [now, setNow] = React.useState(initialNow);
+  const enter = useEnter();
 
   React.useEffect(() => {
     let alive = true;
@@ -55,19 +55,20 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
 
   if (!data) {
     return (
-      <section aria-label="Claude usage and agents" className={PANEL}>
-        <p className="px-4 py-3 text-[13px] leading-5 text-wm-amber">{error ?? "The hub is unavailable."}</p>
+      <section aria-label="Claude usage and agents" className={PLATE}>
+        <p className="px-3 py-2.5 text-[13px] leading-[18px] text-wm-amber">{error ?? "The hub is unavailable."}</p>
       </section>
     );
   }
   return (
-    <div className="grid gap-4">
-      <Windows lane={lane} data={data} now={now} />
-      <div className="grid grid-cols-12 items-start gap-4">
-        <Tokens lane={lane} data={data} className="col-span-12 lg:col-span-7" />
-        <Agents lane={lane} data={data} now={now} className="col-span-12 lg:col-span-5" />
-        <Prs lane={lane} data={data} now={now} className="col-span-12" />
+    <div className={GRID}>
+      <Tokens lane={lane} data={data} now={now} enter={enter} className={LEFT} />
+      <div className={`grid min-w-0 gap-3 ${RIGHT}`}>
+        <Slots lane={lane} data={data} />
+        <Windows lane={lane} data={data} now={now} />
       </div>
+      <Prs lane={lane} data={data} now={now} enter={enter} className={LEFT} />
+      <Agents lane={lane} data={data} now={now} className={RIGHT} />
     </div>
   );
 }
@@ -75,9 +76,9 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
 function Panel({ title, children, extra, className = "" }: { title: string; children: React.ReactNode; extra?: React.ReactNode; className?: string }) {
   const id = React.useId();
   return (
-    <section aria-labelledby={id} className={`${PANEL} ${className}`}>
-      <div className="flex min-h-10 items-center justify-between gap-2 border-b border-wm-border pr-2">
-        <h2 id={id} className={PANEL_TITLE}>{title}</h2>
+    <section aria-labelledby={id} className={`${PLATE} ${className}`}>
+      <div className={TITLE_BAR}>
+        <h2 id={id} className={DASH_H2}>{title}</h2>
         {extra}
       </div>
       {children}
@@ -90,26 +91,26 @@ function Windows({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number
   return (
     <Panel title="Claude usage per PC">
       {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
-        <ul className="divide-y divide-wm-border">
+        <ul className="divide-y divide-wm-dash-line">
           {rows.map((d) => (
-            <li key={d.deviceId} className="grid gap-2 px-4 py-3">
-              <span className="flex flex-wrap items-center gap-2">
-                <span translate="no" className={`text-sm leading-4 text-wm-text ${MONO}`}>{d.device}</span>
-                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{d.source} · {shortDateTime(d.observedAt)}</span>
+            <li key={d.deviceId} className="grid px-3 py-1">
+              <span className="flex min-h-7 flex-wrap items-center gap-x-2">
+                <span translate="no" className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{d.device}</span>
+                <span className={`text-xs leading-4 text-wm-dash-subtle ${DMONO}`}>{d.source}, {shortDateTime(d.observedAt)}</span>
                 {d.stale ? <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`} title="No reading in the last 30 minutes">stale</span> : null}
               </span>
               {d.windows.map((w) => (
-                <div key={w.key} className="grid gap-1">
-                  <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${MONO}`}>
-                    <span className="w-14 text-wm-muted">{w.label}</span>
-                    <span className="font-semibold text-wm-text tabular-nums">{w.pct === null ? "–" : `${Math.round(w.pct)}%`}</span>
-                    {w.status ? <span className={w.status === "rejected" ? "text-wm-red" : "text-wm-subtle"}>{w.status.replaceAll("_", " ")}</span> : null}
-                    <span className="text-wm-subtle">{w.resets ? `resets ${w.resets}` : "no reset time"}</span>
+                <div key={w.key} className="grid min-h-7 content-center gap-1 py-1">
+                  <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${DMONO}`}>
+                    <span className="w-14 text-wm-dash-muted">{w.label}</span>
+                    <span className="text-wm-dash-text">{w.pct === null ? "–" : `${Math.round(w.pct)}%`}</span>
+                    {w.status ? <span className={w.status === "rejected" ? "text-wm-red" : "text-wm-dash-subtle"}>{w.status.replaceAll("_", " ")}</span> : null}
+                    <span className="text-wm-dash-subtle">{w.resets ? `resets ${w.resets}` : "no reset time"}</span>
                   </span>
                   <div role="meter" aria-label={`${d.device} ${w.label} window`} aria-valuemin={0} aria-valuemax={100}
                     aria-valuenow={w.pct === null ? undefined : Math.min(100, Math.round(w.pct))}
-                    aria-valuetext={w.pct === null ? "unknown" : `${Math.round(w.pct)}%`} className="h-1.5 overflow-hidden rounded-tile bg-wm-card-2">
-                    <div className={`h-full ${TONE[w.tone]}`} style={{ width: `${w.pct === null ? 0 : Math.min(100, Math.max(0, w.pct))}%` }} />
+                    aria-valuetext={w.pct === null ? "unknown" : `${Math.round(w.pct)}%`} className="h-1 overflow-hidden rounded-tile bg-wm-dash-hover">
+                    <div className={`h-full rounded-tile ${TONE[w.tone]}`} style={{ width: `${w.pct === null ? 0 : Math.min(100, Math.max(0, w.pct))}%` }} />
                   </div>
                 </div>
               ))}
@@ -121,14 +122,55 @@ function Windows({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number
   );
 }
 
-function Tokens({ lane, data, className }: { lane: Lane; data: LaneUsage; className: string }) {
+function Slots({ lane, data }: { lane: Lane; data: LaneUsage }) {
+  const rows = data.windows || data.running ? slotRows(data.windows, data.running, lane) : [];
+  const busy = rows.filter((r) => r.busy).length;
+  const summary = `${busy} of ${rows.length} PCs busy`;
+  return (
+    <Panel title="Builder slots" extra={rows.length ? <span className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{summary}</span> : null}>
+      {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
+        <div className="grid gap-2 p-3">
+          <SlotRow label={`Builder slots: ${summary}. ${rows.map((r) => `${r.device} ${r.busy ? "busy" : "idle"}`).join(", ")}.`}
+            slots={rows.map((r) => ({ name: r.deviceId, busy: r.busy }))} />
+          <ul>
+            {rows.map((r) => (
+              <li key={r.deviceId} className="flex min-h-7 min-w-0 items-center gap-2 text-xs leading-4">
+                <SlotSquare busy={r.busy} />
+                <span translate="no" className={`min-w-0 truncate text-wm-dash-text ${DMONO}`}>{r.device}</span>
+                <span className={r.busy ? "text-wm-dash-text" : "text-wm-dash-subtle"}>{r.busy ? "busy" : "idle"}</span>
+                {r.roles.length ? <span className="min-w-0 truncate text-wm-dash-muted">{r.roles.join(", ")}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <p className={HINT}>A PC is busy while an agent runs on it. The hub reports no slot capacity.</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function CostTrend({ lane, data, now, enter }: { lane: Lane; data: LaneUsage; now: number; enter: boolean }) {
+  const days = data.recent ? costByDay(data.recent, lane, now) : [];
+  if (!days.length) return null;
+  const today = days.at(-1)!;
+  const label = `Cost per day, last 30 runs, ${dayLabel(days[0].day)} to today: ${days.map((d) => `${dayLabel(d.day)} ${formatCost(d.cost)}`).join(", ")}; `
+    + `today ${formatCost(today.cost)}. Tokens per day: ${days.map((d) => `${dayLabel(d.day)} ${formatTokens(d.tokens)}`).join(", ")}; today ${formatTokens(today.tokens)}.`;
+  return (
+    <div className="grid gap-2 px-3">
+      <p className={HINT}>Cost per day, last 30 runs</p>
+      <TrendChart label={label} days={days.map((d) => d.day)} bars={days.map((d) => d.cost)} height={64} highlightTodayBar axis={false} animate={enter} />
+    </div>
+  );
+}
+
+function Tokens({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsage; now: number; enter: boolean; className: string }) {
   const [days, setDays] = React.useState<1 | 7>(1);
   const v = tokenView(data.summaries[days], lane);
   const toggle = (
-    <div role="group" aria-label="Token use window" className="flex gap-1 text-xs font-medium">
+    <div role="group" aria-label="Token use window" className="flex gap-1 text-xs leading-4 font-medium">
       {([1, 7] as const).map((d) => (
         <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}
-          className={`wm-hover min-h-7 rounded-tile border px-2 focus-visible:outline-2 focus-visible:outline-wm-blue ${days === d ? "border-wm-lane bg-wm-lane-dim text-wm-text" : "border-wm-border-strong text-wm-muted hover:bg-wm-card-2"}`}>
+          className={`wm-hover min-h-6 rounded-tile border px-2 ${FOCUS} ${days === d ? "border-wm-lane bg-wm-lane-dim text-wm-dash-text" : "border-wm-dash-line text-wm-dash-muted hover:bg-wm-dash-hover"}`}>
           {d === 1 ? "1 day" : "7 days"}
         </button>
       ))}
@@ -136,29 +178,32 @@ function Tokens({ lane, data, className }: { lane: Lane; data: LaneUsage; classN
   );
   return (
     <Panel title="Token use" extra={toggle} className={className}>
-      {!v || v.totals.runs === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
-        <div className="grid gap-3 py-3">
-          <p className={`px-4 text-[13px] leading-5 ${MONO}`}>
-            <span className="font-semibold text-wm-text">{formatTokens(v.totals.total)}</span> tokens ·{" "}
-            <span className="font-semibold text-wm-text">{formatCost(v.totals.cost)}</span>{" "}
-            <span className="text-wm-subtle">cost-equivalent, not billed · {v.totals.runs} run{v.totals.runs === 1 ? "" : "s"}</span>
-          </p>
-          <TokenTable caption="By role" rows={v.byRole} />
-          {v.topJobs.length ? <TokenTable caption="Top jobs" rows={v.topJobs} link={(r) => jobHref(r.key)} /> : null}
-          {v.topRepos.length ? <TokenTable caption="Top repos" rows={v.topRepos} link={(r) => repoHref(r.key, lane)} /> : null}
-        </div>
-      )}
+      <div className="grid gap-3 py-3">
+        <CostTrend lane={lane} data={data} now={now} enter={enter} />
+        {!v || v.totals.runs === 0 ? <p className={`px-3 ${HINT}`}>{NO_DATA}</p> : (
+          <>
+            <p className={`px-3 text-xs leading-4 ${DMONO}`}>
+              <span className="font-medium text-wm-dash-text">{formatTokens(v.totals.total)}</span> tokens ·{" "}
+              <span className="font-medium text-wm-dash-text">{formatCost(v.totals.cost)}</span>{" "}
+              <span className="text-wm-dash-subtle">cost-equivalent, not billed · {v.totals.runs} run{v.totals.runs === 1 ? "" : "s"}</span>
+            </p>
+            <TokenTable caption="By role" rows={v.byRole} />
+            {v.topJobs.length ? <TokenTable caption="Top jobs" rows={v.topJobs} link={(r) => jobHref(r.key)} /> : null}
+            {v.topRepos.length ? <TokenTable caption="Top repos" rows={v.topRepos} link={(r) => repoHref(r.key, lane)} /> : null}
+          </>
+        )}
+      </div>
     </Panel>
   );
 }
 
 function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]; link?: (r: TokenRow) => string }) {
   return (
-    <div className="overflow-x-auto px-2">
+    <div className="overflow-x-auto px-1">
       <table className={TABLE}>
         <caption className={CAPTION}>{caption}</caption>
         <thead>
-          <tr className="border-b border-wm-border">
+          <tr className={RULE}>
             <th scope="col" className={TH}>Name</th>
             <th scope="col" className={`${TH} text-right`}>Runs</th>
             <th scope="col" className={`${TH} text-right`}>Input</th>
@@ -170,17 +215,17 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} className="border-b border-wm-border last:border-0">
-              <th scope="row" className={`${TH} max-w-56 break-words text-wm-text`}>
-                {link ? <Link href={link(r)} className="underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">{r.label}</Link> : r.label}
-                {r.sub ? <span translate="no" className={`block text-wm-subtle ${MONO}`}>{r.sub}</span> : null}
+            <tr key={r.key} className={`${RULE} last:border-0`}>
+              <th scope="row" className={`${TH} max-w-56 break-words text-wm-dash-text`}>
+                {link ? <Link href={link(r)} className={LINK}>{r.label}</Link> : r.label}
+                {r.sub ? <span translate="no" className={`block text-wm-dash-subtle ${DMONO}`}>{r.sub}</span> : null}
               </th>
               <td className={`${TD} text-right`}>{r.runs}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.input)}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.output)}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.cacheRead)}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.cacheWrite)}</td>
-              <td className={`${TD} text-right text-wm-text`}>{formatCost(r.cost)}</td>
+              <td className={`${TD} text-right`}>{formatCost(r.cost)}</td>
             </tr>
           ))}
         </tbody>
@@ -192,102 +237,112 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
 function Agents({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
   if (!data.running && !data.recent) return <Panel title="Agents" className={className}><p className={NOTE}>{NO_DATA}</p></Panel>;
   const v = agentsView(data.running ?? [], data.recent ?? [], lane, now);
+  const h3 = "flex min-h-7 items-end px-3 pb-1 text-xs leading-4 font-medium text-wm-dash-muted";
   return (
     <Panel title="Agents" className={className}>
-      <h3 className="px-4 pt-3 text-xs leading-4 font-medium text-wm-muted">Running now</h3>
-      {v.running.length === 0 ? <p className={NOTE}>No agent is running in the {lane} lane.</p> : <AgentList rows={v.running} />}
-      <h3 className="border-t border-wm-border px-4 pt-3 text-xs leading-4 font-medium text-wm-muted">Recent runs</h3>
-      {v.recent.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : <AgentList rows={v.recent} />}
+      <h3 className={h3}>Running now</h3>
+      {v.running.length === 0 ? <p className={`px-3 pb-3 ${HINT}`}>No agent is running in the {lane} lane.</p> : <AgentList rows={v.running} />}
+      <h3 className={`border-t border-wm-dash-line ${h3}`}>Recent runs</h3>
+      {v.recent.length === 0 ? <p className={`px-3 pb-3 ${HINT}`}>{NO_DATA}</p> : <AgentList rows={v.recent} />}
     </Panel>
   );
 }
 
 function AgentList({ rows }: { rows: AgentRow[] }) {
   return (
-    <ul className="divide-y divide-wm-border">
+    <ul className="divide-y divide-wm-dash-line">
       {rows.map((r) => (
-        <li key={r.key} className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-2 text-xs leading-4 ${MONO}`}>
-          <span className="font-wm-sans text-[13px] font-medium font-stretch-100% text-wm-text">{r.role}</span>
+        <li key={r.key} className={`flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-xs leading-4 ${DMONO}`}>
+          <span className={`font-wm-sans font-stretch-100% ${ROW}`}>{r.role}</span>
           {r.jobId ? (
-            <Link href={jobHref(r.jobId)} className="min-w-0 font-wm-sans text-[13px] font-normal font-stretch-100% break-words text-wm-blue underline decoration-wm-blue/50 underline-offset-2 hover:decoration-wm-blue">{r.job}</Link>
-          ) : <span className="text-wm-subtle">no job</span>}
-          <span translate="no" className="text-wm-subtle">{r.device}</span>
-          <span className="text-wm-subtle">{r.running ? `since ${shortTime(r.startedAt)}` : shortDateTime(r.startedAt)} · {formatDuration(r.durationMs)}</span>
+            <Link href={jobHref(r.jobId)} className={`min-w-0 font-wm-sans text-[13px] leading-[18px] font-normal font-stretch-100% break-words text-wm-dash-text ${LINK}`}>{r.job}</Link>
+          ) : <span className="text-wm-dash-subtle">no job</span>}
+          <span translate="no" className="text-wm-dash-subtle">{r.device}</span>
+          <span className="text-wm-dash-subtle">{r.running ? `since ${shortTime(r.startedAt)}` : shortDateTime(r.startedAt)}, {formatDuration(r.durationMs)}</span>
           {r.running ? <span className={`${CHIP} bg-wm-green-dim text-wm-green`}>running</span>
-            : r.outcome ? <span className={`${CHIP} ${r.outcome === "done" ? "bg-wm-card-2 text-wm-muted" : "bg-wm-amber-dim text-wm-amber"}`}>{r.outcome}</span> : null}
-          {!r.running && r.tokens > 0 ? <span className="text-wm-subtle">{formatTokens(r.tokens)} tokens{r.cost !== null ? ` · ${formatCost(r.cost)}` : ""}</span> : null}
+            : r.outcome ? <span className={`${CHIP} ${r.outcome === "done" ? "bg-wm-dash-hover text-wm-dash-muted" : "bg-wm-amber-dim text-wm-amber"}`}>{r.outcome}</span> : null}
+          {!r.running && r.tokens > 0 ? <span className="text-wm-dash-subtle">{formatTokens(r.tokens)} tokens{r.cost !== null ? ` · ${formatCost(r.cost)}` : ""}</span> : null}
         </li>
       ))}
     </ul>
   );
 }
 
-function Prs({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
+function Prs({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsage; now: number; enter: boolean; className: string }) {
   const c = data.prs ? prCounts(data.prs, lane, now) : null;
   const days = c ? c.series.filter((d) => d.opened + d.merged + d.closed > 0).reverse() : [];
-  const info = <span title={PR_NOTE} aria-label={PR_NOTE} className="cursor-help text-xs text-wm-subtle">ⓘ</span>;
+  const info = <span title={PR_NOTE} aria-label={PR_NOTE} className="cursor-help text-xs leading-4 text-wm-dash-subtle">ⓘ</span>;
+  if (!c || c.repos.length === 0) return <Panel title="Pull requests" extra={info} className={className}><p className={NOTE}>{NO_DATA}</p></Panel>;
+  const col = (k: "opened" | "merged" | "closed") => c.series.map((d) => d[k]);
+  const label = `PRs per day, ${c.series.length} days, oldest first. Opened: ${col("opened").join(", ")}; today ${c.series.at(-1)?.opened ?? 0}. `
+    + `Merged: ${col("merged").join(", ")}. Closed: ${col("closed").join(", ")}.`;
   return (
     <Panel title="Pull requests" extra={info} className={className}>
-      {!c || c.repos.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
-        <div className="grid gap-3 py-3">
-          <p className="px-4 text-[13px] leading-5 text-wm-subtle">
-            Last {c.days} days: <span className="text-wm-text">{c.totals.opened} opened · {c.totals.merged} merged · {c.totals.closed} closed</span> · {c.totals.open} of them still open
-            {c.inferred ? ` · ${c.inferred} counted merged from the job` : ""}
-          </p>
-          <div className="overflow-x-auto px-2">
-            <table className={TABLE}>
-              <caption className={CAPTION}>Per repo</caption>
-              <thead>
-                <tr className="border-b border-wm-border">
-                  <th scope="col" className={TH}>Repo</th>
-                  <th scope="col" className={`${TH} text-right`}>Opened</th>
-                  <th scope="col" className={`${TH} text-right`}>Merged</th>
-                  <th scope="col" className={`${TH} text-right`}>Closed</th>
-                  <th scope="col" className={`${TH} text-right`}>Still open</th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.repos.map((r) => (
-                  <tr key={r.repo} className="border-b border-wm-border last:border-0">
-                    <th scope="row" className={`${TD} text-left font-normal break-all`}>
-                      <Link href={repoHref(r.repo, lane)} translate="no" className="text-wm-text underline decoration-wm-border-strong underline-offset-2 hover:decoration-wm-text">{r.repo}</Link>
-                    </th>
-                    <td className={`${TD} text-right`}>{r.opened}</td>
-                    <td className={`${TD} text-right`}>{r.merged}</td>
-                    <td className={`${TD} text-right`}>{r.closed}</td>
-                    <td className={`${TD} text-right`}>{r.open}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {days.length ? (
-            <div className="overflow-x-auto px-2">
-              <table className={TABLE}>
-                <caption className={CAPTION}>Per day</caption>
-                <thead>
-                  <tr className="border-b border-wm-border">
-                    <th scope="col" className={TH}>Day</th>
-                    <th scope="col" className={`${TH} text-right`}>Opened</th>
-                    <th scope="col" className={`${TH} text-right`}>Merged</th>
-                    <th scope="col" className={`${TH} text-right`}>Closed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {days.map((d) => (
-                    <tr key={d.day} className="border-b border-wm-border last:border-0">
-                      <th scope="row" className={`${TD} text-left font-normal text-wm-text`}>{d.day}</th>
-                      <td className={`${TD} text-right`}>{d.opened}</td>
-                      <td className={`${TD} text-right`}>{d.merged}</td>
-                      <td className={`${TD} text-right`}>{d.closed}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
+      <div className="grid gap-3 py-3">
+        <div className="px-3">
+          <TrendChart label={label} days={c.series.map((d) => d.day)} bars={col("opened")} line={col("merged")} highlightTodayBar animate={enter} />
+          <ul className="flex flex-wrap items-center gap-x-4">
+            <Legend mark={<LegendSquare fill="var(--wm-dash-spark)" />} word="Opened" n={c.totals.opened} />
+            <Legend mark={<LegendLine stroke="var(--wm-dash-muted)" />} word="Merged" n={c.totals.merged} />
+            <Legend word="Closed" n={c.totals.closed} />
+            <Legend word="Still open" n={c.totals.open} />
+          </ul>
         </div>
-      )}
+        <p className={`px-3 ${HINT}`}>
+          Last {c.days} days: <span className="text-wm-dash-text">{c.totals.opened} opened · {c.totals.merged} merged · {c.totals.closed} closed</span> · {c.totals.open} of them still open
+          {c.inferred ? ` · ${c.inferred} counted merged from the job` : ""}
+        </p>
+        <div className="overflow-x-auto px-1">
+          <table className={TABLE}>
+            <caption className={CAPTION}>Per repo</caption>
+            <thead>
+              <tr className={RULE}>
+                <th scope="col" className={TH}>Repo</th>
+                <th scope="col" className={`${TH} text-right`}>Opened</th>
+                <th scope="col" className={`${TH} text-right`}>Merged</th>
+                <th scope="col" className={`${TH} text-right`}>Closed</th>
+                <th scope="col" className={`${TH} text-right`}>Still open</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.repos.map((r) => (
+                <tr key={r.repo} className={`${RULE} last:border-0`}>
+                  <th scope="row" className={`${TD} text-left font-normal break-all`}>
+                    <Link href={repoHref(r.repo, lane)} translate="no" className={`text-wm-dash-text ${LINK}`}>{r.repo}</Link>
+                  </th>
+                  <td className={`${TD} text-right`}>{r.opened}</td>
+                  <td className={`${TD} text-right`}>{r.merged}</td>
+                  <td className={`${TD} text-right`}>{r.closed}</td>
+                  <td className={`${TD} text-right`}>{r.open}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {days.length ? (
+          <table className="sr-only">
+            <caption>Per day</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Opened</th>
+                <th scope="col">Merged</th>
+                <th scope="col">Closed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.day}>
+                  <th scope="row">{d.day}</th>
+                  <td>{d.opened}</td>
+                  <td>{d.merged}</td>
+                  <td>{d.closed}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
     </Panel>
   );
 }

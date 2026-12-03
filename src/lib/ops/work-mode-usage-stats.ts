@@ -218,3 +218,57 @@ export function prCounts(prs: JobPr[], lane: Lane, now: number, days = 14, tz = 
   const sum = (k: keyof Omit<PrRepoRow, "repo">) => list.reduce((n, r) => n + r[k], 0);
   return { days, totals: { opened: sum("opened"), merged: sum("merged"), closed: sum("closed"), open: sum("open") }, repos: list, series: [...series.values()], inferred };
 }
+
+// ---- cost trend ----
+
+export type CostDay = { day: string; cost: number; tokens: number; runs: number };
+
+/**
+ * Cost (sum of the known `cost_usd`), tokens and runs per day of the lane's finished runs in `recent`, bucketed by the
+ * day each run started (in `tz`). A contiguous range from the oldest run's day to today, oldest first, with empty days
+ * at 0; empty when the lane has no finished run.
+ */
+export function costByDay(recent: AgentRun[], lane: Lane, now: number, tz = TZ): CostDay[] {
+  const runs = recent.filter((r) => r.lane === lane && !r.running);
+  if (!runs.length) return [];
+  const first = runs.reduce((min, r) => {
+    const d = dayKey(r.started_at, tz);
+    return d < min ? d : min;
+  }, dayKey(now, tz));
+  const span = Math.round((Date.parse(`${dayKey(now, tz)}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1;
+  const days = new Map(lastDays(now, span, tz).map((day) => [day, { day, cost: 0, tokens: 0, runs: 0 }]));
+  for (const r of runs) {
+    const d = days.get(dayKey(r.started_at, tz));
+    if (!d) continue;
+    d.runs++;
+    d.cost += r.cost_usd ?? 0;
+    d.tokens += totalTokens({
+      input_tokens: r.input_tokens ?? 0, output_tokens: r.output_tokens ?? 0, cache_read_tokens: r.cache_read_tokens ?? 0, cache_write_tokens: r.cache_write_tokens ?? 0,
+    });
+  }
+  return [...days.values()];
+}
+
+// ---- builder slots ----
+
+export type SlotRow = { deviceId: string; device: string; busy: boolean; roles: string[] };
+
+/**
+ * The lane's known PCs (the union, by device, of its usage windows and its running runs), each busy while at least
+ * one of the lane's runs is running on it, with the running roles. Sorted by name.
+ */
+export function slotRows(windows: DeviceUsage[] | null, running: AgentRun[] | null, lane: Lane): SlotRow[] {
+  const rows = new Map<string, SlotRow>();
+  for (const w of windows ?? []) {
+    if (w.lane === lane && !rows.has(w.device_id)) rows.set(w.device_id, { deviceId: w.device_id, device: w.device_name, busy: false, roles: [] });
+  }
+  for (const r of running ?? []) {
+    if (r.lane !== lane || !r.running) continue;
+    const row = rows.get(r.device_id) ?? { deviceId: r.device_id, device: r.device_name, busy: false, roles: [] };
+    row.busy = true;
+    const role = ROLE_LABEL[r.role] ?? r.role;
+    if (!row.roles.includes(role)) row.roles.push(role);
+    rows.set(r.device_id, row);
+  }
+  return [...rows.values()].sort((a, b) => a.device.localeCompare(b.device));
+}
