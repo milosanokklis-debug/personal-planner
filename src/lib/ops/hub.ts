@@ -1,4 +1,5 @@
 import { HubError, health, personClient } from "@ops-hub/client";
+import { ACCESS_HEADER } from "@/lib/auth/access";
 import { json } from "@/lib/auth/origin";
 
 /** Server-only access to the ops-hub /v1 routes with the Cloudflare Access service token. The browser never calls the hub. */
@@ -38,13 +39,18 @@ function timedFetch(ms: number): typeof fetch {
   return (input, init) => fetch(input, { ...init, redirect: "manual", signal: AbortSignal.timeout(ms) });
 }
 
-/** Runs one or more hub calls. Never throws for network, timeout or hub errors; never returns the token. */
-export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { timeoutMs?: number } = {}): Promise<HubResult<T>> {
+/**
+ * Runs one or more hub calls. Never throws for network, timeout or hub errors; never returns the token.
+ * `ownerFrom`: an owner action's request; its Access JWT goes to the hub as X-Owner-Access-Jwt, so the hub records the
+ * owner rather than the service token (hub contract v3.29). Absent in local mode, where the actor stays the service.
+ */
+export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { timeoutMs?: number; ownerFrom?: Request } = {}): Promise<HubResult<T>> {
   const c = config();
   if (!c) return { ok: false, reason: "not_configured" };
+  const ownerJwt = opts.ownerFrom?.headers.get(ACCESS_HEADER);
   const client = personClient({
     baseUrl: c.url,
-    headers: { "CF-Access-Client-Id": c.id, "CF-Access-Client-Secret": c.secret },
+    headers: { "CF-Access-Client-Id": c.id, "CF-Access-Client-Secret": c.secret, ...(ownerJwt ? { "X-Owner-Access-Jwt": ownerJwt } : {}) },
     fetch: timedFetch(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
   });
   try {

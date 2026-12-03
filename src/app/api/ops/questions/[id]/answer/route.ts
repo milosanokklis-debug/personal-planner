@@ -12,6 +12,6 @@ export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const v = validateAnswer(await readBody(req));
   if (!v.ok) return json({ error: v.error }, 400);
-  const r = await withHub((c) => c.answerQuestion(id, v.value));
+  const r = await withHub((c) => c.answerQuestion(id, v.value), { ownerFrom: req });
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }

@@ -16,6 +16,6 @@ export async function POST(req: Request, { params }: Ctx) {
   const v = validateDecision(body, false);
   // A note that is sent must be usable text (validateDecision would drop it silently).
   if (!v.ok || (body.note != null && body.note !== "" && v.value === undefined)) return json({ error: "note must be up to 5000 characters" }, 400);
-  const r = await withHub(async (c) => jobView(await c.cancelJob(id, v.value)));
+  const r = await withHub(async (c) => jobView(await c.cancelJob(id, v.value)), { ownerFrom: req });
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }
