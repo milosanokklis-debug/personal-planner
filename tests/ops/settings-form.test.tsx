@@ -52,3 +52,20 @@ describe("SettingsForm PC permissions", () => {
     expect("device_self_approve" in sent[0]).toBe(false);
   });
 });
+
+describe("SettingsForm project usage caps", () => {
+  it("step 7: shows the Personal and Work lane caps and saves both", async () => {
+    const sent = stubFetch();
+    render(<SettingsForm initial={{ ...BASE, project_usage_cap_pct: 40, project_usage_cap_pct_work: 60 }} />);
+    const personal = screen.getByLabelText(/Personal lane/) as HTMLInputElement;
+    const work = screen.getByLabelText(/Work lane/) as HTMLInputElement;
+    expect(personal.value).toBe("40");
+    expect(work.value).toBe("60");
+    expect([personal.min, personal.max, personal.step, work.min, work.max, work.step]).toEqual(["0", "100", "1", "0", "100", "1"]);
+    fireEvent.change(personal, { target: { value: "35" } });
+    fireEvent.change(work, { target: { value: "70" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ project_usage_cap_pct: 35, project_usage_cap_pct_work: 70 });
+  });
+});
