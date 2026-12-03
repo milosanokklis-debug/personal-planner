@@ -22,11 +22,11 @@ const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateStrin
 const VARIANT: Record<"ops" | "wm", { tile: string; box: string; label: string; value: string; hint: string; plain?: string }> = {
   ops: { tile: "min-h-[92px]", box: "bg-wm-card px-4 py-3", label: "font-mono text-xs uppercase tracking-[0.14em] text-wm-muted", value: "text-2xl font-semibold", hint: "text-xs text-wm-muted" },
   wm: {
-    tile: "min-h-[88px]",
+    tile: "min-h-[100px]",
     box: "bg-wm-dash-raised px-3 py-2.5",
     label: "text-[13px] leading-[18px] font-normal text-wm-dash-muted",
     value: "font-wm-mono font-stretch-[87.5%] text-[20px] leading-6 font-medium",
-    hint: "text-xs leading-4 text-wm-dash-subtle truncate",
+    hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2",
     plain: "text-wm-dash-text",
   },
 };

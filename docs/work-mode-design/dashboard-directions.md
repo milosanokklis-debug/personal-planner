@@ -70,8 +70,10 @@ opening a chart. When only today is lit, the page stays quiet, and the lane colo
 appears in exactly one role.
 
 **Construction** (`Sparkline` in `src/components/work-mode/charts.tsx`):
-- The element is an `<svg role="img" aria-label=…>`, 96 × 16 in KPI cells and 64 × 14 in repo rows. It has fixed
-  pixel size and `viewBox="0 0 W H"`, with no scaling, so the dot stays round.
+- The element is an `<svg role="img" aria-label=…>`. In repo rows it is 64 × 14, fixed pixel size and
+  `viewBox="0 0 W H"`. In KPI cells it is `fluid`: `width="100%"`, 16 high, and a ResizeObserver sets W to the
+  measured cell content width (about 103 px at 1440, about 154 px at 390; 96 before the first measure), so the
+  viewBox matches the box and the dot stays round. (Critique r1: fixed 96 px was under-scaled.)
 - It plots 14 points. The x positions are `2 + i × (W − 4) / 13`, so a 2 px inset keeps the dot unclipped. For a series
   of n < 14 values, the points are spread over the same span.
 - The y domain is `[0, max]` for counts and for the pass rate (0..1). For build time it is `[min, max]` of the non-null
@@ -83,7 +85,8 @@ appears in exactly one role.
   `H − 2` in `--wm-dash-line`.
 - The body is one `<path>` with `fill="none"`, `stroke="var(--wm-dash-spark)"`, `stroke-width="1.25"`,
   `stroke-linejoin="round"` and `stroke-linecap="round"`.
-- Today is a `<circle data-today r="2">` (4 px), `fill="var(--wm-lane)"`, at the last point. If today's value is null,
+- Today is a `<circle data-today r="2">` (4 px; `r="3"`, 6 px, in KPI cells, whose inset is then 3 px),
+  `fill="var(--wm-lane)"`, at the last point. If today's value is null,
   the circle is drawn at the baseline with `fill="var(--wm-dash-subtle)"`, so it still carries `data-today`.
 - There is no `<title>`, no `<text>` and no gridline inside a sparkline.
 - The `aria-label` is `"<Label>, 14 days, oldest first: v1, v2, …, v14; today <v14>"`, with each value formatted the
@@ -221,8 +224,10 @@ change, because the other panes use it.
 ## 5. Layout
 
 ### 5a. Grid
-- The scroll container is the existing `div.h-full.overflow-y-auto`. It gets `bg-wm-dash-ground` and holds the header
-  and a content wrapper with the `@container` class.
+- The scroll container is the existing `div.h-full.overflow-y-auto`, made `relative` so the absolutely positioned
+  `sr-only` tables stay inside it (without it the document scrolled into a void). It gets `bg-wm-dash-ground` and
+  holds the header and a content wrapper with the `@container` class. The document never scrolls: its scrollHeight
+  equals the viewport height at 1440 and 390.
 - Widths: at 1440 the main pane is 1440 − 56 − 320 = **1064 px**, and the content is 1024 px after 20 px padding (about
   1014 px with a classic 10 px scrollbar). At 390 the content is 358 px.
 - Breakpoints are **container queries**, because the sidebar takes 376 px from `md` up:
@@ -241,7 +246,7 @@ change, because the other panes use it.
 │ ┌ Lane statistics (12 cols) ──────────────────────────────────────────────────────────┐   │  88 + 24 caption
 │ │Open jobs │Needs you │Running   │Review    │Done 7d   │PRs 7d    │PR pass r.│Build time│   │  8 cells × ~127 px,
 │ │4         │2         │1         │1         │1         │2         │50%       │1h 30m    │   │  1px hairline dividers
-│ │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │   │  96×16 sparkline
+│ │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │~~~~~~~~• │   │  fluid sparkline
 │ │6 in lane │0 HELPMEE…│high 2 …  │high 1 …  │0 failed  │5 in 14 d │1 of 2 …  │median, a.│   │
 │ └──────────────────────────────────────────────────────────────────────────────────────┘   │
 │   caption: Lines show 14 days, today last. …                                                │
@@ -271,15 +276,20 @@ change, because the other panes use it.
 │ │ ─ Opened 9  ─ Merged 6  Closed 1  Open 2     │ │ Recent runs: rows 32                    ││
 │ │ Per repo table (rows 28)                     │ │                                         ││
 │ └─────────────────────────────────────────────┘ └─────────────────────────────────────────┘│
-│ embedded console (children[1..]): ConsolePane as is, 12 cols                                │
+│ embedded console (children): ConsolePane as is, 12 cols                                     │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 - **Above the 900 px fold:** the header, KPI strip, needs-you, jobs over time, repos overview, jobs by state and the
   top of Token use and Builder slots. In y: 56 header, 20 padding, 112 strip with caption, 12 gap, about 208 for row B,
   12 gap, then row C at about 420.
-- **The right column of the usage block** stacks Builder slots over Claude usage per PC. It is one grid cell holding a
-  `grid gap-3`, made of two sibling plates, not a plate around plates.
-- **Row heights in a 7/5 pair** are independent (`items-start`), so a short plate does not stretch.
+- **Two independent column stacks, not paired rows** (critique r1: paired 7/5 rows with `items-start` left 45-130 px
+  holes under the shorter plate). From `@4xl`, `Columns` (`src/components/work-mode/columns.tsx`) renders a left
+  `@4xl:col-span-7 flex flex-col gap-3` (Needs you, Repos overview, Token use, Pull requests) and a right
+  `@4xl:col-span-5 flex flex-col gap-3` (Jobs over time, Jobs by state, Builder slots, Claude usage per PC, Agents).
+  The dashboard hands its four plates to the usage panels through the `LeadPlates` context (the page passes
+  `<UsagePanels>` as `DashboardPane`'s `usage` prop), so all nine plates share the two stacks. Below `@4xl` the column
+  wrappers are `display: contents` and `order-1` … `order-9` give the §5c one-column order. The console follows,
+  full width.
 
 ### 5c. 390 × 844 (phone; one column)
 ```
@@ -357,11 +367,11 @@ The eight cells, in this order, all with `tone="plain"`:
 - Add an optional `chart?: React.ReactNode` prop, rendered as `<dd className="leading-none">{chart}</dd>` after the
   value and before the hint, only when given. The ops pages never pass it.
 - The new `wm` values:
-  - `tile: "min-h-[88px]"`
+  - `tile: "min-h-[100px]"`
   - `box: "bg-wm-dash-raised px-3 py-2.5"`
   - `label: "text-[13px] leading-[18px] font-normal text-wm-dash-muted"`
   - `value: "font-wm-mono font-stretch-[87.5%] text-[20px] leading-6 font-medium"`
-  - `hint: "text-xs leading-4 text-wm-dash-subtle truncate"`
+  - `hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2"` (critique r1: truncated hints lost their words)
 - With `tone="plain"`, `TONE.plain` (`text-wm-text`) still applies. Add a `wm`-only override so the value is
   `text-wm-dash-text`: give `VARIANT.wm` a `plain` class and pick it when `variant === "wm" && tone === "plain"`. The
   ops output does not change.
@@ -408,8 +418,11 @@ The eight cells, in this order, all with `tone="plain"`:
   non-null `cost_usd`), `tokens` (`totalTokens`) and `runs`.
 - This is a pure function `costByDay(recent, lane, now, tz)` in `work-mode-usage-stats.ts`. It is independent of the
   1 day / 7 days toggle.
-- Body, top: the caption `Cost per day, last 30 runs` (12 subtle), then a bar chart 64 px tall, one bar per day. Bars
-  are `--wm-dash-spark` and today's bar is `--wm-lane`; bar width is 60% of the slot, 2 px max gap.
+- Body, top: the caption `Cost per day, last 30 runs` (12 subtle), then `DayBars` (§5e), 64 px tall, one bar per day.
+  Slot width is the plot width / max(14, days), empty slots on the left so today is last; each bar is 60% of its slot,
+  capped at 16 px. Past days are `--wm-dash-spark` and only today's bar is `--wm-lane`. `max $x` (mono 12 subtle) sits
+  top left; the first day (under its own slot) and "today" sit below, as in Jobs over time. (Critique r1: one day of
+  runs drew a 360 × 62 px slab.)
 - `aria-label`: `"Cost per day, last 30 runs, {first day} to today: Nov 26 $0.50, Nov 27 $0.00, …; today $2.00. Tokens per day: …"`,
   using `formatCost` and `formatTokens`.
 - No lane runs: no chart and no `img`. The existing `No data yet.` sentence stands for the summary part.
@@ -426,9 +439,10 @@ The eight cells, in this order, all with `tone="plain"`:
   true). **Busy** means the PC has at least one running run in this lane.
 - This is a pure function `slotRows(windows, running, lane)`, returning `{ deviceId, device, busy, roles: string[] }[]`
   sorted by name.
-- Title bar: h2 "Builder slots"; on the right the text `{busy} of {known} PCs busy`, mono 12 text, as one text node.
-- Body:
-  - **The slot row.** One `<svg role="img">` of 10 × 10 squares, 4 px apart, one per PC in row order. Busy squares are
+- Title bar: h2 "Builder slots"; on the right the slot row, then the text `{busy} of {known} PCs busy`, mono 12 text,
+  as one text node.
+- Body: the per-PC rows and the caption only (critique r1: the slot row repeated in the body read as a stray square).
+  - **The slot row** (in the title bar). One `<svg role="img">` of 10 × 10 squares, 4 px apart, one per PC in row order. Busy squares are
     filled `--wm-lane`; idle squares are a 1 px stroke in `--wm-dash-spark` with no fill. `aria-label`:
     `"Builder slots: {busy} of {known} PCs busy. work-pc busy, work-laptop idle."`
   - **Per-PC rows (28 each).** A 10 px square (same drawing, `aria-hidden`), the name (mono 12 text), the word `busy`
@@ -437,14 +451,17 @@ The eight cells, in this order, all with `tone="plain"`:
 - When both `windows` and `running` are null, or no PC is known: `No data yet.`
 
 **7. Needs you (`NeedsYou`; region "Needs you").**
-- Desktop row, 32 px, one line, `px-3`:
+- Desktop row (`@lg` and up), 32 px when it fits on one line, `px-3`:
   - `StatusDot state` (as today)
-  - the title (Archivo 13/18 500 text, `truncate`, `title={title}`)
+  - the title (Archivo 13/18 500 text, `min-w-[9rem]`, `truncate`, `title={title}`); it is never squeezed by the chips:
+    title and the repo-and-chips group sit in one wrapping flex row, so when both do not fit the group wraps to a
+    second 24 px line indented 18 px (critique r1: chips cut titles to "Add rate l…")
   - the repo (mono 12 muted)
   - the reason chips (mono 12; HELPMEE is red dim, the rest amber dim)
   - the action `Link` on the right, 24 high (`min-h-6 px-2`), Archivo 12 500. Help is `border-wm-red/80 text-wm-red`;
     the rest is `border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover`.
-- Phone (below `@lg`): two lines (title on line 1, repo and chips on line 2, indented 18) and the action 32 high.
+- Phone (below `@lg`): the `li` is `grid grid-cols-[auto_minmax(0,1fr)_auto]`; row 1 is the mark, the title (wraps)
+  and the action (32 high, row 1 only); row 2 spans columns 2-3, the repo and chips indented 18 px (row about 56 px).
 - Kept exactly:
   - each `li` holds one link
   - `aria-label="{action}: {title}"`
@@ -467,9 +484,11 @@ The eight cells, in this order, all with `tone="plain"`:
 - The ⓘ note (`title` and `aria-label` = PR_NOTE) is kept.
 
 **9. Embedded console.**
-- `children[1..]` render in a full-width cell (`@4xl:col-span-12`), with no added border, radius or title bar.
+- `children` (the console) render in a full-width cell below the two column stacks, with no added border, radius or
+  title bar. The usage panels come in through the `usage` prop.
 - `ConsolePane` is untouched.
-- The existing usage wrapper and console wrapper keep their `enterCls` and stagger.
+- Each usage plate carries `enterCls` with stagger 3 (there is no usage wrapper any more); the console wrapper keeps
+  its `enterCls` and stagger 4.
 
 **Also kept, restyled only:**
 - **Claude usage per PC.** Rows are 28:
@@ -509,6 +528,10 @@ These signatures are already fixed by `tests/work-mode/charts-ui.test.tsx`.
   `rounded-full bg-wm-lane`, `aria-hidden`.
 - The axis labels (`max n`, first day, "today") are HTML, outside the svg.
 - Lines use the same NaN and flat-line rules as `Sparkline`.
+
+**`DayBars({ label, days, values, minSlots = 14, height = 64, format = String, animate = false })`**: §5d.5. HTML,
+not SVG, so the 16 px bar cap holds at any width: a `role="img"` flex row of `max(minSlots, days)` equal slots over a
+1 px `--wm-dash-line` baseline; bars `w-3/5 max-w-4`, height `v / max × (height − 1)`, `wm-grow` when animated.
 
 **`SlotRow({ label, slots: { name; busy }[] })`**: §5d.6.
 

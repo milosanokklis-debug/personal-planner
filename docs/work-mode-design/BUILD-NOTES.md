@@ -117,3 +117,32 @@ None. Every existing test passes unchanged; the red tests from 93bb35b pass uned
   `npx vitest run tests/work-mode tests/ops` 635/635. shoot.mjs on the four pages at 1440 and 390: 0 console errors,
   0 external requests, no overflow, fonts loaded. The main pane scrolls inside its own container, so shoot.mjs takes
   one stop; the lower dashboard was shot with a scratch script that scrolls the pane (work folder, not shipped).
+
+## Dashboard "Ledger" (dashboard-directions.md), fix pass 1 (critique r1, 57/100)
+1. **Two column stacks.** New `Columns` and `LeadPlates` (`src/components/work-mode/columns.tsx`). From `@4xl` the left
+   stack (col-span 7) is Needs you, Repos overview, Token use, Pull requests; the right (col-span 5) Jobs over time,
+   Jobs by state, Builder slots, Claude usage per PC, Agents. `DashboardPane` takes the usage panels as a `usage` prop
+   (page.tsx updated) and hands its four plates to them through `LeadPlates`; `UsagePanels` alone (tests) renders its
+   own two stacks. Below `@4xl` the column wrappers are `display: contents` and `order-1..9` keep the phone order.
+   The columns root is `min-w-0`, or the KPI strip widened to 452 px at 390. `GRID`/`LEFT`/`RIGHT` left `dash.ts`.
+2. **No document scroll.** The pane scroller is `relative h-full overflow-y-auto`; shoot.mjs report heights are now
+   900 at 1440 and 844 at 390 (were 1410 and 2754).
+3. **Cost per day.** New `DayBars` (charts.tsx), HTML bars: max(14, days) slots, bar 60% of slot capped at 16 px,
+   64 high, `max $x` above, first day and "today" below, past days spark and today lane. `TrendChart` lost its
+   `axis` prop (its only `axis={false}` caller was this chart).
+4. **KPI cells.** `Sparkline` gains `r` and `fluid` (ResizeObserver sets the viewBox width to the cell width, the
+   circle stays round); KPI cells use `r={3} fluid`. `StatTile` wm: `min-h-[100px]`, hint `line-clamp-2`. The ops
+   variant is unchanged.
+5. **Needs you rows.** `li` is a 3-column grid; at `@lg` the title (`min-w-[9rem]`, truncate) and the repo-and-chips
+   group share one wrapping flex row, so the chips drop to a second 24 px line at the 18 px indent instead of
+   squeezing the title. Below `@lg` the action sits in row 1 only and repo plus chips span row 2.
+6. **Builder slots.** The slot-row svg (same role and label) moved into the title bar, left of "N of M PCs busy"; the
+   body is the per-PC rows and the caption.
+- Spec amended: §1 construction (fluid KPI sparkline, 6 px dot), §5a scroller, §5b column stacks (replaces the
+  `items-start` rule), §5d.1 tile values, §5d.5 bar geometry (replaces "60% of the slot, 2 px max gap"), §5d.6, §5d.7,
+  §5d.9, §5e `DayBars`.
+- Checks: `npm run lint` 0 errors (108 pre-existing warnings), `npm run typecheck` pass,
+  `npx vitest run tests/work-mode tests/ops` 673/673. shoot.mjs, both lanes at 1440 and 390: 0 console errors,
+  0 external requests, no overflow, Archivo and Martian Mono loaded.
+- Next: the Pull requests and Jobs over time `TrendChart` bars still stretch with the plate (about 26 px wide at
+  1440); `DayBars`-style HTML bars would cap them too.

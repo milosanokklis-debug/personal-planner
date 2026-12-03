@@ -9,7 +9,8 @@ import { JOB_STATE_ORDER, formatDuration } from "@/lib/ops/work-mode-stats";
 import { StatTile } from "@/components/ops/stat-tiles";
 import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
 import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, dayLabel, type BarPart, type Tone } from "./charts";
-import { CHIP, DASH_H1, DASH_H2, DMONO, FOCUS, GRID, HINT, LEFT, LINK, NOTE, NO_DATA, PLATE, RIGHT, ROW, TITLE_BAR } from "./dash";
+import { Columns, LeadPlates } from "./columns";
+import { CHIP, DASH_H1, DASH_H2, DMONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref, repoHref } from "./shell";
 
@@ -19,10 +20,13 @@ const CAPTION = "Lines show 14 days, today last. Earlier days of open jobs, need
 
 /**
  * The Work Mode home for one lane, as a ledger: KPI figures each on its 14-day line, the jobs that need the owner,
- * jobs over time and by state, the active repos with their activity, then `children` (the usage panels and the
- * embedded console). Refreshes from the lane's dashboard route.
+ * jobs over time and by state and the active repos with their activity, in two column stacks that `usage` (the usage
+ * panels, reading `LeadPlates`) completes; then `children` (the embedded console). Refreshes from the lane's dashboard
+ * route.
  */
-export function DashboardPane({ lane, initial, error: initialError, children }: { lane: Lane; initial: LaneDashboard | null; error?: string; children: React.ReactNode }) {
+export function DashboardPane({ lane, initial, error: initialError, usage, children }: {
+  lane: Lane; initial: LaneDashboard | null; error?: string; usage?: React.ReactNode; children?: React.ReactNode;
+}) {
   const [dash, setDash] = React.useState(initial);
   const [error, setError] = React.useState(initialError);
 
@@ -48,10 +52,16 @@ export function DashboardPane({ lane, initial, error: initialError, children }: 
 
   const enter = useEnter();
   const series = dash ? (dash.series ?? []) : null;
-  // The usage panels, then the embedded console: each enters as one panel.
-  const [usage, ...after] = React.Children.toArray(children);
+  const left = [
+    <NeedsYou key="needs" lane={lane} jobs={dash?.needsYou ?? null} className={`order-1 ${enterCls(enter)}`} />,
+    <Repos key="repos" lane={lane} repos={dash?.repos ?? null} series={series ?? []} enter={enter} className={`order-4 ${enterCls(enter)}`} />,
+  ];
+  const right = [
+    <JobsOverTime key="time" series={series} enter={enter} className={`order-2 ${enterCls(enter)}`} />,
+    <JobsByState key="state" lane={lane} series={series} enter={enter} className={`order-3 ${enterCls(enter)}`} />,
+  ];
   return (
-    <div className="h-full overflow-y-auto bg-wm-dash-ground">
+    <div className="relative h-full overflow-y-auto bg-wm-dash-ground">
       <header className="flex min-h-12 items-center gap-3 border-b border-wm-dash-line bg-wm-dash-ground px-4 md:min-h-14 md:px-5">
         <h1 className={DASH_H1}>
           <span className="text-wm-lane">{lane}</span> dashboard
@@ -60,14 +70,8 @@ export function DashboardPane({ lane, initial, error: initialError, children }: 
       <div className="@container p-4 md:p-5">
         <div className="grid gap-3">
           <Stats stats={dash?.stats ?? null} series={series ?? []} error={error} enter={enter} />
-          <div className={GRID}>
-            <NeedsYou lane={lane} jobs={dash?.needsYou ?? null} className={`${LEFT} ${enterCls(enter)}`} />
-            <JobsOverTime series={series} enter={enter} className={`${RIGHT} ${enterCls(enter)}`} />
-            <Repos lane={lane} repos={dash?.repos ?? null} series={series ?? []} enter={enter} className={`${LEFT} ${enterCls(enter)}`} />
-            <JobsByState lane={lane} series={series} enter={enter} className={`${RIGHT} ${enterCls(enter)}`} />
-          </div>
-          {usage ? <div className={`min-w-0 ${enterCls(enter)}`} style={stagger(3)}>{usage}</div> : null}
-          {after.length ? <div className={`grid min-w-0 gap-3 ${enterCls(enter)}`} style={stagger(4)}>{after}</div> : null}
+          {usage ? <LeadPlates value={{ left, right }}>{usage}</LeadPlates> : <Columns left={left} right={right} />}
+          {React.Children.count(children) ? <div className={`grid min-w-0 gap-3 ${enterCls(enter)}`} style={stagger(4)}>{children}</div> : null}
         </div>
       </div>
     </div>
@@ -79,7 +83,7 @@ function Stats({ stats, series, error, enter }: { stats: LaneDashboard["stats"] 
   const col = <K extends keyof DashboardDay>(k: K) => series.map((d) => d[k]);
   const high = (k: "running" | "review") => Math.max(0, ...series.map((d) => d[k]));
   const spark = (label: string, values: (number | null)[], o: { approx?: boolean; format?: (v: number) => string; fromMin?: boolean } = {}) =>
-    has ? <Sparkline label={label} values={values} animate={enter} {...o} /> : undefined;
+    has ? <Sparkline label={label} values={values} r={3} fluid animate={enter} {...o} /> : undefined;
   return (
     <section aria-label="Lane statistics" style={stagger(0)} className={enterCls(enter)}>
       {stats === null ? (
@@ -128,13 +132,13 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
       ) : (
         <ul className="divide-y divide-wm-dash-line">
           {jobs.map((j) => (
-            <li key={j.id} className="flex min-h-8 items-start gap-2 px-3 py-1.5 @lg:items-center @lg:py-1">
-              <span className="flex h-[18px] items-center @lg:h-auto">
+            <li key={j.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 px-3 py-1.5 @lg:py-1">
+              <span className="flex min-h-8 items-center @lg:min-h-6">
                 <StatusDot state={j.state} />
               </span>
-              <span className="grid min-w-0 flex-1 gap-1 @lg:flex @lg:items-center @lg:gap-2">
-                <span title={j.title} className={`min-w-0 break-words @lg:truncate ${ROW}`}>{j.title}</span>
-                <span className="flex min-w-0 flex-wrap items-center gap-1.5 @lg:shrink-0 @lg:flex-nowrap">
+              <span className="contents @lg:col-start-2 @lg:row-start-1 @lg:flex @lg:min-w-0 @lg:flex-wrap @lg:items-center @lg:gap-x-2">
+                <span title={j.title} className={`col-start-2 row-start-1 flex min-h-8 min-w-0 items-center break-words @lg:block @lg:min-h-0 @lg:max-w-full @lg:min-w-[9rem] @lg:truncate ${ROW}`}>{j.title}</span>
+                <span className="col-span-2 col-start-2 row-start-2 flex min-h-6 min-w-0 flex-wrap items-center gap-1.5">
                   <span translate="no" className={`text-xs leading-4 break-all text-wm-dash-muted @lg:break-normal @lg:whitespace-nowrap ${DMONO}`}>{j.repo}</span>
                   {j.reasons.map((r) => (
                     <span key={r} className={`${CHIP} whitespace-nowrap ${r === "HELPMEE" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{r}</span>
@@ -142,7 +146,7 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
                 </span>
               </span>
               <Link href={jobHref(j.id)} aria-label={`${j.action}: ${j.title}`}
-                className={`wm-hover inline-flex min-h-8 shrink-0 items-center rounded-tile border px-2 text-xs leading-4 font-medium whitespace-nowrap @lg:min-h-6 ${FOCUS} ${
+                className={`wm-hover col-start-3 row-start-1 inline-flex min-h-8 shrink-0 items-center rounded-tile border px-2 text-xs leading-4 font-medium whitespace-nowrap @lg:min-h-6 ${FOCUS} ${
                   j.action === "Help" ? "border-wm-red/80 text-wm-red hover:bg-wm-dash-hover" : "border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover"}`}>
                 {j.action}
               </Link>

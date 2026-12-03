@@ -37,27 +37,38 @@ function linePath(points: ([number, number] | null)[]): string {
 }
 
 /**
- * A 14-day figure line (dashboard-directions.md §1): a grey body with only today's point lit in the lane colour.
- * `fromMin` scales from the lowest value (build time) instead of 0. Its label lists every value, oldest first.
+ * A 14-day figure line (dashboard-directions.md §1): a grey body with only today's point lit in the lane colour, a
+ * dot of radius `r`. `fromMin` scales from the lowest value (build time) instead of 0. With `fluid` the svg fills its
+ * box and its viewBox follows the measured width, so the dot stays round. Its label lists every value, oldest first.
  */
-export function Sparkline({ label, values, width = 96, height = 16, format = String, approx = false, animate = false, fromMin = false }: {
-  label: string; values: (number | null)[]; width?: number; height?: number; format?: (v: number) => string; approx?: boolean; animate?: boolean; fromMin?: boolean;
+export function Sparkline({ label, values, width = 96, height = 16, r = 2, fluid = false, format = String, approx = false, animate = false, fromMin = false }: {
+  label: string; values: (number | null)[]; width?: number; height?: number; r?: number; fluid?: boolean; format?: (v: number) => string; approx?: boolean;
+  animate?: boolean; fromMin?: boolean;
 }) {
-  const W = width;
+  const ref = React.useRef<SVGSVGElement>(null);
+  const [measured, setMeasured] = React.useState(0);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!fluid || !el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setMeasured(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fluid]);
+  const W = fluid && measured > 0 ? measured : width;
   const H = height;
   const n = values.length;
   const nums = values.filter((v): v is number => v !== null && Number.isFinite(v));
   const lo = fromMin && nums.length ? Math.min(...nums) : 0;
   const hi = nums.length ? Math.max(...nums) : 0;
   const flat = n < 2 || hi === lo;
-  const flatY = nums.every((v) => v === 0) ? H - 2 : H / 2;
-  const y = (v: number) => (flat ? flatY : H - 2 - ((v - lo) / (hi - lo)) * (H - 4));
-  const x = (i: number) => (n < 2 ? W - 2 : 2 + (i * (W - 4)) / (n - 1));
+  const flatY = nums.every((v) => v === 0) ? H - r : H / 2;
+  const y = (v: number) => (flat ? flatY : H - r - ((v - lo) / (hi - lo)) * (H - 2 * r));
+  const x = (i: number) => (n < 2 ? W - r : r + (i * (W - 2 * r)) / (n - 1));
   const empty = nums.length === 0;
   const d = empty
-    ? `M2 ${H - 2}L${W - 2} ${H - 2}`
+    ? `M${r} ${H - r}L${W - r} ${H - r}`
     : n === 1
-      ? `M2 ${r2(flatY)}L${W - 2} ${r2(flatY)}`
+      ? `M${r} ${r2(flatY)}L${W - r} ${r2(flatY)}`
       : linePath(values.map((v, i) => (v === null || !Number.isFinite(v) ? null : [x(i), y(v)])));
   const today = n ? values[n - 1] : null;
   const f = fmtOr(format);
@@ -65,10 +76,11 @@ export function Sparkline({ label, values, width = 96, height = 16, format = Str
     ? `${label}, ${n} days, oldest first: ${values.map(f).join(", ")}; today ${f(today)}${approx ? " (approx.)" : ""}`
     : `${label}: no data yet`;
   return (
-    <svg role="img" aria-label={name} width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block shrink-0 overflow-visible">
+    <svg ref={ref} role="img" aria-label={name} width={fluid ? "100%" : W} height={H} viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio={fluid ? "none" : undefined} className="block shrink-0 overflow-visible">
       <path d={d} fill="none" stroke={empty ? "var(--wm-dash-line)" : "var(--wm-dash-spark)"} strokeWidth="1.25" strokeLinejoin="round" strokeLinecap="round"
         pathLength={1} className={animate ? "wm-draw" : undefined} />
-      <circle data-today r="2" cx={W - 2} cy={r2(today === null ? H - 2 : y(today))} fill={today === null ? "var(--wm-dash-subtle)" : "var(--wm-lane)"}
+      <circle data-today r={r} cx={W - r} cy={r2(today === null ? H - r : y(today))} fill={today === null ? "var(--wm-dash-subtle)" : "var(--wm-lane)"}
         className={animate ? "wm-dot-in" : undefined} />
     </svg>
   );
@@ -128,11 +140,11 @@ export function StackedBar({ label, parts, animate = false }: { label: string; p
 /**
  * Bars per day (optionally a second series stacked on them in red) and an optional line, on one shared 0..max scale.
  * The svg stretches to its box; today's line point is an HTML dot over it so it stays round. `label` is the full
- * accessible name and must state the numbers. With `axis`, "max n" sits above and the first day and "today" below.
+ * accessible name and must state the numbers. "max n" sits above, the first day and "today" below.
  */
-export function TrendChart({ label, days, bars, stack, line, dot = false, height = 96, highlightTodayBar = false, animate = false, axis = true }: {
+export function TrendChart({ label, days, bars, stack, line, dot = false, height = 96, highlightTodayBar = false, animate = false }: {
   label: string; days: string[]; bars?: number[]; stack?: number[]; line?: number[]; dot?: boolean; height?: number;
-  highlightTodayBar?: boolean; animate?: boolean; axis?: boolean;
+  highlightTodayBar?: boolean; animate?: boolean;
 }) {
   const H = height;
   const n = days.length;
@@ -146,7 +158,7 @@ export function TrendChart({ label, days, bars, stack, line, dot = false, height
   const small = `text-xs leading-4 text-wm-dash-subtle ${MONO}`;
   return (
     <div className="grid gap-1">
-      {axis ? <span className={small}>max {max}</span> : null}
+      <span className={small}>max {max}</span>
       <div className="relative">
         <svg role="img" aria-label={label} width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block">
           {days.map((day, i) => {
@@ -175,10 +187,56 @@ export function TrendChart({ label, days, bars, stack, line, dot = false, height
             style={{ left: `calc(${r2(dotAt.left)}% - 2px)`, top: `calc(${r2(dotAt.top)}% - 2px)` }} />
         ) : null}
       </div>
-      {axis && n ? (
+      {n ? (
         <span className={`flex justify-between ${small}`}>
           <span>{dayLabel(days[0])}</span>
           <span>today</span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * One bar per day in HTML, so a bar keeps its pixel width at any plate width: at least `minSlots` equal slots (empty
+ * ones on the left, today last), each bar 60% of its slot and at most 16 px wide. Past days are grey and today's bar
+ * is in the lane colour. "max" sits above, the first day and "today" below, under their own slots.
+ */
+export function DayBars({ label, days, values, minSlots = 14, height = 64, format = String, animate = false }: {
+  label: string; days: string[]; values: number[]; minSlots?: number; height?: number; format?: (v: number) => string; animate?: boolean;
+}) {
+  const n = days.length;
+  const slots = Math.max(minSlots, n);
+  const pad = slots - n;
+  const max = Math.max(0, ...values);
+  const small = `text-xs leading-4 text-wm-dash-subtle ${MONO}`;
+  const firstAt = ((pad + 0.5) / slots) * 100;
+  return (
+    <div className="grid gap-1">
+      <span className={small}>max {format(max)}</span>
+      <div role="img" aria-label={label} className="flex items-end border-b border-wm-dash-line" style={{ height }}>
+        {Array.from({ length: slots }, (_, i) => {
+          const d = i - pad;
+          const v = d >= 0 ? values[d] ?? 0 : 0;
+          const h = max > 0 ? (v / max) * (height - 1) : 0;
+          return (
+            <span key={i} className="flex h-full min-w-0 flex-1 items-end justify-center">
+              {h > 0 ? (
+                <span className={`block w-3/5 max-w-4 ${d === n - 1 ? "bg-wm-lane" : "bg-wm-dash-spark"} ${animate ? "wm-grow" : ""}`}
+                  style={{ height: Math.max(1, r2(h)) }} />
+              ) : null}
+            </span>
+          );
+        })}
+      </div>
+      {n ? (
+        <span className={`relative h-4 ${small}`}>
+          {n > 1 ? (
+            <span className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: `clamp(1.5rem, ${r2(firstAt)}%, calc(100% - 5rem))` }}>
+              {dayLabel(days[0])}
+            </span>
+          ) : null}
+          <span className="absolute top-0 right-0">today</span>
         </span>
       ) : null}
     </div>

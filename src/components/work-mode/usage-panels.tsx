@@ -9,9 +9,10 @@ import {
   agentsView, costByDay, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
 import { shortDateTime, shortTime } from "./bits";
-import { Legend, LegendLine, LegendSquare, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
-import { CHIP, DASH_H2, DMONO, FOCUS, GRID, HINT, LEFT, LINK, NOTE, NO_DATA, PLATE, RIGHT, ROW, TITLE_BAR } from "./dash";
-import { useEnter } from "./motion-toggle";
+import { DayBars, Legend, LegendLine, LegendSquare, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
+import { Columns, LeadPlates } from "./columns";
+import { CHIP, DASH_H2, DMONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
+import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref, repoHref } from "./shell";
 
 const USAGE_POLL_MS = 60_000;
@@ -53,30 +54,37 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
     };
   }, [lane]);
 
+  const lead = React.useContext(LeadPlates);
+  const cls = (order: string) => `${order} ${enterCls(enter)}`;
   if (!data) {
-    return (
-      <section aria-label="Claude usage and agents" className={PLATE}>
+    const fallback = (
+      <section key="fallback" aria-label="Claude usage and agents" style={stagger(3)} className={`${PLATE} ${cls("order-5")}`}>
         <p className="px-3 py-2.5 text-[13px] leading-[18px] text-wm-amber">{error ?? "The hub is unavailable."}</p>
       </section>
     );
+    return lead ? <Columns left={[...lead.left, fallback]} right={lead.right} /> : fallback;
   }
   return (
-    <div className={GRID}>
-      <Tokens lane={lane} data={data} now={now} enter={enter} className={LEFT} />
-      <div className={`grid min-w-0 gap-3 ${RIGHT}`}>
-        <Slots lane={lane} data={data} />
-        <Windows lane={lane} data={data} now={now} />
-      </div>
-      <Prs lane={lane} data={data} now={now} enter={enter} className={LEFT} />
-      <Agents lane={lane} data={data} now={now} className={RIGHT} />
-    </div>
+    <Columns
+      left={[
+        ...(lead?.left ?? []),
+        <Tokens key="tokens" lane={lane} data={data} now={now} enter={enter} className={cls("order-5")} />,
+        <Prs key="prs" lane={lane} data={data} now={now} enter={enter} className={cls("order-8")} />,
+      ]}
+      right={[
+        ...(lead?.right ?? []),
+        <Slots key="slots" lane={lane} data={data} className={cls("order-6")} />,
+        <Windows key="windows" lane={lane} data={data} now={now} className={cls("order-7")} />,
+        <Agents key="agents" lane={lane} data={data} now={now} className={cls("order-9")} />,
+      ]}
+    />
   );
 }
 
 function Panel({ title, children, extra, className = "" }: { title: string; children: React.ReactNode; extra?: React.ReactNode; className?: string }) {
   const id = React.useId();
   return (
-    <section aria-labelledby={id} className={`${PLATE} ${className}`}>
+    <section aria-labelledby={id} style={stagger(3)} className={`${PLATE} ${className}`}>
       <div className={TITLE_BAR}>
         <h2 id={id} className={DASH_H2}>{title}</h2>
         {extra}
@@ -86,10 +94,10 @@ function Panel({ title, children, extra, className = "" }: { title: string; chil
   );
 }
 
-function Windows({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number }) {
+function Windows({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
   const rows = data.windows ? windowRows(data.windows, lane, now) : [];
   return (
-    <Panel title="Claude usage per PC">
+    <Panel title="Claude usage per PC" className={className}>
       {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
         <ul className="divide-y divide-wm-dash-line">
           {rows.map((d) => (
@@ -122,16 +130,21 @@ function Windows({ lane, data, now }: { lane: Lane; data: LaneUsage; now: number
   );
 }
 
-function Slots({ lane, data }: { lane: Lane; data: LaneUsage }) {
+function Slots({ lane, data, className }: { lane: Lane; data: LaneUsage; className: string }) {
   const rows = data.windows || data.running ? slotRows(data.windows, data.running, lane) : [];
   const busy = rows.filter((r) => r.busy).length;
   const summary = `${busy} of ${rows.length} PCs busy`;
+  const extra = rows.length ? (
+    <span className="flex min-w-0 items-center gap-2">
+      <SlotRow label={`Builder slots: ${summary}. ${rows.map((r) => `${r.device} ${r.busy ? "busy" : "idle"}`).join(", ")}.`}
+        slots={rows.map((r) => ({ name: r.deviceId, busy: r.busy }))} />
+      <span className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{summary}</span>
+    </span>
+  ) : null;
   return (
-    <Panel title="Builder slots" extra={rows.length ? <span className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{summary}</span> : null}>
+    <Panel title="Builder slots" extra={extra} className={className}>
       {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
-        <div className="grid gap-2 p-3">
-          <SlotRow label={`Builder slots: ${summary}. ${rows.map((r) => `${r.device} ${r.busy ? "busy" : "idle"}`).join(", ")}.`}
-            slots={rows.map((r) => ({ name: r.deviceId, busy: r.busy }))} />
+        <div className="grid gap-1 px-3 pt-1 pb-3">
           <ul>
             {rows.map((r) => (
               <li key={r.deviceId} className="flex min-h-7 min-w-0 items-center gap-2 text-xs leading-4">
@@ -158,7 +171,7 @@ function CostTrend({ lane, data, now, enter }: { lane: Lane; data: LaneUsage; no
   return (
     <div className="grid gap-2 px-3">
       <p className={HINT}>Cost per day, last 30 runs</p>
-      <TrendChart label={label} days={days.map((d) => d.day)} bars={days.map((d) => d.cost)} height={64} highlightTodayBar axis={false} animate={enter} />
+      <DayBars label={label} days={days.map((d) => d.day)} values={days.map((d) => d.cost)} format={formatCost} animate={enter} />
     </div>
   );
 }
