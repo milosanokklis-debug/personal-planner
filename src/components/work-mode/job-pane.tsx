@@ -103,6 +103,16 @@ export function JobPane({ initial }: { initial: JobView }) {
 
         {job.plan ? <PlanControls job={job} plan={job.plan} busy={busy} run={run} /> : null}
 
+        {job.startProject ? (
+          <Section title="Project plan" {...panel(1)}>
+            <p className="text-wm-muted">The plan is stored. Starting the project begins its first section and closes this planning job.</p>
+            <div>
+              <button type="button" disabled={busy} className={BUTTON_PRIMARY}
+                onClick={() => void run(`/api/ops/projects/${encodeURIComponent(job.startProject!.projectId)}/start`)}>Start project</button>
+            </div>
+          </Section>
+        ) : null}
+
         {open.length ? (
           <Section title={`Questions (${open.length})`} {...panel(1)}>
             <ul className="grid gap-3">

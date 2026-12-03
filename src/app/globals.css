@@ -65,6 +65,17 @@
   --wm-stagger: 40ms;
   --wm-ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --wm-ease-pulse: cubic-bezier(0.45, 0, 0.2, 1);
+  /* Dashboard "Ledger" (docs/work-mode-design/dashboard-directions.md §3) */
+  --wm-dash-ground: #0b0c0e;
+  --wm-dash-raised: #111215;
+  --wm-dash-hover: #17181b;
+  --wm-dash-line: #1f2023;
+  --wm-dash-text: #ececea;
+  --wm-dash-muted: #a6a6a3;
+  --wm-dash-subtle: #8e8e8b;
+  --wm-dash-spark: #6a6a67;
+  --wm-dash-radius: 6px;
+  --wm-dur-draw: 400ms;
 }
 
 @theme inline {
@@ -117,6 +128,15 @@
   --color-wm-tick: var(--wm-tick);
   --color-wm-bracket: var(--wm-bracket);
   --color-wm-scrim: var(--wm-scrim);
+  --color-wm-dash-ground: var(--wm-dash-ground);
+  --color-wm-dash-raised: var(--wm-dash-raised);
+  --color-wm-dash-hover: var(--wm-dash-hover);
+  --color-wm-dash-line: var(--wm-dash-line);
+  --color-wm-dash-text: var(--wm-dash-text);
+  --color-wm-dash-muted: var(--wm-dash-muted);
+  --color-wm-dash-subtle: var(--wm-dash-subtle);
+  --color-wm-dash-spark: var(--wm-dash-spark);
+  --radius-wm-dash: var(--wm-dash-radius);
   --font-wm-sans: var(--wm-font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-wm-mono: var(--wm-font-mono), ui-monospace, monospace;
   --font-wm-console-sans: var(--font-sans);
@@ -275,7 +295,7 @@
 }
 
 .wm-hover {
-  transition-property: background-color, color;
+  transition-property: background-color, color, text-decoration-color;
   transition-duration: var(--wm-dur-hover);
   transition-timing-function: ease-out;
 }
@@ -432,6 +452,52 @@
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+
+/* Dashboard charts (dashboard-directions.md §6): lines draw, bars grow, today's dot fades in, once on mount. */
+.wm-draw {
+  animation: wm-draw var(--wm-dur-draw) var(--wm-ease-enter) backwards;
+  animation-delay: calc(var(--wm-i, 0) * var(--wm-stagger) + 120ms);
+}
+@keyframes wm-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+.wm-grow,
+.wm-grow-x {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: wm-grow var(--wm-dur-draw) var(--wm-ease-enter) both;
+  animation-delay: calc(var(--wm-i, 0) * var(--wm-stagger) + 120ms);
+}
+.wm-grow-x {
+  transform-origin: 0 50%;
+  animation-name: wm-grow-x;
+}
+@keyframes wm-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes wm-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.wm-dot-in {
+  animation: wm-dot-in 160ms linear both;
+  animation-delay: calc(var(--wm-i, 0) * var(--wm-stagger) + 120ms + var(--wm-dur-draw));
+}
+@keyframes wm-dot-in {
+  from {
+    opacity: 0;
   }
 }
 

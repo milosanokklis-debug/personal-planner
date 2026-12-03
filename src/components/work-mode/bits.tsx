@@ -17,7 +17,7 @@ const STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
   done: { label: "Done", cls: "text-wm-subtle" },
 };
 
-const STATE_STATUS: Record<JobState, ProjectStatus> = {
+export const STATE_STATUS: Record<JobState, ProjectStatus> = {
   draft: "idle", ready: "running", claimed: "running", qualifying: "running", approved: "running", building: "running", running: "running",
   questions: "needs_you", needs_answers: "needs_you", awaiting_approval: "needs_you", review: "review", done: "done", failed: "done", dead: "done", cancelled: "done",
 };
@@ -54,7 +54,7 @@ export function StatusDot({ status, state, decorative }: { status?: ProjectStatu
 /** Type roles (DESIGN.md §4): Archivo for words, Martian Mono for machine values. */
 export const H1 = "text-[18px] leading-6 font-[650] font-stretch-75% tracking-[-0.01em] md:text-[22px] md:leading-7";
 export const H2 = "text-base leading-6 font-[650] font-stretch-75%";
-export const MONO = "font-wm-mono font-stretch-[87.5%] tabular-nums";
+export { MONO } from "./dash";
 export const LABEL = "text-xs leading-4 font-medium text-wm-muted";
 export const BODY = "text-body leading-[22px]";
 /** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */

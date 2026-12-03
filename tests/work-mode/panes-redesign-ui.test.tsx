@@ -20,6 +20,7 @@ const DASH: LaneDashboard = {
   stats: { total: 2, open: 1, needsYou: 1, running: 0, review: 0, helpmee: 0, devops: 0, passRate: { rate: null, passed: 0, total: 0 }, buildTimeMs: null, last7: { done: 0, failed: 0, prs: 0 } },
   repos: [{ repo: "acme/api", status: "needs_you", jobs: 1, open: 1, openQuestions: 1, lastActivity: null, byState: [{ state: "needs_answers", count: 1 }] }],
   needsYou: [{ id: "j1", title: "Rate limits", repo: "acme/api", state: "needs_answers", reasons: ["needs answers"], action: "Answer", lastActivity: null }],
+  series: [],
 };
 const SNAP: ConsoleSnapshot = {
   console: { lane: "work", state: "idle", session_id: "s", reset_at: null, status: null, last_seq: 1, pending: { owner: false, events: 0 }, turn: null },
@@ -68,13 +69,5 @@ describe("pane entry animation follows the motion setting", () => {
     localStorage.setItem("wm-motion", "off");
     const { container } = render(pane());
     expect(container.querySelectorAll(".wm-enter")).toHaveLength(0);
-  });
-
-  it("the dashboard's stat strip carries hidden, inert corner brackets", () => {
-    const { container } = render(PANES[0][1]());
-    const brackets = container.querySelector("[aria-label='Lane statistics'] [data-wm-decor='brackets']");
-    expect(brackets).not.toBeNull();
-    expect(brackets?.getAttribute("aria-hidden")).toBe("true");
-    expect(brackets?.className).toMatch(/pointer-events-none/);
   });
 });

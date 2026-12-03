@@ -1,6 +1,6 @@
 import type { Job } from "./job-state";
 
-/** Hub v3.30: the Qualifier's size of a job against past done jobs. Typed here: the vendored client (0.12.0) predates it. */
+/** Hub v3.31: the Qualifier's size of a job against past done jobs. Typed here: the vendored client (0.14.0) predates it. */
 export type Estimate = { bucket: "S" | "M" | "L" | "XL"; reason: string; basis_job_ids: string[]; low_confidence: boolean };
 
 export function estimateOf(job: Job): Estimate | null {

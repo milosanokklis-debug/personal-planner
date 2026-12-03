@@ -122,4 +122,50 @@ describe("usage panels", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(vi.mocked(fetch).mock.calls.map((c) => String(c[0]))).toEqual(["/api/ops/console/personal/usage"]);
   });
+
+  // AC step 4: cost/tokens trend, builder slots, PR activity.
+  it("the token panel shows a per-day cost trend of the recent runs, its numbers in the label", () => {
+    const day = (d: number) => iso(d * 1440 + 10);
+    const recent = [
+      run({ run_key: "r1", running: false, outcome: "done", started_at: day(0), ended_at: day(0), cost_usd: 2, input_tokens: 2000 }),
+      run({ run_key: "r2", running: false, outcome: "done", started_at: day(1), ended_at: day(1), cost_usd: 1, input_tokens: 1000 }),
+      run({ run_key: "r3", running: false, outcome: "done", started_at: day(3), ended_at: day(3), cost_usd: 0.5, input_tokens: 500 }),
+    ];
+    render(<UsagePanels lane="work" initial={{ ...DATA, recent }} now={NOW} />);
+    const trend = within(region("Token use")).getByRole("img", { name: /per day/i });
+    const label = trend.getAttribute("aria-label")!;
+    expect(label).toMatch(/\$2\.00/);
+    expect(label).toMatch(/\$1\.00/);
+    expect(label).toMatch(/\$0\.50/);
+  });
+
+  it("the cost trend never invents a cost and spans at most 14 days", () => {
+    const day = (d: number) => iso(d * 1440 + 10);
+    const recent = [
+      run({ run_key: "r1", running: false, outcome: "done", started_at: day(0), ended_at: day(0), cost_usd: null, input_tokens: 2000 }),
+      run({ run_key: "r2", running: false, outcome: "done", started_at: day(1), ended_at: day(1), cost_usd: 1, input_tokens: 1000 }),
+      run({ run_key: "r3", running: false, outcome: "done", started_at: day(40), ended_at: day(40), cost_usd: 9, input_tokens: 500 }),
+    ];
+    render(<UsagePanels lane="work" initial={{ ...DATA, recent }} now={NOW} />);
+    const label = within(region("Token use")).getByRole("img", { name: /per day/i }).getAttribute("aria-label")!;
+    expect(label).toMatch(/today –/);
+    expect(label).not.toMatch(/\$9\.00/);
+    expect(label).toMatch(/^Cost per day, last 30 runs, Nov 17 to today/);
+  });
+
+  it("builder slots show the PCs busy out of the lane's PCs", () => {
+    render(<UsagePanels lane="work" initial={DATA} now={NOW} />);
+    expect(within(region("Builder slots")).getByText("1 of 2 PCs busy")).toBeTruthy();
+  });
+
+  it("PR activity has a per-day chart with its numbers", () => {
+    render(<UsagePanels lane="work" initial={DATA} now={NOW} />);
+    expect(within(region("Pull requests")).getByRole("img", { name: /PRs/ }).getAttribute("aria-label")).toMatch(/today 2/);
+  });
+
+  it("a null usage part still shows 'No data yet' in the new panels", () => {
+    render(<UsagePanels lane="work" initial={EMPTY} now={NOW} />);
+    expect(within(region("Builder slots")).getByText("No data yet.")).toBeTruthy();
+    expect(within(region("Token use")).queryByRole("img")).toBeNull();
+  });
 });

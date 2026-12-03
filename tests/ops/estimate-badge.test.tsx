@@ -16,7 +16,7 @@ const job = (id: string, over: Record<string, unknown> = {}): Job => ({
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe("estimate (hub v3.30)", () => {
+describe("estimate (hub v3.31)", () => {
   it("estimateOf reads the job's estimate, null when the hub sent none", async () => {
     const { estimateOf } = await import("@/lib/ops/estimate");
     expect(estimateOf(job("a", { estimate: EST }))).toEqual(EST);
