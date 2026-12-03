@@ -11,7 +11,7 @@ import {
 import { shortDateTime, shortTime } from "./bits";
 import { DayBars, Legend, LegendSquare, LegendTick, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
 import { Columns, LeadPlates } from "./columns";
-import { CHIP, DASH_H2, DMONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
+import { CHIP, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref, repoHref } from "./shell";
 
@@ -19,7 +19,7 @@ const USAGE_POLL_MS = 60_000;
 const TABLE = "w-full text-xs leading-4";
 const CAPTION = "px-2 pb-1 text-left text-xs leading-4 text-wm-dash-muted";
 const TH = "px-1.5 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted @lg:px-2";
-const TD = `px-1.5 py-1.5 text-xs leading-4 text-wm-dash-text @lg:px-2 ${DMONO}`;
+const TD = `px-1.5 py-1.5 text-xs leading-4 text-wm-dash-text @lg:px-2 ${MONO}`;
 const WIDE = "hidden @lg:table-cell";
 const RULE = "border-b border-wm-dash-line";
 const TONE: Record<Tone, string> = { green: "bg-wm-lane", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-dash-subtle" };
@@ -104,13 +104,13 @@ function Windows({ lane, data, now, className }: { lane: Lane; data: LaneUsage; 
           {rows.map((d) => (
             <li key={d.deviceId} className="grid px-3 py-1">
               <span className="flex min-h-7 flex-wrap items-center gap-x-2">
-                <span translate="no" className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{d.device}</span>
-                <span className={`text-xs leading-4 text-wm-dash-subtle ${DMONO}`}>{d.source}, {shortDateTime(d.observedAt)}</span>
+                <span translate="no" className={`text-xs leading-4 text-wm-dash-text ${MONO}`}>{d.device}</span>
+                <span className={`text-xs leading-4 text-wm-dash-subtle ${MONO}`}>{d.source}, {shortDateTime(d.observedAt)}</span>
                 {d.stale ? <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`} title="No reading in the last 30 minutes">stale</span> : null}
               </span>
               {d.windows.map((w) => (
                 <div key={w.key} className="grid min-h-7 content-center gap-1 py-1">
-                  <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${DMONO}`}>
+                  <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${MONO}`}>
                     <span className="w-14 text-wm-dash-muted">{w.label}</span>
                     <span className="text-wm-dash-text">{w.pct === null ? "–" : `${Math.round(w.pct)}%`}</span>
                     {w.status ? <span className={w.status === "rejected" ? "text-wm-red" : "text-wm-dash-subtle"}>{w.status.replaceAll("_", " ")}</span> : null}
@@ -139,7 +139,7 @@ function Slots({ lane, data, className }: { lane: Lane; data: LaneUsage; classNa
     <span className="flex min-w-0 items-center gap-2">
       <SlotRow label={`Builder slots: ${summary}. ${rows.map((r) => `${r.device} ${r.busy ? "busy" : "idle"}`).join(", ")}.`}
         slots={rows.map((r) => ({ name: r.deviceId, busy: r.busy }))} />
-      <span className={`text-xs leading-4 text-wm-dash-text ${DMONO}`}>{summary}</span>
+      <span className={`text-xs leading-4 text-wm-dash-text ${MONO}`}>{summary}</span>
     </span>
   ) : null;
   return (
@@ -150,7 +150,7 @@ function Slots({ lane, data, className }: { lane: Lane; data: LaneUsage; classNa
             {rows.map((r) => (
               <li key={r.deviceId} className="flex min-h-7 min-w-0 items-center gap-2 text-xs leading-4">
                 <SlotSquare busy={r.busy} />
-                <span translate="no" className={`min-w-0 truncate text-wm-dash-text ${DMONO}`}>{r.device}</span>
+                <span translate="no" className={`min-w-0 truncate text-wm-dash-text ${MONO}`}>{r.device}</span>
                 <span className={r.busy ? "text-wm-dash-text" : "text-wm-dash-subtle"}>{r.busy ? "busy" : "idle"}</span>
                 {r.roles.length ? <span className="min-w-0 truncate text-wm-dash-muted">{r.roles.join(", ")}</span> : null}
               </li>
@@ -167,12 +167,13 @@ function CostTrend({ lane, data, now, enter }: { lane: Lane; data: LaneUsage; no
   const days = data.recent ? costByDay(data.recent, lane, now) : [];
   if (!days.length) return null;
   const today = days.at(-1)!;
-  const label = `Cost per day, last 30 runs, ${dayLabel(days[0].day)} to today: ${days.map((d) => `${dayLabel(d.day)} ${formatCost(d.cost)}`).join(", ")}; `
-    + `today ${formatCost(today.cost)}. Tokens per day: ${days.map((d) => `${dayLabel(d.day)} ${formatTokens(d.tokens)}`).join(", ")}; today ${formatTokens(today.tokens)}.`;
+  const cost = (v: number | null) => (v === null ? "–" : formatCost(v));
+  const label = `Cost per day, last 30 runs, ${dayLabel(days[0].day)} to today: ${days.map((d) => `${dayLabel(d.day)} ${cost(d.cost)}`).join(", ")}; `
+    + `today ${cost(today.cost)}. Tokens per day: ${days.map((d) => `${dayLabel(d.day)} ${formatTokens(d.tokens)}`).join(", ")}; today ${formatTokens(today.tokens)}.`;
   return (
     <div className="grid gap-2 px-3">
       <p className={HINT}>Cost per day, last 30 runs</p>
-      <DayBars label={label} days={days.map((d) => d.day)} values={days.map((d) => d.cost)} format={formatCost} animate={enter} />
+      <DayBars label={label} days={days.map((d) => d.day)} values={days.map((d) => d.cost ?? 0)} format={formatCost} animate={enter} />
     </div>
   );
 }
@@ -196,7 +197,7 @@ function Tokens({ lane, data, now, enter, className }: { lane: Lane; data: LaneU
         <CostTrend lane={lane} data={data} now={now} enter={enter} />
         {!v || v.totals.runs === 0 ? <p className={`px-3 ${HINT}`}>{NO_DATA}</p> : (
           <>
-            <p className={`px-3 text-xs leading-4 ${DMONO}`}>
+            <p className={`px-3 text-xs leading-4 ${MONO}`}>
               <span className="font-medium text-wm-dash-text">{formatTokens(v.totals.total)}</span> tokens ·{" "}
               <span className="font-medium text-wm-dash-text">{formatCost(v.totals.cost)}</span>{" "}
               <span className="text-wm-dash-subtle">cost-equivalent, not billed · {v.totals.runs} run{v.totals.runs === 1 ? "" : "s"}</span>
@@ -232,7 +233,7 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
             <tr key={r.key} className={`${RULE} last:border-0`}>
               <th scope="row" className={`${TH} max-w-56 break-words text-wm-dash-text`}>
                 {link ? <Link href={link(r)} className={LINK}>{r.label}</Link> : r.label}
-                {r.sub ? <span translate="no" className={`block text-wm-dash-subtle ${DMONO}`}>{r.sub}</span> : null}
+                {r.sub ? <span translate="no" className={`block text-wm-dash-subtle ${MONO}`}>{r.sub}</span> : null}
               </th>
               <td className={`${TD} text-right`}>{r.runs}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.input)}</td>
@@ -266,7 +267,7 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
   return (
     <ul className="divide-y divide-wm-dash-line">
       {rows.map((r) => (
-        <li key={r.key} className={`flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-xs leading-4 ${DMONO}`}>
+        <li key={r.key} className={`flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 text-xs leading-4 ${MONO}`}>
           <span className={`font-wm-sans font-stretch-100% ${ROW}`}>{r.role}</span>
           {r.jobId ? (
             <Link href={jobHref(r.jobId)} className={`min-w-0 font-wm-sans text-[13px] leading-[18px] font-normal font-stretch-100% break-words text-wm-dash-text ${LINK}`}>{r.job}</Link>

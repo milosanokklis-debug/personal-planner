@@ -221,32 +221,31 @@ export function prCounts(prs: JobPr[], lane: Lane, now: number, days = 14, tz = 
 
 // ---- cost trend ----
 
-export type CostDay = { day: string; cost: number; tokens: number; runs: number };
+export type CostDay = { day: string; cost: number | null; tokens: number; runs: number };
+const SPAN_DAYS = 14;
 
 /**
  * Cost (sum of the known `cost_usd`), tokens and runs per day of the lane's finished runs in `recent`, bucketed by the
- * day each run started (in `tz`). A contiguous range from the oldest run's day to today, oldest first, with empty days
- * at 0; empty when the lane has no finished run.
+ * day each run started (in `tz`). A contiguous range from the oldest run's day to today, at most `SPAN_DAYS`, oldest
+ * first, with days without runs at 0; a day whose runs all lack a cost has cost null. Empty when the lane has no
+ * finished run.
  */
 export function costByDay(recent: AgentRun[], lane: Lane, now: number, tz = TZ): CostDay[] {
-  const runs = recent.filter((r) => r.lane === lane && !r.running);
-  if (!runs.length) return [];
-  const first = runs.reduce((min, r) => {
-    const d = dayKey(r.started_at, tz);
-    return d < min ? d : min;
-  }, dayKey(now, tz));
-  const span = Math.round((Date.parse(`${dayKey(now, tz)}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) + 1;
-  const days = new Map(lastDays(now, span, tz).map((day) => [day, { day, cost: 0, tokens: 0, runs: 0 }]));
-  for (const r of runs) {
-    const d = days.get(dayKey(r.started_at, tz));
+  const days = new Map<string, CostDay>(lastDays(now, SPAN_DAYS, tz).map((day) => [day, { day, cost: 0, tokens: 0, runs: 0 }]));
+  let first: string | null = null;
+  for (const r of recent) {
+    if (r.lane !== lane || r.running) continue;
+    const key = dayKey(r.started_at, tz);
+    if (!first || key < first) first = key;
+    const d = days.get(key);
     if (!d) continue;
+    d.cost = d.runs === 0 || d.cost === null ? r.cost_usd : r.cost_usd === null ? d.cost : d.cost + r.cost_usd;
     d.runs++;
-    d.cost += r.cost_usd ?? 0;
     d.tokens += totalTokens({
       input_tokens: r.input_tokens ?? 0, output_tokens: r.output_tokens ?? 0, cache_read_tokens: r.cache_read_tokens ?? 0, cache_write_tokens: r.cache_write_tokens ?? 0,
     });
   }
-  return [...days.values()];
+  return first ? [...days.values()].filter((d) => d.day >= first!) : [];
 }
 
 // ---- builder slots ----

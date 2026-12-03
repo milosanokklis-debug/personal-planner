@@ -1,5 +1,5 @@
 import * as React from "react";
-import { DMONO as MONO, WORD } from "./dash";
+import { MONO, WORD } from "./dash";
 
 export type Tone = "green" | "amber" | "red" | "blue" | "lane" | "plain";
 export type BarPart = { key: string; label: string; count: number; tone: Tone };

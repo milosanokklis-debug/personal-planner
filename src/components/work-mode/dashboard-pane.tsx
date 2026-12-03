@@ -10,7 +10,7 @@ import { StatTile } from "@/components/ops/stat-tiles";
 import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
 import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, dayLabel, type BarPart, type Tone } from "./charts";
 import { Columns, LeadPlates } from "./columns";
-import { CHIP, DASH_H1, DASH_H2, DMONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
+import { CHIP, DASH_H1, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref, repoHref } from "./shell";
 
@@ -142,7 +142,7 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
                     j.action === "Help" ? "border-wm-red/80 text-wm-red hover:bg-wm-dash-hover" : "border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover"}`}>
                   {j.action}
                 </Link>
-                <span className={`col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start overflow-hidden text-xs leading-4 whitespace-nowrap ${DMONO}`}>
+                <span className={`col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start overflow-hidden text-xs leading-4 whitespace-nowrap ${MONO}`}>
                   <span translate="no" className="shrink-0 text-wm-dash-muted">{j.repo}</span>
                   {first ? <span className={`${CHIP} shrink-0 ${first === "HELPMEE" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{first}</span> : null}
                   {rest.length ? (
@@ -163,7 +163,7 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
 const list = (vs: number[]) => vs.join(", ");
 
 function JobsOverTime({ series, enter, className }: { series: DashboardDay[] | null; enter: boolean; className: string }) {
-  const extra = <span className={`${HINT} ${DMONO}`}>14 days</span>;
+  const extra = <span className={`${HINT} ${MONO}`}>14 days</span>;
   if (!series || series.length === 0) return <Plate title="Jobs over time" extra={extra} i={1} className={className}><p className={NOTE}>{NO_DATA}</p></Plate>;
   const open = series.map((d) => d.open);
   const done = series.map((d) => d.done);
@@ -230,7 +230,7 @@ function Repos({ lane, repos, series, enter, className }: { lane: Lane; repos: L
                 <StatusDot status={r.status} />
               </span>
               <Link href={repoHref(r.repo, lane)} translate="no" title={r.repo}
-                className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${LINK} ${DMONO}`}>
+                className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${LINK} ${MONO}`}>
                 {r.repo}
               </Link>
               {series.length ? (
@@ -239,12 +239,12 @@ function Repos({ lane, repos, series, enter, className }: { lane: Lane; repos: L
                 </span>
               ) : null}
               <div className="col-span-2 col-start-2 row-start-2 flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @lg:contents">
-                <span className={`text-xs leading-4 text-wm-dash-subtle @lg:col-start-3 @lg:row-start-1 @lg:min-w-0 @lg:truncate ${DMONO}`}>
+                <span className={`text-xs leading-4 text-wm-dash-subtle @lg:col-start-3 @lg:row-start-1 @lg:min-w-0 @lg:truncate ${MONO}`}>
                   {r.open} open · {r.jobs} job{r.jobs === 1 ? "" : "s"}
                   {r.lastActivity ? ` · ${shortDateTime(r.lastActivity)}` : ""}
                 </span>
                 {r.openQuestions > 0 || r.byState.length ? (
-                  <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 @lg:col-span-3 @lg:col-start-2 @lg:row-start-2 @lg:min-h-6 @lg:pb-1.5 ${DMONO}`}>
+                  <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 @lg:col-span-3 @lg:col-start-2 @lg:row-start-2 @lg:min-h-6 @lg:pb-1.5 ${MONO}`}>
                     {r.openQuestions > 0 ? (
                       <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`}>{r.openQuestions} open question{r.openQuestions === 1 ? "" : "s"}</span>
                     ) : null}
