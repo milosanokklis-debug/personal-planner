@@ -55,6 +55,15 @@ export function StatusDot({ status, state, decorative }: { status?: ProjectStatu
 export const H1 = "text-[18px] leading-6 font-[650] font-stretch-75% tracking-[-0.01em] md:text-[22px] md:leading-7";
 export const H2 = "text-base leading-6 font-[650] font-stretch-75%";
 export { MONO } from "./dash";
+/** A titled block of a Work Mode page. */
+export function Section({ title, children, className = "", style }: { title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
+  return (
+    <section className={`grid min-w-0 gap-2 ${className}`} style={style}>
+      <h2 className={`text-wm-text ${H2}`}>{title}</h2>
+      {children}
+    </section>
+  );
+}
 export const LABEL = "text-xs leading-4 font-medium text-wm-muted";
 export const BODY = "text-body leading-[22px]";
 /** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */

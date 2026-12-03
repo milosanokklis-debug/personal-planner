@@ -14,7 +14,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
   const [side, r] = await Promise.all([sidebarBoard(lane), withHub((c) => fetchLaneProjects(c, lane))]);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="projects">
-      {r.ok ? <ProjectsPane initial={r.value} /> : <p role="alert" className="px-4 py-3 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
+      {r.ok ? <ProjectsPane initial={r.value} /> : <p role="alert" className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
     </WorkShell>
   );
 }
