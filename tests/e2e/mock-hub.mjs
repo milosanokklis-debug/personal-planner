@@ -83,9 +83,9 @@ function seed() {
   ];
   const chat = [];
   const sec = (key, title, position, depends_on) => ({ key, title, summary: `Build ${title.toLowerCase()}.`, repo: "acme/web", related_repos: [], depends_on, position, tries: 0, skipped_at: null, state: depends_on.length ? "blocked" : "ready", job: null });
-  const use = (runs, cost) => ({ runs, cost_usd: cost, input_tokens: runs * 40000, output_tokens: runs * 9000 });
+  const projectUsage = (runs, cost) => ({ runs, cost_usd: cost, input_tokens: runs * 40000, output_tokens: runs * 9000 });
   const change = (seq, kind, text, min, o = {}) => ({ seq, kind, section_key: null, job_id: null, text, actor: "device:work-pc", created_at: ago(min), ...o });
-  const project = (o) => ({ proposal: "", drive: "plan", idempotency_key: o.id, created_by: "person:owner", estimate: null, jobs: [], changes: [], usage: use(0, 0), usage_manual: use(0, 0), ...o });
+  const project = (o) => ({ proposal: "", drive: "plan", idempotency_key: o.id, created_by: "person:owner", estimate: null, jobs: [], changes: [], usage: projectUsage(0, 0), usage_manual: projectUsage(0, 0), ...o });
   const pjob = (id, title, state, role, o = {}) => ({ id, lane: "work", repo: "acme/api", title, state, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: role, ...o });
   const projects = {
     "proj-1": project({ id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", proposal: "Full-text search for the docs.", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
@@ -111,7 +111,7 @@ function seed() {
         change(3, "job", "Owner started: Rename the invoice table", 3 * 1440, { job_id: "job-b3", actor: "person:owner" }),
         change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
       ],
-      usage: use(7, 12.4), usage_manual: use(1, 0.9) }),
+      usage: projectUsage(7, 12.4), usage_manual: projectUsage(1, 0.9) }),
   };
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
