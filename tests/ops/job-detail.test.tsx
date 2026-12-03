@@ -110,3 +110,23 @@ describe("CodingForm", () => {
     expect((calls[1].body as { idempotency_key: string }).idempotency_key).toBe((calls[0].body as { idempotency_key: string }).idempotency_key);
   });
 });
+
+describe("JobDetail estimate (hub v3.30)", () => {
+  it("shows an Estimate row with the bucket, its basis and the reason; low confidence when marked; none without one", async () => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    const estimate = { bucket: "M", basis_job_ids: ["a", "b", "c", "d"], reason: "like a", low_confidence: false };
+    for (const state of ["building", "awaiting_approval"] as const) {
+      render(<JobDetail job={job({ state, brief: "B", agent: "ops-builder", tier: "opus", reasoning: "R", estimate } as Partial<Job>)} />);
+      const row = screen.getByText("Estimate").nextElementSibling as HTMLElement;
+      expect(row.textContent).toContain("M · based on 4 jobs");
+      expect(row.textContent).toContain("like a");
+      expect(row.textContent).not.toContain("low confidence");
+      cleanup();
+    }
+    render(<JobDetail job={job({ state: "done", estimate: { ...estimate, low_confidence: true } } as Partial<Job>)} />);
+    expect((screen.getByText("Estimate").nextElementSibling as HTMLElement).textContent).toContain("low confidence");
+    cleanup();
+    render(<JobDetail job={job({ state: "awaiting_approval", brief: "B", agent: "ops-builder", tier: "opus", reasoning: "R" })} />);
+    expect(screen.queryByText("Estimate")).toBeNull();
+  });
+});
