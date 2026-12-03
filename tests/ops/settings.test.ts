@@ -149,4 +149,30 @@ describe("settings", () => {
     expect(res.status).toBe(200);
     expect(hubPuts).toEqual([{ device_answer_personal: true, device_self_approve: false }]);
   });
+  it("step 1: both lane project usage caps pass through to the hub PUT", async () => {
+    const { PUT } = await import("@/app/api/ops/settings/route");
+    const res = await PUT(req("PUT", { project_usage_cap_pct: 40, project_usage_cap_pct_work: 60 }));
+    expect(res.status).toBe(200);
+    expect(hubPuts).toEqual([{ project_usage_cap_pct: 40, project_usage_cap_pct_work: 60 }]);
+    expect(await PUT(req("PUT", { project_usage_cap_pct: 0, project_usage_cap_pct_work: 100 })).then((r) => r.status)).toBe(200);
+  });
+
+  it("step 1: a cap outside 0-100 or not whole is 400 naming the field, with no hub call", async () => {
+    const { PUT } = await import("@/app/api/ops/settings/route");
+    const cases: [Record<string, unknown>, string][] = [
+      [{ project_usage_cap_pct: 101 }, "project_usage_cap_pct"],
+      [{ project_usage_cap_pct: -1 }, "project_usage_cap_pct"],
+      [{ project_usage_cap_pct: 12.5 }, "project_usage_cap_pct"],
+      [{ project_usage_cap_pct_work: 101 }, "project_usage_cap_pct_work"],
+      [{ project_usage_cap_pct_work: -1 }, "project_usage_cap_pct_work"],
+      [{ project_usage_cap_pct_work: 12.5 }, "project_usage_cap_pct_work"],
+      [{ project_usage_cap_pct_work: "60" }, "project_usage_cap_pct_work"],
+    ];
+    for (const [body, field] of cases) {
+      const res = await PUT(req("PUT", body));
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "invalid", field });
+    }
+    expect(hubCalls).toBe(0);
+  });
 });
