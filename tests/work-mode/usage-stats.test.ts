@@ -39,6 +39,7 @@ const T = (input: number, output: number, cost: number, runs = 1): RunTotals =>
 const SUMMARY: RunSummary = {
   lane: "work", days: 7, since: iso(7 * 1440),
   totals: T(1000, 100, 9, 6),
+  projects: T(0, 0, 0, 0),
   by_role: [{ role: "qualifier", ...T(100, 10, 1) }, { role: "builder", ...T(600, 60, 6, 3) }, { role: "steven", ...T(50, 5, 0.5) }, { role: "console", ...T(250, 25, 1.5) }],
   by_job: [{ job_id: "j1", title: "Fix CI", repo: "acme/api", ...T(500, 50, 4, 2) }, { job_id: "j2", title: null, repo: "acme/web", ...T(200, 20, 3) }],
   by_repo: [{ repo: "acme/web", ...T(200, 20, 3) }, { repo: "acme/api", ...T(500, 50, 4, 2) }],

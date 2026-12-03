@@ -18,6 +18,7 @@ const sec = (minAhead: number) => Math.floor((NOW + minAhead * 60_000) / 1000);
 const T = (input: number, cost: number, runs = 1): RunTotals => ({ runs, input_tokens: input, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: cost, num_turns: runs });
 const summary = (days: 1 | 7, scale: number): RunSummary => ({
   lane: "work", days, since: iso(days * 1440), totals: T(3000 * scale, 3 * scale, 3),
+  projects: T(0, 0, 0),
   by_role: [{ role: "builder", ...T(2000 * scale, 2 * scale) }, { role: "console", ...T(1000 * scale, 1 * scale) }],
   by_job: [{ job_id: "job-w1", title: "Fix CI", repo: "acme/api", ...T(2000 * scale, 2 * scale) }],
   by_repo: [{ repo: "acme/api", ...T(2000 * scale, 2 * scale) }],

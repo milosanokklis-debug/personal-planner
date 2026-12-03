@@ -77,7 +77,7 @@ export type TokenRow = {
   /** Share of the window's total tokens, 0..1. */
   share: number;
 };
-export type TokenView = { days: 1 | 7; totals: TokenRow; byRole: TokenRow[]; topJobs: TokenRow[]; topRepos: TokenRow[] };
+export type TokenView = { days: RunSummary["days"]; totals: TokenRow; byRole: TokenRow[]; topJobs: TokenRow[]; topRepos: TokenRow[] };
 
 export const totalTokens = (t: Pick<RunTotals, "input_tokens" | "output_tokens" | "cache_read_tokens" | "cache_write_tokens">) =>
   t.input_tokens + t.output_tokens + t.cache_read_tokens + t.cache_write_tokens;
