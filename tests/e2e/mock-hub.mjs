@@ -69,11 +69,11 @@ function seed() {
   ];
   const totals = (input, cost, runs = 1) => ({ runs, input_tokens: input, output_tokens: Math.round(input / 4), cache_read_tokens: input * 20, cache_write_tokens: input, cost_usd: cost, num_turns: runs * 5 });
   const summary = (lane, days) => lane === "work"
-    ? { lane, days, since: ago(days * 1440), totals: totals(9000 * days, 6.5 * days, 4),
+    ? { lane, days, since: ago(days * 1440), totals: totals(9000 * days, 6.5 * days, 4), projects: totals(2700 * days, 1.95 * days, 1),
         by_role: [{ role: "builder", ...totals(6000 * days, 4.5 * days, 2) }, { role: "qualifier", ...totals(2000 * days, 1.5 * days) }, { role: "console", ...totals(1000 * days, 0.5 * days) }],
         by_job: [{ job_id: "job-w2", title: "Fix login redirect", repo: "acme/api", ...totals(6000 * days, 4.5 * days, 2) }, { job_id: "job-w3", title: "Dark mode", repo: "acme/web", ...totals(2000 * days, 1.5 * days) }],
         by_repo: [{ repo: "acme/api", ...totals(6000 * days, 4.5 * days, 2) }, { repo: "acme/web", ...totals(2000 * days, 1.5 * days) }] }
-    : { lane, days, since: ago(days * 1440), totals: totals(500, 0.2), by_role: [{ role: "console", ...totals(500, 0.2) }], by_job: [], by_repo: [] };
+    : { lane, days, since: ago(days * 1440), totals: totals(500, 0.2), projects: totals(0, 0, 0), by_role: [{ role: "console", ...totals(500, 0.2) }], by_job: [], by_repo: [] };
   const pr = (o) => ({ job_title: null, job_state: "review", merged_at: null, closed_at: null, state: "open", ...o });
   const prs = [
     pr({ url: "https://github.com/acme/api/pull/12", job_id: "job-w2", job_title: "Fix login redirect", job_state: "building", repo: "acme/api", lane: "work", opened_at: ago(30) }),
@@ -83,11 +83,40 @@ function seed() {
   ];
   const chat = [];
   const sec = (key, title, position, depends_on) => ({ key, title, summary: `Build ${title.toLowerCase()}.`, repo: "acme/web", related_repos: [], depends_on, position, tries: 0, skipped_at: null, state: depends_on.length ? "blocked" : "ready", job: null });
+  const use = (runs, cost) => ({ runs, cost_usd: cost, input_tokens: runs * 40000, output_tokens: runs * 9000 });
+  const change = (seq, kind, text, min, o = {}) => ({ seq, kind, section_key: null, job_id: null, text, actor: "device:work-pc", created_at: ago(min), ...o });
+  const project = (o) => ({ proposal: "", drive: "plan", idempotency_key: o.id, created_by: "person:owner", estimate: null, jobs: [], changes: [], usage: use(0, 0), usage_manual: use(0, 0), ...o });
+  const pjob = (id, title, state, role, o = {}) => ({ id, lane: "work", repo: "acme/api", title, state, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: role, ...o });
   const projects = {
-    "proj-1": { id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
-      sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], changes: [], jobs: [] },
+    "proj-1": project({ id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", proposal: "Full-text search for the docs.", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
+      sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], jobs: [pjob("job-w7", "Plan project: Search", "needs_answers", "plan", { repo: "acme/web" })] }),
+    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
+      proposal: "Move invoices to the new billing provider, with a usage page in the web app.",
+      doc: "# Billing\n\nInvoices move to the **new provider** in three parts. See [the provider docs](https://example.com/billing).\n\n## Order\n\n1. Schema\n2. Webhooks\n3. Usage page\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>",
+      estimate: { bucket: "L", reason: "Three sections over two repos, like the auth move", basis_job_ids: [], low_confidence: false },
+      sections: [
+        { ...sec("schema", "Invoice schema", 0, []), repo: "acme/api", state: "done", tries: 1, job: { id: "job-b1", state: "done", title: "Section: Invoice schema", pr_url: "https://github.com/acme/api/pull/20", pr_urls: ["https://github.com/acme/api/pull/20"] } },
+        { ...sec("webhooks", "Provider webhooks", 1, ["schema"]), repo: "acme/api", state: "failed", tries: 2, job: { id: "job-b2", state: "failed", title: "Section: Provider webhooks", pr_url: null, pr_urls: [] } },
+        { ...sec("usage-page", "Usage page", 2, ["webhooks"]), state: "blocked" },
+      ],
+      jobs: [
+        pjob("job-b0", "Plan project: Billing", "done", "plan"),
+        pjob("job-b1", "Section: Invoice schema", "done", "section", { pr_url: "https://github.com/acme/api/pull/20" }),
+        pjob("job-b2", "Section: Provider webhooks", "failed", "section"),
+        pjob("job-b3", "Rename the invoice table", "done", "change"),
+      ],
+      changes: [
+        change(1, "plan", "Planned 3 sections", 9 * 1440, { job_id: "job-b0" }),
+        change(2, "section", "Invoice schema done", 5 * 1440, { section_key: "schema", job_id: "job-b1" }),
+        change(3, "job", "Owner started: Rename the invoice table", 3 * 1440, { job_id: "job-b3", actor: "person:owner" }),
+        change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
+      ],
+      usage: use(7, 12.4), usage_manual: use(1, 0.9) }),
   };
-  return { jobs, projects, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
+  const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
+    warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
+    device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
+  return { jobs, projects, settings, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
 }
 let db;
 function reset() {
@@ -173,12 +202,49 @@ async function handle(req, res) {
     db.jobs.push(j);
     return send(res, 201, j);
   }
-  if ((m = p.match(/^\/v1\/projects\/([^/]+)(\/state)?$/))) {
+  if (p === "/v1/settings" && req.method === "GET") return send(res, 200, db.settings);
+  if (p === "/v1/settings" && req.method === "PUT") {
+    Object.assign(db.settings, body);
+    return send(res, 200, db.settings);
+  }
+  if (p === "/v1/projects" && req.method === "GET") {
+    const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
+    return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
+      id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, doc_version: x.doc_version, updated_at: x.updated_at,
+      sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
+    })));
+  }
+  if (p === "/v1/projects" && req.method === "POST") {
+    const id = "proj-new" + Object.keys(db.projects).length;
+    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, state: "planning", drive: "plan", doc: "", doc_version: 0,
+      idempotency_key: body.idempotency_key, created_by: "person:owner", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
+    return send(res, 201, db.projects[id]);
+  }
+  if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
-    if (m[2]) {
+    const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
+    if (m[2] === "state") {
       pr.state = body.state;
+      log("scope", `State: ${body.state}`);
       for (const j of db.jobs) if (j.project_id === pr.id && j.project_role === "plan") Object.assign(j, { state: "done", note: "project started" });
+    }
+    if (m[2] === "drive") {
+      pr.drive = body.drive;
+      log("scope", `Drive: ${body.drive}`);
+    }
+    if (m[2] === "jobs") {
+      const j = { id: "job-c" + db.jobs.length, lane: pr.lane, repo: body.repo ?? pr.repos[0], title: body.title, state: "draft", pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: "change" };
+      pr.jobs.push(j);
+      log("job", `Owner started: ${body.title}`, { job_id: j.id });
+      return send(res, 201, j);
+    }
+    if (m[3]) {
+      const sct = pr.sections.find((x) => x.key === decodeURIComponent(m[3]));
+      if (!sct) return err(res, 404, "not_found");
+      Object.assign(sct, m[4] === "skip" ? { state: "skipped", skipped_at: new Date().toISOString() } : { state: "ready", job: null, tries: sct.tries + 1 });
+      log("section", `${sct.title}: ${m[4] === "skip" ? "skipped" : "retry"}`, { section_key: sct.key });
     }
     return send(res, 200, pr);
   }
