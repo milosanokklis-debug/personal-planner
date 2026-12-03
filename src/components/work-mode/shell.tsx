@@ -29,7 +29,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "console" | "new";
+  activeView?: "dashboard" | "console" | "new" | "projects";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -206,6 +206,10 @@ function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView
           </nav>
         ) : (
           <nav aria-label="Projects" className={LIST}>
+            <Link href={`/ops/work-mode/projects?lane=${lane}`} aria-current={activeView === "projects" ? "page" : undefined}
+              className={`wm-tap wm-hover mb-1 flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 font-medium text-wm-text md:min-h-9 ${FOCUS}`}>
+              All projects and new
+            </Link>
             {board === null ? (
               <p className={`${NOTE} text-wm-amber`}>{boardError ?? "The hub is unavailable."}</p>
             ) : board.projects.length === 0 ? (
