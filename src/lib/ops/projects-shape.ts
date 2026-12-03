@@ -1,4 +1,5 @@
-import type { Lane, Project, ProjectSection, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
 
@@ -30,3 +31,8 @@ export const capKey = (lane: Lane) => (lane === "work" ? "project_usage_cap_pct_
 
 /** The hub's default cap when the setting is absent. */
 export const DEFAULT_CAP = 50;
+
+/** The sidebar mark of a project state: a planning project waits for the owner's Start. */
+export const PROJECT_STATUS: Record<ProjectState, ProjectStatus> = {
+  planning: "needs_you", active: "running", paused: "idle", done: "done", archived: "done",
+};

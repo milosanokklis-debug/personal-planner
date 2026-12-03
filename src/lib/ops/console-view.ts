@@ -55,8 +55,9 @@ export function displayOf(m: TranscriptMessage): Display | null {
 export const jobRef = (j: { id: string; repo: string; title: string }) => `About job ${j.id} (${j.repo}, "${j.title}"): `;
 
 export const SIDEBAR_VIEW_COOKIE = "wm_sidebar";
-export type SidebarView = "repos" | "jobs";
-export const resolveSidebarView = (v: string | undefined): SidebarView => (v === "jobs" ? "jobs" : "repos");
+export type SidebarView = "projects" | "jobs";
+/** A saved "repos" (the tab Projects replaced) opens Projects. */
+export const resolveSidebarView = (v: string | undefined): SidebarView => (v === "jobs" ? "jobs" : "projects");
 
 export const LANE_COOKIE = "wm_lane";
 /** ?lane= wins, then the remembered cookie, else work. */
