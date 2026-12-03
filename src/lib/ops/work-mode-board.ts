@@ -1,7 +1,7 @@
-import type { Drive, FlagKind, Lane, Question } from "@ops-hub/client";
+import type { Drive, FlagKind, Lane, Project, Question } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
-import { withHub, type HubResult } from "./hub";
+import { withHub, type HubResult, type PersonClient } from "./hub";
 import { safeHref } from "./labels";
 import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
 
@@ -40,6 +40,8 @@ export type JobView = {
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
   /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
   plan?: PlanView | null;
+  /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
+  startProject?: { projectId: string } | null;
 };
 
 /** A job's drive and what the owner may do with it now (hub v3.25). */
@@ -108,7 +110,13 @@ export function liveJobs(board: LaneBoard): BoardJob[] {
 /** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */
 export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub(async (c) => buildBoard(await c.listJobs(), lane));
 
-export function jobView(j: Job): JobView {
+/** A job for the job view; a project's plan job also reads its project, for Start project. */
+export async function loadJobView(c: PersonClient, id: string): Promise<JobView> {
+  const j = await c.getJob(id);
+  return jobView(j, j.project_role === "plan" && j.project_id ? await c.getProject(j.project_id) : null);
+}
+
+export function jobView(j: Job, project: Project | null = null): JobView {
   const progress = [...(j.progress ?? [])].sort((a, b) => ms(b.at) - ms(a.at));
   const last = progress.find((p) => p.step != null && p.of != null);
   const open = !isClosed(j);
@@ -134,5 +142,7 @@ export function jobView(j: Job): JobView {
     })),
     actions: { submit: j.state === "draft", approve: j.state === "awaiting_approval", reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),
+    startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0
+      ? { projectId: project.id } : null,
   };
 }
