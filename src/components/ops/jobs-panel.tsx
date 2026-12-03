@@ -10,7 +10,9 @@ import { safeHref } from "@/lib/ops/labels";
 import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
 import { LANE_ACCENT, filterByLane } from "@/lib/ops/lane";
 import { opsStats } from "@/lib/ops/work-mode-stats";
+import { estimateOf } from "@/lib/ops/estimate";
 import { CodingForm } from "./coding-form";
+import { EstimateBadge } from "./estimate-badge";
 import { StatStrip } from "./stat-tiles";
 import { usePoll } from "./use-poll";
 
@@ -61,6 +63,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-medium underline">{job.title}</Link>
         <span className="rounded-tile border border-border-strong bg-surface-2 px-1.5 font-mono text-2xs uppercase tracking-wide text-muted" data-testid={`state-${job.id}`}>{job.state}</span>
+        <EstimateBadge jobId={job.id} estimate={estimateOf(job)} className="border border-border-strong bg-surface-2 text-foreground" />
         {activeFlags(job).map((f) => <span key={f.id} className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 text-2xs font-semibold uppercase tracking-wide text-danger">{f.kind}</span>)}
         <span className={`rounded-tile border px-1.5 font-mono text-2xs uppercase tracking-wide ${LANE_ACCENT[job.lane].badge}`} data-testid={`lane-${job.id}`}>{job.lane}</span>
         <span className="text-sm text-muted">{job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
