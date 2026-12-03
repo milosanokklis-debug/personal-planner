@@ -111,7 +111,7 @@ describe("CodingForm", () => {
   });
 });
 
-describe("JobDetail estimate (hub v3.31)", () => {
+describe("JobDetail estimate (hub v3.32)", () => {
   it("shows an Estimate row with the bucket, its basis and the reason; low confidence when marked; none without one", async () => {
     const { JobDetail } = await import("@/components/ops/job-detail");
     const estimate = { bucket: "M", basis_job_ids: ["a", "b", "c", "d"], reason: "like a", low_confidence: false };

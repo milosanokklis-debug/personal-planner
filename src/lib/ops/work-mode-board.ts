@@ -17,7 +17,7 @@ export type BoardJob = {
   openQuestions: number;
   lastActivity: string | null;
   agent?: string | null;
-  /** Hub v3.31: the Qualifier's size bucket; null or absent when it gave none. */
+  /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
   estimate?: Estimate | null;
   /** The newest progress entry, for the repo view. */
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
@@ -43,7 +43,7 @@ export type JobView = {
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
   /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
   plan?: PlanView | null;
-  /** Hub v3.31: the Qualifier's size bucket; null or absent when it gave none. */
+  /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
   estimate?: Estimate | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
   startProject?: { projectId: string } | null;
