@@ -251,45 +251,48 @@ change, because the other panes use it.
 │ └──────────────────────────────────────────────────────────────────────────────────────┘   │
 │   caption: Lines show 14 days, today last. …                                                │
 │ ┌ Needs you (cols 1-7) ───────────────────────┐ ┌ Jobs over time (cols 8-12) ───────────┐ │
-│ │◆ Dark mode  acme/web  awaiting approval [Approve or reject]│ │ max 6                    │ │  rows 32
-│ │◆ Add rate limiting  acme/api  needs answers …  [Answer]    │ │ ▁▃▁▂ bars + line ─────•  │ │  chart 96
-│ │◆ …                                                         │ │ Nov 16            today  │ │
-│ └─────────────────────────────────────────────┘ │ ─ Open 5  ■ Done 9  ■ Failed 1        │ │  legend 28
-│                                                 └───────────────────────────────────────┘ │
+│ │◆ Dark mode                 [Approve or reject]│ │ max 6                                 │ │  rows 56 (32 + 24)
+│ │  acme/web [awaiting approval]                 │ │ ▁▃▁▂ bars + haloed line ─────•         │ │  chart 96
+│ │◆ Add rate limiting                    [Answer]│ │ Nov 16                        today   │ │
+│ │  acme/api [needs answers] question flag, 1 o… │ │ ─ Open 5  ■ Done 9  ■ Failed 1        │ │  legend 28
+│ └─────────────────────────────────────────────┘ └───────────────────────────────────────┘ │
 │ ┌ Repos overview (cols 1-7) ──────────────────┐ ┌ Jobs by state (cols 8-12) ────────────┐ │
 │ │◐ acme/api  2 open · 3 jobs · Dec 2 …   ~~~• │ │ ▇▇▇▇▇▇▇▇▇▇▇▇|▇▇▇▇▇▇|▇▇▇▇ 12 px bar      │ │
-│ │   [needs answers 1] [building 2]            │ │ ◆ needs answers          1            │ │  legend rows 28
+│ │   [1 open question] needs answers 1 · building 2 │ ◆ needs answers          1            │ │  legend rows 28
 │ │◐ acme/web  3 open · 3 jobs …           ~~~• │ │ ◐ building               2            │ │
 │ └─────────────────────────────────────────────┘ └───────────────────────────────────────┘ │
-│ (usage panels: the same 12-column grid, same gutters, so the 7/5 split lines up)           │
-│ ┌ Token use (cols 1-7)  [1 day][7 days] ──────┐ ┌ Builder slots (cols 8-12)  1 of 2 PCs busy┐│
-│ │ Cost per day, last 30 runs  ▁▂▅▁▃•  (64 high)│ │ ■ □   (one square per PC)               ││
-│ │ 200k tokens · $6.50 cost-equivalent …       │ │ ■ work-pc   busy   Builder             ││  rows 28
-│ │ By role table (rows 28)                     │ │ □ work-laptop idle                     ││
-│ │ Top jobs, Top repos                         │ └─────────────────────────────────────────┘│
-│ │                                             │ ┌ Claude usage per PC (cols 8-12) ────────┐│
-│ │                                             │ │ work-pc stream, Dec 2 6:59 PM           ││
-│ │                                             │ │ 5-hour 64% allowed resets … ▬▬▬▬▬▭▭ 4px ││  meter rows 28
-│ └─────────────────────────────────────────────┘ └─────────────────────────────────────────┘│
-│ ┌ Pull requests (cols 1-7)  ⓘ ────────────────┐ ┌ Agents (cols 8-12) ──────────────────────┐│
-│ │ PRs per day, 14 days chart (96 high)         │ │ Running now: rows 32                    ││
-│ │ ─ Opened 9  ─ Merged 6  Closed 1  Open 2     │ │ Recent runs: rows 32                    ││
-│ │ Per repo table (rows 28)                     │ │                                         ││
-│ └─────────────────────────────────────────────┘ └─────────────────────────────────────────┘│
+│ ┌ Builder slots (cols 1-7)    ■ 1 of 1 PCs busy┐ ┌ Claude usage per PC (cols 8-12) ──────┐ │
+│ │ ■ work-pc   busy   Builder                   │ │ work-pc stream, Dec 2 6:59 PM         │ │  rows 28
+│ │ A PC is busy while an agent runs on it. …    │ │ 5-hour 64% allowed resets … ▬▬▬▬▭▭ 4px│ │  meter rows 28
+│ └─────────────────────────────────────────────┘ └───────────────────────────────────────┘ │
+│ ┌ Pull requests (cols 1-7)  ⓘ ────────────────┐ ┌ Agents (cols 8-12) ────────────────────┐ │
+│ │ PRs per day: opened bars, merged 2 px ticks  │ │ Running now: rows 32                  │ │
+│ │ ■ Opened 9  ▬ Merged 6  Closed 1  Open 2     │ │ Recent runs: rows 32                  │ │
+│ │ Per repo table (rows 28)                     │ └───────────────────────────────────────┘ │
+│ └─────────────────────────────────────────────┘                                           │
+│ ┌ Token use (cols 1-12, below both stacks)  [1 day][7 days] ─────────────────────────────┐ │
+│ │ Cost per day, last 30 runs  ▁▂▅▁▃•  (64 high)                                          │ │
+│ │ 200k tokens · $6.50 cost-equivalent …                                                  │ │
+│ │ By role, Top jobs, Top repos tables (rows 28)                                          │ │
+│ └────────────────────────────────────────────────────────────────────────────────────────┘ │
 │ embedded console (children): ConsolePane as is, 12 cols                                     │
 └────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-- **Above the 900 px fold:** the header, KPI strip, needs-you, jobs over time, repos overview, jobs by state and the
-  top of Token use and Builder slots. In y: 56 header, 20 padding, 112 strip with caption, 12 gap, about 208 for row B,
+- **Above the 900 px fold:** the header, KPI strip, needs-you, jobs over time, repos overview, jobs by state, Builder
+  slots and the tops of Pull requests and Claude usage per PC. In y: 56 header, 20 padding, 112 strip with caption, 12 gap, about 208 for row B,
   12 gap, then row C at about 420.
 - **Two independent column stacks, not paired rows** (critique r1: paired 7/5 rows with `items-start` left 45-130 px
   holes under the shorter plate). From `@4xl`, `Columns` (`src/components/work-mode/columns.tsx`) renders a left
-  `@4xl:col-span-7 flex flex-col gap-3` (Needs you, Repos overview, Token use, Pull requests) and a right
-  `@4xl:col-span-5 flex flex-col gap-3` (Jobs over time, Jobs by state, Builder slots, Claude usage per PC, Agents).
-  The dashboard hands its four plates to the usage panels through the `LeadPlates` context (the page passes
-  `<UsagePanels>` as `DashboardPane`'s `usage` prop), so all nine plates share the two stacks. Below `@4xl` the column
-  wrappers are `display: contents` and `order-1` … `order-9` give the §5c one-column order. The console follows,
-  full width.
+  `@4xl:col-span-7 flex flex-col gap-3` (Needs you, Repos overview, Builder slots, Pull requests) and a right
+  `@4xl:col-span-5 flex flex-col gap-3` (Jobs over time, Jobs by state, Claude usage per PC, Agents). Token use is
+  `Columns`' `after` slot: a `@4xl:col-span-12` block below both stacks (critique r2: in the left stack it left a
+  ~455 px dead right column). The dashboard hands its four plates to the usage panels through the `LeadPlates`
+  context (the page passes `<UsagePanels>` as `DashboardPane`'s `usage` prop), so all nine plates share the layout.
+  Below `@4xl` the column and `after` wrappers are `display: contents` and `order-1` … `order-9` give the §5c
+  one-column order (the same classes order the plates inside each stack). The console follows, full width.
+- **Stack bottoms within 160 px** in both lanes at 1440 and wider (fix 2 measured work 93 px, personal 45 px).
+  Critique r2 put Builder slots in the right stack; with the personal lane's empty Needs you that left the stacks
+  274 px apart, so Builder slots (about 101 px) sits in the left stack, which brings both lanes inside the bound.
 
 ### 5c. 390 × 844 (phone; one column)
 ```
@@ -301,13 +304,15 @@ change, because the other panes use it.
 │ └──────────────────────────────┘ │
 │ caption (2 lines)                 │
 │ ┌ Needs you ───────────────────┐ │  each row two lines:
-│ │◆ Dark mode     [Approve or r.]│ │  line 1 mark + title (wraps) + action (32 high, right)
-│ │  acme/web awaiting approval   │ │  line 2 repo + chips, indented 18 px
+│ │◆ Dark mode     [Approve or r.]│ │  line 1 mark + title (truncates) + action (32 high, right)
+│ │  acme/web [awaiting approval] │ │  line 2 repo + first reason chip + the rest as text, 18 px in
 │ └──────────────────────────────┘ │
 │ Jobs over time (chart 96, 100%)   │
 │ Jobs by state (bar + legend)      │
-│ Repos overview (line 2 = chips)   │
-│ Token use (trend, totals, tables) │  tables keep inner overflow-x-auto (tabIndex 0, labelled
+│ Repos overview (line 2 = counts,  │  line 1 mark, slug, 64 × 14 sparkline; line 2 the counts
+│   then the chip and state counts) │  (untruncated), then the chip and state counts, wrapping
+│ Token use (trend, totals, tables) │  tables drop Cache read / Cache write below @lg (px-1.5
+│                                   │  cells) so Name … Cost fit 334 px; inner overflow-x-auto (labelled
 │ Builder slots                     │  by the caption); the page never scrolls sideways
 │ Claude usage per PC               │
 │ Pull requests                     │
@@ -371,7 +376,8 @@ The eight cells, in this order, all with `tone="plain"`:
   - `box: "bg-wm-dash-raised px-3 py-2.5"`
   - `label: "text-[13px] leading-[18px] font-normal text-wm-dash-muted"`
   - `value: "font-wm-mono font-stretch-[87.5%] text-[20px] leading-6 font-medium"`
-  - `hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2"` (critique r1: truncated hints lost their words)
+  - `hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2 min-h-8"` (critique r1: truncated hints lost their
+    words; critique r2: a two-line hint moved its tile's figure and dot off the row, so every hint reserves two lines)
 - With `tone="plain"`, `TONE.plain` (`text-wm-text`) still applies. Add a `wm`-only override so the value is
   `text-wm-dash-text`: give `VARIANT.wm` a `plain` class and pick it when `variant === "wm" && tone === "plain"`. The
   ops output does not change.
@@ -400,16 +406,20 @@ The eight cells, in this order, all with `tone="plain"`:
 - No parts: `Nothing in the {lane} lane today.`; no series: `No data yet.`
 
 **4. Repo activity (`Repos`; region "Repos overview"; the h2 text stays "Repos overview").**
-- Each `li` (`px-3`) has line 1 at 32 px:
+- Each `li` (`px-3`) is a grid. From `@lg`, line 1 (32 px) is:
   - `StatusDot status` (a role img, kept as today)
   - the slug `Link` (mono 12 text, underlined `decoration-wm-dash-line`, `hover:decoration-wm-dash-text`, `truncate`
-    with `title={repo}`)
-  - the counts span, unchanged in text: `{open} open · {jobs} job(s)[ · {shortDateTime}]`, mono 12 subtle
-  - pushed right (`ml-auto`), `Sparkline label="{repo} activity"` 64 × 14 over `series.map(d => d.repos[repo] ?? 0)`
-- Line 2 (24 px, only if it has chips) is indented 18 px and holds the open-question chip (amber dim) and the by-state
-  chip list (`ul role="list" aria-label="Jobs of {repo} by state"`). Each chip `li` holds exactly a label span and a
-  count span, so "building2" stays its text. Chip ground is `bg-wm-dash-hover` with no border, the label muted and the
-  count text.
+    with `title={repo}`, at most `40cqw`)
+  - the counts span, unchanged in text: `{open} open · {jobs} job(s)[ · {shortDateTime}]`, mono 12 subtle, truncating
+  - in the last column, `Sparkline label="{repo} activity"` 64 × 14 over `series.map(d => d.repos[repo] ?? 0)`
+- From `@lg`, line 2 (24 px, only if it has any) is indented 18 px: the open-question chip (amber dim, the only chip)
+  and the by-state counts as one muted mono 12 line (`ul role="list" aria-label="Jobs of {repo} by state"`, no chip
+  box). Each `li` holds exactly a label span and a count span, so "building2" stays its text; a CSS `::after` "·"
+  (subtle) follows every item but the last, so a wrapped line never starts with a separator (critique r2: chip
+  overload).
+- Below `@lg` (critique r2: the date truncated to "D…"): line 1 is the mark, the slug and the sparkline (right);
+  line 2 starts with the counts span, untruncated, then the chip and the state counts, wrapping. One counts span
+  serves both: the line-2 wrapper is `@lg:contents` and the span is placed in line 1 from `@lg`.
 - Empty: `No active repos in the {lane} lane.`
 
 **5. Cost and tokens trend (inside `Tokens`, region "Token use").**
@@ -429,7 +439,9 @@ The eight cells, in this order, all with `tone="plain"`:
 - Below it is the existing toggle-driven content, unchanged in copy:
   - the totals line "… tokens · $… cost-equivalent, not billed · n runs"
   - the tables By role, Top jobs and Top repos, as `<table>`s with captions. Table rows are 28 (`py-1.5` with 16 line).
-    th is Archivo 12 muted; td is Martian 12.
+    th is Archivo 12 muted; td is Martian 12. Cells are `px-1.5`, `px-2` from `@lg`. Below `@lg` the Cache read and
+    Cache write columns are hidden (`hidden @lg:table-cell`), so Name, Runs, Input, Output and Cost fit 334 px at 390
+    (critique r2: the Cost column was clipped).
 - Toggle: buttons 24 high (`min-h-6`), 12 Archivo 500. Active is `border-wm-lane bg-wm-lane-dim text-wm-dash-text`;
   inactive is `border-wm-dash-line text-wm-dash-muted hover:bg-wm-dash-hover`. Names "1 day" and "7 days" and
   `aria-pressed` are kept.
@@ -451,17 +463,14 @@ The eight cells, in this order, all with `tone="plain"`:
 - When both `windows` and `running` are null, or no PC is known: `No data yet.`
 
 **7. Needs you (`NeedsYou`; region "Needs you").**
-- Desktop row (`@lg` and up), 32 px when it fits on one line, `px-3`:
-  - `StatusDot state` (as today)
-  - the title (Archivo 13/18 500 text, `min-w-[9rem]`, `truncate`, `title={title}`); it is never squeezed by the chips:
-    title and the repo-and-chips group sit in one wrapping flex row, so when both do not fit the group wraps to a
-    second 24 px line indented 18 px (critique r1: chips cut titles to "Add rate l…")
-  - the repo (mono 12 muted)
-  - the reason chips (mono 12; HELPMEE is red dim, the rest amber dim)
-  - the action `Link` on the right, 24 high (`min-h-6 px-2`), Archivo 12 500. Help is `border-wm-red/80 text-wm-red`;
-    the rest is `border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover`.
-- Phone (below `@lg`): the `li` is `grid grid-cols-[auto_minmax(0,1fr)_auto]`; row 1 is the mark, the title (wraps)
-  and the action (32 high, row 1 only); row 2 spans columns 2-3, the repo and chips indented 18 px (row about 56 px).
+- Every row is two lines at all widths, fixed at 56 px (critique r2: chip overload): the `li` is
+  `grid h-14 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[32px_24px] px-3`.
+  - Line 1: `StatusDot state` (as today); the title (Archivo 13/18 500 text, `truncate`, `title={title}`); the action
+    `Link` on the right, 32 high below `@lg` and 24 from `@lg` (`px-2`, Archivo 12 500). Help is
+    `border-wm-red/80 text-wm-red`; the rest is `border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover`.
+  - Line 2 (24 px, columns 2-3, so indented 18 px, one line, clipped): the repo (mono 12 muted); the first reason as
+    the only chip (mono 12; HELPMEE red dim, any other amber dim, matching the Help action); the other reasons as
+    mono 12 subtle text, each its own span, joined ", ", truncating.
 - Kept exactly:
   - each `li` holds one link
   - `aria-label="{action}: {title}"`
@@ -473,10 +482,11 @@ The eight cells, in this order, all with `tone="plain"`:
 **8. PR activity (`Prs`; region "Pull requests").**
 - Body, top: `TrendChart` 96 px over `prCounts(...).series` (14 days):
   - **opened** per day as bars in `--wm-dash-spark`, with today's bar in `--wm-lane`
-  - **merged** per day as a 1.25 line in `--wm-dash-muted`, no dot
+  - **merged** per day as a 2 px tick in `--wm-dash-muted`, as wide as the bar and centred in its slot, at the day's
+    value; days with 0 merged draw no tick (critique r2: the merged line slashed through the bars)
 - `aria-label`: `"PRs per day, 14 days, oldest first. Opened: …; today {n}. Merged: …. Closed: …."`. Exactly one `img`
   in the region has a name matching /PRs/.
-- Legend row: `■ Opened {14d}`, `─ Merged {14d}`, then words only for `Closed {n}` and `Still open {n}`.
+- Legend row: `■ Opened {14d}`, `▬ Merged {14d}` (an 8 × 2 tick mark, `LegendTick`), then words only for `Closed {n}` and `Still open {n}`.
 - Then the existing totals sentence. Its text is kept, because the tests match
   `"2 opened · 1 merged · 0 closed"`.
 - Then the "Per repo" table, unchanged in content.
@@ -518,15 +528,18 @@ These signatures are already fixed by `tests/work-mode/charts-ui.test.tsx`.
   text.
 - When `total` is 0 the component renders nothing; the caller shows the empty sentence.
 
-**`TrendChart({ label, days, bars?, stack?, line?, height = 96, highlightTodayBar = false, animate = false })`**
-- An `<svg role="img" width="100%" height={height} preserveAspectRatio="none" viewBox="0 0 {14 × 10} {height}">`.
-- Each day gets a 10-unit slot. Bars are 6 units wide and centred. Bar strokes and the line use
-  `vector-effect="non-scaling-stroke"`.
-- One baseline: a 1 px `--wm-dash-line` hairline at the bottom.
+**`TrendChart({ label, days, bars?, stack?, line?, ticks?, dot = false, height = 96, highlightTodayBar = false, animate = false })`**
+- A `role="img"` box (`aria-label`, `height` px, a 1 px `--wm-dash-line` bottom border as the baseline) holding one
+  equal HTML slot per day. Bars (and the red `stack` on top of them) are HTML, `w-3/5 max-w-4`: 60% of the slot and at
+  most 16 px, as in `DayBars`, in all three charts (critique r2). `ticks` draw a 2 px `--wm-dash-muted` mark of the
+  same width at each day's value (0 draws none).
+- The line is an `aria-hidden` svg over the slots (`preserveAspectRatio="none"`, `viewBox="0 0 {days × 10} {height − 1}"`,
+  points at the slot centres), stroked 1.25 `--wm-dash-muted` over a halo copy stroked 3.25 `--wm-dash-raised`, both
+  `vector-effect="non-scaling-stroke"`, so the line never cuts through a bar (critique r2).
 - The today dot (`data-today`) is **an HTML `<span>`**, not an SVG circle, because the SVG stretches. It is
-  absolutely positioned over the svg wrapper at `left: calc({x%} - 2px)` and `top: calc({y%} - 2px)`, 4 × 4,
+  absolutely positioned over the box at `left: calc({x%} - 2px)` and `top: calc({y%} - 2px)`, 4 × 4,
   `rounded-full bg-wm-lane`, `aria-hidden`.
-- The axis labels (`max n`, first day, "today") are HTML, outside the svg.
+- The axis labels (`max n`, first day, "today") are HTML, outside the box.
 - Lines use the same NaN and flat-line rules as `Sparkline`.
 
 **`DayBars({ label, days, values, minSlots = 14, height = 64, format = String, animate = false })`**: §5d.5. HTML,
@@ -554,7 +567,7 @@ mounts with motion on, and is never true on the hydration render. `[data-wm-moti
 | 3 | usage block | `wm-enter`, `stagger(3)` (as today) |
 | 4 | console | `wm-enter`, `stagger(4)` (as today) |
 | with each plate | lines inside it | **draw-in**: `pathLength="1"`, class `wm-draw` (`stroke-dasharray: 1; animation: wm-draw var(--wm-dur-draw) var(--wm-ease-enter) both; animation-delay: calc(var(--wm-i,0) * var(--wm-stagger) + 120ms)`); keyframe `from { stroke-dashoffset: 1 }` |
-| with each plate | bars and bar segments | class `wm-grow` (`transform-box: fill-box; transform-origin: 50% 100%` for bars, `0 50%` for the stacked bar; keyframe `from { transform: scaleY(0) }` or `scaleX(0)`), 400 ms, same delay |
+| with each plate | bars and bar segments (a `TrendChart` day's bar and stack grow as one; ticks do not move) | class `wm-grow` (`transform-box: fill-box; transform-origin: 50% 100%` for bars, `0 50%` for the stacked bar; keyframe `from { transform: scaleY(0) }` or `scaleX(0)`), 400 ms, same delay |
 | after the draw | today dots | class `wm-dot-in`: opacity 0 → 1, 160 ms linear, delay `+ var(--wm-dur-draw)` |
 
 - Charts get `animate={enter}`. Poll refreshes (30 s for the dashboard, 60 s for usage) only change `d` and sizes,

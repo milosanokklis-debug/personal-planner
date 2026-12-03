@@ -104,6 +104,15 @@ export function LegendLine({ stroke }: { stroke: string }) {
   );
 }
 
+/** An 8 x 2 tick mark for a legend (the per-day tick of a `TrendChart`). */
+export function LegendTick({ fill }: { fill: string }) {
+  return (
+    <svg aria-hidden width="8" height="8" viewBox="0 0 8 8" className="shrink-0">
+      <rect y="3" width="8" height="2" fill={fill} />
+    </svg>
+  );
+}
+
 /**
  * One 12 px bar of parts (1 px ground gaps between them) and a legend of mark, word and count per part. Renders
  * nothing when the parts sum to 0, so the caller shows its empty sentence.
@@ -138,50 +147,56 @@ export function StackedBar({ label, parts, animate = false }: { label: string; p
 }
 
 /**
- * Bars per day (optionally a second series stacked on them in red) and an optional line, on one shared 0..max scale.
- * The svg stretches to its box; today's line point is an HTML dot over it so it stays round. `label` is the full
- * accessible name and must state the numbers. "max n" sits above, the first day and "today" below.
+ * Bars per day (optionally a second series stacked on them in red), an optional line and optional ticks (a 2 px mark
+ * per day), on one shared 0..max scale. Bars and ticks are HTML in equal day slots, each 60% of its slot and at most
+ * 16 px wide (as `DayBars`); the line is a stretched svg over them with a ground-coloured halo under it, and today's
+ * line point is an HTML dot so it stays round. `label` is the full accessible name and must state the numbers.
+ * "max n" sits above, the first day and "today" below.
  */
-export function TrendChart({ label, days, bars, stack, line, dot = false, height = 96, highlightTodayBar = false, animate = false }: {
-  label: string; days: string[]; bars?: number[]; stack?: number[]; line?: number[]; dot?: boolean; height?: number;
+export function TrendChart({ label, days, bars, stack, line, ticks, dot = false, height = 96, highlightTodayBar = false, animate = false }: {
+  label: string; days: string[]; bars?: number[]; stack?: number[]; line?: number[]; ticks?: number[]; dot?: boolean; height?: number;
   highlightTodayBar?: boolean; animate?: boolean;
 }) {
-  const H = height;
+  const H = height - 1;
   const n = days.length;
   const W = Math.max(1, n) * 10;
   const last = n - 1;
-  const max = Math.max(0, ...days.map((_, i) => (bars?.[i] ?? 0) + (stack?.[i] ?? 0)), ...(line ?? []));
-  const scale = max > 0 ? (H - 2) / max : 0;
-  const y = (v: number) => H - 1 - v * scale;
+  const max = Math.max(0, ...days.map((_, i) => (bars?.[i] ?? 0) + (stack?.[i] ?? 0)), ...(line ?? []), ...(ticks ?? []));
+  const scale = max > 0 ? (H - 1) / max : 0;
+  const y = (v: number) => H - v * scale;
   const lineD = line && n ? (n === 1 ? `M0 ${r2(y(line[0]))}L10 ${r2(y(line[0]))}` : linePath(line.map((v, i) => [i * 10 + 5, y(v)]))) : null;
   const dotAt = dot && line && n ? { left: ((last * 10 + 5) / W) * 100, top: (y(line[last]) / H) * 100 } : null;
   const small = `text-xs leading-4 text-wm-dash-subtle ${MONO}`;
+  const stroke = { fill: "none", strokeLinejoin: "round", strokeLinecap: "round", vectorEffect: "non-scaling-stroke", pathLength: 1 } as const;
+  const bar = "block w-full";
   return (
     <div className="grid gap-1">
       <span className={small}>max {max}</span>
-      <div className="relative">
-        <svg role="img" aria-label={label} width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block">
-          {days.map((day, i) => {
-            const b = bars?.[i] ?? 0;
-            const s = stack?.[i] ?? 0;
-            const bh = b * scale;
-            const sh = s * scale;
-            return (
-              <g key={day} className={animate ? "wm-grow" : undefined}>
-                {bh > 0 ? (
-                  <rect x={i * 10 + 2} y={r2(H - 1 - bh)} width="6" height={r2(bh)}
-                    fill={highlightTodayBar && i === last ? "var(--wm-lane)" : "var(--wm-dash-spark)"} />
-                ) : null}
-                {sh > 0 ? <rect x={i * 10 + 2} y={r2(H - 1 - bh - sh)} width="6" height={r2(sh)} fill="var(--wm-red)" /> : null}
-              </g>
-            );
-          })}
-          <path d={`M0 ${H - 0.5}H${W}`} stroke="var(--wm-dash-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          {lineD ? (
-            <path d={lineD} fill="none" stroke="var(--wm-dash-muted)" strokeWidth="1.25" strokeLinejoin="round" strokeLinecap="round"
-              vectorEffect="non-scaling-stroke" pathLength={1} className={animate ? "wm-draw" : undefined} />
-          ) : null}
-        </svg>
+      <div role="img" aria-label={label} className="relative flex border-b border-wm-dash-line" style={{ height }}>
+        {days.map((day, i) => {
+          const bh = r2((bars?.[i] ?? 0) * scale);
+          const sh = r2((stack?.[i] ?? 0) * scale);
+          const t = ticks?.[i] ?? 0;
+          return (
+            <span key={day} className="relative flex h-full min-w-0 flex-1 items-end justify-center">
+              {bh > 0 || sh > 0 ? (
+                <span className={`flex w-3/5 max-w-4 flex-col ${animate ? "wm-grow" : ""}`}>
+                  {sh > 0 ? <span className={`${bar} bg-wm-red`} style={{ height: sh }} /> : null}
+                  {bh > 0 ? <span className={`${bar} ${highlightTodayBar && i === last ? "bg-wm-lane" : "bg-wm-dash-spark"}`} style={{ height: bh }} /> : null}
+                </span>
+              ) : null}
+              {t > 0 ? (
+                <span className="absolute left-1/2 h-0.5 w-3/5 max-w-4 -translate-x-1/2 bg-wm-dash-muted" style={{ bottom: r2(t * scale - 1) }} />
+              ) : null}
+            </span>
+          );
+        })}
+        {lineD ? (
+          <svg aria-hidden width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 top-0 block overflow-visible">
+            <path d={lineD} stroke="var(--wm-dash-raised)" strokeWidth="3.25" {...stroke} className={animate ? "wm-draw" : undefined} />
+            <path d={lineD} stroke="var(--wm-dash-muted)" strokeWidth="1.25" {...stroke} className={animate ? "wm-draw" : undefined} />
+          </svg>
+        ) : null}
         {dotAt ? (
           <span data-today aria-hidden className={`absolute size-1 rounded-full bg-wm-lane ${animate ? "wm-dot-in" : ""}`}
             style={{ left: `calc(${r2(dotAt.left)}% - 2px)`, top: `calc(${r2(dotAt.top)}% - 2px)` }} />

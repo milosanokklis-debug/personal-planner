@@ -26,7 +26,7 @@ const VARIANT: Record<"ops" | "wm", { tile: string; box: string; label: string; 
     box: "bg-wm-dash-raised px-3 py-2.5",
     label: "text-[13px] leading-[18px] font-normal text-wm-dash-muted",
     value: "font-wm-mono font-stretch-[87.5%] text-[20px] leading-6 font-medium",
-    hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2",
+    hint: "text-xs leading-4 text-wm-dash-subtle line-clamp-2 min-h-8",
     plain: "text-wm-dash-text",
   },
 };

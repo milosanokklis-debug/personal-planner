@@ -9,7 +9,7 @@ import {
   agentsView, costByDay, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
 import { shortDateTime, shortTime } from "./bits";
-import { DayBars, Legend, LegendLine, LegendSquare, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
+import { DayBars, Legend, LegendSquare, LegendTick, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
 import { Columns, LeadPlates } from "./columns";
 import { CHIP, DASH_H2, DMONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -18,8 +18,9 @@ import { jobHref, repoHref } from "./shell";
 const USAGE_POLL_MS = 60_000;
 const TABLE = "w-full text-xs leading-4";
 const CAPTION = "px-2 pb-1 text-left text-xs leading-4 text-wm-dash-muted";
-const TH = "px-2 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted";
-const TD = `px-2 py-1.5 text-xs leading-4 text-wm-dash-text ${DMONO}`;
+const TH = "px-1.5 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted @lg:px-2";
+const TD = `px-1.5 py-1.5 text-xs leading-4 text-wm-dash-text @lg:px-2 ${DMONO}`;
+const WIDE = "hidden @lg:table-cell";
 const RULE = "border-b border-wm-dash-line";
 const TONE: Record<Tone, string> = { green: "bg-wm-lane", amber: "bg-wm-amber", red: "bg-wm-red", plain: "bg-wm-dash-subtle" };
 const PR_NOTE = "Opened comes from the jobs; merged and closed come from the GitHub webhook. A repo without the webhook keeps its PRs open on the hub, so a done job's PR counts as merged there.";
@@ -68,15 +69,15 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
     <Columns
       left={[
         ...(lead?.left ?? []),
-        <Tokens key="tokens" lane={lane} data={data} now={now} enter={enter} className={cls("order-5")} />,
         <Prs key="prs" lane={lane} data={data} now={now} enter={enter} className={cls("order-8")} />,
+        <Slots key="slots" lane={lane} data={data} className={cls("order-6")} />,
       ]}
       right={[
         ...(lead?.right ?? []),
-        <Slots key="slots" lane={lane} data={data} className={cls("order-6")} />,
         <Windows key="windows" lane={lane} data={data} now={now} className={cls("order-7")} />,
         <Agents key="agents" lane={lane} data={data} now={now} className={cls("order-9")} />,
       ]}
+      after={<Tokens lane={lane} data={data} now={now} enter={enter} className={cls("order-5")} />}
     />
   );
 }
@@ -221,8 +222,8 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
             <th scope="col" className={`${TH} text-right`}>Runs</th>
             <th scope="col" className={`${TH} text-right`}>Input</th>
             <th scope="col" className={`${TH} text-right`}>Output</th>
-            <th scope="col" className={`${TH} text-right`}>Cache read</th>
-            <th scope="col" className={`${TH} text-right`}>Cache write</th>
+            <th scope="col" className={`${TH} ${WIDE} text-right`}>Cache read</th>
+            <th scope="col" className={`${TH} ${WIDE} text-right`}>Cache write</th>
             <th scope="col" className={`${TH} text-right`} title="cost-equivalent, not billed">Cost</th>
           </tr>
         </thead>
@@ -236,8 +237,8 @@ function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]
               <td className={`${TD} text-right`}>{r.runs}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.input)}</td>
               <td className={`${TD} text-right`}>{formatTokens(r.output)}</td>
-              <td className={`${TD} text-right`}>{formatTokens(r.cacheRead)}</td>
-              <td className={`${TD} text-right`}>{formatTokens(r.cacheWrite)}</td>
+              <td className={`${TD} ${WIDE} text-right`}>{formatTokens(r.cacheRead)}</td>
+              <td className={`${TD} ${WIDE} text-right`}>{formatTokens(r.cacheWrite)}</td>
               <td className={`${TD} text-right`}>{formatCost(r.cost)}</td>
             </tr>
           ))}
@@ -293,10 +294,10 @@ function Prs({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsag
     <Panel title="Pull requests" extra={info} className={className}>
       <div className="grid gap-3 py-3">
         <div className="px-3">
-          <TrendChart label={label} days={c.series.map((d) => d.day)} bars={col("opened")} line={col("merged")} highlightTodayBar animate={enter} />
+          <TrendChart label={label} days={c.series.map((d) => d.day)} bars={col("opened")} ticks={col("merged")} highlightTodayBar animate={enter} />
           <ul className="flex flex-wrap items-center gap-x-4">
             <Legend mark={<LegendSquare fill="var(--wm-dash-spark)" />} word="Opened" n={c.totals.opened} />
-            <Legend mark={<LegendLine stroke="var(--wm-dash-muted)" />} word="Merged" n={c.totals.merged} />
+            <Legend mark={<LegendTick fill="var(--wm-dash-muted)" />} word="Merged" n={c.totals.merged} />
             <Legend word="Closed" n={c.totals.closed} />
             <Legend word="Still open" n={c.totals.open} />
           </ul>

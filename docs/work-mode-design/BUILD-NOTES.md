@@ -146,3 +146,33 @@ None. Every existing test passes unchanged; the red tests from 93bb35b pass uned
   0 external requests, no overflow, Archivo and Martian Mono loaded.
 - Next: the Pull requests and Jobs over time `TrendChart` bars still stretch with the plate (about 26 px wide at
   1440); `DayBars`-style HTML bars would cap them too.
+
+## Dashboard "Ledger" (dashboard-directions.md), fix pass 2 (critique r2, 67/100)
+1. **KPI hints.** `StatTile` wm hint is `line-clamp-2 min-h-8`, so all eight figures and dots share one y at 1440.
+   The ops variant is byte-identical.
+2. **Layout.** `Columns` gains an `after` slot (`@4xl:col-span-12`, `display: contents` below `@4xl`); Token use
+   renders there, full width below both stacks and above the console. Left stack: Needs you, Repos overview,
+   Builder slots, Pull requests; right: Jobs over time, Jobs by state, Claude usage per PC, Agents. Deviation: the
+   critique put Builder slots on the right, which left the personal lane's stacks 274 px apart (its Needs you is
+   empty); on the left, the measured bottoms are 93 px apart (work) and 45 px (personal) at 1440, 1920 and 2560.
+   The phone order is unchanged (`order-1..9`, which also order the plates inside each stack).
+3. **TrendChart.** Bars and stacks are HTML in equal day slots, `w-3/5 max-w-4` as in `DayBars`; the line is an
+   `aria-hidden` svg over them with a 3.25 `--wm-dash-raised` halo under the 1.25 muted stroke. New `ticks` prop:
+   a 2 px muted mark per day at the value (none at 0); Pull requests draws Merged as ticks, legend mark `LegendTick`.
+   The labelled `role="img"` is now the slot box, so each chart still has exactly one named image.
+4. **Chip overload.** Needs you rows are a fixed 56 px two-line grid at all widths: mark, truncating title, action;
+   line 2 at the 18 px indent with the repo, the first reason as the only chip and the rest as subtle mono spans
+   joined ", ". Deviation: a first reason of HELPMEE stays red dim (matching the red Help action) rather than amber.
+   Repos overview: the by-state list keeps `li > label + count` but reads as one muted mono line with CSS `::after`
+   "·" separators (trailing, so a wrapped line never starts with one); only the open-question chip remains.
+5. **Token tables at 390.** Cache read and Cache write are `hidden @lg:table-cell`; cells are `px-1.5`, `px-2` from
+   `@lg` (also in the Per repo table, which shares TH/TD). Cost fits at 390.
+6. **Repos overview below `@lg`.** Line 1 is mark, slug, sparkline; line 2 starts with the untruncated counts span,
+   then the chip and the state counts, wrapping. One counts span serves both layouts (`@lg:contents` wrapper).
+- Spec amended: §5b wireframe, stacks and fold, §5c, §5d.1 hint, §5d.4, §5d.5 tables, §5d.7, §5d.8, §5e
+  `TrendChart`, §6 bars row.
+- Checks: `npm run lint` 0 errors (108 pre-existing warnings), `npm run typecheck` pass,
+  `npx vitest run tests/work-mode tests/ops` 673/673. shoot.mjs at 390, 900, 1100, 1440, 1920 and 2560, both lanes:
+  0 console errors, 0 external requests, no horizontal overflow, page height = viewport.
+- Next: at 2560 the 7-column plates are about 1280 px wide, so Needs you actions and repo sparklines sit far from
+  their titles; a max line measure inside those rows would tighten them.

@@ -131,27 +131,29 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
         <p className={NOTE}>Nothing needs you in the {lane} lane.</p>
       ) : (
         <ul className="divide-y divide-wm-dash-line">
-          {jobs.map((j) => (
-            <li key={j.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 px-3 py-1.5 @lg:py-1">
-              <span className="flex min-h-8 items-center @lg:min-h-6">
+          {jobs.map((j) => {
+            const [first, ...rest] = j.reasons;
+            return (
+              <li key={j.id} className="grid h-14 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[32px_24px] items-center gap-x-2 px-3">
                 <StatusDot state={j.state} />
-              </span>
-              <span className="contents @lg:col-start-2 @lg:row-start-1 @lg:flex @lg:min-w-0 @lg:flex-wrap @lg:items-center @lg:gap-x-2">
-                <span title={j.title} className={`col-start-2 row-start-1 flex min-h-8 min-w-0 items-center break-words @lg:block @lg:min-h-0 @lg:max-w-full @lg:min-w-[9rem] @lg:truncate ${ROW}`}>{j.title}</span>
-                <span className="col-span-2 col-start-2 row-start-2 flex min-h-6 min-w-0 flex-wrap items-center gap-1.5">
-                  <span translate="no" className={`text-xs leading-4 break-all text-wm-dash-muted @lg:break-normal @lg:whitespace-nowrap ${DMONO}`}>{j.repo}</span>
-                  {j.reasons.map((r) => (
-                    <span key={r} className={`${CHIP} whitespace-nowrap ${r === "HELPMEE" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{r}</span>
-                  ))}
+                <span title={j.title} className={`min-w-0 truncate ${ROW}`}>{j.title}</span>
+                <Link href={jobHref(j.id)} aria-label={`${j.action}: ${j.title}`}
+                  className={`wm-hover inline-flex min-h-8 shrink-0 items-center rounded-tile border px-2 text-xs leading-4 font-medium whitespace-nowrap @lg:min-h-6 ${FOCUS} ${
+                    j.action === "Help" ? "border-wm-red/80 text-wm-red hover:bg-wm-dash-hover" : "border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover"}`}>
+                  {j.action}
+                </Link>
+                <span className={`col-span-2 col-start-2 flex min-w-0 items-center gap-2 self-start overflow-hidden text-xs leading-4 whitespace-nowrap ${DMONO}`}>
+                  <span translate="no" className="shrink-0 text-wm-dash-muted">{j.repo}</span>
+                  {first ? <span className={`${CHIP} shrink-0 ${first === "HELPMEE" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{first}</span> : null}
+                  {rest.length ? (
+                    <span className="min-w-0 truncate text-wm-dash-subtle">
+                      {rest.map((r, i) => <React.Fragment key={r}>{i ? ", " : null}<span>{r}</span></React.Fragment>)}
+                    </span>
+                  ) : null}
                 </span>
-              </span>
-              <Link href={jobHref(j.id)} aria-label={`${j.action}: ${j.title}`}
-                className={`wm-hover col-start-3 row-start-1 inline-flex min-h-8 shrink-0 items-center rounded-tile border px-2 text-xs leading-4 font-medium whitespace-nowrap @lg:min-h-6 ${FOCUS} ${
-                  j.action === "Help" ? "border-wm-red/80 text-wm-red hover:bg-wm-dash-hover" : "border-wm-dash-line text-wm-dash-text hover:bg-wm-dash-hover"}`}>
-                {j.action}
-              </Link>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Plate>
@@ -223,38 +225,40 @@ function Repos({ lane, repos, series, enter, className }: { lane: Lane; repos: L
       ) : (
         <ul className="divide-y divide-wm-dash-line">
           {repos.map((r) => (
-            <li key={r.repo} className="px-3">
-              <span className="flex min-h-8 min-w-0 items-center gap-2">
+            <li key={r.repo} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 px-3 pb-1.5 @lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] @lg:pb-0">
+              <span className="col-start-1 row-start-1 flex min-h-8 items-center">
                 <StatusDot status={r.status} />
-                <Link href={repoHref(r.repo, lane)} translate="no" title={r.repo}
-                  className={`max-w-[55%] min-w-0 shrink-0 truncate text-xs leading-4 text-wm-dash-text ${LINK} ${DMONO}`}>
-                  {r.repo}
-                </Link>
-                <span className={`min-w-0 truncate text-xs leading-4 text-wm-dash-subtle ${DMONO}`}>
+              </span>
+              <Link href={repoHref(r.repo, lane)} translate="no" title={r.repo}
+                className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${LINK} ${DMONO}`}>
+                {r.repo}
+              </Link>
+              {series.length ? (
+                <span className="col-start-3 row-start-1 pl-2 @lg:col-start-4">
+                  <Sparkline label={`${r.repo} activity`} values={series.map((d) => d.repos[r.repo] ?? 0)} width={64} height={14} animate={enter} />
+                </span>
+              ) : null}
+              <div className="col-span-2 col-start-2 row-start-2 flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @lg:contents">
+                <span className={`text-xs leading-4 text-wm-dash-subtle @lg:col-start-3 @lg:row-start-1 @lg:min-w-0 @lg:truncate ${DMONO}`}>
                   {r.open} open · {r.jobs} job{r.jobs === 1 ? "" : "s"}
                   {r.lastActivity ? ` · ${shortDateTime(r.lastActivity)}` : ""}
                 </span>
-                {series.length ? (
-                  <span className="ml-auto pl-2">
-                    <Sparkline label={`${r.repo} activity`} values={series.map((d) => d.repos[r.repo] ?? 0)} width={64} height={14} animate={enter} />
+                {r.openQuestions > 0 || r.byState.length ? (
+                  <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 @lg:col-span-3 @lg:col-start-2 @lg:row-start-2 @lg:min-h-6 @lg:pb-1.5 ${DMONO}`}>
+                    {r.openQuestions > 0 ? (
+                      <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`}>{r.openQuestions} open question{r.openQuestions === 1 ? "" : "s"}</span>
+                    ) : null}
+                    <ul role="list" aria-label={`Jobs of ${r.repo} by state`} className="flex flex-wrap items-center gap-x-1 text-wm-dash-muted">
+                      {r.byState.map((s) => (
+                        <li key={s.state} className="inline-flex gap-1 whitespace-nowrap not-last:after:text-wm-dash-subtle not-last:after:content-['·']">
+                          <span>{stateLabel(s.state)}</span>
+                          <span>{s.count}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </span>
                 ) : null}
-              </span>
-              {r.openQuestions > 0 || r.byState.length ? (
-                <div className="flex min-h-6 flex-wrap items-center gap-1.5 pb-1.5 pl-[18px]">
-                  {r.openQuestions > 0 ? (
-                    <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`}>{r.openQuestions} open question{r.openQuestions === 1 ? "" : "s"}</span>
-                  ) : null}
-                  <ul role="list" aria-label={`Jobs of ${r.repo} by state`} className="contents">
-                    {r.byState.map((s) => (
-                      <li key={s.state} className={`${CHIP} gap-1.5 bg-wm-dash-hover`}>
-                        <span className="text-wm-dash-muted">{stateLabel(s.state)}</span>
-                        <span className="text-wm-dash-text">{s.count}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
+              </div>
             </li>
           ))}
         </ul>
