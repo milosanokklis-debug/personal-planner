@@ -34,6 +34,8 @@ function seed() {
       questions: [{ id: "q-w5", job_id: "job-w5", text: "Search titles only, or bodies too?", answer: null, asked_at: ago(8), answered_at: null, audience: "owner" }],
     }),
     job({ id: "job-w6", lane: "work", repo: "acme/web", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
+    // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
+    job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
     job({ id: "job-p2", lane: "personal", repo: "acme/api", title: "Personal fork notes", state: "done", last_activity_at: ago(300) }),
@@ -76,7 +78,12 @@ function seed() {
     pr({ url: "https://github.com/me/dotfiles/pull/1", job_id: "job-p0", repo: "me/dotfiles", lane: "personal", opened_at: ago(500), merged_at: ago(400), closed_at: ago(400), state: "merged", job_state: "done" }),
   ];
   const chat = [];
-  return { jobs, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
+  const sec = (key, title, position, depends_on) => ({ key, title, summary: `Build ${title.toLowerCase()}.`, repo: "acme/web", related_repos: [], depends_on, position, tries: 0, skipped_at: null, state: depends_on.length ? "blocked" : "ready", job: null });
+  const projects = {
+    "proj-1": { id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
+      sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], changes: [], jobs: [] },
+  };
+  return { jobs, projects, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
 }
 let db;
 function reset() {
@@ -161,6 +168,15 @@ async function handle(req, res) {
     const j = { ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
     db.jobs.push(j);
     return send(res, 201, j);
+  }
+  if ((m = p.match(/^\/v1\/projects\/([^/]+)(\/state)?$/))) {
+    const pr = db.projects[decodeURIComponent(m[1])];
+    if (!pr) return err(res, 404, "not_found");
+    if (m[2]) {
+      pr.state = body.state;
+      for (const j of db.jobs) if (j.project_id === pr.id && j.project_role === "plan") Object.assign(j, { state: "done", note: "project started" });
+    }
+    return send(res, 200, pr);
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)$/))) {
     const j = findJob(decodeURIComponent(m[1]));
