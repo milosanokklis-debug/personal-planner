@@ -1,8 +1,10 @@
-import type { Lane, ProjectInput, ProjectJobInput, ProjectState } from "@ops-hub/client";
+import type { Lane, Project, ProjectInput, ProjectJobInput, ProjectState, ProjectSummary } from "@ops-hub/client";
+import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
+import { DEFAULT_CAP, capKey, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { REPO_RE } from "./work-mode-stats";
 
-/** Server-side request checks for the project routes (hub v3.27). */
+/** Server-side project helpers: request checks for the routes (hub v3.27) and the page loaders. */
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
@@ -38,4 +40,23 @@ export function validateProjectJob(b: Record<string, unknown>): Valid<ProjectJob
   if (b.repo === undefined || b.repo === "") return { ok: true, value: { title, prompt, idempotency_key: key } };
   const repo = repoOf(b.repo);
   return repo ? { ok: true, value: { title, prompt, repo, idempotency_key: key } } : { ok: false, error: "repo must be owner/name" };
+}
+
+/** The lane's cap and its project share of the last 7 days' cost. */
+async function capAndShare(c: PersonClient, lane: Lane): Promise<{ cap: number; share: WeeklyShare | null }> {
+  const [settings, summary] = await Promise.all([c.getSettings(), c.runSummary({ lane, days: 7 })]);
+  const cap = settings[capKey(lane)] ?? DEFAULT_CAP;
+  return { cap, share: weeklyShare(summary, cap) };
+}
+
+export type LaneProjects = { lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null };
+export async function fetchLaneProjects(c: PersonClient, lane: Lane): Promise<LaneProjects> {
+  const [projects, cs] = await Promise.all([c.listProjects({ lane }), capAndShare(c, lane)]);
+  return { lane, projects, ...cs };
+}
+
+export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null };
+export async function fetchProjectPage(c: PersonClient, id: string): Promise<ProjectPage> {
+  const project = await c.getProject(id);
+  return { project, ...(await capAndShare(c, project.lane)) };
 }
