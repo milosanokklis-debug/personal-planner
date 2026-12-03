@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Project } from "@ops-hub/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/lib/ops/job-state";
-import { jobView } from "@/lib/ops/work-mode-board";
+import { jobView, loadJobView } from "@/lib/ops/work-mode-board";
+import type { PersonClient } from "@ops-hub/client";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode", useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 import { JobPane } from "@/components/work-mode/job-pane";
@@ -53,5 +54,14 @@ describe("Start project on a plan job", () => {
       expect(screen.queryByRole("button", { name: "Start project" })).toBeNull();
       cleanup();
     }
+  });
+
+  it("still loads the plan job when its project cannot be read", async () => {
+    const c = { getJob: async () => job(), getProject: async () => { throw new Error("hub 503"); } } as unknown as PersonClient;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const v = await loadJobView(c, "j1");
+    expect(v.id).toBe("j1");
+    expect(v.startProject).toBeNull();
+    expect(warn).toHaveBeenCalled();
   });
 });
