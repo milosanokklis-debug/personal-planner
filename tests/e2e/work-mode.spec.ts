@@ -47,6 +47,25 @@ test("each lane has its own dashboard: needs-you links to act, active repos, and
   await expect(page.getByRole("textbox", { name: "Message to the personal console" })).toBeVisible();
 });
 
+// AC step 5: the ledger dashboard, each lane, both widths: KPI sparklines, the nine parts, no sideways scroll.
+for (const lane of ["work", "personal"] as const) {
+  for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+    test(`ledger dashboard: ${lane} ${vp}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.goto(`/ops/work-mode?lane=${lane}`);
+      const stats = page.getByRole("region", { name: "Lane statistics" });
+      for (const kpi of ["Open jobs", "Needs you", "Running", "Review", "PR pass rate", "Build time", "Done 7d"]) {
+        await expect(stats.getByRole("img", { name: new RegExp(`^${kpi}`) })).toHaveAttribute("aria-label", /today/);
+      }
+      for (const name of ["Jobs over time", "Jobs by state", "Repos overview", "Needs you", "Token use", "Builder slots", "Pull requests"]) {
+        await expect(page.getByRole("region", { name })).toBeVisible();
+      }
+      await expect(page.getByRole("textbox", { name: `Message to the ${lane} console` })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
+}
+
 test("the sidebar Console item opens the full console", async ({ page }) => {
   await page.goto("/ops/work-mode?lane=work");
   await page.locator("aside").getByRole("link", { name: "Console", exact: true }).click();
