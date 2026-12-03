@@ -37,8 +37,8 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
-      <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}>
-        <UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />
+      <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}
+        usage={<UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />}>
         <ConsolePane key={lane} lane={lane} initial={snap.ok ? snap.value : null} embedded />
       </DashboardPane>
     </WorkShell>

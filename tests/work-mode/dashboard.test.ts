@@ -90,3 +90,68 @@ describe("buildDashboard", () => {
     expect(d.stats).toMatchObject({ total: 0, open: 0, needsYou: 0, running: 0 });
   });
 });
+
+// AC step 1: 14-day series of the lane, oldest first, today last.
+describe("buildDashboard series", () => {
+  const day = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+  const p = (at: string, pr_url: string | null = null, text = "builder started on pc") => ({
+    id: `p-${at}`, job_id: "x", at, actor: "device:pc", text, issue_url: null, pr_url, step: null, of: null,
+  });
+  const S: Job[] = [
+    // started 5 days ago, still building today
+    job({ id: "s-build", repo: "o/a", state: "building", progress: [p(day(5))], last_activity_at: day(0) }),
+    // started 3 days ago, PR 2 days ago, done yesterday
+    job({ id: "s-done", repo: "o/a", state: "done", pr_url: "https://gh/pr/9", progress: [p(day(3)), p(day(2), "https://gh/pr/9", "PR opened")], last_activity_at: day(1) }),
+    // started 4 days ago, failed 2 days ago
+    job({ id: "s-fail", repo: "o/b", state: "failed", progress: [p(day(4))], last_activity_at: day(2) }),
+    // asked the owner a question 2 days ago, still open
+    job({ id: "s-ask", repo: "o/b", state: "needs_answers", questions: [{ ...q("sq"), asked_at: day(2) }], last_activity_at: day(2) }),
+    // in review since today, started 6 days ago
+    job({ id: "s-review", repo: "o/a", state: "review", progress: [p(day(6))], last_activity_at: day(0) }),
+    // the other lane never counts
+    job({ id: "s-other", lane: "personal", repo: "o/a", state: "building", progress: [p(day(1))], last_activity_at: day(0) }),
+  ];
+  const d = buildDashboard(S, "work", NOW);
+  const s = d.series;
+  const at = (n: number) => s[s.length - 1 - n];
+
+  it("has exactly 14 day entries, oldest first, today last", () => {
+    expect(s).toHaveLength(14);
+    expect(s.at(-1)!.day).toBe("2026-11-29");
+    expect(s[0].day).toBe("2026-11-16");
+    expect(s.map((x) => x.day)).toEqual([...s.map((x) => x.day)].sort());
+  });
+
+  it("today's entry matches the lane's jobs and the stats", () => {
+    const t = s.at(-1)!;
+    expect(t).toMatchObject({ open: d.stats.open, needsYou: d.stats.needsYou, running: d.stats.running, review: d.stats.review, done7: d.stats.last7.done });
+    expect(t).toMatchObject({ open: 3, needsYou: 1, running: 1, review: 1, done: 0, failed: 0, prs: 0 });
+    expect(t.passRate).toBe(d.stats.passRate.rate);
+    expect(t.buildTimeMs).toBe(d.stats.buildTimeMs);
+    expect(t.byState).toEqual({ building: 1, needs_answers: 1, review: 1 });
+  });
+
+  it("past days count open, done, failed and PRs on the day they happened", () => {
+    expect(at(1)).toMatchObject({ open: 3, done: 1, failed: 0, prs: 0, done7: 1 });
+    expect(at(2)).toMatchObject({ open: 4, done: 0, failed: 1, prs: 1, needsYou: 1 });
+    expect(at(3)).toMatchObject({ open: 4, needsYou: 0 });
+    expect(at(6)).toMatchObject({ open: 1 });
+    expect(at(7)).toMatchObject({ open: 0, done: 0, failed: 0, prs: 0 });
+    expect(at(1).byState).toMatchObject({ done: 1 });
+    expect(at(1).passRate).toBe(1);
+    expect(at(2).passRate).toBeNull();
+  });
+
+  it("per-repo activity counts each repo's dated events per day, this lane only", () => {
+    expect(at(2).repos).toEqual({ "o/a": 1, "o/b": 2 });
+    expect(at(5).repos).toEqual({ "o/a": 1 });
+    expect(s.at(-1)!.repos).toEqual({ "o/a": 2 });
+    expect(s[0].repos).toEqual({});
+  });
+
+  it("an empty lane has 14 zero days", () => {
+    const e = buildDashboard([], "work", NOW).series;
+    expect(e).toHaveLength(14);
+    expect(e.every((x) => x.open === 0 && x.done === 0 && x.passRate === null && x.buildTimeMs === null)).toBe(true);
+  });
+});

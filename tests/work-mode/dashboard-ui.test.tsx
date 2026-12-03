@@ -17,9 +17,22 @@ const STATS: LaneDashboard["stats"] = {
   total: 6, open: 4, needsYou: 2, running: 1, review: 1, helpmee: 1, devops: 0,
   passRate: { rate: 0.5, passed: 1, total: 2 }, buildTimeMs: 90 * 60_000, last7: { done: 1, failed: 1, prs: 2 },
 };
+// 14 days, today last; today's figures equal STATS.
+const SERIES: LaneDashboard["series"] = Array.from({ length: 14 }, (_, i) => {
+  const today = i === 13;
+  return {
+    day: `2026-11-${String(16 + i).padStart(2, "0")}`,
+    open: today ? 4 : i % 3, needsYou: today ? 2 : 0, running: today ? 1 : 0, review: today ? 1 : 0,
+    done: i % 2, failed: 0, prs: i % 4 === 0 ? 1 : 0, done7: today ? 1 : 0,
+    passRate: i > 10 ? 0.5 : null, buildTimeMs: i > 10 ? 90 * 60_000 : null,
+    byState: today ? { needs_answers: 1, building: 2, awaiting_approval: 1 } : {},
+    repos: today ? { "acme/api": 2 } : i === 5 ? { "acme/web": 1 } : {},
+  };
+});
 const DASH: LaneDashboard = {
   lane: "work",
   stats: STATS,
+  series: SERIES,
   repos: [
     { repo: "acme/api", status: "needs_you", jobs: 3, open: 2, openQuestions: 2, lastActivity: "2026-11-29T00:00:00Z",
       byState: [{ state: "needs_answers", count: 1 }, { state: "building", count: 2 }] },
@@ -110,7 +123,7 @@ describe("lane dashboard", () => {
   });
 
   it("an empty lane says nothing needs you", () => {
-    renderDash({ lane: "work", stats: { ...STATS, total: 0, open: 0, needsYou: 0 }, repos: [], needsYou: [] });
+    renderDash({ lane: "work", stats: { ...STATS, total: 0, open: 0, needsYou: 0 }, repos: [], needsYou: [], series: [] });
     expect(within(screen.getByRole("region", { name: "Needs you" })).getByText(/Nothing needs you/)).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Repos overview" })).getByText(/No active repos/)).toBeTruthy();
   });
@@ -135,5 +148,38 @@ describe("lane dashboard", () => {
     render(<ConsolePane lane="work" initial={SNAP} />);
     expect(screen.getByRole("heading", { level: 1, name: /work console/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Open full console" })).toBeNull();
+  });
+
+  // AC step 3: the ledger KPI strip and the chart regions.
+  it("each KPI shows its value on a sparkline labelled with that KPI and today's value", () => {
+    renderDash(DASH);
+    const stats = screen.getByRole("region", { name: "Lane statistics" });
+    const kpis: [string, string, RegExp][] = [
+      ["Open jobs", "4", /today 4/], ["Needs you", "2", /today 2/], ["Running", "1", /today 1/], ["Review", "1", /today 1/],
+      ["PR pass rate", "50%", /today 50%/], ["Build time", "1h 30m", /today 1h 30m/], ["Done 7d", "1", /today 1/],
+    ];
+    for (const [label, value, today] of kpis) {
+      const tile = within(stats).getByText(label).closest("div")!;
+      expect(within(tile).getByText(value)).toBeTruthy();
+      const spark = within(tile).getByRole("img", { name: new RegExp(`^${label}`) });
+      expect(spark.getAttribute("aria-label")).toMatch(today);
+      expect(spark.querySelectorAll("[data-today]")).toHaveLength(1);
+    }
+  });
+
+  it("has jobs over time, jobs by state, repo activity and needs-you regions, with the numbers in their labels", () => {
+    renderDash(DASH);
+    for (const name of ["Jobs over time", "Jobs by state", "Repos overview", "Needs you"]) expect(screen.getByRole("region", { name })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Jobs over time" })).getAllByRole("img").length).toBeGreaterThan(0);
+    const byState = within(screen.getByRole("region", { name: "Jobs by state" })).getByRole("img");
+    expect(byState.getAttribute("aria-label")).toMatch(/building 2/);
+    expect(byState.getAttribute("aria-label")).toMatch(/needs answers 1/);
+    const api = within(screen.getByRole("region", { name: "Repos overview" })).getByRole("link", { name: "acme/api" }).closest("li")!;
+    expect(within(api).getByRole("img", { name: /acme\/api/ }).getAttribute("aria-label")).toMatch(/today 2/);
+  });
+
+  it("the stats carry no corner brackets", () => {
+    renderDash(DASH);
+    expect(screen.getByRole("region", { name: "Lane statistics" }).querySelector("[data-wm-decor='brackets']")).toBeNull();
   });
 });
