@@ -104,8 +104,29 @@ test("phone width: the sidebar is a drawer", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Repos" }).first()).toBeHidden();
   await page.getByRole("button", { name: "Open sidebar" }).click();
   await expect(page.getByRole("dialog", { name: "Sidebar" }).getByText("acme/web")).toBeVisible();
+  const panel = page.getByRole("dialog", { name: "Sidebar" }).locator("> div").first();
+  expect(Math.abs((await panel.boundingBox())!.width - 343.2)).toBeLessThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("sidebar is 320px wide and the rail stays 56px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode?lane=work");
+  const aside = page.locator("aside").first();
+  expect(Math.abs((await aside.boundingBox())!.width - 320)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await aside.locator("> * > *").first().boundingBox())!.width - 56)).toBeLessThanOrEqual(1);
+});
+
+test("sidebar text is compact", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode?lane=work");
+  const size = (loc: ReturnType<Page["locator"]>) => loc.evaluate((el) => getComputedStyle(el).fontSize);
+  expect(await size(page.getByRole("navigation", { name: "Repos" }).locator("span[translate=no]").first())).toBe("13px");
+  await page.getByRole("button", { name: "Jobs", exact: true }).click();
+  expect(await size(page.getByRole("navigation", { name: "Live jobs" }).locator("span[title]").first())).toBe("12.5px");
+  expect(await size(page.getByRole("button", { name: "Repos", exact: true }).locator("span"))).toBe("12px");
 });
 
 for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
