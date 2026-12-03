@@ -4,7 +4,7 @@ import type { Project } from "@ops-hub/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@/lib/ops/job-state";
 import { jobView, loadJobView } from "@/lib/ops/work-mode-board";
-import type { PersonClient } from "@ops-hub/client";
+import type { PersonClient } from "@/lib/ops/hub";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode", useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 import { JobPane } from "@/components/work-mode/job-pane";
