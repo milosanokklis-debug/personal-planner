@@ -6,10 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags } from "@/lib/ops/board";
+import { estimateLabel, estimateOf } from "@/lib/ops/estimate";
 import { AnswerBox } from "./answer-box";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
 import { usePoll } from "./use-poll";
+
+function EstimateRow({ job }: { job: Job }) {
+  const e = estimateOf(job);
+  if (!e) return null;
+  return (
+    <>
+      <dt className="text-muted">Estimate</dt>
+      <dd>{estimateLabel(e)}<span className="block text-muted">{e.reason}</span></dd>
+    </>
+  );
+}
 
 const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
@@ -28,6 +40,7 @@ function Approval({ job }: { job: Job }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <dt className="text-muted">Agent</dt><dd>{job.agent}</dd>
         <dt className="text-muted">Tier</dt><dd>{job.tier}</dd>
+        <EstimateRow job={job} />
         <dt className="text-muted">Why</dt><dd>{job.reasoning}</dd>
       </dl>
       <details>
@@ -74,6 +87,9 @@ export function JobDetail({ job }: { job: Job }) {
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
+      {job.state !== "awaiting_approval" && estimateOf(job) ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><EstimateRow job={job} /></dl>
+      ) : null}
       {flags.length ? (
         <ul aria-label="Flags" className="flex flex-col gap-1">
           {flags.map((f) => (

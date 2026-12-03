@@ -1,6 +1,7 @@
 import type { Drive, FlagKind, Lane, Project, Question } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
+import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { safeHref } from "./labels";
 import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
@@ -16,6 +17,8 @@ export type BoardJob = {
   openQuestions: number;
   lastActivity: string | null;
   agent?: string | null;
+  /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
+  estimate?: Estimate | null;
   /** The newest progress entry, for the repo view. */
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
@@ -40,6 +43,8 @@ export type JobView = {
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
   /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
   plan?: PlanView | null;
+  /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
+  estimate?: Estimate | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
   startProject?: { projectId: string } | null;
 };
@@ -81,6 +86,7 @@ const boardJob = (j: Job): BoardJob => {
     openQuestions: ownerQuestions(j).length,
     lastActivity: j.last_activity_at ?? null,
     agent: j.agent ?? null,
+    estimate: estimateOf(j),
     lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
   };
 };
@@ -147,6 +153,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     })),
     actions: { submit: j.state === "draft", approve: j.state === "awaiting_approval", reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),
+    estimate: estimateOf(j),
     startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0
       ? { projectId: project.id } : null,
   };

@@ -23,11 +23,15 @@ function seed() {
     }),
     job({
       id: "job-w2", lane: "work", repo: "acme/api", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
+      estimate: { bucket: "M", reason: "Like the session cookie fix: one route and its tests", basis_job_ids: ["job-w4", "a1", "a2", "a3"], low_confidence: false },
       progress: [{ id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 }],
       pr_url: "https://github.com/acme/api/pull/12",
     }),
-    job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60) }),
-    job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme." }),
+    job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60),
+      estimate: { bucket: "S", reason: "A few deleted files", basis_job_ids: [], low_confidence: true } }),
+    job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme.",
+      agent: "ui-builder", tier: "sonnet", reasoning: "One theme file and a toggle",
+      estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true } }),
     // v3.25 PLAN jobs: one the Qualifier asked about (with a chat), one in review waiting for the merge permission.
     job({
       id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),

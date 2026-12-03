@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
+import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, H2, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobChatPane } from "./job-chat-pane";
@@ -73,6 +74,7 @@ export function JobPane({ initial }: { initial: JobView }) {
           <StatusDot state={job.state} decorative />
           <span>{stateLabel(job.state)}</span>
         </span>
+        <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         {job.step ? <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>step {job.step.step} of {job.step.of}</span> : null}
         <Link href={`/ops/work-mode/console?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
           <MessageSquareText aria-hidden className="size-3" /> Ask the console about this

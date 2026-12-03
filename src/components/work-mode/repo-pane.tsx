@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
 import { DEFAULT_FILTER, STATE_GROUPS, agentsOf, filterJobs, type JobFilter, type StateGroup } from "@/lib/ops/work-mode-filters";
+import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, BUTTON, FIELD_BORDER, INPUT, LABEL, MONO, StatusDot, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
@@ -102,6 +103,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
                 <StatusDot state={j.state} />
                 <span className={`min-w-0 font-medium break-words ${BODY}`}>{j.title}</span>
                 <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                <EstimateBadge jobId={j.id} estimate={j.estimate} className="border border-wm-border text-wm-muted" />
                 {j.flags.map((f) => (
                   <span key={f} className={`rounded-tile px-1.5 text-xs leading-4 ${MONO} ${f === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>{f}</span>
                 ))}
