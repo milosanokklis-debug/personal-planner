@@ -1,7 +1,7 @@
 import { json } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { hubFailureResponse, withHub } from "@/lib/ops/hub";
-import { jobView } from "@/lib/ops/work-mode-board";
+import { loadJobView } from "@/lib/ops/work-mode-board";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -10,6 +10,6 @@ export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   const { id } = await params;
-  const r = await withHub(async (c) => jobView(await c.getJob(id)));
+  const r = await withHub((c) => loadJobView(c, id));
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }
