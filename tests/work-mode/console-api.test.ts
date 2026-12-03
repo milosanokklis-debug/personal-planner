@@ -39,6 +39,7 @@ beforeEach(() => {
     if (/\/messages$/.test(p)) return ok([MSG]);
     if (/\/(stop|reset)$/.test(p) && p.startsWith("/v1/consoles/")) return ok({ ...CONSOLE, state: p.endsWith("stop") ? "stopping" : "running", session_id: p.endsWith("reset") ? null : "s1" });
     if (p === "/v1/jobs") return ok([JOB, { ...JOB, id: "w1", lane: "work", repo: "o/w" }]);
+    if (p === "/v1/projects") return ok([]);
     if (p === "/v1/jobs/j1") return ok(JOB);
     if (p === "/v1/jobs/j1/cancel") return ok({ ...JOB, state: "dead" });
     return ok({ error: "not_found", detail: "" }, 404);
@@ -189,6 +190,7 @@ describe("board, job and cancel", () => {
     const b = await res.json();
     expect(b.lane).toBe("personal");
     expect(b.repos.map((r: { repo: string }) => r.repo)).toEqual(["o/r"]);
+    expect(calls.find((c) => c.path === "/v1/projects")?.search).toBe("?lane=personal");
     expect((await (await boardRoute()).GET(get("/api/ops/console/x/board"), ctx({ lane: "x" }))).status).toBe(404);
   });
 
