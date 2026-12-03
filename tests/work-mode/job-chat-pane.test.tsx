@@ -41,6 +41,13 @@ afterEach(() => {
 });
 
 describe("JobChatPane", () => {
+  it("keeps the default Transcript and Composer typography", async () => {
+    render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+    const log = screen.getByRole("log", { name: "Qualifier chat" });
+    expect((await within(log).findByText("Titles only, or bodies too?")).className).toContain("text-body");
+    expect(screen.getByRole("textbox", { name: "Message to the Qualifier" }).className).toContain("font-wm-mono");
+  });
+
   it("needs_answers with two messages: both show and the composer is enabled", async () => {
     render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
     const log = screen.getByRole("log", { name: "Qualifier chat" });

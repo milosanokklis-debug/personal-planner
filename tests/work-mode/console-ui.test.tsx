@@ -270,6 +270,31 @@ describe("console pane", () => {
   });
 });
 
+describe("console typography", () => {
+  const TWO = [msg(1, { role: "owner", body: { text: "hi" } }), msg(2, { body: { text: "Hello there" } }), msg(3, { kind: "status", body: { text: "Checking" } })];
+
+  it("the console renders prose and composer in the console sans, no font-stretch", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", TWO)} />);
+    const p = screen.getByText("Hello there");
+    expect(p.className).toContain("font-wm-console-sans");
+    expect(p.className).not.toContain("font-stretch");
+    const box = document.getElementById("console-text")!;
+    expect(box.className).toContain("font-wm-console-sans");
+    expect(box.className).toContain("text-base");
+    expect(box.className).not.toContain("font-stretch");
+    expect(screen.getByText("Checking").closest("[data-role]")!.className).toContain("font-wm-console-mono");
+  });
+
+  it.each([false, true])("the section is a wm-console scope with a console sans heading (embedded: %s)", (embedded) => {
+    const { container } = render(<ConsolePane lane="work" initial={snapshot("running", TWO)} embedded={embedded} />);
+    expect(container.querySelector("section")!.className).toContain("wm-console");
+    const h = screen.getByRole("heading", { name: /work console/ });
+    expect(h.className).toContain("font-wm-console-sans");
+    expect(h.className).not.toContain("font-stretch");
+    expect(screen.getByRole("status").parentElement!.className).toContain("font-wm-console-mono");
+  });
+});
+
 describe("job pane", () => {
   it("AC-7.4 shows state, progress, flags and open questions, and an answer posts to the question", async () => {
     reply = () => JOB;

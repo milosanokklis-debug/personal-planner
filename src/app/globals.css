@@ -118,6 +118,8 @@
   --color-wm-scrim: var(--wm-scrim);
   --font-wm-sans: var(--wm-font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-wm-mono: var(--wm-font-mono), ui-monospace, monospace;
+  --font-wm-console-sans: var(--font-sans);
+  --font-wm-console-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   /* shadcn standard names mapped onto the tokens. */
   --color-background: var(--canvas);
@@ -259,7 +261,8 @@
 .wm-root .font-stretch-75\% {
   word-spacing: 0.12em;
 }
-.wm-root .font-wm-mono {
+.wm-root .font-wm-mono,
+.wm-root .wm-console {
   word-spacing: normal;
 }
 /* The 2px blue outline comes from each control's focus-visible classes; the glow is added here, never animated. */
