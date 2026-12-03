@@ -113,7 +113,12 @@ export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => with
 /** A job for the job view; a project's plan job also reads its project, for Start project. */
 export async function loadJobView(c: PersonClient, id: string): Promise<JobView> {
   const j = await c.getJob(id);
-  return jobView(j, j.project_role === "plan" && j.project_id ? await c.getProject(j.project_id) : null);
+  if (j.project_role !== "plan" || !j.project_id) return jobView(j);
+  const project = await c.getProject(j.project_id).catch((e: unknown) => {
+    console.warn(`job ${id}: project ${j.project_id} not read, Start project hidden: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  });
+  return jobView(j, project);
 }
 
 export function jobView(j: Job, project: Project | null = null): JobView {
