@@ -85,7 +85,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
       </a>
-      <aside inert={drawer} className="hidden w-[280px] shrink-0 md:flex">{sidebar}</aside>
+      <aside inert={drawer} className="hidden w-(--wm-sidebar-w) shrink-0 md:flex">{sidebar}</aside>
       {/* While the drawer is open the page behind it is inert: Tab stays in the drawer. */}
       <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
         <div aria-hidden="true" data-wm-decor="grid" className="wm-grid pointer-events-none absolute inset-0 z-0 overflow-hidden"><span /></div>
@@ -114,7 +114,7 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
   }, [onClose]);
   return (
     <div role="dialog" aria-modal="true" aria-label="Sidebar" className="fixed inset-0 z-40 flex overscroll-contain md:hidden">
-      <div className="relative flex w-[min(20rem,85vw)]">
+      <div className="relative flex w-[min(22rem,88vw)]">
         <button ref={close} type="button" aria-label="Close sidebar" onClick={onClose}
           className="wm-hover absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
           <X aria-hidden className="size-3.5" />
@@ -224,7 +224,7 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, v
   );
 }
 
-const SLUG = "truncate font-wm-mono text-sm leading-4 font-stretch-75%";
+const SLUG = "truncate font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]";
 const COUNT = "font-wm-mono text-xs leading-4 text-wm-amber tabular-nums";
 
 function QuestionCount({ n }: { n: number }) {
@@ -266,7 +266,7 @@ function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoa
           {repo.jobs.map((j) => (
             <li key={j.id}>
               <Link href={jobHref(j.id)} aria-current={j.id === activeJob ? "page" : undefined}
-                className={`wm-tap wm-hover flex min-h-8 items-center gap-1.5 rounded-tile py-1 pr-3 pl-2 text-[13px] leading-4 text-wm-muted md:min-h-6 ${FOCUS}`}>
+                className={`wm-tap wm-hover flex min-h-8 items-center gap-1.5 rounded-tile py-1 pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-6 ${FOCUS}`}>
                 <StatusDot state={j.state} />
                 <span className="truncate">{j.title}</span>
                 {j.openQuestions > 0 ? <QuestionCount n={j.openQuestions} /> : null}
@@ -283,7 +283,7 @@ function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
   return (
     <li>
       <Link href={jobHref(job.id)} aria-current={active ? "page" : undefined}
-        className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[13px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
+        className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
         <StatusDot state={job.state} />
         <span className="min-w-0 flex-1">
           <span title={job.title} className="block truncate">{job.title}</span>
