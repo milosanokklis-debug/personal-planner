@@ -57,6 +57,9 @@ export const H2 = "text-base leading-6 font-[650] font-stretch-75%";
 export const MONO = "font-wm-mono font-stretch-[87.5%] tabular-nums";
 export const LABEL = "text-xs leading-4 font-medium text-wm-muted";
 export const BODY = "text-body leading-[22px]";
+/** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */
+export const CONSOLE_BODY = "font-wm-console-sans text-[14px] leading-5";
+export const CONSOLE_MONO = "font-wm-console-mono text-xs leading-4 tabular-nums";
 
 /** Times in the planner's time zone, so the server render and the browser agree. */
 export const shortTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });

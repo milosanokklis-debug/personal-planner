@@ -8,7 +8,7 @@ import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
-import { BUTTON, H1, H2, MONO, postJson } from "./bits";
+import { BUTTON, CONSOLE_MONO, postJson } from "./bits";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
 
@@ -112,12 +112,12 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
   // The embedded console enters with the dashboard's wrapper; only the full console animates its own transcript.
   const enter = useEnter() && !embedded;
   return (
-    <section aria-labelledby="console-title" className={embedded ? "flex h-96 flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card" : "flex h-full flex-col"}>
+    <section aria-labelledby="console-title" className={embedded ? "wm-console flex h-96 flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card" : "wm-console flex h-full flex-col"}>
       <header className={`flex shrink-0 items-center border-b border-wm-border ${embedded ? "min-h-12 flex-wrap gap-x-3 gap-y-1 px-4 py-1.5" : "min-h-12 gap-3 bg-wm-panel px-4 md:min-h-14 md:px-6"}`}>
-        <Title id="console-title" className={embedded ? H2 : H1}>
+        <Title id="console-title" className={`font-wm-console-sans leading-6 font-semibold ${embedded ? "text-[14px]" : "text-[15px]"}`}>
           <span className="text-wm-subtle">❯</span> {lane} console
         </Title>
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{con ? state : "offline"}</span>
+        <span className={`text-wm-subtle ${CONSOLE_MONO}`}>{con ? state : "offline"}</span>
         <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} className={`${BUTTON} ml-auto`}>
           <RotateCcw aria-hidden className="size-3" /> New conversation
         </button>
@@ -128,12 +128,12 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
         ) : null}
       </header>
 
-      <Transcript className={enterCls(enter)} padded={!embedded} messages={messages} label="Console transcript" unavailable={initial === null && messages.length === 0 ? "The console could not be loaded from the hub. Retrying…" : null}
+      <Transcript variant="console" className={enterCls(enter)} padded={!embedded} messages={messages} label="Console transcript" unavailable={initial === null && messages.length === 0 ? "The console could not be loaded from the hub. Retrying…" : null}
         empty="No messages yet. The console also speaks up when a job in this lane changes." />
 
       <div className={`shrink-0 border-t border-wm-border bg-wm-frame pt-2 pb-3 ${embedded ? "px-4" : "px-4 md:px-6"}`}>
         <div className="max-w-[960px]">
-          <div className="flex min-h-8 items-center gap-2 font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]">
+          <div className={`flex min-h-8 items-center gap-2 ${CONSOLE_MONO}`}>
             <p role="status" className="flex min-w-0 items-center gap-2">
               {busy ? (
                 <>
@@ -142,7 +142,7 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
                   {con?.status ? <span className="truncate text-wm-muted">{con.status}</span> : null}
                 </>
               ) : state === "error" ? (
-                <span className="font-wm-sans text-wm-red">The last turn ended with an error. Send a message to try again.</span>
+                <span className="font-wm-console-sans text-wm-red">The last turn ended with an error. Send a message to try again.</span>
               ) : null}
             </p>
             {state === "running" || state === "queued" ? (
@@ -152,7 +152,7 @@ export function ConsolePane({ lane, initial, draft, embedded }: { lane: Lane; in
               </button>
             ) : null}
           </div>
-          <Composer id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
+          <Composer variant="console" id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
             onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
             placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
         </div>

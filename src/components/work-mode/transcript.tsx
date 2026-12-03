@@ -6,18 +6,22 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BODY, BUTTON, FIELD_BORDER, MONO, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
+import { BODY, BUTTON, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
+
+type Variant = "default" | "console";
 
 /**
  * A Claude Code style transcript: owner prompts, output, status lines, hub events and system
  * notes, following new output while scrolled to the bottom. Every body is shown as text. Used by the lane console and
  * a PLAN job's Qualifier chat.
  */
-export function Transcript({ messages, label, empty, unavailable, className = "", padded = false }: {
+export function Transcript({ messages, label, empty, unavailable, className = "", padded = false, variant = "default" }: {
   messages: TranscriptMessage[]; label: string; empty: string; unavailable: string | null; className?: string;
   /** The full-page console: wider gutters from md. */
   padded?: boolean;
+  /** "console": Claude-style system sans, compact spacing (the lane console). */
+  variant?: Variant;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
   const pinned = React.useRef(true);
@@ -41,12 +45,12 @@ export function Transcript({ messages, label, empty, unavailable, className = ""
       }}>
       {unavailable ? <p className="text-[13px] leading-5 text-wm-amber">{unavailable}</p> : null}
       {!unavailable && messages.length === 0 ? <p className="text-[13px] leading-5 text-wm-subtle">{empty}</p> : null}
-      <ol className="grid max-w-[960px] gap-3.5">
+      <ol className={`grid max-w-[960px] ${variant === "console" ? "gap-2.5" : "gap-3.5"}`}>
         {messages.map((m) => {
           const d = displayOf(m);
           return d ? (
             <li key={m.seq}>
-              <Entry d={d} at={m.created_at} files={m.attachments} />
+              <Entry d={d} at={m.created_at} files={m.attachments} variant={variant} />
             </li>
           ) : null;
         })}
@@ -66,42 +70,45 @@ export function Transcript({ messages, label, empty, unavailable, className = ""
 }
 
 
-function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] }) {
+function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Attachment[]; variant: Variant }) {
+  const c = variant === "console";
+  const body = c ? CONSOLE_BODY : BODY;
+  const mono = c ? CONSOLE_MONO : MONO;
   switch (d.type) {
     case "owner":
       return (
-        <div data-role="owner" className="flex gap-2 rounded-tile border-l-2 border-wm-lane bg-wm-card px-3 py-2.5">
-          <span aria-hidden className={`text-wm-lane ${BODY}`}>❯</span>
+        <div data-role="owner" className={`flex gap-2 rounded-tile border-l-2 border-wm-lane bg-wm-card ${c ? "px-3 py-2" : "px-3 py-2.5"}`}>
+          <span aria-hidden className={`text-wm-lane ${body}`}>❯</span>
           <div className="min-w-0 flex-1">
-            <p className={`break-words whitespace-pre-wrap ${BODY}`}>{d.text}</p>
+            <p className={`break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
             <AttachmentLinks items={files} tone="wm" className="mt-1.5 justify-start" />
           </div>
-          <time dateTime={at} className={`shrink-0 text-xs leading-[22px] text-wm-subtle ${MONO}`}>{shortTime(at)}</time>
+          <time dateTime={at} className={`shrink-0 text-xs ${c ? "" : "leading-[22px] "}text-wm-subtle ${mono}`}>{shortTime(at)}</time>
         </div>
       );
     case "text":
       return (
         <div data-role="text" className="flex gap-2 pl-1">
-          <span aria-hidden className={`text-wm-text ${BODY}`}>⏺</span>
-          <p className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${BODY}`}>{d.text}</p>
+          <span aria-hidden className={`text-wm-text ${body}`}>⏺</span>
+          <p className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
         </div>
       );
     case "status":
       return (
-        <p data-role="status" className={`ml-5 text-sm leading-5 text-wm-subtle ${MONO}`}>
+        <p data-role="status" className={`ml-5 ${c ? "" : "text-sm leading-5 "}text-wm-subtle ${mono}`}>
           <span aria-hidden>⎿ </span>
           <span>{d.text}</span>
         </p>
       );
     case "error":
       return (
-        <p data-role="error" className={`ml-5 rounded-tile border border-wm-red/80 bg-wm-red-dim px-2 py-1 text-sm leading-5 whitespace-pre-wrap text-wm-red ${MONO}`}>
+        <p data-role="error" className={`ml-5 rounded-tile border border-wm-red/80 bg-wm-red-dim px-2 py-1 ${c ? "" : "text-sm leading-5 "}whitespace-pre-wrap text-wm-red ${mono}`}>
           {d.text}
         </p>
       );
     case "system":
       return (
-        <p data-role="system" className={`flex items-center gap-2 text-xs leading-4 text-wm-subtle ${MONO}`}>
+        <p data-role="system" className={`flex items-center gap-2 ${c ? "" : "text-xs leading-4 "}text-wm-subtle ${mono}`}>
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
           <span>{d.text}</span>
           <span aria-hidden className="h-px flex-1 bg-wm-border" />
@@ -109,7 +116,7 @@ function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] 
       );
     case "event":
       return (
-        <div data-role="event" className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-tile border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 text-sm leading-5 ${MONO}`}>
+        <div data-role="event" className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-tile border border-wm-amber/60 bg-wm-amber-dim px-3 py-1.5 ${c ? "" : "text-sm leading-5 "}${mono}`}>
           <span aria-hidden className="text-wm-amber">⚑</span>
           <span className="text-wm-amber">{d.event.replace(/[._]/g, " ")}</span>
           {d.jobId ? (
@@ -129,19 +136,20 @@ function Entry({ d, at, files }: { d: Display; at: string; files?: Attachment[] 
  * The composer: Enter sends, Shift+Enter adds a line; dictation appends. `canSend` is the caller's (text or files,
  * nothing pending). `files`: attachments, with a picker and a drop zone. `disabled` makes it read-only.
  */
-export function Composer({ id, label, mic, value, onChange, onSend, sending, canSend, error, placeholder, files, disabled }: {
+export function Composer({ id, label, mic, value, onChange, onSend, sending, canSend, error, placeholder, files, disabled, variant = "default" }: {
   id: string; label: string; mic: string; value: string; onChange: React.Dispatch<React.SetStateAction<string>>; onSend: () => void; sending: boolean;
-  canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean;
+  canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean; variant?: Variant;
 }) {
+  const c = variant === "console";
   const form = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         onSend();
       }}
-      className={`wm-composer relative rounded-tile border ${FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue ${disabled ? "opacity-60" : ""}`}
+      className={`wm-composer relative rounded-tile border ${c ? "border-wm-border hover:border-wm-field-border focus-within:border-wm-field-border" : FIELD_BORDER} bg-wm-backdrop focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-wm-blue ${disabled ? "opacity-60" : ""}`}
     >
-      <span aria-hidden="true" data-wm-decor="brackets" className="wm-brackets pointer-events-none absolute -inset-[4px]" />
+      {c ? null : <span aria-hidden="true" data-wm-decor="brackets" className="wm-brackets pointer-events-none absolute -inset-[4px]" />}
       <label htmlFor={id} className="sr-only">{label}</label>
       <textarea id={id} rows={3} value={value} maxLength={20_000} disabled={disabled} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -151,7 +159,8 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
           }
         }}
         name="message" placeholder={placeholder} data-wm-bare=""
-        className="block min-h-28 w-full resize-none md:min-h-0 bg-transparent px-3 py-2 font-wm-mono text-base font-stretch-[87.5%] text-wm-text placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed md:text-sm" />
+        className={`block w-full resize-none bg-transparent px-3 py-2 text-base text-wm-text placeholder:text-wm-subtle focus:outline-none disabled:cursor-not-allowed ${
+          c ? "min-h-20 font-wm-console-sans leading-5 md:min-h-0 md:text-[14px]" : "min-h-28 font-wm-mono font-stretch-[87.5%] md:min-h-0 md:text-sm"}`} />
       <div className="flex items-center gap-2 border-t border-wm-border px-2 py-2">
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
