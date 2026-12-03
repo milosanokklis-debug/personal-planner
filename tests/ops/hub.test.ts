@@ -156,3 +156,61 @@ describe("hub auth failures (AC-2.6)", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("owner Access JWT forwarding (X-Owner-Access-Jwt)", () => {
+  const ORIGIN = "https://planner.example.com";
+  const sentHeaders = () => new Headers(calls[0].init?.headers);
+
+  it("AC-3.1 with ownerFrom carrying cf-access-jwt-assertion, the hub call forwards it next to the service-token headers", async () => {
+    stubFetch(() => Response.json([]));
+    const { withHub } = await import("@/lib/ops/hub");
+    const ownerFrom = new Request(`${ORIGIN}/x`, { headers: { "cf-access-jwt-assertion": "jwt-abc" } });
+    expect(await withHub((c) => c.listTasks(), { ownerFrom })).toEqual({ ok: true, value: [] });
+    expect(sentHeaders().get("x-owner-access-jwt")).toBe("jwt-abc");
+    expect(sentHeaders().get("cf-access-client-id")).toBe("id-123.access");
+    expect(sentHeaders().get("cf-access-client-secret")).toBe("sekret-value-xyz");
+  });
+
+  it.each([
+    ["no ownerFrom", undefined],
+    ["a request without the Access header", new Request(`${ORIGIN}/x`)],
+  ])("AC-3.2 with %s no x-owner-access-jwt is sent", async (_name, ownerFrom) => {
+    stubFetch(() => Response.json([]));
+    const { withHub } = await import("@/lib/ops/hub");
+    await withHub((c) => c.listTasks(), { ownerFrom });
+    expect(sentHeaders().has("x-owner-access-jwt")).toBe(false);
+    expect(sentHeaders().get("cf-access-client-id")).toBe("id-123.access");
+  });
+
+  const post = (path: string, body: unknown) =>
+    new Request(`${ORIGIN}${path}`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json", "cf-access-jwt-assertion": "owner-jwt" },
+      body: JSON.stringify(body),
+    });
+  const id = { params: Promise.resolve({ id: "x1" }) };
+  type Route = { POST: (req: Request, ctx: never) => Promise<Response> };
+  it.each<[string, () => Promise<Route>, string, unknown, unknown]>([
+    ["answer", () => import("@/app/api/ops/questions/[id]/answer/route"), "/api/ops/questions/x1/answer", { answer: "Option A." }, id],
+    ["approve", () => import("@/app/api/ops/jobs/[id]/approve/route"), "/api/ops/jobs/x1/approve", {}, id],
+    ["reject", () => import("@/app/api/ops/jobs/[id]/reject/route"), "/api/ops/jobs/x1/reject", { note: "No." }, id],
+    ["chat", () => import("@/app/api/ops/jobs/[id]/chat/route"), "/api/ops/jobs/x1/chat", { text: "Go." }, id],
+    ["drive", () => import("@/app/api/ops/jobs/[id]/drive/route"), "/api/ops/jobs/x1/drive", { drive: "auto" }, id],
+    ["submit", () => import("@/app/api/ops/jobs/[id]/submit/route"), "/api/ops/jobs/x1/submit", {}, id],
+    ["console message", () => import("@/app/api/ops/console/[lane]/messages/route"), "/api/ops/console/work/messages", { text: "Hi." }, { params: Promise.resolve({ lane: "work" }) }],
+    ["cancel", () => import("@/app/api/ops/console/jobs/[id]/cancel/route"), "/api/ops/console/jobs/x1/cancel", {}, id],
+  ])("AC-3.3 the %s route forwards the owner's Access JWT", async (_name, load, path, body, ctx) => {
+    stubFetch(() => Response.json({ error: "not_found", detail: "" }, { status: 404 }));
+    const { POST } = await load();
+    await POST(post(path, body), ctx as never);
+    expect(calls).toHaveLength(1);
+    expect(sentHeaders().get("x-owner-access-jwt")).toBe("owner-jwt");
+  });
+
+  it("AC-3.3 a background read (GET chat) does not forward it", async () => {
+    stubFetch(() => Response.json([]));
+    const { GET } = await import("@/app/api/ops/jobs/[id]/chat/route");
+    await GET(new Request(`${ORIGIN}/api/ops/jobs/x1/chat`, { headers: { "cf-access-jwt-assertion": "owner-jwt" } }), id);
+    expect(sentHeaders().has("x-owner-access-jwt")).toBe(false);
+  });
+});

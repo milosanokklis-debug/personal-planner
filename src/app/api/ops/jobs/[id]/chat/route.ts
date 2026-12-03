@@ -24,6 +24,6 @@ export async function POST(req: Request, { params }: Ctx) {
   const text = validateConsoleText((await readBody(req)).text);
   if (text === null) return json({ error: "text must be 1 to 20000 characters" }, 400);
   const { id } = await params;
-  const r = await withHub((c) => c.postJobChat(id, text));
+  const r = await withHub((c) => c.postJobChat(id, text), { ownerFrom: req });
   return r.ok ? json(r.value, 201) : hubFailureResponse(r);
 }

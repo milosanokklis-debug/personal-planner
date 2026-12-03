@@ -10,6 +10,6 @@ export async function POST(req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   const { id } = await params;
-  const r = await withHub((c) => c.submitJob(id));
+  const r = await withHub((c) => c.submitJob(id), { ownerFrom: req });
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }

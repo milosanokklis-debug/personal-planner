@@ -14,6 +14,6 @@ export async function POST(req: Request, { params }: Ctx) {
   const drive = parseDrive((await readBody(req)).drive);
   if (!drive) return json({ error: "drive must be plan or auto" }, 400);
   const { id } = await params;
-  const r = await withHub(async (c) => jobView(await c.setDrive(id, drive)));
+  const r = await withHub(async (c) => jobView(await c.setDrive(id, drive)), { ownerFrom: req });
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }

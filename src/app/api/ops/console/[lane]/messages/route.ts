@@ -12,7 +12,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (who instanceof Response) return who;
   const msg = prepareConsoleMessage(who.userId, await readBody(req));
   if (!msg.ok) return json({ error: msg.error }, msg.status);
-  const r = await withHub((c) => c.postConsoleMessage(who.lane, msg.text));
+  const r = await withHub((c) => c.postConsoleMessage(who.lane, msg.text), { ownerFrom: req });
   if (!r.ok) return hubFailureResponse(r);
   if (!msg.files.length) return json(r.value, 201);
   try {
