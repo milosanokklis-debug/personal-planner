@@ -25,6 +25,11 @@ describe("etaLabel", () => {
     expect(l).toBe("ETA ~3:10-3:20 PM ET (from now)");
   });
 
+  it("a re-claimed job counts from the latest builder start", () => {
+    const p = [{ at: "2026-12-04T15:00:00.000Z", text: "builder started on x" }, started];
+    expect(etaLabel({ state: "building", estimate: est({ min_minutes: 15, max_minutes: 30 }), progress: p }, NOW)).toBe("ETA ~2:55-3:10 PM ET");
+  });
+
   it("done, dead and cancelled show nothing", () => {
     for (const state of ["done", "dead", "cancelled"]) expect(etaLabel({ state, estimate: est({ min_minutes: 1, max_minutes: 2 }), progress: [] }, NOW)).toBeNull();
   });
