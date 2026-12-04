@@ -68,4 +68,14 @@ describe("SettingsForm project usage caps", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ project_usage_cap_pct: 35, project_usage_cap_pct_work: 70 });
   });
+
+  it("review: a cleared cap shows an empty field, not NaN", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<SettingsForm initial={{ ...BASE, project_usage_cap_pct: 40, project_usage_cap_pct_work: 60 }} />);
+    const personal = screen.getByLabelText(/Personal lane/) as HTMLInputElement;
+    fireEvent.change(personal, { target: { value: "" } });
+    expect(personal.value).toBe("");
+    expect(err.mock.calls.flat().join(" ")).not.toMatch(/NaN/);
+    err.mockRestore();
+  });
 });

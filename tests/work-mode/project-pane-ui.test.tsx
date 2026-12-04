@@ -161,4 +161,28 @@ describe("project page", () => {
     expect(posted("/api/ops/projects/proj-2/jobs")!.body).toMatchObject({ title: "Rename table", prompt: "Rename invoices to bills.", repo: "acme/web" });
     expect(typeof posted("/api/ops/projects/proj-2/jobs")!.body.idempotency_key).toBe("string");
   });
+
+  it("review: a markdown image in the doc shows its alt text and loads nothing", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, doc: "![tracking pixel](https://evil.example/p.png)" } }} />);
+    const doc = screen.getByRole("region", { name: "Doc" });
+    expect(doc.querySelector("img")).toBeNull();
+    expect(doc.textContent).toContain("tracking pixel");
+  });
+
+  it("review: a new project with no sections, jobs or changes says so", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections: [], jobs: [], changes: [] } }} />);
+    expect(screen.getByText("No sections yet: the planner writes them.")).toBeTruthy();
+    expect(screen.getByText("No jobs yet.")).toBeTruthy();
+    expect(screen.getByText("No changes yet.")).toBeTruthy();
+  });
+
+  it("review: a failed Spawn job shows its error inside the form", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "hub_unavailable" }, { status: 503 })));
+    render(<ProjectPane initial={PAGE} />);
+    const form = screen.getByRole("form", { name: "Spawn job" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Title" }), { target: { value: "t" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Prompt" }), { target: { value: "p" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Spawn job" }));
+    expect((await within(form).findByRole("alert")).textContent).toBe("The hub is unavailable.");
+  });
 });
