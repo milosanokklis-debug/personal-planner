@@ -16,6 +16,7 @@ const DATA = {
   projects: [summary("proj-2", "Billing", "active", "plan", 1, 3), summary("proj-1", "Search", "planning", "auto", 0, 2)],
   cap: 50,
   share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" },
+  subjobs: {},
 };
 let calls: { url: string; method: string; body: Record<string, unknown> }[] = [];
 
@@ -98,5 +99,25 @@ describe("Projects list page", () => {
     fireEvent.change(screen.getByLabelText(/Usage cap/), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
     await waitFor(() => expect(calls.find((c) => c.url === "/api/ops/settings")?.body).toEqual({ project_usage_cap_pct: 40 }));
+  });
+});
+
+describe("Projects list subjobs (step 9)", () => {
+  it("nests a project's open jobs under it, grouped by section, each linking to its job with state and size", () => {
+    const M = { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false };
+    const subjobs = { "proj-2": [{ label: "API", jobs: [{ id: "j1", title: "Billing: API", state: "building" as const, estimate: M }] }] };
+    render(<ProjectsPane initial={{ ...DATA, subjobs }} />);
+    const projects = screen.getByRole("list", { name: "Projects in the work lane" });
+    const billing = within(projects).getAllByRole("listitem")[0];
+    const projectLink = within(billing).getAllByRole("link")[0];
+    expect(projectLink.getAttribute("href")).toBe("/ops/work-mode/project/proj-2");
+    const nested = within(billing).getByRole("list", { name: "Jobs of Billing" });
+    const api = within(nested).getByRole("group", { name: "API" });
+    const link = within(api).getByRole("link", { name: /Billing: API/ });
+    expect(link.getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    expect(link.textContent).toMatch(/building/);
+    expect(within(link).getByRole("img", { name: /Estimate M/ })).toBeTruthy();
+    expect(projectLink.contains(link)).toBe(false);
+    expect(link.closest("a")!.parentElement!.closest("a")).toBeNull();
   });
 });

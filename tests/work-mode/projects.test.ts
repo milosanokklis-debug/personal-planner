@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Project, ProjectSection, ProjectSummary, RunTotals } from "@ops-hub/client";
 import { capKey, sectionProgress, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
+import { fetchLaneProjects } from "@/lib/ops/projects";
+import type { PersonClient } from "@/lib/ops/hub";
 
 const section = (key: string, state: ProjectSection["state"]): ProjectSection => ({
   key, position: 0, title: key, summary: "", repo: "acme/api", related_repos: [], depends_on: [], tries: 0, skipped_at: null,
@@ -40,5 +42,52 @@ describe("project data helper", () => {
   it("step 3: each lane has its own cap setting", () => {
     expect(capKey("personal")).toBe("project_usage_cap_pct");
     expect(capKey("work")).toBe("project_usage_cap_pct_work");
+  });
+});
+
+describe("fetchLaneProjects subjobs (step 9)", () => {
+  const summary = (id: string, state: ProjectSummary["state"]): ProjectSummary => ({
+    id, lane: "work", title: id, state, drive: "plan", doc_version: 1, updated_at: "", change_seq: 0,
+    sections: { total: 0, done: 0, failed: 0, active: 0, ready: 0, blocked: 0, skipped: 0 },
+  });
+  const pjob = (id: string, state: string, role: string) => ({ id, lane: "work", repo: "acme/api", title: `Job ${id}`, state, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: role });
+  const project = (id: string, jobs: ReturnType<typeof pjob>[], sections: ProjectSection[] = []) => ({ id, sections, jobs }) as unknown as Project;
+  const client = (projects: ProjectSummary[], get: (id: string) => Promise<Project>) => ({
+    listProjects: vi.fn(async () => projects),
+    getSettings: vi.fn(async () => ({})),
+    runSummary: vi.fn(async () => ({})),
+    getProject: vi.fn(get),
+  }) as unknown as PersonClient & { getProject: ReturnType<typeof vi.fn> };
+
+  it("groups the open non-plan jobs of active and paused projects by section title", async () => {
+    const api = { ...section("api", "active"), title: "API", job: { id: "j1", state: "building" as const, title: "Job j1", pr_url: null, pr_urls: [] } };
+    const c = client([summary("p1", "active"), summary("p2", "paused"), summary("p3", "done"), summary("p4", "planning")], async (id) =>
+      id === "p1" ? project("p1", [pjob("j0", "building", "plan"), pjob("j1", "building", "section"), pjob("j2", "done", "section"), pjob("j3", "queued", "change")], [api]) : project(id, []));
+    const r = await fetchLaneProjects(c, "work");
+    expect(c.getProject.mock.calls.map(([id]) => id).sort()).toEqual(["p1", "p2"]);
+    expect(r.subjobs.p1).toEqual([
+      { label: "API", jobs: [expect.objectContaining({ id: "j1", state: "building", title: "Job j1" })] },
+      { label: "Project jobs", jobs: [expect.objectContaining({ id: "j3", state: "queued" })] },
+    ]);
+    expect(r.subjobs.p2).toEqual([]);
+    expect(r.subjobs.p3).toBeUndefined();
+  });
+
+  it("a rejected getProject leaves that project without subjobs and the page still loads", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const c = client([summary("p1", "active"), summary("p2", "active")], async (id) => {
+      if (id === "p1") throw new Error("hub down");
+      return project("p2", [pjob("j9", "building", "change")]);
+    });
+    const r = await fetchLaneProjects(c, "work");
+    expect(r.projects).toHaveLength(2);
+    expect(r.subjobs.p1).toBeUndefined();
+    expect(r.subjobs.p2).toEqual([{ label: "Project jobs", jobs: [expect.objectContaining({ id: "j9" })] }]);
+  });
+
+  it("loads at most 10 projects", async () => {
+    const c = client(Array.from({ length: 12 }, (_, i) => summary(`p${i}`, "active")), async (id) => project(id, []));
+    await fetchLaneProjects(c, "work");
+    expect(c.getProject).toHaveBeenCalledTimes(10);
   });
 });
