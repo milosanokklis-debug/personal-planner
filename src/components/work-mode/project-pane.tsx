@@ -8,7 +8,8 @@ import type { ProjectPage } from "@/lib/ops/projects";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress, usageRows } from "@/lib/ops/projects-shape";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, H2, INPUT, LABEL, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, INPUT, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
 import { ProjectEta } from "./projects-pane";
@@ -45,6 +46,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const { done, total } = sectionProgress(p.sections);
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
+  const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
   return (
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
@@ -59,21 +61,20 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       <div className={`grid max-w-3xl min-w-0 gap-6 px-4 py-6 md:px-6 ${BODY}`}>
         {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
         <Controls project={p} busy={busy} run={run} {...panel(0)} />
-        <Section title="Proposal" {...panel(1)}>
+        <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
           <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
           <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
-        </Section>
-        <section aria-labelledby="doc-title" className={`grid min-w-0 gap-2 ${enterCls(enter)}`} style={stagger(2)}>
-          <h2 id="doc-title" className={`text-wm-text ${H2}`}>Doc</h2>
+        </CollapsiblePanel>
+        <CollapsiblePanel {...fold("doc", "Doc", 2)}>
           <ProjectDoc doc={p.doc} />
-        </section>
-        <Section title="Sections" {...panel(3)}>
+        </CollapsiblePanel>
+        <CollapsiblePanel {...fold("sections", "Sections", 3)}>
           {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
           <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
             {[...p.sections].sort((a, b) => a.position - b.position).map((s) => <SectionItem key={s.key} section={s} busy={busy} run={run} />)}
           </ol>
-        </Section>
-        <Section title="Project jobs" {...panel(4)}>
+        </CollapsiblePanel>
+        <CollapsiblePanel {...fold("jobs", "Project jobs", 4)}>
           {p.jobs.length === 0 ? <p className={EMPTY}>No jobs yet.</p> : null}
           <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
             {p.jobs.map((j) => (
@@ -87,8 +88,8 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             ))}
           </ul>
           {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
-        </Section>
-        <Section title="Changes" {...panel(5)}>
+        </CollapsiblePanel>
+        <CollapsiblePanel {...fold("changes", "Changes", 5)}>
           {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
           <ol aria-label="Changes" className="grid gap-2">
             {p.changes.map((c) => (
@@ -98,11 +99,11 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
               </li>
             ))}
           </ol>
-        </Section>
-        <Section title="Usage" {...panel(6)}>
+        </CollapsiblePanel>
+        <CollapsiblePanel {...fold("usage", "Usage", 6)}>
           <UsageTable project={p} />
           {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
-        </Section>
+        </CollapsiblePanel>
       </div>
     </article>
   );
