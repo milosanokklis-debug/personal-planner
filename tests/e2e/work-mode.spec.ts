@@ -11,16 +11,14 @@ test.beforeEach(async ({ page, context }) => {
 
 test("toggle the lane with the words at the bottom; the lane is remembered", async ({ page }) => {
   await page.goto("/ops/work-mode");
-  const repos = page.getByRole("navigation", { name: "Repos" }).first();
-  await expect(repos.getByText("acme/web")).toBeVisible();
+  const projects = page.getByRole("navigation", { name: "Projects" }).first();
+  await expect(projects.getByText("Billing")).toBeVisible();
   await page.getByRole("navigation", { name: "Lane" }).first().getByRole("link", { name: "Personal" }).click();
   await expect(page).toHaveURL(/lane=personal/);
-  await expect(repos.getByText("me/dotfiles")).toBeVisible();
-  await expect(repos.getByText("acme/web")).toHaveCount(0);
-  // acme/api has a personal job too, but its work question is not counted here.
-  await expect(repos.getByLabel(/open question/)).toHaveCount(0);
+  await expect(projects.getByText("No projects in this lane yet.")).toBeVisible();
+  await expect(projects.getByText("Billing")).toHaveCount(0);
   await page.goto("/ops/work-mode");
-  await expect(repos.getByText("me/dotfiles")).toBeVisible();
+  await expect(projects.getByText("No projects in this lane yet.")).toBeVisible();
 });
 
 test("each lane has its own dashboard: needs-you links to act, active repos, and a console window", async ({ page }) => {
@@ -76,9 +74,8 @@ test("the sidebar Console item opens the full console", async ({ page }) => {
 
 test("open a job from the sidebar and answer its question", async ({ page }) => {
   await page.goto("/ops/work-mode?lane=work");
-  const repos = page.getByRole("navigation", { name: "Repos" }).first();
-  await repos.getByRole("button", { name: "Show jobs of acme/api" }).click();
-  await repos.getByRole("link", { name: /Add rate limiting/ }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).first().click();
+  await page.getByRole("navigation", { name: "Live jobs" }).first().getByRole("link", { name: /Add rate limiting/ }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/job\/job-w1/);
   await expect(page.getByRole("heading", { name: "Add rate limiting" })).toBeVisible();
   await expect(page.getByText("Asked the owner")).toBeVisible();
@@ -120,9 +117,9 @@ test("an old /ops/work-mode?about= link redirects to the full console", async ({
 test("phone width: the sidebar is a drawer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/ops/work-mode?lane=work");
-  await expect(page.getByRole("navigation", { name: "Repos" }).first()).toBeHidden();
+  await expect(page.getByRole("navigation", { name: "Projects" }).first()).toBeHidden();
   await page.getByRole("button", { name: "Open sidebar" }).click();
-  await expect(page.getByRole("dialog", { name: "Sidebar" }).getByText("acme/web")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Sidebar" }).getByText("Billing")).toBeVisible();
   const panel = page.getByRole("dialog", { name: "Sidebar" }).locator("> div").first();
   expect(Math.abs((await panel.boundingBox())!.width - 343.2)).toBeLessThan(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390)).toBe(true);
@@ -142,14 +139,14 @@ test("sidebar text is compact", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode?lane=work");
   const size = (loc: ReturnType<Page["locator"]>) => loc.evaluate((el) => getComputedStyle(el).fontSize);
-  expect(await size(page.getByRole("navigation", { name: "Repos" }).locator("span[translate=no]").first())).toBe("13px");
+  expect(await size(page.getByRole("navigation", { name: "Projects" }).locator("span[title]").first())).toBe("12.5px");
   await page.getByRole("button", { name: "Jobs", exact: true }).click();
   expect(await size(page.getByRole("navigation", { name: "Live jobs" }).locator("span[title]").first())).toBe("12.5px");
-  expect(await size(page.getByRole("button", { name: "Repos", exact: true }).locator("span"))).toBe("12px");
+  expect(await size(page.getByRole("button", { name: "Projects", exact: true }).locator("span"))).toBe("12px");
 });
 
 for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new"]) {
+  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new", "/ops/work-mode/projects?lane=work", "/ops/work-mode/project/proj-2"]) {
     test(`no horizontal overflow: ${path} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto(path);
@@ -159,11 +156,11 @@ for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", {
   }
 }
 
-// Regression: every repo link in the sidebar must render its pane (a server error shows "This page couldn't load").
+// Regression: every repo link in the dashboard's Repos overview must render its pane (a server error shows "This page couldn't load").
 for (const lane of ["work", "personal"]) {
-  test(`every sidebar repo link renders: ${lane}`, async ({ page }) => {
+  test(`every Repos overview link renders: ${lane}`, async ({ page }) => {
     await page.goto(`/ops/work-mode?lane=${lane}`);
-    const links = page.getByRole("navigation", { name: "Repos" }).first().locator('a[href*="/ops/work-mode/repo/"]');
+    const links = page.getByRole("region", { name: "Repos overview" }).locator('a[href*="/ops/work-mode/repo/"]');
     await expect(links.first()).toBeVisible();
     // Retry: the dev server may reload the page once while it compiles.
     const read = () => links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
