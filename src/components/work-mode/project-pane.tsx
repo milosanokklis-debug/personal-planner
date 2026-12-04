@@ -16,6 +16,7 @@ type Run = (path: string, body?: unknown) => Promise<boolean>;
 const CHIP = `inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 ${MONO}`;
 const DANGER = `${BUTTON} border-wm-red/80 text-wm-red`;
 const NUM = new Intl.NumberFormat("en-US");
+const EMPTY = "text-[13px] text-wm-subtle";
 
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. */
 export function ProjectPane({ initial }: { initial: ProjectPage }) {
@@ -64,11 +65,13 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           <ProjectDoc doc={p.doc} />
         </section>
         <Section title="Sections" {...panel(3)}>
-          <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border">
+          {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
+          <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
             {[...p.sections].sort((a, b) => a.position - b.position).map((s) => <SectionItem key={s.key} section={s} busy={busy} run={run} />)}
           </ol>
         </Section>
         <Section title="Project jobs" {...panel(4)}>
+          {p.jobs.length === 0 ? <p className={EMPTY}>No jobs yet.</p> : null}
           <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
             {p.jobs.map((j) => (
               <li key={j.id}>
@@ -80,9 +83,10 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
               </li>
             ))}
           </ul>
-          <SpawnJob repos={p.repos} busy={busy} run={run} />
+          {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
         </Section>
         <Section title="Changes" {...panel(5)}>
+          {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
           <ol aria-label="Changes" className="grid gap-2">
             {p.changes.map((c) => (
               <li key={c.seq} className="grid gap-0.5">
@@ -152,7 +156,11 @@ function SectionItem({ section: s, busy, run }: { section: ProjectSection; busy:
   );
 }
 
-function SpawnJob({ repos, busy, run }: { repos: string[]; busy: boolean; run: Run }) {
+/** Its own request and error, so a failure shows next to the form, not at the top of the page. */
+function SpawnJob({ base, repos }: { base: string; repos: string[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [title, setTitle] = React.useState("");
   const [prompt, setPrompt] = React.useState("");
   const [repo, setRepo] = React.useState("");
@@ -165,7 +173,12 @@ function SpawnJob({ repos, busy, run }: { repos: string[]; busy: boolean; run: R
       onSubmit={async (e) => {
         e.preventDefault();
         setSent(false);
-        if (!(await run("/jobs", { title: title.trim(), prompt: prompt.trim(), idempotency_key: key, ...(repo ? { repo } : {}) }))) return;
+        setError(null);
+        setBusy(true);
+        const r = await postJson(`${base}/jobs`, { title: title.trim(), prompt: prompt.trim(), idempotency_key: key, ...(repo ? { repo } : {}) });
+        setBusy(false);
+        if (!r.ok) return setError(r.error);
+        router.refresh();
         setTitle("");
         setPrompt("");
         setKey(crypto.randomUUID());
@@ -181,6 +194,7 @@ function SpawnJob({ repos, busy, run }: { repos: string[]; busy: boolean; run: R
           {repos.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
       </div>
+      {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={busy || !title.trim() || !prompt.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>Spawn job</button>
         <p role="status" aria-live="polite" className="text-[13px] text-wm-muted">{sent ? "Job created." : ""}</p>

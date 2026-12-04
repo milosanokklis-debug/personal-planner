@@ -97,7 +97,7 @@ export function SettingsForm({ initial }: { initial: Form }) {
           <div key={k} className="flex items-center gap-3">
             <Label htmlFor={`set-${k}`} className="flex-1">{CAP_LABEL[k]}</Label>
             <Input id={`set-${k}`} type="number" required className="w-24" min={PROJECT_CAPS[k][0]} max={PROJECT_CAPS[k][1]} step={1}
-              value={f[k]} onChange={(e) => set(k, e.target.valueAsNumber)} />
+              value={Number.isNaN(f[k]) ? "" : f[k]} onChange={(e) => set(k, e.target.valueAsNumber)} />
           </div>
         ))}
         <p className="text-sm text-muted">The share of a week&apos;s agent cost a lane&apos;s projects may use. Your own project jobs are not counted.</p>

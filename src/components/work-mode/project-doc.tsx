@@ -1,8 +1,9 @@
 import Markdown, { type Components } from "react-markdown";
 
-/** The doc's headings sit under the page's h1 and its "Doc" h2; links leave the site without an opener. */
+/** The doc's headings sit under the page's h1 and its "Doc" h2; links leave the site without an opener; images show their alt text, so the doc loads nothing. */
 const COMPONENTS: Components = {
   h1: "h3", h2: "h4", h3: "h5", h4: "h6", h5: "h6", h6: "h6",
+  img: ({ alt }) => <span className="text-wm-muted">[image: {alt}]</span>,
   a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className="sr-only"> (opens in a new tab)</span></a>,
 };
 
