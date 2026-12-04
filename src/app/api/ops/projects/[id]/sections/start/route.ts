@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 const MAX_KEYS = 50;
 
-/** Marks ready sections {keys} to start together (hub v3.38); the hub's build limits queue the extra jobs. */
+/** Marks ready sections {keys} to start together (hub v3.39); the hub's build limits queue the extra jobs. */
 export async function POST(req: Request, { params }: Ctx) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
   const user = await requireApiUser();

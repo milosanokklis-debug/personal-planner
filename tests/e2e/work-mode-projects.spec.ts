@@ -84,7 +84,7 @@ test("ops settings edits both lane caps and refuses an out-of-range cap", async 
   expect(await calls(page)).toContainEqual(expect.objectContaining({ method: "PUT", path: "/v1/settings", body: expect.objectContaining({ project_usage_cap_pct: 40, project_usage_cap_pct_work: 70 }) }));
 });
 
-test("v3.38: tick two ready sections, Start selected, see them as subjobs; a folded panel stays folded after a reload", async ({ page }) => {
+test("v3.39: tick two ready sections, Start selected, see them as subjobs; a folded panel stays folded after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode/projects?lane=work");
   const payments = page.getByRole("list", { name: "Jobs of Payments" });
@@ -114,7 +114,7 @@ test("v3.38: tick two ready sections, Start selected, see them as subjobs; a fol
   await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "true");
 });
 
-test("v3.38: on a phone the sections column stacks under the main content", async ({ page }) => {
+test("v3.39: on a phone the sections column stacks under the main content", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/ops/work-mode/project/proj-3");
   const side = await page.getByTestId("project-side").boundingBox();

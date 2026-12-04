@@ -112,7 +112,7 @@ function seed() {
         change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
       ],
       usage: projectUsage(7, 12.4), usage_manual: projectUsage(1, 0.9) }),
-    // v3.38: an active project with two ready sections to start together and one section running a sized job.
+    // v3.39: an active project with two ready sections to start together and one section running a sized job.
     "proj-3": project({ id: "proj-3", lane: "work", title: "Payments", repos: ["acme/api"], state: "active", doc: "# Payments", doc_version: 1, created_at: ago(3 * 1440), updated_at: ago(30),
       sections: [
         { ...sec("api", "Payments API", 0, []), repo: "acme/api", state: "active", tries: 1, job: { id: "job-p1", state: "building", title: "Payments: Payments API", pr_url: null, pr_urls: [] } },
