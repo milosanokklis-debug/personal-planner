@@ -1,6 +1,8 @@
-import type { Lane, Project, ProjectInput, ProjectJobInput, ProjectState, ProjectSummary } from "@ops-hub/client";
+import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectState, ProjectSummary } from "@ops-hub/client";
+import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
+import { CLOSED } from "./project-eta";
 import { DEFAULT_CAP, capKey, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { REPO_RE } from "./work-mode-stats";
 
@@ -49,10 +51,34 @@ async function capAndShare(c: PersonClient, lane: Lane): Promise<{ cap: number; 
   return { cap, share: weeklyShare(summary, cap) };
 }
 
-export type LaneProjects = { lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null };
+export type Subjob = { id: string; title: string; state: JobState; estimate: Estimate | null | undefined };
+export type SubjobGroup = { label: string; jobs: Subjob[] };
+export type LaneProjects = { lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null; subjobs: Record<string, SubjobGroup[]> };
+
+// shortcut: subjobs show for the first 10 active or paused projects (one hub read each); raise it when a lane runs more.
+const MAX_SUBJOB_PROJECTS = 10;
+
+/** A project's open jobs (not plan, not closed) under their section's title; the rest under "Project jobs". */
+function subjobGroups(p: Project): SubjobGroup[] {
+  const groups = new Map<string, Subjob[]>();
+  for (const j of p.jobs) {
+    if (j.project_role === "plan" || CLOSED.includes(j.state)) continue;
+    const label = p.sections.find((s) => s.job?.id === j.id)?.title ?? "Project jobs";
+    groups.set(label, [...(groups.get(label) ?? []), { id: j.id, title: j.title, state: j.state, estimate: j.estimate }]);
+  }
+  return [...groups].map(([label, jobs]) => ({ label, jobs }));
+}
+
 export async function fetchLaneProjects(c: PersonClient, lane: Lane): Promise<LaneProjects> {
   const [projects, cs] = await Promise.all([c.listProjects({ lane }), capAndShare(c, lane)]);
-  return { lane, projects, ...cs };
+  const open = projects.filter((p) => p.state === "active" || p.state === "paused").slice(0, MAX_SUBJOB_PROJECTS);
+  const loaded = await Promise.allSettled(open.map((p) => c.getProject(p.id)));
+  const subjobs: Record<string, SubjobGroup[]> = {};
+  loaded.forEach((r, i) => {
+    if (r.status === "fulfilled") subjobs[open[i].id] = subjobGroups(r.value);
+    else console.error(`project ${open[i].id}: subjobs not loaded`, r.reason);
+  });
+  return { lane, projects, ...cs, subjobs };
 }
 
 export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null };

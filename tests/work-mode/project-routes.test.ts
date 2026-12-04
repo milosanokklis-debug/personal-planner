@@ -34,6 +34,7 @@ beforeEach(() => {
     setProjectDrive: vi.fn(async () => P),
     retrySection: vi.fn(async () => P),
     skipSection: vi.fn(async () => P),
+    startSections: vi.fn(async () => P),
     createProjectJob: vi.fn(async () => ({ id: "J9" })),
   };
 });
@@ -133,5 +134,22 @@ describe("project API routes", () => {
     expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "Rename table", prompt: "Rename invoices", idempotency_key: "k2" });
     await r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", repo: "acme/web", idempotency_key: "k3" }), id);
     expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "t", prompt: "p", repo: "acme/web", idempotency_key: "k3" });
+  });
+
+  it("step 6: start posts 1 to 50 distinct valid section keys to the hub; anything else is 400 before the hub", async () => {
+    const start = await import("@/app/api/ops/projects/[id]/sections/start/route");
+    const post = (body: unknown, origin?: string) => start.POST(req("POST", "/api/ops/projects/P1/sections/start", body, origin), id);
+    expect((await post({ keys: ["a"] }, "https://evil.test")).status).toBe(403);
+    for (const body of [{}, { keys: [] }, { keys: "a" }, { keys: ["a", "a"] }, { keys: ["BAD KEY"] }, { keys: [1] }, { keys: Array.from({ length: 51 }, (_, i) => `k${i}`) }])
+      expect((await post(body)).status, JSON.stringify(body)).toBe(400);
+    noHubCalls();
+    h.user = null;
+    expect((await post({ keys: ["a"] })).status).toBe(401);
+    noHubCalls();
+    h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
+    const ok = await post({ keys: ["a", "b"] });
+    expect(ok.status).toBe(200);
+    expect(h.client.startSections).toHaveBeenCalledWith("P1", ["a", "b"]);
+    expect(await ok.json()).toEqual(P);
   });
 });

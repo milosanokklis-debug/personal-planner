@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import type { LaneProjects } from "@/lib/ops/projects";
+import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
+import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
-import { projectHref } from "./shell";
+import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
 /** The lane's projects, a New project form and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects, cap, share } }: { initial: LaneProjects }) {
+export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } }: { initial: LaneProjects }) {
   const enter = enterCls(useEnter());
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
@@ -35,6 +36,7 @@ export function ProjectsPane({ initial: { lane, projects, cap, share } }: { init
                 <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
                 <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
               </Link>
+              {subjobs[p.id]?.length ? <Subjobs title={p.title} groups={subjobs[p.id]} /> : null}
             </li>
           );
         })}
@@ -43,6 +45,33 @@ export function ProjectsPane({ initial: { lane, projects, cap, share } }: { init
         <NewProjectForm lane={lane} />
       </div>
     </section>
+  );
+}
+
+/** A project's open jobs nested under its row, by section; outside the project's link (no nested anchors). */
+function Subjobs({ title, groups }: { title: string; groups: SubjobGroup[] }) {
+  return (
+    <ul aria-label={`Jobs of ${title}`} className="grid gap-2 pr-4 pb-3 pl-9 md:pr-6 md:pl-11">
+      {groups.map((g) => (
+        <li key={g.label}>
+          <div role="group" aria-label={g.label} className="grid gap-0.5 border-l-2 border-wm-border pl-3">
+            <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{g.label}</span>
+            <ul className="grid">
+              {g.jobs.map((j) => (
+                <li key={j.id}>
+                  <Link href={jobHref(j.id)} className="wm-hover flex min-h-9 flex-wrap items-center gap-x-2 rounded-tile px-1 py-1 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                    <StatusDot state={j.state} decorative />
+                    <span className="min-w-0 text-[13px] break-words">{j.title}</span>
+                    <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                    <EstimateBadge jobId={j.id} estimate={j.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

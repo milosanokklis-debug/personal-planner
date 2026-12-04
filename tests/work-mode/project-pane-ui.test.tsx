@@ -107,8 +107,8 @@ describe("project page", () => {
   it("step 6: every project job, the changes log oldest first, counted and manual usage, the weekly share", () => {
     render(<ProjectPane initial={PAGE} />);
     const jobs = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
-    expect(jobs.map((j) => j.textContent)).toEqual([expect.stringMatching(/Plan Billing.*plan/), expect.stringMatching(/Schema.*section/), expect.stringMatching(/Webhooks.*section/), expect.stringMatching(/Rename table.*change/)]);
-    expect(within(jobs[3]).getByRole("link").getAttribute("href")).toBe("/ops/work-mode/job/job-b3");
+    expect(jobs.map((j) => j.textContent)).toEqual([expect.stringMatching(/Plan Billing.*plan/), expect.stringMatching(/Rename table.*change/)]);
+    expect(within(jobs[1]).getByRole("link").getAttribute("href")).toBe("/ops/work-mode/job/job-b3");
     const changes = within(screen.getByRole("list", { name: "Changes" })).getAllByRole("listitem");
     expect(changes.map((c) => c.textContent)).toEqual([expect.stringContaining("Plan written"), expect.stringContaining("Schema merged"), expect.stringContaining("Webhooks failed")]);
     const usage = screen.getByRole("table", { name: "Usage" });
@@ -196,5 +196,70 @@ describe("project page", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: "Prompt" }), { target: { value: "p" } });
     fireEvent.click(within(form).getByRole("button", { name: "Spawn job" }));
     expect((await within(form).findByRole("alert")).textContent).toBe("The hub is unavailable.");
+  });
+});
+
+describe("project page: sections column, subjobs and Start selected (step 8)", () => {
+  const M = { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false };
+  const RUNNING: Project = {
+    ...PROJECT,
+    sections: [
+      section("a", 0, "ready"), section("b", 1, "ready"),
+      section("c", 2, "active", { job: { id: "j1", state: "building", title: "Billing: Section c", pr_url: null, pr_urls: [] } }),
+      section("d", 3, "blocked", { depends_on: ["c"] }),
+    ],
+    jobs: [job("job-b0", "Plan Billing", "plan"), { ...job("j1", "Billing: Section c", "section"), state: "building" as const, estimate: M }, job("job-b3", "Rename table", "change")],
+  };
+  const items = () => within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
+
+  it("the sections list sits in the side column", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: RUNNING }} />);
+    expect(within(screen.getByTestId("project-side")).getByRole("list", { name: "Sections" })).toBeTruthy();
+    expect(within(screen.getByTestId("project-side")).queryByRole("list", { name: "Project jobs" })).toBeNull();
+  });
+
+  it("a section's job is a subjob link in its item with state and size, and not listed again under Project jobs", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: RUNNING }} />);
+    const c = items().find((i) => within(i).queryByRole("heading", { name: "Section c" }))!;
+    const link = within(c).getByRole("link", { name: /Billing: Section c/ });
+    expect(link.getAttribute("href")).toBe("/ops/work-mode/job/j1");
+    expect(link.textContent).toMatch(/building/i);
+    expect(within(link).getByRole("img", { name: /Estimate M/ })).toBeTruthy();
+    const jobs = within(screen.getByRole("list", { name: "Project jobs" }));
+    expect(jobs.queryByRole("link", { name: /Billing: Section c/ })).toBeNull();
+  });
+
+  it("review: a section's earlier try (no longer its job) stays listed under Project jobs", () => {
+    const retried = { ...RUNNING, jobs: [...RUNNING.jobs, { ...job("j0", "Billing: Section c", "section"), state: "failed" as const }] };
+    render(<ProjectPane initial={{ ...PAGE, project: retried }} />);
+    const own = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("link").map((l) => l.getAttribute("href"));
+    expect(own).toContain("/ops/work-mode/job/j0");
+    expect(own).not.toContain("/ops/work-mode/job/j1");
+  });
+
+  it("ticking ready sections and pressing Start selected posts their keys once", async () => {
+    render(<ProjectPane initial={{ ...PAGE, project: RUNNING }} />);
+    const start = screen.getByRole("button", { name: /Start selected/ }) as HTMLButtonElement;
+    expect(start.disabled).toBe(true);
+    expect(screen.queryByRole("checkbox", { name: /Section c/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Section d/ })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Section a/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Section b/ }));
+    expect(start.textContent).toMatch(/Start selected \(2\)/);
+    fireEvent.click(start);
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/sections/start")?.body).toEqual({ keys: ["a", "b"] }));
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it("a marked section shows a starts-together chip and no checkbox; a done project offers no Start selected", () => {
+    const marked = { ...RUNNING, sections: RUNNING.sections.map((x) => (x.key === "a" ? { ...x, start_requested_at: "2026-12-04T10:00:00Z" } : x)) };
+    render(<ProjectPane initial={{ ...PAGE, project: marked }} />);
+    const a = items()[0];
+    expect(within(a).getByText("starts together")).toBeTruthy();
+    expect(within(a).queryByRole("checkbox")).toBeNull();
+    cleanup();
+    render(<ProjectPane initial={{ ...PAGE, project: { ...RUNNING, state: "done" } }} />);
+    expect(screen.queryByRole("button", { name: /Start selected/ })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
