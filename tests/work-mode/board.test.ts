@@ -49,7 +49,7 @@ describe("projectRows with a lane", () => {
 });
 
 const PROJ = (id: string, lane: "work" | "personal", min: number): ProjectSummary => ({
-  id, lane, title: `Project ${id}`, state: "active", drive: "plan", doc_version: 1, updated_at: at(min),
+  id, lane, title: `Project ${id}`, state: "active", drive: "plan", doc_version: 1, updated_at: at(min), change_seq: 0,
   sections: { total: 3, done: 1, failed: 0, active: 1, ready: 1, blocked: 0, skipped: 0 },
 });
 

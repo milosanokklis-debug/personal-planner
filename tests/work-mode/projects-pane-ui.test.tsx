@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ 
 import { ProjectsPane } from "@/components/work-mode/projects-pane";
 
 const summary = (id: string, title: string, state: ProjectSummary["state"], drive: ProjectSummary["drive"], done: number, total: number): ProjectSummary => ({
-  id, lane: "work", title, state, drive, doc_version: 1, updated_at: "2026-12-01T00:00:00Z",
+  id, lane: "work", title, state, drive, doc_version: 1, updated_at: "2026-12-01T00:00:00Z", change_seq: 0,
   sections: { total, done, failed: 0, active: 0, ready: total - done, blocked: 0, skipped: 0 },
 });
 const DATA = {

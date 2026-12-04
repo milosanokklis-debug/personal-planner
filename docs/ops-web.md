@@ -64,12 +64,13 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.16.0 (contract v3.32: projects with their doc, sections, changes and usage, the per-lane
-project usage cap, job estimates, on top of the job drive, the Qualifier chat, the lane console, usage windows, agent
-runs and the PR record) is vendored as `vendor/ops-hub-client-0.16.0.tgz`. The release is on a private repo, so CI and
-the Docker build cannot download it. 0.16.0 has no release yet; it was packed from ops-hub main
+`@ops-hub/client` 0.18.0 (contract v3.38: start several project sections at once, on top of v3.37's project estimate
+rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the job
+drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
+`vendor/ops-hub-client-0.18.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.18.0 has no release yet; it was packed from the ops-hub branch of the job that added it
 (`cd packages/client && npm pack`, which builds first), as earlier versions were. Replace it with the release asset
-once `client-v0.16.0` is cut. To update it:
+once `client-v0.18.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber

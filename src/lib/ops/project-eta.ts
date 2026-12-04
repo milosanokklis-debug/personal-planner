@@ -1,9 +1,6 @@
 import type { Project, ProjectSummary } from "@ops-hub/client";
 import { clock, type Estimate } from "./estimate";
 
-/** Hub v3.37 GET /projects row fields. Typed here: the vendored client (0.16.0) predates them; an older hub omits them. */
-type SummaryEta = { estimate?: Estimate | null; remaining?: { open_jobs: number; sized_jobs: number; min_minutes: number; max_minutes: number } };
-
 export type EtaInput = {
   state: string; plan: Estimate | null; sections: number; notStarted: number;
   openJobs: number; sizedJobs: number; min: number; max: number;
@@ -12,7 +9,7 @@ export type EtaInput = {
 const CLOSED = ["done", "dead", "cancelled"];
 
 export function etaInputFromSummary(p: ProjectSummary): EtaInput {
-  const { estimate, remaining } = p as ProjectSummary & SummaryEta;
+  const { estimate, remaining } = p;
   return {
     state: p.state, plan: estimate ?? null, sections: p.sections.total, notStarted: p.sections.ready + p.sections.blocked,
     openJobs: remaining?.open_jobs ?? 0, sizedJobs: remaining?.sized_jobs ?? 0, min: remaining?.min_minutes ?? 0, max: remaining?.max_minutes ?? 0,
