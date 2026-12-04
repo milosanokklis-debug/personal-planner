@@ -6,7 +6,7 @@ export type EtaInput = {
   openJobs: number; sizedJobs: number; min: number; max: number;
 };
 
-const CLOSED = ["done", "dead", "cancelled"];
+export const CLOSED: string[] = ["done", "dead", "cancelled"];
 
 export function etaInputFromSummary(p: ProjectSummary): EtaInput {
   const { estimate, remaining } = p;
