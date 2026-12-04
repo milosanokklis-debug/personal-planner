@@ -129,4 +129,18 @@ describe("JobDetail estimate (hub v3.32)", () => {
     render(<JobDetail job={job({ state: "awaiting_approval", brief: "B", agent: "ops-builder", tier: "opus", reasoning: "R" })} />);
     expect(screen.queryByText("Estimate")).toBeNull();
   });
+
+  it("the Estimate row shows the ETA for a building job, none for done, no estimate when it has none", async () => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    const estimate = { bucket: "M", basis_job_ids: [], reason: "like a", low_confidence: false, min_minutes: 15, max_minutes: 30 };
+    const progress = [{ id: "p1", job_id: "j1", at: "2026-12-04T19:40:00.000Z", actor: "a", text: "builder started on x", issue_url: null, pr_url: null, step: null, of: null }];
+    render(<JobDetail job={job({ state: "building", estimate, progress } as Partial<Job>)} />);
+    expect((screen.getByText("Estimate").nextElementSibling as HTMLElement).textContent).toContain("ETA ~2:55-3:10 PM ET");
+    cleanup();
+    render(<JobDetail job={job({ state: "done", estimate, progress } as Partial<Job>)} />);
+    expect((screen.getByText("Estimate").nextElementSibling as HTMLElement).textContent).not.toContain("ETA");
+    cleanup();
+    render(<JobDetail job={job({ state: "building" })} />);
+    expect(screen.getByText("no estimate")).toBeTruthy();
+  });
 });
