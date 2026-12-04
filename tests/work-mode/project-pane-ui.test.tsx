@@ -229,6 +229,14 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
     expect(jobs.queryByRole("link", { name: /Billing: Section c/ })).toBeNull();
   });
 
+  it("review: a section's earlier try (no longer its job) stays listed under Project jobs", () => {
+    const retried = { ...RUNNING, jobs: [...RUNNING.jobs, { ...job("j0", "Billing: Section c", "section"), state: "failed" as const }] };
+    render(<ProjectPane initial={{ ...PAGE, project: retried }} />);
+    const own = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("link").map((l) => l.getAttribute("href"));
+    expect(own).toContain("/ops/work-mode/job/j0");
+    expect(own).not.toContain("/ops/work-mode/job/j1");
+  });
+
   it("ticking ready sections and pressing Start selected posts their keys once", async () => {
     render(<ProjectPane initial={{ ...PAGE, project: RUNNING }} />);
     const start = screen.getByRole("button", { name: /Start selected/ }) as HTMLButtonElement;
