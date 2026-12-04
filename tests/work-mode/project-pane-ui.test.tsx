@@ -53,6 +53,19 @@ const posted = (url: string) => calls.find((c) => c.url === url);
 const confirmWith = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
 
 describe("project page", () => {
+  it("AC-4.1 the header shows the project's estimate from its open sized jobs", () => {
+    const jobs = [
+      { ...job("job-b1", "Schema", "section"), estimate: { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false, min_minutes: 200, max_minutes: 400 } },
+      { ...job("job-b2", "Webhooks", "section"), state: "building" as const, estimate: { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false, min_minutes: 45, max_minutes: 90 } },
+    ];
+    const sections = [section("schema", 0, "done", { job: { id: "job-b1", state: "done", title: "Schema", pr_url: null, pr_urls: [] } }), section("webhooks", 1, "active", { job: { id: "job-b2", state: "building", title: "Webhooks", pr_url: null, pr_urls: [] } })];
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections, jobs } }} />);
+    const eta = within(screen.getByRole("banner")).getByTestId("project-eta-proj-2");
+    expect(eta.textContent).toMatch(/^Est\. ~45-90 min left/);
+    expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
+  });
+
+
   it("step 6: shows the title, proposal and estimate", () => {
     render(<ProjectPane initial={PAGE} />);
     expect(screen.getByRole("heading", { level: 1, name: /Billing/ })).toBeTruthy();
