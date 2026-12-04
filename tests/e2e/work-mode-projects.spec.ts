@@ -83,3 +83,41 @@ test("ops settings edits both lane caps and refuses an out-of-range cap", async 
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(await calls(page)).toContainEqual(expect.objectContaining({ method: "PUT", path: "/v1/settings", body: expect.objectContaining({ project_usage_cap_pct: 40, project_usage_cap_pct_work: 70 }) }));
 });
+
+test("v3.38: tick two ready sections, Start selected, see them as subjobs; a folded panel stays folded after a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode/projects?lane=work");
+  const payments = page.getByRole("list", { name: "Jobs of Payments" });
+  await expect(payments.getByRole("group", { name: "Payments API" }).getByRole("link", { name: /Payments: Payments API/ })).toHaveAttribute("href", "/ops/work-mode/job/job-p1");
+
+  await page.goto("/ops/work-mode/project/proj-3");
+  const side = page.getByTestId("project-side");
+  await expect(side.getByRole("list", { name: "Sections" })).toBeVisible();
+  const box = await side.boundingBox();
+  const main = await page.getByRole("button", { name: "Proposal" }).boundingBox();
+  expect(box!.x).toBeGreaterThan(main!.x + main!.width);
+  await expect(side.getByRole("link", { name: /Payments: Payments API/ })).toContainText("building");
+  await side.getByRole("checkbox", { name: /Ledger export/ }).check();
+  await side.getByRole("checkbox", { name: /Receipt emails/ }).check();
+  await side.getByRole("button", { name: "Start selected (2)" }).click();
+  await expect(side.getByRole("link", { name: /Payments: Ledger export/ })).toContainText("qualifying");
+  await expect(side.getByRole("link", { name: /Payments: Receipt emails/ })).toContainText("qualifying");
+  const made = (await calls(page)).filter((c) => c.method === "POST" && c.path.startsWith("/v1/projects/proj-3"));
+  expect(made).toEqual([{ method: "POST", path: "/v1/projects/proj-3/sections/start", body: { keys: ["ledger", "receipts"] } }]);
+
+  await page.getByRole("button", { name: "Doc" }).click();
+  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "false");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Proposal" })).toHaveAttribute("aria-expanded", "true");
+  await page.goto("/ops/work-mode/project/proj-2");
+  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "true");
+});
+
+test("v3.38: on a phone the sections column stacks under the main content", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ops/work-mode/project/proj-3");
+  const side = await page.getByTestId("project-side").boundingBox();
+  const usage = await page.getByRole("button", { name: "Usage" }).boundingBox();
+  expect(side!.y).toBeGreaterThan(usage!.y);
+});

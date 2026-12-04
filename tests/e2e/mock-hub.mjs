@@ -112,6 +112,14 @@ function seed() {
         change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
       ],
       usage: projectUsage(7, 12.4), usage_manual: projectUsage(1, 0.9) }),
+    // v3.38: an active project with two ready sections to start together and one section running a sized job.
+    "proj-3": project({ id: "proj-3", lane: "work", title: "Payments", repos: ["acme/api"], state: "active", doc: "# Payments", doc_version: 1, created_at: ago(3 * 1440), updated_at: ago(30),
+      sections: [
+        { ...sec("api", "Payments API", 0, []), repo: "acme/api", state: "active", tries: 1, job: { id: "job-p1", state: "building", title: "Payments: Payments API", pr_url: null, pr_urls: [] } },
+        sec("ledger", "Ledger export", 1, []),
+        sec("receipts", "Receipt emails", 2, []),
+      ],
+      jobs: [pjob("job-p1", "Payments: Payments API", "building", "section", { estimate: { bucket: "M", reason: "Like the invoice API", basis_job_ids: [], low_confidence: false, min_minutes: 40, max_minutes: 80 } })] }),
   };
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
@@ -228,7 +236,7 @@ async function handle(req, res) {
       estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
     return send(res, 201, db.projects[id]);
   }
-  if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
+  if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs|sections\/start)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
     const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
@@ -246,6 +254,19 @@ async function handle(req, res) {
       pr.jobs.push(j);
       log("job", `Owner started: ${body.title}`, { job_id: j.id });
       return send(res, 201, j);
+    }
+    if (m[2] === "sections/start") {
+      for (const key of body.keys) {
+        const sct = pr.sections.find((x) => x.key === key);
+        if (!sct || sct.state !== "ready") return err(res, sct ? 409 : 404, sct ? "bad_state" : "not_found");
+      }
+      for (const key of body.keys) {
+        const sct = pr.sections.find((x) => x.key === key);
+        const j = { id: `job-s-${key}`, lane: pr.lane, repo: sct.repo, title: `${pr.title}: ${sct.title}`, state: "qualifying", pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: "section" };
+        pr.jobs.push(j);
+        Object.assign(sct, { state: "active", tries: sct.tries + 1, job: { id: j.id, state: j.state, title: j.title, pr_url: null, pr_urls: [] } });
+      }
+      log("section", `sections ${body.keys.join(", ")} marked to start together`);
     }
     if (m[3]) {
       const sct = pr.sections.find((x) => x.key === decodeURIComponent(m[3]));
