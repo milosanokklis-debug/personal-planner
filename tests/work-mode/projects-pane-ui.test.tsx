@@ -36,6 +36,15 @@ afterEach(() => {
 });
 
 describe("Projects list page", () => {
+  it("AC-3.1 an active project's row shows its estimate; a row without sizes says No estimate yet", () => {
+    const sized = { ...summary("proj-3", "Sized", "active", "auto", 0, 1), sections: { total: 1, done: 0, failed: 0, active: 1, ready: 0, blocked: 0, skipped: 0 }, estimate: null, remaining: { open_jobs: 1, sized_jobs: 1, min_minutes: 30, max_minutes: 60 } };
+    render(<ProjectsPane initial={{ ...DATA, projects: [sized, summary("proj-1", "Search", "active", "auto", 0, 2)] }} />);
+    const eta = screen.getByTestId("project-eta-proj-3");
+    expect(eta.textContent).toMatch(/^Est\. ~30-60 min left/);
+    expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
+    expect(screen.getByTestId("project-eta-proj-1").textContent).toBe("No estimate yet");
+  });
+
   it("step 5: one entry per project with title, state, drive and section counts, linking to its page", () => {
     render(<ProjectsPane initial={DATA} />);
     const list = within(screen.getByRole("list", { name: "Projects in the work lane" }));

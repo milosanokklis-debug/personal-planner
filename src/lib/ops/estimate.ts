@@ -15,7 +15,7 @@ export function estimateLabel(e: Estimate): string {
 
 const ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 
-function clock(ms: number): [string, string] {
+export function clock(ms: number): [string, string] {
   const parts = ET.formatToParts(ms);
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
   return [`${get("hour")}:${get("minute")}`, get("dayPeriod")];

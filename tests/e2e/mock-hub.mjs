@@ -102,7 +102,7 @@ function seed() {
       jobs: [
         pjob("job-b0", "Plan project: Billing", "done", "plan"),
         pjob("job-b1", "Section: Invoice schema", "done", "section", { pr_url: "https://github.com/acme/api/pull/20" }),
-        pjob("job-b2", "Section: Provider webhooks", "failed", "section"),
+        pjob("job-b2", "Section: Provider webhooks", "failed", "section", { estimate: { bucket: "M", reason: "Like the session cookie fix", basis_job_ids: [], low_confidence: false, min_minutes: 30, max_minutes: 60 } }),
         pjob("job-b3", "Rename the invoice table", "done", "change"),
       ],
       changes: [
@@ -208,10 +208,17 @@ async function handle(req, res) {
     return send(res, 200, db.settings);
   }
   if (p === "/v1/projects" && req.method === "GET") {
+    const remaining = (jobs) => {
+      const open = jobs.filter((j) => j.project_role !== "plan" && !["done", "dead", "cancelled"].includes(j.state));
+      const sized = open.filter((j) => j.estimate?.min_minutes !== undefined);
+      const sum = (k) => sized.reduce((t, j) => t + j.estimate[k], 0);
+      return { open_jobs: open.length, sized_jobs: sized.length, min_minutes: sum("min_minutes"), max_minutes: sum("max_minutes") };
+    };
     const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
       id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, doc_version: x.doc_version, updated_at: x.updated_at,
       sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
+      estimate: x.estimate, remaining: remaining(x.jobs),
     })));
   }
   if (p === "/v1/projects" && req.method === "POST") {

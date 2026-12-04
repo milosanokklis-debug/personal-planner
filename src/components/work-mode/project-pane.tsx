@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
+import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress, usageRows } from "@/lib/ops/projects-shape";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, H2, INPUT, LABEL, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
+import { ProjectEta } from "./projects-pane";
 import { jobHref } from "./shell";
 
 type Run = (path: string, body?: unknown) => Promise<boolean>;
@@ -50,6 +52,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <span className={CHIP}><StatusDot status={PROJECT_STATUS[p.state]} decorative />{stateLabel(p.state)}</span>
         <span className={CHIP}>{p.drive.toUpperCase()}</span>
         <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+        <ProjectEta id={p.id} input={etaInputFromProject(p)} />
         <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {done}/{total} sections done</span>
       </header>
 
