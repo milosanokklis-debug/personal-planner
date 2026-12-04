@@ -55,6 +55,7 @@ export type Subjob = { id: string; title: string; state: JobState; estimate: Est
 export type SubjobGroup = { label: string; jobs: Subjob[] };
 export type LaneProjects = { lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null; subjobs: Record<string, SubjobGroup[]> };
 
+// shortcut: subjobs show for the first 10 active or paused projects (one hub read each); raise it when a lane runs more.
 const MAX_SUBJOB_PROJECTS = 10;
 
 /** A project's open jobs (not plan, not closed) under their section's title; the rest under "Project jobs". */
