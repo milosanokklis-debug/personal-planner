@@ -15,7 +15,6 @@ export function estimateLabel(e: Estimate): string {
 
 const ET = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
 
-/** "3:40 PM" split into the clock and the period. */
 function clock(ms: number): [string, string] {
   const parts = ET.formatToParts(ms);
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
