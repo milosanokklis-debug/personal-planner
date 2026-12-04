@@ -65,7 +65,6 @@ describe("project page", () => {
     expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
   });
 
-
   it("step 6: shows the title, proposal and estimate", () => {
     render(<ProjectPane initial={PAGE} />);
     expect(screen.getByRole("heading", { level: 1, name: /Billing/ })).toBeTruthy();

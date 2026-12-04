@@ -45,7 +45,6 @@ describe("Projects list page", () => {
     expect(screen.getByTestId("project-eta-proj-1").textContent).toBe("No estimate yet");
   });
 
-
   it("step 5: one entry per project with title, state, drive and section counts, linking to its page", () => {
     render(<ProjectsPane initial={DATA} />);
     const list = within(screen.getByRole("list", { name: "Projects in the work lane" }));
