@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
+import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress, usageRows } from "@/lib/ops/projects-shape";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -47,6 +48,14 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
+  const sections = [...p.sections].sort((a, b) => a.position - b.position);
+  const ownJobs = p.jobs.filter((j) => j.project_role !== "section");
+  const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
+  const canStart = p.state === "planning" || p.state === "active" || p.state === "paused";
+  const pickable = (s: ProjectSection) => canStart && s.state === "ready" && !s.job && !s.start_requested_at;
+  const [picked, setPicked] = React.useState<string[]>([]);
+  const keys = sections.filter((s) => pickable(s) && picked.includes(s.key)).map((s) => s.key);
+  const pick = (key: string, on: boolean) => setPicked((cur) => (on ? [...cur, key] : cur.filter((k) => k !== key)));
   return (
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
@@ -58,52 +67,66 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {done}/{total} sections done</span>
       </header>
 
-      <div className={`grid max-w-3xl min-w-0 gap-6 px-4 py-6 md:px-6 ${BODY}`}>
-        {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
-        <Controls project={p} busy={busy} run={run} {...panel(0)} />
-        <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
-          <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
-          <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
-        </CollapsiblePanel>
-        <CollapsiblePanel {...fold("doc", "Doc", 2)}>
-          <ProjectDoc doc={p.doc} />
-        </CollapsiblePanel>
-        <CollapsiblePanel {...fold("sections", "Sections", 3)}>
-          {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
-          <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
-            {[...p.sections].sort((a, b) => a.position - b.position).map((s) => <SectionItem key={s.key} section={s} busy={busy} run={run} />)}
-          </ol>
-        </CollapsiblePanel>
-        <CollapsiblePanel {...fold("jobs", "Project jobs", 4)}>
-          {p.jobs.length === 0 ? <p className={EMPTY}>No jobs yet.</p> : null}
-          <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
-            {p.jobs.map((j) => (
-              <li key={j.id}>
-                <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
-                  <StatusDot state={j.state} decorative />
-                  <span className="min-w-0 break-words font-medium">{j.title}</span>
-                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
-        </CollapsiblePanel>
-        <CollapsiblePanel {...fold("changes", "Changes", 5)}>
-          {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
-          <ol aria-label="Changes" className="grid gap-2">
-            {p.changes.map((c) => (
-              <li key={c.seq} className="grid gap-0.5">
-                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.created_at)} · {c.actor} · {c.kind}{c.section_key ? ` · ${c.section_key}` : ""}</span>
-                <span className="whitespace-pre-wrap break-words">{c.text}</span>
-              </li>
-            ))}
-          </ol>
-        </CollapsiblePanel>
-        <CollapsiblePanel {...fold("usage", "Usage", 6)}>
-          <UsageTable project={p} />
-          {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
-        </CollapsiblePanel>
+      <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
+        <div className="grid min-w-0 gap-6">
+          {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
+          <Controls project={p} busy={busy} run={run} {...panel(0)} />
+          <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
+            <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
+            <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
+          </CollapsiblePanel>
+          <CollapsiblePanel {...fold("doc", "Doc", 2)}>
+            <ProjectDoc doc={p.doc} />
+          </CollapsiblePanel>
+          <CollapsiblePanel {...fold("jobs", "Project jobs", 4)}>
+            {ownJobs.length === 0 ? <p className={EMPTY}>No jobs yet.</p> : null}
+            <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
+              {ownJobs.map((j) => (
+                <li key={j.id}>
+                  <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                    <StatusDot state={j.state} decorative />
+                    <span className="min-w-0 break-words font-medium">{j.title}</span>
+                    <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
+          </CollapsiblePanel>
+          <CollapsiblePanel {...fold("changes", "Changes", 5)}>
+            {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
+            <ol aria-label="Changes" className="grid gap-2">
+              {p.changes.map((c) => (
+                <li key={c.seq} className="grid gap-0.5">
+                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.created_at)} · {c.actor} · {c.kind}{c.section_key ? ` · ${c.section_key}` : ""}</span>
+                  <span className="whitespace-pre-wrap break-words">{c.text}</span>
+                </li>
+              ))}
+            </ol>
+          </CollapsiblePanel>
+          <CollapsiblePanel {...fold("usage", "Usage", 6)}>
+            <UsageTable project={p} />
+            {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
+          </CollapsiblePanel>
+        </div>
+        <div data-testid="project-side" className="grid min-w-0 gap-6">
+          <CollapsiblePanel {...fold("sections", "Sections", 3)}>
+            {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
+            {sections.some(pickable) ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" disabled={busy || keys.length === 0} className={BUTTON_PRIMARY}
+                  onClick={async () => (await run("/sections/start", { keys })) && setPicked([])}>Start selected ({keys.length})</button>
+                <span className="text-[13px] text-wm-subtle">Build limits queue the extra jobs.</span>
+              </div>
+            ) : null}
+            <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
+              {sections.map((s) => (
+                <SectionItem key={s.key} section={s} estimate={s.job ? estimates.get(s.job.id) : undefined} busy={busy} run={run}
+                  picked={pickable(s) ? picked.includes(s.key) : undefined} onPick={(on) => pick(s.key, on)} />
+              ))}
+            </ol>
+          </CollapsiblePanel>
+        </div>
       </div>
     </article>
   );
@@ -130,28 +153,38 @@ function Controls({ project: p, busy, run, className, style }: { project: Projec
   );
 }
 
-function SectionItem({ section: s, busy, run }: { section: ProjectSection; busy: boolean; run: Run }) {
+function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
+  section: ProjectSection; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
+}) {
   const key = encodeURIComponent(s.key);
   const skippable = s.state === "failed" || s.state === "blocked" || s.state === "ready";
   return (
     <li className="grid gap-1.5 bg-wm-panel px-3 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {picked === undefined ? null : (
+          <input type="checkbox" checked={picked} disabled={busy} aria-label={`Select ${s.title}`} onChange={(e) => onPick(e.target.checked)}
+            className="size-4 accent-wm-blue focus-visible:outline-2 focus-visible:outline-wm-blue" />
+        )}
         <span className={`text-xs leading-4 text-wm-subtle tabular-nums ${MONO}`}>{s.position + 1}.</span>
         <h3 className="min-w-0 break-words font-semibold">{s.title}</h3>
         <span className={CHIP}>{stateLabel(s.state)}</span>
+        {s.start_requested_at ? <span className={CHIP}>starts together</span> : null}
         {s.tries > 0 ? <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{s.tries} tr{s.tries === 1 ? "y" : "ies"}</span> : null}
       </div>
       {s.summary ? <p className="break-words text-wm-muted">{s.summary}</p> : null}
       <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">
         {[s.repo, ...s.related_repos].join(" · ")}{s.depends_on.length ? ` · depends on ${s.depends_on.join(", ")}` : ""}
       </p>
-      {s.job || s.state === "failed" || skippable ? (
+      {s.job ? (
+        <Link href={jobHref(s.job.id)} className="wm-hover ml-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile border-l-2 border-wm-border-strong py-1.5 pr-1 pl-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+          <StatusDot state={s.job.state} decorative />
+          <span className="min-w-0 break-words font-medium">{s.job.title}</span>
+          <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
+          <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+        </Link>
+      ) : null}
+      {skippable ? (
         <div className="flex flex-wrap items-center gap-2">
-          {s.job ? (
-            <Link href={jobHref(s.job.id)} className={`${BUTTON} max-w-full`}>
-              <StatusDot state={s.job.state} decorative /><span className="truncate">{s.job.title}</span>
-            </Link>
-          ) : null}
           {s.state === "failed" ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/retry`)}>Retry<span className="sr-only"> {s.title}</span></button> : null}
           {skippable ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></button> : null}
         </div>
