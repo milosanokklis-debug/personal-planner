@@ -54,9 +54,9 @@ test("create a project and set the work lane's cap from the Projects page", asyn
   await expect(page.getByText("Saved.")).toBeVisible();
 
   const form = page.getByRole("form", { name: "New project" });
-  await form.getByLabel("Title").fill("Payments");
-  await form.getByLabel("Proposal").fill("Take card payments in the web app.");
-  await form.getByLabel(/^Repos/).fill("acme/api, acme/web");
+  await form.getByRole("textbox", { name: "Title" }).fill("Payments");
+  await form.getByRole("textbox", { name: "Proposal" }).fill("Take card payments in the web app.");
+  await form.getByRole("textbox", { name: /^Repos/ }).fill("acme/api, acme/web");
   await form.getByRole("button", { name: "Create project" }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-new/);
   await expect(page.getByRole("heading", { level: 1, name: "Payments" })).toBeVisible();
