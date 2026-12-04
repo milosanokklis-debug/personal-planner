@@ -18,7 +18,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const lane = r.ok ? r.value.lane : await pageLane(searchParams);
   const side = await sidebarBoard(lane);
   return (
-    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeRepo={r.ok ? r.value.repo : undefined} activeJob={id}>
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeJob={id}>
       {r.ok ? <JobPane initial={r.value} /> : <p className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
     </WorkShell>
   );

@@ -5,15 +5,20 @@ import type { Settings } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SPEECH_ENGINES, THRESHOLDS, type SpeechEngine } from "@/lib/ops/settings-shape";
+import { DEFAULT_CAP } from "@/lib/ops/projects-shape";
+import { PROJECT_CAPS, SPEECH_ENGINES, THRESHOLDS, type SpeechEngine } from "@/lib/ops/settings-shape";
 
 type Permission = "device_answer_personal" | "device_self_approve";
-type Form = Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | keyof typeof THRESHOLDS> & { speech_engine: SpeechEngine | null } & Partial<Record<Permission, boolean>>;
+type Form = Pick<Settings, "summary_time" | "checkin_time" | "quiet_hours" | keyof typeof THRESHOLDS | keyof typeof PROJECT_CAPS> & { speech_engine: SpeechEngine | null } & Partial<Record<Permission, boolean>>;
 
 const THRESHOLD_LABEL: Record<keyof typeof THRESHOLDS, string> = {
   warn_due_within_hours: "Warn when due within (hours) with no progress",
   intake_stale_hours: "Intake data counts as stale after (hours)",
   heartbeat_stale_min: "PC offline warning after (minutes) silent",
+};
+const CAP_LABEL: Record<keyof typeof PROJECT_CAPS, string> = {
+  project_usage_cap_pct: "Personal lane (% of the week)",
+  project_usage_cap_pct_work: "Work lane (% of the week)",
 };
 const ENGINE_LABEL: Record<SpeechEngine, string> = { kokoro: "Kokoro (self-hosted)", hosted: "Hosted voice" };
 const PERMISSIONS: { key: Permission; id: string; label: string; hint: string }[] = [
@@ -31,7 +36,7 @@ function withPermissions(initial: Form): Form {
 }
 
 export function SettingsForm({ initial }: { initial: Form }) {
-  const [f, setF] = React.useState<Form>(() => withPermissions(initial));
+  const [f, setF] = React.useState<Form>(() => ({ project_usage_cap_pct: DEFAULT_CAP, project_usage_cap_pct_work: DEFAULT_CAP, ...withPermissions(initial) }));
   const hasPermissions = f.device_answer_personal !== undefined;
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
@@ -85,6 +90,17 @@ export function SettingsForm({ initial }: { initial: Form }) {
               value={f[k]} onChange={(e) => set(k, e.target.valueAsNumber)} />
           </div>
         ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 font-semibold">Project usage caps</legend>
+        {(Object.keys(PROJECT_CAPS) as (keyof typeof PROJECT_CAPS)[]).map((k) => (
+          <div key={k} className="flex items-center gap-3">
+            <Label htmlFor={`set-${k}`} className="flex-1">{CAP_LABEL[k]}</Label>
+            <Input id={`set-${k}`} type="number" required className="w-24" min={PROJECT_CAPS[k][0]} max={PROJECT_CAPS[k][1]} step={1}
+              value={Number.isNaN(f[k]) ? "" : f[k]} onChange={(e) => set(k, e.target.valueAsNumber)} />
+          </div>
+        ))}
+        <p className="text-sm text-muted">The share of a week&apos;s agent cost a lane&apos;s projects may use. Your own project jobs are not counted.</p>
       </fieldset>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 font-semibold">Speech engine</legend>

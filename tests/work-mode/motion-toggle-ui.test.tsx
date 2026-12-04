@@ -6,7 +6,7 @@ import type { LaneBoard } from "@/lib/ops/work-mode-board";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 import { WorkShell } from "@/components/work-mode/shell";
 
-const BOARD: LaneBoard = { lane: "work", repos: [{ repo: "acme/api", status: "running", openQuestions: 0, lastActivity: null, jobs: [] }] };
+const BOARD: LaneBoard = { lane: "work", repos: [{ repo: "acme/api", status: "running", openQuestions: 0, lastActivity: null, jobs: [] }], projects: [] };
 const shell = () => render(<WorkShell lane="work" board={BOARD}><p>page</p></WorkShell>);
 const frame = () => document.querySelector("[data-wm-frame]");
 const motionSwitch = () => within(document.querySelector("aside") as HTMLElement).getByRole("switch", { name: "Motion" });

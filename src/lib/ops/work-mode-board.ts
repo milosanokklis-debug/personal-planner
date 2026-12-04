@@ -1,9 +1,10 @@
-import type { Drive, FlagKind, Lane, Project, Question } from "@ops-hub/client";
+import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { safeHref } from "./labels";
+import { sectionProgress } from "./projects-shape";
 import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
 
 /** Work Mode's sidebar and views: one lane's repos and jobs, and one job in detail. Client-safe types. */
@@ -23,7 +24,9 @@ export type BoardJob = {
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
-export type LaneBoard = { lane: Lane; repos: BoardRepo[] };
+/** A project in the sidebar (hub v3.27): its state and finished sections. */
+export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; done: number; total: number };
+export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
 export type JobView = {
   id: string;
@@ -91,8 +94,11 @@ const boardJob = (j: Job): BoardJob => {
   };
 };
 
-/** The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first. */
-export function buildBoard(jobs: Job[], lane: Lane): LaneBoard {
+/**
+ * The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first, and
+ * the lane's projects, newest change first.
+ */
+export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[]): LaneBoard {
   const inLane = jobs.filter((j) => j.lane === lane).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
   return {
     lane,
@@ -103,6 +109,8 @@ export function buildBoard(jobs: Job[], lane: Lane): LaneBoard {
       lastActivity: r.lastActivity,
       jobs: inLane.filter((j) => j.repo === r.repo).map(boardJob),
     })),
+    projects: projects.filter((p) => p.lane === lane).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
+      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, ...sectionProgress(p.sections) })),
   };
 }
 
@@ -114,7 +122,12 @@ export function liveJobs(board: LaneBoard): BoardJob[] {
 }
 
 /** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */
-export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub(async (c) => buildBoard(await c.listJobs(), lane));
+export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane));
+
+export async function fetchLaneBoard(c: PersonClient, lane: Lane): Promise<LaneBoard> {
+  const [jobs, projects] = await Promise.all([c.listJobs(), c.listProjects({ lane })]);
+  return buildBoard(jobs, lane, projects);
+}
 
 /** A job for the job view; a project's plan job also reads its project, for Start project. */
 export async function loadJobView(c: PersonClient, id: string): Promise<JobView> {

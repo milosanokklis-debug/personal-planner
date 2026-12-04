@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Project, ProjectSection } from "@ops-hub/client";
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: nav.refresh }), useSearchParams: () => new URLSearchParams() }));
+import { ProjectPane } from "@/components/work-mode/project-pane";
+
+const section = (key: string, position: number, state: ProjectSection["state"], extra: Partial<ProjectSection> = {}): ProjectSection => ({
+  key, position, title: `Section ${key}`, summary: `${key} summary`, repo: "acme/api", related_repos: [], depends_on: [], tries: 0, skipped_at: null,
+  created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", state, job: null, ...extra,
+});
+const job = (id: string, title: string, role: "plan" | "section" | "change") => ({
+  id, lane: "work" as const, repo: "acme/api", title, state: "done" as const, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: role,
+});
+const change = (seq: number, text: string) => ({ seq, kind: "note" as const, section_key: null, job_id: null, text, actor: "agent:planner", created_at: `2026-11-0${seq}T10:00:00Z` });
+
+const PROJECT: Project = {
+  id: "proj-2", lane: "work", title: "Billing", proposal: "Move invoices to the new billing service.",
+  doc: "# Billing plan\n\nSee [the spec](https://example.com/spec).\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>",
+  doc_version: 3, drive: "plan", state: "active", repos: ["acme/api", "acme/web"], idempotency_key: "k", created_by: "person:owner",
+  created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-05T00:00:00Z",
+  sections: [
+    section("usage-page", 2, "blocked", { depends_on: ["webhooks"] }),
+    section("schema", 0, "done", { job: { id: "job-b1", state: "done", title: "Schema", pr_url: null, pr_urls: [] } }),
+    section("webhooks", 1, "failed", { tries: 2, depends_on: ["schema"], job: { id: "job-b2", state: "failed", title: "Webhooks", pr_url: null, pr_urls: [] } }),
+  ],
+  estimate: { bucket: "L", reason: "three repos", basis_job_ids: ["a", "b"], low_confidence: false },
+  jobs: [job("job-b0", "Plan Billing", "plan"), job("job-b1", "Schema", "section"), job("job-b2", "Webhooks", "section"), job("job-b3", "Rename table", "change")],
+  changes: [change(1, "Plan written"), change(2, "Schema merged"), change(3, "Webhooks failed")],
+  usage: { runs: 7, cost_usd: 12.4, input_tokens: 70, output_tokens: 7 },
+  usage_manual: { runs: 1, cost_usd: 0.9, input_tokens: 10, output_tokens: 1 },
+};
+const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" } };
+let calls: { url: string; body: Record<string, unknown> }[] = [];
+
+beforeEach(() => {
+  calls = [];
+  nav.refresh.mockReset();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : {} });
+    return Response.json(url.endsWith("/jobs") ? { id: "job-new" } : PROJECT, { status: url.endsWith("/jobs") ? 201 : 200 });
+  }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const posted = (url: string) => calls.find((c) => c.url === url);
+const confirmWith = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
+
+describe("project page", () => {
+  it("step 6: shows the title, proposal and estimate", () => {
+    render(<ProjectPane initial={PAGE} />);
+    expect(screen.getByRole("heading", { level: 1, name: /Billing/ })).toBeTruthy();
+    expect(screen.getByText("Move invoices to the new billing service.")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Estimate L/ })).toBeTruthy();
+  });
+
+  it("step 6: the doc renders markdown, keeps raw HTML as text and opens links safely", () => {
+    render(<ProjectPane initial={PAGE} />);
+    const doc = screen.getByRole("region", { name: "Doc" });
+    expect(within(doc).getByRole("heading", { name: "Billing plan" })).toBeTruthy();
+    expect(doc.querySelector("script")).toBeNull();
+    expect(doc.querySelector("img")).toBeNull();
+    expect(doc.textContent).toContain("<script>alert(1)</script>");
+    expect(doc.textContent).toContain("<img src=x onerror=alert(1)>");
+    const link = within(doc).getByRole("link", { name: /the spec/ });
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("step 6: sections in position order with state, depends-on and job link", () => {
+    render(<ProjectPane initial={PAGE} />);
+    const items = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
+    expect(items.map((i) => within(i).getByRole("heading").textContent)).toEqual(["Section schema", "Section webhooks", "Section usage-page"]);
+    expect(items[1].textContent).toMatch(/failed/);
+    expect(items[1].textContent).toMatch(/depends on schema/);
+    expect(within(items[1]).getByRole("link", { name: /Webhooks/ }).getAttribute("href")).toBe("/ops/work-mode/job/job-b2");
+    expect(items[2].textContent).toMatch(/blocked/);
+  });
+
+  it("step 6: Retry and Skip POST the section routes", async () => {
+    render(<ProjectPane initial={PAGE} />);
+    const webhooks = within(within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[1]);
+    fireEvent.click(webhooks.getByRole("button", { name: /Retry/ }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/sections/webhooks/retry")).toBeTruthy());
+    fireEvent.click(webhooks.getByRole("button", { name: /Skip/ }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/sections/webhooks/skip")).toBeTruthy());
+    expect(nav.refresh).toHaveBeenCalled();
+  });
+
+  it("step 6: every project job, the changes log oldest first, counted and manual usage, the weekly share", () => {
+    render(<ProjectPane initial={PAGE} />);
+    const jobs = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
+    expect(jobs.map((j) => j.textContent)).toEqual([expect.stringMatching(/Plan Billing.*plan/), expect.stringMatching(/Schema.*section/), expect.stringMatching(/Webhooks.*section/), expect.stringMatching(/Rename table.*change/)]);
+    expect(within(jobs[3]).getByRole("link").getAttribute("href")).toBe("/ops/work-mode/job/job-b3");
+    const changes = within(screen.getByRole("list", { name: "Changes" })).getAllByRole("listitem");
+    expect(changes.map((c) => c.textContent)).toEqual([expect.stringContaining("Plan written"), expect.stringContaining("Schema merged"), expect.stringContaining("Webhooks failed")]);
+    const usage = screen.getByRole("table", { name: "Usage" });
+    expect(within(usage).getByRole("row", { name: /Counted.*7.*\$12\.40/ })).toBeTruthy();
+    expect(within(usage).getByRole("row", { name: /Manual.*1.*\$0\.90/ })).toBeTruthy();
+    expect(screen.getByText("30% of the week, cap 50%")).toBeTruthy();
+  });
+
+  it("step 6: switching to AUTO asks first and only then POSTs drive auto", async () => {
+    const ask = confirmWith(false);
+    render(<ProjectPane initial={PAGE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(0);
+    ask.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/drive")?.body).toEqual({ drive: "auto" }));
+  });
+
+  it("step 6: switching back to PLAN needs no confirm", async () => {
+    const ask = confirmWith(false);
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, drive: "auto" } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to PLAN" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/drive")?.body).toEqual({ drive: "plan" }));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("step 6: Archive asks first, then POSTs state archived", async () => {
+    const ask = confirmWith(false);
+    render(<ProjectPane initial={PAGE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(calls).toHaveLength(0);
+    ask.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/state")?.body).toEqual({ state: "archived" }));
+  });
+
+  it("step 6: Pause on an active project, Resume on a paused one, Start on a planning one", async () => {
+    render(<ProjectPane initial={PAGE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/state")?.body).toEqual({ state: "paused" }));
+    cleanup();
+    calls = [];
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, state: "paused" } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/state")?.body).toEqual({ state: "active" }));
+    cleanup();
+    calls = [];
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, state: "planning" } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start project" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/start")).toBeTruthy());
+  });
+
+  it("step 6: Spawn job POSTs title, prompt and repo to the project's jobs", async () => {
+    render(<ProjectPane initial={PAGE} />);
+    const form = within(screen.getByRole("form", { name: "Spawn job" }));
+    fireEvent.change(form.getByLabelText("Title"), { target: { value: "Rename table" } });
+    fireEvent.change(form.getByLabelText("Prompt"), { target: { value: "Rename invoices to bills." } });
+    fireEvent.change(form.getByLabelText(/^Repo/), { target: { value: "acme/web" } });
+    fireEvent.click(form.getByRole("button", { name: "Spawn job" }));
+    await waitFor(() => expect(posted("/api/ops/projects/proj-2/jobs")).toBeTruthy());
+    expect(posted("/api/ops/projects/proj-2/jobs")!.body).toMatchObject({ title: "Rename table", prompt: "Rename invoices to bills.", repo: "acme/web" });
+    expect(typeof posted("/api/ops/projects/proj-2/jobs")!.body.idempotency_key).toBe("string");
+  });
+
+  it("review: a markdown image in the doc shows its alt text and loads nothing", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, doc: "![tracking pixel](https://evil.example/p.png)" } }} />);
+    const doc = screen.getByRole("region", { name: "Doc" });
+    expect(doc.querySelector("img")).toBeNull();
+    expect(doc.textContent).toContain("tracking pixel");
+  });
+
+  it("review: a new project with no sections, jobs or changes says so", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections: [], jobs: [], changes: [] } }} />);
+    expect(screen.getByText("No sections yet: the planner writes them.")).toBeTruthy();
+    expect(screen.getByText("No jobs yet.")).toBeTruthy();
+    expect(screen.getByText("No changes yet.")).toBeTruthy();
+  });
+
+  it("review: a failed Spawn job shows its error inside the form", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "hub_unavailable" }, { status: 503 })));
+    render(<ProjectPane initial={PAGE} />);
+    const form = screen.getByRole("form", { name: "Spawn job" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Title" }), { target: { value: "t" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Prompt" }), { target: { value: "p" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Spawn job" }));
+    expect((await within(form).findByRole("alert")).textContent).toBe("The hub is unavailable.");
+  });
+});

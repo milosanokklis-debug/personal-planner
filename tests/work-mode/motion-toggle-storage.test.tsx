@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ 
 import { WorkShell } from "@/components/work-mode/shell";
 
 // Blocked storage (Safari with cookies blocked, a sandboxed frame, a full quota) must not break Work Mode.
-const BOARD: LaneBoard = { lane: "work", repos: [] };
+const BOARD: LaneBoard = { lane: "work", repos: [], projects: [] };
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

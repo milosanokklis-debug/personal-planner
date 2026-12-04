@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Projects phase 4 against tests/e2e/mock-hub.mjs: proj-2 "Billing" is an active work project in PLAN drive.
+const HUB = "http://127.0.0.1:4010";
+const calls = async (page: Page) => (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string; body: Record<string, unknown> }[];
+
+test.beforeEach(async ({ page, context }) => {
+  await page.request.post(`${HUB}/__mock/reset`);
+  await context.clearCookies();
+});
+
+test("open Projects, open a project, pause it, skip a section and switch to AUTO with a confirm", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode?lane=work");
+  await page.getByRole("navigation", { name: "Projects" }).first().getByRole("link", { name: "All projects and new" }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/projects\?lane=work/);
+  await page.getByRole("list", { name: "Projects in the work lane" }).getByRole("link", { name: /Billing/ }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-2/);
+  await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+
+  const doc = page.getByRole("region", { name: "Doc" });
+  await expect(doc.getByText(/<script>alert\(1\)<\/script>/)).toBeVisible();
+  expect(await doc.locator("script, img").count()).toBe(0);
+  await expect(doc.getByRole("link", { name: /the provider docs/ })).toHaveAttribute("rel", "noopener noreferrer");
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Changes" }).getByText("State: paused")).toBeVisible();
+
+  const usagePage = page.getByRole("list", { name: "Sections" }).getByRole("listitem").filter({ hasText: "Usage page" });
+  await usagePage.getByRole("button", { name: /Skip/ }).click();
+  await expect(usagePage.getByText("skipped", { exact: true })).toBeVisible();
+
+  page.once("dialog", (d) => void d.dismiss());
+  await page.getByRole("button", { name: "Switch to AUTO" }).click();
+  await expect(page.getByRole("button", { name: "Switch to AUTO" })).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Switch to AUTO" }).click();
+  await expect(page.getByRole("button", { name: "Switch to PLAN" })).toBeVisible();
+
+  const made = (await calls(page)).filter((c) => c.method === "POST" && c.path.startsWith("/v1/projects/proj-2"));
+  expect(made).toEqual([
+    { method: "POST", path: "/v1/projects/proj-2/state", body: { state: "paused" } },
+    { method: "POST", path: "/v1/projects/proj-2/sections/usage-page/skip", body: {} },
+    { method: "POST", path: "/v1/projects/proj-2/drive", body: { drive: "auto" } },
+  ]);
+});
+
+test("create a project and set the work lane's cap from the Projects page", async ({ page }) => {
+  await page.goto("/ops/work-mode/projects?lane=work");
+  await expect(page.getByText("30% of the week, cap 50%")).toBeVisible();
+  await page.getByLabel(/Usage cap for the work lane/).fill("60");
+  await page.getByRole("button", { name: "Save cap" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+
+  const form = page.getByRole("form", { name: "New project" });
+  await form.getByRole("textbox", { name: "Title" }).fill("Payments");
+  await form.getByRole("textbox", { name: "Proposal" }).fill("Take card payments in the web app.");
+  await form.getByRole("textbox", { name: /^Repos/ }).fill("acme/api, acme/web");
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-new/);
+  await expect(page.getByRole("heading", { level: 1, name: "Payments" })).toBeVisible();
+
+  const all = await calls(page);
+  expect(all).toContainEqual({ method: "PUT", path: "/v1/settings", body: { project_usage_cap_pct_work: 60 } });
+  expect(all).toContainEqual(expect.objectContaining({ method: "POST", path: "/v1/projects", body: expect.objectContaining({ lane: "work", title: "Payments", repos: ["acme/api", "acme/web"] }) }));
+});
+
+test("ops settings edits both lane caps and refuses an out-of-range cap", async ({ page }) => {
+  await page.goto("/ops/settings");
+  const personal = page.getByLabel(/Personal lane/);
+  const work = page.getByLabel(/Work lane/);
+  await expect(personal).toHaveValue("50");
+  await personal.fill("101");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  expect(await personal.evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
+  expect((await calls(page)).filter((c) => c.path === "/v1/settings" && c.method === "PUT")).toEqual([]);
+  await personal.fill("40");
+  await work.fill("70");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await calls(page)).toContainEqual(expect.objectContaining({ method: "PUT", path: "/v1/settings", body: expect.objectContaining({ project_usage_cap_pct: 40, project_usage_cap_pct_work: 70 }) }));
+});

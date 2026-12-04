@@ -1,0 +1,20 @@
+import { requireUser } from "@/lib/auth/session";
+import { ProjectsPane } from "@/components/work-mode/projects-pane";
+import { WorkShell } from "@/components/work-mode/shell";
+import { withHub } from "@/lib/ops/hub";
+import { fetchLaneProjects } from "@/lib/ops/projects";
+import { FAILURE_TEXT, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+
+export const dynamic = "force-dynamic";
+
+export default async function ProjectsPage({ searchParams }: { searchParams: SearchParams }) {
+  // Each page checks the session itself: a layout does not re-run on client navigation.
+  await requireUser();
+  const lane = await pageLane(searchParams);
+  const [side, r] = await Promise.all([sidebarBoard(lane), withHub((c) => fetchLaneProjects(c, lane))]);
+  return (
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="projects">
+      {r.ok ? <ProjectsPane initial={r.value} /> : <p role="alert" className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
+    </WorkShell>
+  );
+}

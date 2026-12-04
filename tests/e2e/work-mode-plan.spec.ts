@@ -11,9 +11,8 @@ test.beforeEach(async ({ page, context }) => {
 
 test("clicking a PLAN job opens its Qualifier chat; sent text shows", async ({ page }) => {
   await page.goto("/ops/work-mode?lane=work");
-  const repos = page.getByRole("navigation", { name: "Repos" }).first();
-  await repos.getByRole("button", { name: "Show jobs of acme/web" }).click();
-  await repos.getByRole("link", { name: /Plan the search page/ }).click();
+  await page.getByRole("button", { name: "Jobs", exact: true }).first().click();
+  await page.getByRole("navigation", { name: "Live jobs" }).first().getByRole("link", { name: /Plan the search page/ }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/job\/job-w5/);
   const log = page.getByRole("log", { name: "Qualifier chat" });
   await expect(log.getByText("Should search cover titles only, or the bodies too?")).toBeVisible();

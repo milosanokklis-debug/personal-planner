@@ -1,0 +1,53 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import type { Lane } from "@/lib/ops/lane";
+import { BUTTON_PRIMARY, DictationField, H2, INPUT, LABEL, postJson } from "./bits";
+import { projectHref } from "./shell";
+
+const splitRepos = (v: string) => v.split(/[\s,]+/).filter(Boolean);
+
+/** A new project in the lane (POST /api/ops/projects); the hub's planner writes its doc and sections. */
+export function NewProjectForm({ lane }: { lane: Lane }) {
+  const router = useRouter();
+  const [title, setTitle] = React.useState("");
+  const [proposal, setProposal] = React.useState("");
+  const [repos, setRepos] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  // One key per filled-in form, so a double submit makes one project.
+  const [key] = React.useState(() => crypto.randomUUID());
+  const reposId = React.useId();
+  return (
+    <form
+      aria-labelledby="new-project-title"
+      className="grid max-w-2xl gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), idempotency_key: key });
+        setBusy(false);
+        if (!r.ok) return setError(r.error);
+        router.push(projectHref(r.value.id));
+      }}
+    >
+      <h2 id="new-project-title" className={H2}>New project</h2>
+      <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
+      <DictationField label="Proposal" name="proposal" value={proposal} onChange={setProposal} rows={5} required maxLength={20_000} placeholder="What the project should achieve, and why…" />
+      <div className="grid gap-1">
+        <label htmlFor={reposId} className={LABEL}>Repos (owner/name, comma or space separated, up to 10)</label>
+        <div className="flex items-start gap-2">
+          <input id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} required placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+            className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+          <span aria-hidden="true" className="w-10 shrink-0" />
+        </div>
+      </div>
+      {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
+      <div>
+        <button type="submit" disabled={busy || !title.trim() || !proposal.trim() || !repos.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create project"}</button>
+      </div>
+    </form>
+  );
+}

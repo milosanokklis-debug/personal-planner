@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, H2, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobChatPane } from "./job-chat-pane";
 import { repoHref } from "./shell";
@@ -171,15 +171,6 @@ export function JobPane({ initial }: { initial: JobView }) {
         </details>
       </div>
     </article>
-  );
-}
-
-function Section({ title, children, className = "", style }: { title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
-  return (
-    <section className={`grid min-w-0 gap-2 ${className}`} style={style}>
-      <h2 className={`text-wm-text ${H2}`}>{title}</h2>
-      {children}
-    </section>
   );
 }
 

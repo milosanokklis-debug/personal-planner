@@ -15,7 +15,7 @@ export default async function RepoPage({ params, searchParams }: { params: Promi
   const side = await sidebarBoard(lane);
   const row = repo ? side.board?.repos.find((r) => r.repo === repo) : undefined;
   return (
-    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeRepo={repo ?? undefined}>
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side}>
       {row ? (
         <RepoPane lane={lane} repo={row} />
       ) : (

@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, FolderGit2, LayoutDashboard, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, FolderKanban, LayoutDashboard, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
-import { liveJobs, type BoardJob, type LaneBoard } from "@/lib/ops/work-mode-board";
+import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
+import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { StatusDot } from "./bits";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
@@ -18,27 +19,28 @@ const LANES: { lane: Lane; label: string }[] = [
 
 export const repoHref = (repo: string, lane: Lane) => `/ops/work-mode/repo/${encodeURIComponent(repoToSlug(repo))}?lane=${lane}`;
 export const jobHref = (id: string) => `/ops/work-mode/job/${encodeURIComponent(id)}`;
+export const projectHref = (id: string) => `/ops/work-mode/project/${encodeURIComponent(id)}`;
 
 type Props = {
   lane: Lane;
   /** null: the hub call failed (`boardError` says why). */
   board: LaneBoard | null;
   boardError?: string;
-  activeRepo?: string;
+  activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "console" | "new";
+  activeView?: "dashboard" | "console" | "new" | "projects";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
 };
 
 /**
- * Work Mode's frame: a split sidebar (an icon rail and the lane's repo list, edged by the lane's signal rail) and the
+ * Work Mode's frame: a split sidebar (an icon rail and the lane's projects or live jobs, edged by the lane's signal rail) and the
  * main pane on its lane grid. `data-wm-lane` recolours the frame; `data-wm-live` runs the rail pulse while an agent
  * works. On phone width the sidebar is a drawer.
  */
-export function WorkShell({ lane, board: initial, boardError, activeRepo, activeJob, activeView, sidebarView = "repos", children }: Props) {
+export function WorkShell({ lane, board: initial, boardError, activeProject, activeJob, activeView, sidebarView = "projects", children }: Props) {
   const [view, setView] = React.useState(sidebarView);
   const chooseView = (v: SidebarView) => {
     setView(v);
@@ -79,7 +81,7 @@ export function WorkShell({ lane, board: initial, boardError, activeRepo, active
   }, [lane]);
 
   const live = board?.repos.some((r) => r.status === "running") ?? false;
-  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeRepo={activeRepo} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;
+  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeProject={activeProject} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;
   return (
     <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
@@ -154,12 +156,12 @@ function Rail({ lane, activeView, view, onView }: { lane: Lane; activeView: Prop
       <RailLink href={`/ops/work-mode/console?lane=${lane}`} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />
       <div role="group" aria-label="Sidebar view" className="mt-3 grid">
-        {(["repos", "jobs"] as const).map((v) => {
-          const Icon = v === "repos" ? FolderGit2 : ListTree;
+        {(["projects", "jobs"] as const).map((v) => {
+          const Icon = v === "projects" ? FolderKanban : ListTree;
           return (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)} className={RAIL_ITEM}>
               <Icon {...ICON} />
-              <span>{v === "repos" ? "Repos" : "Jobs"}</span>
+              <span>{v === "projects" ? "Projects" : "Jobs"}</span>
             </button>
           );
         })}
@@ -181,7 +183,7 @@ const NOTE = "px-2 py-2 text-[13px] leading-4";
 /** The list column's scroll box; its scrollbar sits on the left so the rows' taps still meet the signal rail. */
 const LIST = "min-h-0 flex-1 overflow-y-auto py-1 pl-2 [direction:rtl] *:[direction:ltr]";
 
-function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
+function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
   return (
     <div className="flex h-full min-h-0 w-full">
       <Rail lane={lane} activeView={activeView} view={view} onView={onView} />
@@ -203,16 +205,18 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, v
             )}
           </nav>
         ) : (
-          <nav aria-label="Repos" className={LIST}>
+          <nav aria-label="Projects" className={LIST}>
+            <Link href={`/ops/work-mode/projects?lane=${lane}`} aria-current={activeView === "projects" ? "page" : undefined}
+              className={`wm-tap wm-hover mb-1 flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 font-medium text-wm-text md:min-h-9 ${FOCUS}`}>
+              All projects and new
+            </Link>
             {board === null ? (
               <p className={`${NOTE} text-wm-amber`}>{boardError ?? "The hub is unavailable."}</p>
-            ) : board.repos.length === 0 ? (
-              <p className={`${NOTE} text-wm-subtle`}>No jobs in this lane yet.</p>
+            ) : board.projects.length === 0 ? (
+              <p className={`${NOTE} text-wm-subtle`}>No projects in this lane yet.</p>
             ) : (
               <ul className="grid gap-px">
-                {board.repos.map((r) => (
-                  <RepoItem key={r.repo} lane={lane} repo={r} active={r.repo === activeRepo} activeJob={activeJob} />
-                ))}
+                {board.projects.map((p) => <ProjectItem key={p.id} project={p} active={p.id === activeProject} />)}
               </ul>
             )}
           </nav>
@@ -224,7 +228,6 @@ function Sidebar({ lane, board, boardError, activeRepo, activeJob, activeView, v
   );
 }
 
-const SLUG = "truncate font-wm-mono text-[13px] leading-4 font-stretch-[87.5%]";
 const COUNT = "font-wm-mono text-xs leading-4 text-wm-amber tabular-nums";
 
 function QuestionCount({ n }: { n: number }) {
@@ -237,44 +240,20 @@ function QuestionCount({ n }: { n: number }) {
   );
 }
 
-function RepoItem({ lane, repo, active, activeJob }: { lane: Lane; repo: LaneBoard["repos"][number]; active: boolean; activeJob?: string }) {
-  const [open, setOpen] = React.useState(active);
-  const listId = React.useId();
-  const current = active && !activeJob;
+function ProjectItem({ project: p, active }: { project: BoardProject; active: boolean }) {
   return (
     <li>
-      <div data-active={current} className="wm-tap wm-hover flex min-h-8 items-center rounded-tile md:min-h-[26px]">
-        <button type="button" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={`${open ? "Hide" : "Show"} jobs of ${repo.repo}`}
-          onClick={() => setOpen((o) => !o)}
-          className={`wm-hover grid h-8 w-8 shrink-0 place-items-center rounded-tile text-wm-subtle hover:text-wm-text md:h-[26px] md:w-6 ${FOCUS}`}>
-          <ChevronRight aria-hidden strokeWidth={2} className={`size-2.5 transition-transform duration-[120ms] ease-out ${open ? "rotate-90" : ""}`} />
-        </button>
-        <Link href={repoHref(repo.repo, lane)} aria-current={current ? "page" : undefined}
-          className={`flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-tile py-[5px] pr-2 text-wm-text ${FOCUS}`}>
-          <StatusDot status={repo.status} />
-          <span translate="no" title={repo.repo} className={SLUG}>{repo.repo}</span>
-        </Link>
-        {repo.openQuestions > 0 ? (
-          <span role="img" aria-label={`${repo.openQuestions} open question${repo.openQuestions === 1 ? "" : "s"}`}
-            className={`mr-3 rounded-tile bg-wm-amber-dim px-1 ${COUNT}`}>
-            {repo.openQuestions}
-          </span>
-        ) : null}
-      </div>
-      {open ? (
-        <ul id={listId} className="ml-5 grid gap-px border-l border-wm-border">
-          {repo.jobs.map((j) => (
-            <li key={j.id}>
-              <Link href={jobHref(j.id)} aria-current={j.id === activeJob ? "page" : undefined}
-                className={`wm-tap wm-hover flex min-h-8 items-center gap-1.5 rounded-tile py-1 pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-6 ${FOCUS}`}>
-                <StatusDot state={j.state} />
-                <span className="truncate">{j.title}</span>
-                {j.openQuestions > 0 ? <QuestionCount n={j.openQuestions} /> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Link href={projectHref(p.id)} aria-current={active ? "page" : undefined}
+        className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
+        <StatusDot status={PROJECT_STATUS[p.state]} decorative />
+        <span className="min-w-0 flex-1">
+          <span title={p.title} className="block truncate text-wm-text">{p.title}</span>
+          <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state} · {p.drive}</span>
+        </span>
+        <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">
+          {p.done}/{p.total}<span className="sr-only"> sections done</span>
+        </span>
+      </Link>
     </li>
   );
 }

@@ -28,8 +28,8 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const now = requestTime();
   const [views, snap, usage] = await Promise.all([
     withHub(async (c) => {
-      const jobs = await c.listJobs();
-      return { board: buildBoard(jobs, lane), dash: buildDashboard(jobs, lane, now) };
+      const [jobs, projects] = await Promise.all([c.listJobs(), c.listProjects({ lane })]);
+      return { board: buildBoard(jobs, lane, projects), dash: buildDashboard(jobs, lane, now) };
     }),
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),
