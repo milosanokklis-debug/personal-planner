@@ -34,7 +34,7 @@ export function etaLabel(job: EtaJob, now: Date): string | null {
   const { min_minutes: lo, max_minutes: hi } = e;
   if (lo === undefined || hi === undefined) return `${e.bucket} · no time range`;
   if (job.state !== "building") return `Estimate from when a Builder picks it up: ~${lo}-${hi} min`;
-  const first = job.progress.filter((p) => BUILD_START.test(p.text)).map((p) => Date.parse(p.at)).sort((a, b) => a - b)[0];
+  const first = job.progress.filter((p) => BUILD_START.test(p.text)).map((p) => Date.parse(p.at)).sort((a, b) => b - a)[0];
   const start = first ?? now.getTime();
   const [a, ap] = clock(start + lo * 60_000);
   const [b, bp] = clock(start + hi * 60_000);
