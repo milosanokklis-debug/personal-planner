@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags } from "@/lib/ops/board";
-import { estimateLabel, estimateOf } from "@/lib/ops/estimate";
+import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
 import { AnswerBox } from "./answer-box";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
@@ -14,11 +14,12 @@ import { usePoll } from "./use-poll";
 
 function EstimateRow({ job }: { job: Job }) {
   const e = estimateOf(job);
-  if (!e) return null;
+  const eta = etaLabel({ state: job.state, estimate: e, progress: job.progress ?? [] }, new Date());
+  if (!e) return eta ? <><dt className="text-muted">ETA</dt><dd>{eta}</dd></> : null;
   return (
     <>
       <dt className="text-muted">Estimate</dt>
-      <dd>{estimateLabel(e)}<span className="block text-muted">{e.reason}</span></dd>
+      <dd>{estimateLabel(e)}{eta ? <span className="block">{eta}</span> : null}<span className="block text-muted">{e.reason}</span></dd>
     </>
   );
 }
@@ -87,7 +88,7 @@ export function JobDetail({ job }: { job: Job }) {
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
-      {job.state !== "awaiting_approval" && estimateOf(job) ? (
+      {job.state !== "awaiting_approval" && (estimateOf(job) || !["done", "dead", "cancelled"].includes(job.state)) ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><EstimateRow job={job} /></dl>
       ) : null}
       {flags.length ? (
