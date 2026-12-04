@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { LaneProjects } from "@/lib/ops/projects";
+import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -32,6 +33,7 @@ export function ProjectsPane({ initial: { lane, projects, cap, share } }: { init
                 <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
                 <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
                 <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
+                <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
               </Link>
             </li>
           );
@@ -41,5 +43,16 @@ export function ProjectsPane({ initial: { lane, projects, cap, share } }: { init
         <NewProjectForm lane={lane} />
       </div>
     </section>
+  );
+}
+
+/** A project's estimated time left and finish; nothing for a done or archived project. */
+export function ProjectEta({ id, input }: { id: string; input: EtaInput }) {
+  const eta = projectEta(input, new Date());
+  if (!eta) return null;
+  return (
+    <span role="note" data-testid={`project-eta-${id}`} title={eta.label} aria-label={eta.label} suppressHydrationWarning className={`text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>
+      {eta.text}
+    </span>
   );
 }
