@@ -49,7 +49,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
   const sections = [...p.sections].sort((a, b) => a.position - b.position);
-  const ownJobs = p.jobs.filter((j) => j.project_role !== "section");
+  const ownJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
   const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
   const canStart = p.state === "planning" || p.state === "active" || p.state === "paused";
   const pickable = (s: ProjectSection) => canStart && s.state === "ready" && !s.job && !s.start_requested_at;
@@ -186,7 +186,7 @@ function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
       {skippable ? (
         <div className="flex flex-wrap items-center gap-2">
           {s.state === "failed" ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/retry`)}>Retry<span className="sr-only"> {s.title}</span></button> : null}
-          {skippable ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></button> : null}
+          <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></button>
         </div>
       ) : null}
     </li>
