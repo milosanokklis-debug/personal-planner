@@ -162,7 +162,7 @@ describe("Auditors panel", () => {
       render(<AuditorsPanel initial={{ value: fixture }} />);
       fireEvent.change(targetField("agent-audit"), { target: { value: "agents/a.md" } });
       fireEvent.click(testButton("agent-audit"));
-      await waitFor(() => expect(within(item("agent-audit")).getByRole("link", { name: "Test run started" }).getAttribute("href")).toBe("/ops/work-mode/job/job-t1?lane=hub"));
+      await waitFor(() => expect(within(item("agent-audit")).getByRole("link", { name: "test running" }).getAttribute("href")).toBe("/ops/work-mode/job/job-t1?lane=hub"));
       expect(sent).toEqual([{ url: "/api/ops/hub-admin/auditors/agent-audit/test", method: "POST", body: { target: "agents/a.md" } }]);
       expect(testButton("agent-audit").disabled).toBe(true);
     });
@@ -180,7 +180,7 @@ describe("Auditors panel", () => {
     it("says test running while the hub lists a running test", () => {
       const running = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "hub-audit" ? { ...a, running_test: true } : a)) };
       render(<AuditorsPanel initial={{ value: running }} />);
-      expect(item("hub-audit").textContent).toContain("test running");
+      expect(within(item("hub-audit")).getByRole("link", { name: "test running" }).getAttribute("href")).toBe("/ops/work-mode/job/job-w2?lane=hub");
       expect(item("agent-audit").textContent).not.toContain("test running");
     });
   });
