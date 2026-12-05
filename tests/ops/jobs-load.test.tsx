@@ -15,7 +15,9 @@ const job = (over: Partial<Job> = {}): Job => ({
 });
 
 let urls: string[] = [];
+let jobsStatus = 200;
 beforeEach(() => {
+  jobsStatus = 200;
   vi.resetModules();
   Object.assign(process.env, ENV);
   urls = [];
@@ -23,6 +25,12 @@ beforeEach(() => {
     const raw = typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url;
     urls.push(raw);
     const url = new URL(raw, "http://planner.test");
+    if (url.pathname === "/v1/changes") return Response.json({ seq: 7, changed: url.searchParams.get("since") !== "7" });
+    if (url.pathname === "/v1/jobs") {
+      if (jobsStatus !== 200) return Response.json({ error: "internal", detail: "boom" }, { status: jobsStatus });
+      await new Promise((r) => setTimeout(r, 5));
+      return Response.json([job()]);
+    }
     if (url.pathname === "/v1/jobs/X") return Response.json(job());
     if (url.pathname.startsWith("/v1/jobs/")) return Response.json({ error: "not_found", detail: "no job" }, { status: 404 });
     if (url.pathname === "/api/ops/jobs/X") return Response.json({ job: job({ state: "review" }) });
@@ -73,5 +81,47 @@ describe("one job is read by id, never through the job list", () => {
     }
     await waitFor(() => expect(urls).toContain("/api/ops/jobs/X"));
     expect(urls).not.toContain("/api/ops/jobs");
+  });
+});
+
+describe("one shared, change-gated jobs read", () => {
+  const lists = () => urls.filter((u) => u.startsWith("https://hub.test/v1/jobs") && !u.startsWith("https://hub.test/v1/jobs/")).length;
+  const T0 = Date.parse("2026-12-05T12:00:00Z");
+
+  it("concurrent loadJobs() calls share one hub read; the Work Mode gate shares the same list", async () => {
+    const { loadJobs } = await import("@/lib/ops/jobs");
+    const all = await Promise.all(Array.from({ length: 5 }, () => loadJobs()));
+    for (const r of all) expect(r.ok && r.value.map((j) => j.id)).toEqual(["X"]);
+    expect(lists()).toBe(1);
+    const { withHub } = await import("@/lib/ops/hub");
+    const { gatedJobs } = await import("@/lib/ops/jobs-gate");
+    await withHub((c) => gatedJobs(c));
+    expect(lists()).toBe(1);
+  });
+
+  it("no change 60 s later: no new list; after 1800 s: one full read", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(T0);
+      const { loadJobs } = await import("@/lib/ops/jobs");
+      await loadJobs();
+      vi.setSystemTime(T0 + 60_000);
+      await loadJobs();
+      expect(lists()).toBe(1);
+      vi.setSystemTime(T0 + 1_800_000);
+      await loadJobs();
+      expect(lists()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed read is not kept: the next call reads again", async () => {
+    const { loadJobs } = await import("@/lib/ops/jobs");
+    jobsStatus = 500;
+    expect((await loadJobs()).ok).toBe(false);
+    jobsStatus = 200;
+    expect((await loadJobs()).ok).toBe(true);
+    expect(lists()).toBe(2);
   });
 });
