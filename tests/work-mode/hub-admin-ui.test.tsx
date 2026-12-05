@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentsPanel, CostPanel } from "@/components/work-mode/hub-admin-panels";
-import { NOT_FOUND, emptyUsageFixture, usageFixture } from "../fixtures/hub-admin";
+import type { DeviceUsage } from "@ops-hub/client";
+import { AgentsPanel, CostPanel, HealthPanel, PcPanel } from "@/components/work-mode/hub-admin-panels";
+import { NOT_FOUND, NOW, emptyHealthFixture, emptyUsageFixture, healthFixture, usageFixture } from "../fixtures/hub-admin";
 
 let urls: string[] = [];
 let answer: (url: URL) => Response = () => Response.json(NOT_FOUND, { status: 404 });
@@ -85,5 +86,72 @@ describe("Cost panel", () => {
   it("an error answer shows its alert", () => {
     render(<CostPanel initial={{ error: "The hub refused the planner." }} />);
     expect(within(region("Cost")).getByRole("alert").textContent).toBe("The hub refused the planner.");
+  });
+});
+
+const windows: DeviceUsage[] = [
+  { device_id: "d-zeepo", device_name: "zeepo", lane: "work", source: "stream", observed_at: new Date(NOW - 60_000).toISOString(), updated_at: new Date(NOW).toISOString(),
+    windows: { five_hour: { pct: 64, resets_at: null, status: "allowed" } } },
+  { device_id: "d-home", device_name: "home-pc", lane: "personal", source: "statusline", observed_at: new Date(NOW - 60_000).toISOString(), updated_at: new Date(NOW).toISOString(),
+    windows: { five_hour: { pct: 12, resets_at: null, status: null } } },
+];
+
+describe("PC panel", () => {
+  it("shows each device with its current metrics and hourly sparklines, and the Claude windows of every lane", () => {
+    render(<PcPanel health={{ value: healthFixture() }} windows={{ value: windows }} now={NOW} />);
+    const pc = region("PC");
+    const zeepo = within(pc).getByRole("listitem", { name: "zeepo" });
+    expect(zeepo.textContent).toContain("42%");
+    expect(zeepo.textContent).toContain("80 GB");
+    expect(within(zeepo).getByRole("img", { name: /^zeepo CPU, 168 hours, oldest first/ })).toBeTruthy();
+    expect(within(pc).getByRole("listitem", { name: "old-pc" }).textContent).toContain("No metrics yet.");
+    const claude = region("Claude usage per PC");
+    expect(within(claude).getByText("home-pc")).toBeTruthy();
+    expect(within(claude).getByText("personal")).toBeTruthy();
+    expect(within(claude).getByRole("meter", { name: "zeepo 5-hour window" })).toBeTruthy();
+  });
+
+  it("no devices, an old hub and a failed windows read each show their line", () => {
+    render(<PcPanel health={{ value: emptyHealthFixture() }} windows={{ error: "The hub is unavailable." }} now={NOW} />);
+    expect(within(region("PC")).getByText("No devices reported yet.")).toBeTruthy();
+    expect(within(region("Claude usage per PC")).getByRole("alert").textContent).toBe("The hub is unavailable.");
+    cleanup();
+    render(<PcPanel health={{ value: null }} windows={{ value: null }} now={NOW} />);
+    expect(within(region("PC")).getByText("No data yet.")).toBeTruthy();
+    expect(within(region("Claude usage per PC")).getByText("No data yet.")).toBeTruthy();
+  });
+});
+
+describe("Health panel", () => {
+  it("shows every part with its word, grouped; a stale device is red", () => {
+    render(<HealthPanel health={{ value: healthFixture() }} now={NOW} />);
+    const health = region("Health");
+    expect(within(health).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Cron", "Devices", "Timers", "Outbox", "Feeds", "CI", "Auditors"]);
+    const old = within(health).getByRole("listitem", { name: /old-pc/ });
+    expect(old.textContent).toContain("red");
+    expect(old.textContent).toContain("over 30 min");
+    expect(within(health).getByRole("listitem", { name: /acme\/api ci/ }).textContent).toContain("red");
+    expect(within(health).getByRole("listitem", { name: /^cron/ }).textContent).toContain("green");
+  });
+
+  it("empty feeds and CI show their lines", () => {
+    render(<HealthPanel health={{ value: emptyHealthFixture() }} now={NOW} />);
+    expect(within(region("Health")).getByText("No feeds reported yet.")).toBeTruthy();
+    expect(within(region("Health")).getByText("No CI runs reported yet.")).toBeTruthy();
+  });
+
+  it("a health error shows only in the PC and Health panels", () => {
+    const err = { error: "The hub is unavailable." };
+    render(<><AgentsPanel initial={full} /><CostPanel initial={full} /><PcPanel health={err} windows={{ value: windows }} now={NOW} /><HealthPanel health={err} now={NOW} /></>);
+    expect(within(region("PC")).getByRole("alert").textContent).toBe("The hub is unavailable.");
+    expect(within(region("Health")).getByRole("alert").textContent).toBe("The hub is unavailable.");
+    expect(within(region("Agents")).queryByRole("alert")).toBeNull();
+    expect(within(region("Cost")).queryByRole("alert")).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+  });
+
+  it("shows Loading before the first answer", () => {
+    render(<HealthPanel health={null} now={NOW} />);
+    expect(within(region("Health")).getByText("Loading…")).toBeTruthy();
   });
 });

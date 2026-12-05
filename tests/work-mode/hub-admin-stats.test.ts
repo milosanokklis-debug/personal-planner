@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentRows, healthParts, windowDays } from "@/lib/ops/hub-admin-stats";
+import { agentRows, healthParts, sample, windowDays } from "@/lib/ops/hub-admin-stats";
 import { NOW, emptyHealthFixture, emptyUsageFixture, healthFixture, usageFixture } from "../fixtures/hub-admin";
 
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -102,5 +102,16 @@ describe("healthParts", () => {
 
   it("empty health has no device, timer, feed, CI or auditor parts", () => {
     expect(healthParts(emptyHealthFixture(), NOW).map((p) => p.group)).toEqual(["Cron", "Outbox"]);
+  });
+});
+
+describe("sample", () => {
+  it("keeps at most 168 points, oldest first and the newest last", () => {
+    const xs = Array.from({ length: 2000 }, (_, i) => i);
+    const s = sample(xs);
+    expect(s).toHaveLength(168);
+    expect(s[0]).toBeLessThan(s[1]);
+    expect(s.at(-1)).toBe(1999);
+    expect(sample([1, 2, 3])).toEqual([1, 2, 3]);
   });
 });
