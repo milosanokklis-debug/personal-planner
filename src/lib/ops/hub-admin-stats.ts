@@ -1,4 +1,4 @@
-import type { AdminHealth, AdminUsage, AuditorKey, Cadence, UsageBy, UsageRange } from "@ops-hub/client";
+import type { AdminHealth, AdminUsage, AuditorKey, Cadence, FindingsResponse, SweepReport, TargetNote, UsageBy, UsageRange } from "@ops-hub/client";
 
 /** Pure views of the hub's admin answers (client-safe: no server imports). */
 
@@ -103,4 +103,27 @@ export function healthParts(h: AdminHealth, now: number): HealthPart[] {
     parts.push({ group: "Auditors", name: a.agent ?? NONE, tone: bad ? "red" : "green", reason: `${a.last_outcome ?? "no outcome"}, ${age(minutes(a.last_run_at, now))}` });
   }
   return parts;
+}
+
+/** "owner/repo#n" for a GitHub pull request URL; the URL itself otherwise. */
+export function prLabel(url: string): string {
+  const m = url.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);
+  return m ? `${m[1]}#${m[2]}` : url;
+}
+
+export type FindingRow = FindingsResponse["findings"][number];
+
+/** Findings grouped by target, in the order of each target's newest finding; targets with only notes come last. */
+export function findingGroups(r: FindingsResponse): { target: string; notes: TargetNote[]; findings: FindingRow[] }[] {
+  const groups = new Map<string, { target: string; notes: TargetNote[]; findings: FindingRow[] }>();
+  const group = (target: string) => groups.get(target) ?? groups.set(target, { target, notes: [], findings: [] }).get(target)!;
+  for (const f of r.findings) group(f.target).findings.push(f);
+  for (const n of r.target_notes) group(n.target).notes.push(n);
+  return [...groups.values()];
+}
+
+/** MB freed by real (not dry-run) sweeps since `days` before `now`. */
+export function freedMbSince(sweeps: SweepReport[], now: number, days: number): number {
+  const since = now - days * DAY_MS;
+  return sweeps.reduce((s, w) => (!w.dry_run && Date.parse(w.created_at) >= since ? s + (w.freed_mb ?? 0) : s), 0);
 }

@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
-import type { Auditor, AuditorPatch, AuditorsResponse } from "@ops-hub/client";
-import { CADENCES } from "@/lib/ops/hub-admin-stats";
+import Link from "next/link";
+import type { Auditor, AuditorPatch, AuditorsResponse, FindingsResponse, SweepReport } from "@ops-hub/client";
+import { AUDITOR_KEYS, CADENCES, findingGroups, freedMbSince, prLabel, type FindingRow } from "@/lib/ops/hub-admin-stats";
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
-import { hubError, shortDateTime } from "./bits";
-import { FOCUS, HINT, LINK, MONO } from "./dash";
-import { ALERT, States, type Got } from "./hub-admin-panels";
+import { hubError, shortDateTime, stateLabel } from "./bits";
+import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
+import { ALERT, States, getValue, type Got } from "./hub-admin-panels";
+import { jobHref } from "./shell";
 import { Choice, Panel } from "./usage-panels";
 
 export const NO_AUDITORS = "This hub has no auditors yet.";
@@ -53,6 +55,7 @@ function Switch({ label, on, disabled, onClick }: { label: string; on: boolean; 
   );
 }
 
+const hubJob = (id: string) => `${jobHref(id)}?lane=hub`;
 const when = (iso: string | null, none: string) => (iso ? shortDateTime(iso) : none);
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
@@ -84,7 +87,7 @@ function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => voi
         <Fact term="Next run">{when(a.next_run_at, "not scheduled")}</Fact>
         <Fact term="Target">
           {a.current_target === null ? "none" : a.running_job_id ? (
-            <a href={`/ops/work-mode/job/${a.running_job_id}?lane=hub`} className={LINK}>{a.current_target}</a>
+            <Link href={hubJob(a.running_job_id)} className={LINK}>{a.current_target}</Link>
           ) : a.current_target}
         </Fact>
         <Fact term="Fix jobs">{a.stats.fix_jobs_started} started / {a.stats.fix_jobs_merged} merged</Fact>
@@ -138,6 +141,143 @@ export function AuditorsPanel({ initial, className = "" }: { initial: Got<Audito
               <AuditorRow key={a.key} a={a} onAnswer={replace} />
             ))}
           </ul>
+        )}
+      </States>
+    </Panel>
+  );
+}
+
+const FILTERS = ["all", ...AUDITOR_KEYS] as const;
+type Filter = (typeof FILTERS)[number];
+const HUB_CAP = 200;
+const AFTER_FIX: Record<NonNullable<FindingRow["after_fix"]> | "pending" | "insufficient_runs", [string, string]> = {
+  improved: ["Improved", "bg-wm-green-dim text-wm-green"],
+  no_change: ["No change", "bg-wm-dash-hover text-wm-dash-text"],
+  worse: ["Worse", "bg-wm-red-dim text-wm-red"],
+  insufficient_runs: ["Too few runs", "bg-wm-amber-dim text-wm-amber"],
+  pending: ["Pending", "bg-wm-dash-hover text-wm-dash-muted"],
+};
+
+/** The answer for a filter: the server's first answer (all), then one fetch per filter not yet loaded. */
+function useFindings(filter: Filter, initial: Got<FindingsResponse>): Got<FindingsResponse> | null {
+  const [got, setGot] = React.useState<Partial<Record<Filter, Got<FindingsResponse>>>>({ all: initial });
+  const loaded = got[filter] !== undefined && "value" in got[filter];
+  React.useEffect(() => {
+    if (loaded) return;
+    let alive = true;
+    void getValue<FindingsResponse>(`/api/ops/hub-admin/findings${filter === "all" ? "" : `?auditor=${filter}`}`).then((g) => {
+      if (alive) setGot((m) => ({ ...m, [filter]: g }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [filter, loaded]);
+  return got[filter] ?? null;
+}
+
+function Finding({ f }: { f: FindingRow }) {
+  const badge = f.after_fix_note === "insufficient_runs" ? "insufficient_runs" : f.after_fix ?? (f.fix_job ? "pending" : null);
+  const prs = f.fix_job ? (f.fix_job.pr_urls.length > 0 ? f.fix_job.pr_urls : f.fix_job.pr_url ? [f.fix_job.pr_url] : []) : [];
+  return (
+    <li aria-label={f.summary} className="grid gap-1 py-1.5">
+      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-[13px] leading-[18px] text-wm-dash-text">{f.summary}</span>
+        {badge && <span className={`${CHIP} ${AFTER_FIX[badge][1]}`} title="Result after the fix">{AFTER_FIX[badge][0]}</span>}
+      </span>
+      <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${HINT} ${MONO}`}>
+        <span translate="no">{f.auditor}</span>
+        <span className="text-wm-dash-muted">{f.state}</span>
+        <span>{shortDateTime(f.created_at)}</span>
+        {f.fix_job ? (
+          <Link href={hubJob(f.fix_job.id)} className={`${LINK} text-wm-dash-text`}>
+            {f.fix_job.id} <span className="text-wm-dash-muted">{stateLabel(f.fix_job.state)}</span>
+          </Link>
+        ) : <span>no fix job</span>}
+        {prs.map((u) => (
+          <a key={u} href={u} target="_blank" rel="noreferrer" className={`${LINK} text-wm-dash-text`}>{prLabel(u)}</a>
+        ))}
+      </span>
+    </li>
+  );
+}
+
+/** The auditors' findings by target, with the owner's notes on each target, their fix jobs and PRs and the after-fix result. */
+export function FindingsList({ initial, className = "" }: { initial: Got<FindingsResponse>; className?: string }) {
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const got = useFindings(filter, initial);
+  return (
+    <Panel title="Findings" className={className}>
+      <div className="px-3 pt-3">
+        <Choice label="Auditor" options={FILTERS} value={filter} onChange={setFilter} />
+      </div>
+      <States got={got} isEmpty={(r) => r.findings.length === 0 && r.target_notes.length === 0} empty="No findings yet." missing={NO_AUDITORS}>
+        {(r) => (
+          <>
+            {r.findings.length >= HUB_CAP && <p className={NOTE}>The hub sends at most {HUB_CAP}: showing the newest {HUB_CAP}.</p>}
+            <ul className="divide-y divide-wm-dash-line">
+              {findingGroups(r).map((g) => (
+                <li key={g.target} aria-label={g.target} className="grid gap-1 px-3 py-2">
+                  <h3 translate="no" className={`text-xs leading-4 font-medium text-wm-dash-muted ${MONO}`}>{g.target}</h3>
+                  {g.notes.map((n) => (
+                    <p key={n.id} className="border-l-2 border-wm-dash-line pl-2 text-xs leading-4 text-wm-dash-text">
+                      {n.text} <span className={`${HINT} ${MONO}`}>{n.auditor}, {shortDateTime(n.created_at)}</span>
+                    </p>
+                  ))}
+                  {g.findings.length > 0 && <ul>{g.findings.map((f) => <Finding key={f.id} f={f} />)}</ul>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </States>
+    </Panel>
+  );
+}
+
+const mb = (v: number | null) => (v === null ? "–" : `${Math.round(v)} MB`);
+const TH = "px-1.5 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted @lg:px-2";
+const TD = `px-1.5 py-1.5 text-xs leading-4 text-wm-dash-text @lg:px-2 ${MONO}`;
+
+/** lane-sweep's reports from every PC, newest first, with the MB freed by real sweeps in the last 7 days. */
+export function SweepHistory({ initial, names, now, className = "" }: {
+  initial: Got<{ sweeps: SweepReport[] }>; names: Record<string, string>; now: number; className?: string;
+}) {
+  const device = (id: string) => names[id] ?? (id.length > 12 ? `${id.slice(0, 8)}…` : id);
+  return (
+    <Panel title="Sweep history" className={className}>
+      <States got={initial} isEmpty={(r) => r.sweeps.length === 0} empty="No sweeps yet." missing={NO_AUDITORS}>
+        {(r) => (
+          <>
+            <p className={`px-3 pt-3 text-xs leading-4 ${MONO}`}>
+              <span className="font-medium text-wm-dash-text">{mb(freedMbSince(r.sweeps, now, 7))}</span>{" "}
+              <span className="text-wm-dash-subtle">freed in the last 7 days</span>
+            </p>
+            <div className="overflow-x-auto px-1 pb-1">
+              <table className="w-full text-xs leading-4">
+                <thead>
+                  <tr className="border-b border-wm-dash-line">
+                    <th scope="col" className={TH}>Date</th>
+                    <th scope="col" className={TH}>Device</th>
+                    <th scope="col" className={`${TH} text-right`}>Freed</th>
+                    <th scope="col" className={`${TH} text-right`}>MB</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {r.sweeps.map((w) => (
+                    <tr key={w.id} className="border-b border-wm-dash-line last:border-0">
+                      <td className={TD}>{shortDateTime(w.created_at)}</td>
+                      <td className={TD} translate="no" title={w.device_id}>
+                        {device(w.device_id)}
+                        {w.dry_run && <span className={`${CHIP} ml-2 bg-wm-dash-hover text-wm-dash-muted`}>dry run</span>}
+                      </td>
+                      <td className={`${TD} text-right`}>{w.freed_count ?? "–"}</td>
+                      <td className={`${TD} text-right`}>{mb(w.freed_mb)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </States>
     </Panel>
