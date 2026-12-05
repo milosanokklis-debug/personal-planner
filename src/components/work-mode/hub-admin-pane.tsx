@@ -19,9 +19,13 @@ export function HubAdminPane({ health: initialHealth, usage, windows, now: initi
 
   useVisiblePoll(async () => {
     const got = await getValue<AdminHealth>("/api/ops/hub-admin/health");
-    setHealth(got);
-    setNow(Date.now());
-    return "value" in got;
+    if ("value" in got) {
+      setHealth(got);
+      setNow(Date.now());
+      return true;
+    }
+    setHealth((prev) => ("value" in prev ? { value: prev.value, error: `${got.error} Showing the last answer.` } : got));
+    return false;
   }, HEALTH_POLL_MS);
 
   return (

@@ -9,8 +9,8 @@ import { DayBars, LegendSquare, Sparkline, TONE_FILL, dayLabel } from "./charts"
 import { HINT, MONO, NOTE, NO_DATA } from "./dash";
 import { Choice, Panel, Windows } from "./usage-panels";
 
-/** A hub read as the panels see it: the value (null: a hub before v3.41), or the text of the failure. */
-export type Got<T> = { value: T | null } | { error: string };
+/** A hub read as the panels see it: the value (null: a hub before v3.41), the text of the failure, or both (a failed re-read over the last answer). */
+export type Got<T> = { value: T | null; error?: string } | { error: string };
 
 const TABLE = "w-full text-xs leading-4";
 const TH = "px-1.5 py-1.5 text-left text-xs leading-4 font-normal text-wm-dash-muted @lg:px-2";
@@ -55,12 +55,23 @@ function States<T>({ got, isEmpty, empty = NO_DATA, children }: {
   got: Got<T> | null; isEmpty: (v: T) => boolean; empty?: string; children: (v: T) => React.ReactNode;
 }) {
   if (got === null) return <p className={NOTE}>Loading…</p>;
-  if ("error" in got) return <p role="alert" className={ALERT}>{got.error}</p>;
-  if (got.value === null) return <p className={NOTE}>{NO_DATA}</p>;
-  if (isEmpty(got.value)) return <p className={NOTE}>{empty}</p>;
-  return children(got.value);
+  const alert = got.error && <p role="alert" className={ALERT}>{got.error}</p>;
+  if (!("value" in got)) return alert;
+  const v = got.value;
+  return (
+    <>
+      {alert}
+      {v === null ? <p className={NOTE}>{NO_DATA}</p> : isEmpty(v) ? <p className={NOTE}>{empty}</p> : children(v)}
+    </>
+  );
 }
 const noRows = (u: AdminUsage) => u.rows.length === 0;
+
+function costLabel(days: string[], perDay: number[], total: number): string {
+  if (days.length <= 31) return `Cost per day, ${dayLabel(days[0])} to today: ${days.map((d, i) => `${dayLabel(d)} ${formatCost(perDay[i])}`).join(", ")}`;
+  const top = perDay.indexOf(Math.max(...perDay));
+  return `Cost per day, ${days.length} days to today: ${formatCost(total)} in total, highest ${dayLabel(days[top])} ${formatCost(perDay[top])}`;
+}
 
 const rangeChoice = (value: UsageRange, onChange: (v: UsageRange) => void) => (
   <Choice label="Range" options={USAGE_RANGES} value={value} onChange={onChange} />
@@ -134,7 +145,7 @@ export function CostPanel({ initial, className = "" }: { initial: Got<AdminUsage
                 <span className="text-wm-dash-subtle">cost-equivalent, not billed · {u.totals.runs} run{u.totals.runs === 1 ? "" : "s"} · since {dayLabel(u.since_day)}</span>
               </p>
               <div className="px-3">
-                <DayBars label={`Cost per day, ${dayLabel(days[0])} to today: ${days.map((d, i) => `${dayLabel(d)} ${formatCost(perDay[i])}`).join(", ")}`}
+                <DayBars label={costLabel(days, perDay, total)}
                   days={days} values={perDay} format={formatCost} />
               </div>
               <div className="overflow-x-auto px-1">

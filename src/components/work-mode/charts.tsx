@@ -39,7 +39,8 @@ function linePath(points: ([number, number] | null)[]): string {
 /**
  * A 14-day (or, with `per="hour"`, hourly) figure line (dashboard-directions.md §1): a grey body with only today's point lit in the lane colour, a
  * dot of radius `r`. `fromMin` scales from the lowest value (build time) instead of 0. With `fluid` the svg fills its
- * box and its viewBox follows the measured width, so the dot stays round. Its label lists every value, oldest first.
+ * box and its viewBox follows the measured width, so the dot stays round. Its label lists every day, oldest first; an hourly one
+ * names the low, the high and now.
  */
 export function Sparkline({ label, values, width = 96, height = 16, r = 2, fluid = false, format = String, approx = false, animate = false, fromMin = false, per = "day" }: {
   label: string; values: (number | null)[]; width?: number; height?: number; r?: number; fluid?: boolean; format?: (v: number) => string; approx?: boolean;
@@ -72,9 +73,11 @@ export function Sparkline({ label, values, width = 96, height = 16, r = 2, fluid
       : linePath(values.map((v, i) => (v === null || !Number.isFinite(v) ? null : [x(i), y(v)])));
   const today = n ? values[n - 1] : null;
   const f = fmtOr(format);
-  const name = n
-    ? `${label}, ${n} ${per === "day" ? "days" : "hours"}, oldest first: ${values.map(f).join(", ")}; ${per === "day" ? "today" : "now"} ${f(today)}${approx ? " (approx.)" : ""}`
-    : `${label}: no data yet`;
+  const name = !n
+    ? `${label}: no data yet`
+    : per === "day"
+      ? `${label}, ${n} days, oldest first: ${values.map(f).join(", ")}; today ${f(today)}${approx ? " (approx.)" : ""}`
+      : `${label}, last ${n} hours: low ${f(nums.length ? Math.min(...nums) : null)}, high ${f(nums.length ? hi : null)}, now ${f(today)}`;
   return (
     <svg ref={ref} role="img" aria-label={name} width={fluid ? "100%" : W} height={H} viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio={fluid ? "none" : undefined} className="block shrink-0 overflow-visible">
