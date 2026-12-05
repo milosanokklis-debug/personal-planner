@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const configPath = "../../vitest.config.mts";
+
 async function loadConfig() {
   vi.resetModules();
-  return (await import("../../vitest.config.mts")).default as { test?: { maxWorkers?: number } };
+  return (await import(/* @vite-ignore */ configPath)).default as { test?: { maxWorkers?: number } };
 }
 
 describe("vitest honours OPSCTL_CHECK_JOBS (resource budget)", () => {
