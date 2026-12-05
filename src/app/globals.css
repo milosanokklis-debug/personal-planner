@@ -49,14 +49,19 @@
   /* Per-lane alpha variants, literal so the contrast test can read them. */
   --wm-blue-rail: rgb(79 155 255 / 0.9);
   --wm-green-rail: rgb(52 208 138 / 0.9);
+  --wm-amber-rail: rgb(243 181 63 / 0.9);
   --wm-blue-tick: rgb(79 155 255 / 0.8);
   --wm-green-tick: rgb(52 208 138 / 0.8);
+  --wm-amber-tick: rgb(243 181 63 / 0.8);
   --wm-blue-grid: rgb(79 155 255 / 0.06);
   --wm-green-grid: rgb(52 208 138 / 0.06);
+  --wm-amber-grid: rgb(243 181 63 / 0.06);
   --wm-blue-bracket: rgb(79 155 255 / 0.6);
   --wm-green-bracket: rgb(52 208 138 / 0.6);
+  --wm-amber-bracket: rgb(243 181 63 / 0.6);
   --wm-blue-glow: rgb(79 155 255 / 0.4);
   --wm-green-glow: rgb(52 208 138 / 0.4);
+  --wm-amber-glow: rgb(243 181 63 / 0.4);
   --wm-focus-glow: rgb(79 155 255 / 0.25);
   --wm-scrim: rgb(2 3 4 / 0.75);
   --wm-sidebar-w: 320px;
@@ -265,6 +270,15 @@
   --wm-grid: var(--wm-green-grid);
   --wm-bracket: var(--wm-green-bracket);
   --wm-glow: var(--wm-green-glow);
+}
+[data-wm-frame][data-wm-lane="hub"] {
+  --wm-lane: var(--wm-amber);
+  --wm-lane-dim: var(--wm-amber-dim);
+  --wm-rail: var(--wm-amber-rail);
+  --wm-tick: var(--wm-amber-tick);
+  --wm-grid: var(--wm-amber-grid);
+  --wm-bracket: var(--wm-amber-bracket);
+  --wm-glow: var(--wm-amber-glow);
 }
 /* The loading skeleton has no lane: neutral tones where the lane would go. */
 .wm-loading {
