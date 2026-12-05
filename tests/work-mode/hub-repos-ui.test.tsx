@@ -34,7 +34,7 @@ describe("Hub repos panel", () => {
 
   it("the owner's Add posts {repo} and refreshes", async () => {
     render(<HubReposPane repos={["a/b"]} isOwner />);
-    fireEvent.change(screen.getByLabelText(/repo/i), { target: { value: "c/d" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /repo/i }), { target: { value: "c/d" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toEqual({ url: "/api/ops/hub-repos", body: { repo: "c/d" } });
@@ -44,7 +44,7 @@ describe("Hub repos panel", () => {
   it("a hub 422 shows in an alert", async () => {
     answer = () => Response.json({ error: "invalid_repo" }, { status: 422 });
     render(<HubReposPane repos={[]} isOwner />);
-    fireEvent.change(screen.getByLabelText(/repo/i), { target: { value: "nope" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /repo/i }), { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect((await screen.findByRole("alert")).textContent).toContain("invalid_repo");
   });
