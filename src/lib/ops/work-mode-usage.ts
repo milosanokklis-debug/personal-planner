@@ -15,7 +15,7 @@ export type LaneUsage = {
 export const PR_DAYS = 14;
 
 /** An old hub (before contract v3.18) answers 404 to the new routes: that part is "no data yet", not an error. */
-const orMissing = <T,>(p: Promise<T>): Promise<T | null> =>
+export const orMissing = <T,>(p: Promise<T>): Promise<T | null> =>
   p.catch((e: unknown) => {
     if (e instanceof HubError && e.status === 404) return null;
     throw e;
