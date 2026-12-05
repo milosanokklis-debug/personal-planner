@@ -140,6 +140,50 @@ describe("Auditors panel", () => {
     expect(within(panel()).getByText("This hub has no auditors yet.")).toBeTruthy();
     expect(within(panel()).queryByRole("alert")).toBeNull();
   });
+
+  describe("Test run", () => {
+    const targetField = (key: string) => within(item(key)).getByRole("textbox", { name: `${key} test target` });
+    const testButton = (key: string) => within(item(key)).getByRole("button", { name: "Test run" }) as HTMLButtonElement;
+
+    it("an audit auditor has a target field and Test run; lane-sweep has none; a running auditor's is disabled", () => {
+      render(<AuditorsPanel initial={{ value: fixture }} />);
+      expect(targetField("agent-audit")).toBeTruthy();
+      expect(testButton("agent-audit").disabled).toBe(true);
+      fireEvent.change(targetField("agent-audit"), { target: { value: "agents/a.md" } });
+      expect(testButton("agent-audit").disabled).toBe(false);
+      fireEvent.change(targetField("hub-audit"), { target: { value: "agents/a.md" } });
+      expect(testButton("hub-audit").disabled).toBe(true);
+      expect(within(item("lane-sweep")).queryByRole("button", { name: "Test run" })).toBeNull();
+      expect(within(item("lane-sweep")).queryByRole("textbox")).toBeNull();
+    });
+
+    it("posts {target} to the test route and links the started job", async () => {
+      answer = () => Response.json({ id: "job-t1", auditor: "agent-audit", test_target: "agents/a.md" }, { status: 201 });
+      render(<AuditorsPanel initial={{ value: fixture }} />);
+      fireEvent.change(targetField("agent-audit"), { target: { value: "agents/a.md" } });
+      fireEvent.click(testButton("agent-audit"));
+      await waitFor(() => expect(within(item("agent-audit")).getByRole("link", { name: "Test run started" }).getAttribute("href")).toBe("/ops/work-mode/job/job-t1?lane=hub"));
+      expect(sent).toEqual([{ url: "/api/ops/hub-admin/auditors/agent-audit/test", method: "POST", body: { target: "agents/a.md" } }]);
+      expect(testButton("agent-audit").disabled).toBe(true);
+    });
+
+    it("shows the hub's refusal text", async () => {
+      const why = "self-test is failing: rerun the self-test (opsctl audit selftest) first";
+      answer = () => Response.json({ error: why }, { status: 409 });
+      render(<AuditorsPanel initial={{ value: fixture }} />);
+      fireEvent.change(targetField("agent-audit"), { target: { value: "agents/a.md" } });
+      fireEvent.click(testButton("agent-audit"));
+      await waitFor(() => expect(within(item("agent-audit")).getByRole("alert").textContent).toContain(why));
+      expect(testButton("agent-audit").disabled).toBe(false);
+    });
+
+    it("says test running while the hub lists a running test", () => {
+      const running = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "hub-audit" ? { ...a, running_test: true } : a)) };
+      render(<AuditorsPanel initial={{ value: running }} />);
+      expect(item("hub-audit").textContent).toContain("test running");
+      expect(item("agent-audit").textContent).not.toContain("test running");
+    });
+  });
 });
 
 const findings = findingsFixture(NOW);
