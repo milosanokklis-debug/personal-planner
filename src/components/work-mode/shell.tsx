@@ -16,6 +16,7 @@ const BOARD_POLL_MS = 30_000;
 const LANES: { lane: Lane; label: string }[] = [
   { lane: "personal", label: "Personal" },
   { lane: "work", label: "Work" },
+  { lane: "hub", label: "Hub" },
 ];
 
 export const repoHref = (repo: string, lane: Lane) => `/ops/work-mode/repo/${encodeURIComponent(repoToSlug(repo))}?lane=${lane}`;
