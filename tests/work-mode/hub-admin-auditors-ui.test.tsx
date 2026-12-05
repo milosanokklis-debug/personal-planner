@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auditor } from "@ops-hub/client";
-import { AuditorsPanel } from "@/components/work-mode/hub-admin-auditors";
+import { AuditorsPanel, FindingsList, SweepHistory } from "@/components/work-mode/hub-admin-auditors";
 import { shortDateTime } from "@/components/work-mode/bits";
-import { NOW, auditorsFixture } from "../fixtures/hub-admin";
+import { NOW, auditorsFixture, findingsFixture, sweepsFixture } from "../fixtures/hub-admin";
 
 type Sent = { url: string; method: string; body: unknown };
 let sent: Sent[] = [];
@@ -125,5 +125,81 @@ describe("Auditors panel", () => {
     render(<AuditorsPanel initial={{ value: null }} />);
     expect(within(panel()).getByText("This hub has no auditors yet.")).toBeTruthy();
     expect(within(panel()).queryByRole("alert")).toBeNull();
+  });
+});
+
+const findings = findingsFixture(NOW);
+const findingsRegion = () => screen.getByRole("region", { name: "Findings" });
+const target = (t: string) => within(findingsRegion()).getByRole("listitem", { name: t });
+const finding = (summary: string) => within(findingsRegion()).getByRole("listitem", { name: summary });
+
+describe("Findings list", () => {
+  it("groups findings under their target with state and an after-fix badge", () => {
+    render(<FindingsList initial={{ value: findings }} />);
+    const badges: [string, string][] = [
+      ["Builder turns per step doubled", "Improved"],
+      ["Builder cost per job above baseline", "No change"],
+      ["Reviewer reads the whole repo", "Worse"],
+      ["Builder reruns the full e2e suite each step", "Pending"],
+      ["Qualifier turns grew 40% in a week", "Too few runs"],
+    ];
+    for (const [summary, badge] of badges) expect(within(finding(summary)).getByText(badge)).toBeTruthy();
+    expect(within(target("agent:ops-builder")).getByRole("listitem", { name: "Builder turns per step doubled" })).toBeTruthy();
+    expect(finding("Builder reruns the full e2e suite each step").textContent).toContain("fixing");
+    expect(finding("Swap stays above 60% after sweeps").textContent).toContain("open");
+    expect(finding("Swap stays above 60% after sweeps").textContent).toContain("no fix job");
+  });
+
+  it("links a finding's fix job and its PRs", () => {
+    render(<FindingsList initial={{ value: findings }} />);
+    const f = finding("Builder turns per step doubled");
+    expect(within(f).getByRole("link", { name: /job-w4/ }).getAttribute("href")).toBe("/ops/work-mode/job/job-w4?lane=hub");
+    const pr = within(f).getByRole("link", { name: "acme/api#27" });
+    expect(pr.getAttribute("href")).toBe("https://github.com/acme/api/pull/27");
+    expect(pr.getAttribute("target")).toBe("_blank");
+    expect(pr.getAttribute("rel")).toBe("noreferrer");
+    const two = finding("Builder cost per job above baseline");
+    expect(within(two).getByRole("link", { name: "acme/api#12" })).toBeTruthy();
+    expect(within(two).getByRole("link", { name: "acme/web#5" })).toBeTruthy();
+  });
+
+  it("shows the target notes under their target", () => {
+    render(<FindingsList initial={{ value: findings }} />);
+    expect(target("agent:ops-builder").textContent).toContain("Opus on purpose for critical jobs; judge cost per merged PR.");
+    expect(target("repo:acme/web").textContent).toContain("e2e needs a browser; CI has none.");
+  });
+
+  it("a filter by auditor loads that auditor's findings", async () => {
+    answer = () => Response.json({ value: { findings: findings.findings.filter((f) => f.auditor === "lane-sweep"), target_notes: [] } });
+    render(<FindingsList initial={{ value: findings }} />);
+    fireEvent.click(within(findingsRegion()).getByRole("button", { name: "lane-sweep" }));
+    await waitFor(() => expect(within(findingsRegion()).queryByRole("listitem", { name: "Reviewer reads the whole repo" })).toBeNull());
+    expect(sent[0].url).toBe("/api/ops/hub-admin/findings?auditor=lane-sweep");
+    expect(finding("Swap stays above 60% after sweeps")).toBeTruthy();
+  });
+
+  it("says when the hub's cap of 200 came back; an old hub shows the no-auditors line", () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ ...findings.findings[0], id: `x${i}` }));
+    render(<FindingsList initial={{ value: { findings: many, target_notes: [] } }} />);
+    expect(within(findingsRegion()).getByText(/showing the newest 200/)).toBeTruthy();
+    cleanup();
+    render(<FindingsList initial={{ value: null }} />);
+    expect(within(findingsRegion()).getByText("This hub has no auditors yet.")).toBeTruthy();
+  });
+});
+
+describe("Sweep history", () => {
+  it("lists date, device, freed count and MB, marks dry runs, and totals the last 7 days", () => {
+    render(<SweepHistory initial={{ value: sweepsFixture(NOW) }} names={{ "d-zeepo": "zeepo" }} now={NOW} />);
+    const region = screen.getByRole("region", { name: "Sweep history" });
+    const rows = within(region).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(5);
+    expect(rows[0].textContent).toContain(shortDateTime(sweepsFixture(NOW).sweeps[0].created_at));
+    expect(rows[0].textContent).toContain("zeepo");
+    expect(rows[0].textContent).toContain("4");
+    expect(rows[0].textContent).toContain("513 MB");
+    expect(rows[1].textContent).toContain("dry run");
+    expect(rows[2].textContent).toContain("d-old");
+    expect(region.textContent).toContain("641 MB freed in the last 7 days");
   });
 });
