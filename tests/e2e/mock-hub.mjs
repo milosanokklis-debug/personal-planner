@@ -1,7 +1,8 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 and v3.41 admin routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
+import { healthFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
@@ -203,6 +204,10 @@ async function handle(req, res) {
   if (p === "/v1/usage/windows") return send(res, 200, inLane(db.usage));
   if (p === "/v1/runs") return send(res, 200, inLane(db.runs).filter((r) => url.searchParams.get("running") !== "1" || r.running));
   if (p === "/v1/runs/summary") return send(res, 200, db.summary(lane ?? "work", Number(url.searchParams.get("days") ?? 1)));
+  // v3.41 admin reads (person only on the real hub), from the shared vitest fixtures.
+  if (p.startsWith("/v1/admin/") && db.oldHub) return err(res, 404, "not_found");
+  if (p === "/v1/admin/usage") return send(res, 200, usageFixture(url.searchParams.get("by"), url.searchParams.get("range"), Date.now()));
+  if (p === "/v1/admin/health") return send(res, 200, healthFixture(Date.now()));
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, db.jobs);
   if (p === "/v1/jobs" && req.method === "POST") {
