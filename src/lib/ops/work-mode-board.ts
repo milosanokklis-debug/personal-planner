@@ -3,6 +3,7 @@ import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
+import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
 import { sectionProgress } from "./projects-shape";
 import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
@@ -121,12 +122,11 @@ export function liveJobs(board: LaneBoard): BoardJob[] {
   return [...seen.values()].sort((a, b) => ms(b.lastActivity) - ms(a.lastActivity));
 }
 
-/** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */
 export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane));
 
-/** `jobs`: how the job list is read (the polled route passes gatedJobs). */
-export async function fetchLaneBoard(c: PersonClient, lane: Lane, jobs = () => c.listJobs()): Promise<LaneBoard> {
-  const [all, projects] = await Promise.all([jobs(), c.listProjects({ lane })]);
+/** The jobs come from the shared /changes-gated read, so an answer or approval still shows at the next refresh. */
+export async function fetchLaneBoard(c: PersonClient, lane: Lane): Promise<LaneBoard> {
+  const [all, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
   return buildBoard(all, lane, projects);
 }
 
