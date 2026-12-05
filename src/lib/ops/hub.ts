@@ -87,6 +87,7 @@ function hubSend(url: string, headers: Record<string, string>, f: typeof fetch):
       throw new HubError(res.status, res.ok ? "bad_response" : "http_error", text.slice(0, 200) || res.statusText);
     }
     if (!res.ok) throw new HubError(res.status, b?.error ?? "http_error", b?.detail ?? res.statusText);
+    if (b === null) throw new HubError(res.status, "bad_response", "expected JSON, got an empty body");
     return b as T;
   };
 }

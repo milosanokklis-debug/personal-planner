@@ -26,8 +26,9 @@ export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, c
   return { pct, cap, over: pct > cap, text: `${pct}% of the week, cap ${cap}%` };
 }
 
-/** Hub v3.31: the personal lane's cap keeps the original setting name. */
-export const capKey = (lane: Lane) => (lane === "work" ? "project_usage_cap_pct_work" : "project_usage_cap_pct");
+/** Hub v3.31: the personal lane's cap keeps the original setting name; v3.38 adds the hub lane's. */
+const CAP_KEY = { personal: "project_usage_cap_pct", work: "project_usage_cap_pct_work", hub: "project_usage_cap_pct_hub" } as const satisfies Record<Lane, string>;
+export const capKey = (lane: Lane) => CAP_KEY[lane];
 
 /** The hub's default cap when the setting is absent. */
 export const DEFAULT_CAP = 50;
