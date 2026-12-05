@@ -1,8 +1,37 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceUsage } from "@ops-hub/client";
+import type { LaneBoard } from "@/lib/ops/work-mode-board";
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/hub-admin", useRouter: () => nav, useSearchParams: () => new URLSearchParams() }));
+const page = vi.hoisted(() => ({ userId: "owner", hubCalls: 0 }));
+vi.mock("@/lib/auth/session", () => ({ requireUser: async () => ({ id: page.userId, email: "x@x.test", name: null, picture: null }) }));
+vi.mock("@/lib/db", () => ({ getDb: () => ({}) }));
+vi.mock("@/lib/ops/owner", () => ({ opsOwnerId: () => "owner" }));
+vi.mock("@/lib/ops/work-mode-page", () => ({
+  FAILURE_TEXT: { unavailable: "The hub is unavailable." },
+  pageSidebarView: async () => "projects",
+  sidebarBoard: async () => ({ board: { lane: "hub", repos: [], projects: [] } }),
+}));
+vi.mock("@/lib/ops/hub-admin", async () => {
+  const f = await import("../fixtures/hub-admin");
+  const ok = <T,>(value: T) => {
+    page.hubCalls++;
+    return Promise.resolve({ ok: true as const, value });
+  };
+  return {
+    loadAdminHealth: () => Promise.resolve({ ok: false as const, reason: "unavailable" as const }),
+    loadAdminUsage: () => ok(f.usageFixture()),
+    loadAllUsageWindows: () => ok([]),
+  };
+});
+
+import HubAdminPage from "@/app/(work-mode)/ops/work-mode/hub-admin/page";
 import { AgentsPanel, CostPanel, HealthPanel, PcPanel } from "@/components/work-mode/hub-admin-panels";
+import { HubAdminPane } from "@/components/work-mode/hub-admin-pane";
+import { WorkShell } from "@/components/work-mode/shell";
 import { NOT_FOUND, NOW, emptyHealthFixture, emptyUsageFixture, healthFixture, usageFixture } from "../fixtures/hub-admin";
 
 let urls: string[] = [];
@@ -153,5 +182,56 @@ describe("Health panel", () => {
   it("shows Loading before the first answer", () => {
     render(<HealthPanel health={null} now={NOW} />);
     expect(within(region("Health")).getByText("Loading…")).toBeTruthy();
+  });
+});
+
+describe("Admin page", () => {
+  const board: LaneBoard = { lane: "hub", repos: [], projects: [] };
+
+  it("the Hub rail has an Admin link; other lanes do not", () => {
+    render(<WorkShell lane="hub" board={board}><p>page</p></WorkShell>);
+    expect(screen.getAllByRole("link", { name: "Admin" })[0].getAttribute("href")).toBe("/ops/work-mode/hub-admin?lane=hub");
+    cleanup();
+    render(<WorkShell lane="personal" board={{ ...board, lane: "personal" }}><p>page</p></WorkShell>);
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+  });
+
+  it("the pane lays out the Agents, Cost, PC and Health panels", () => {
+    render(<HubAdminPane health={{ value: healthFixture() }} usage={full} windows={{ value: windows }} now={NOW} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("hub admin");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Agents", "Cost", "PC", "Claude usage per PC", "Health"]);
+  });
+
+  it("health is read again every 60 s", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<HubAdminPane health={{ error: "The hub is unavailable." }} usage={full} windows={{ value: windows }} now={NOW} />);
+      answer = () => Response.json({ value: healthFixture() });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(urls).toEqual(["/api/ops/hub-admin/health"]);
+      expect(within(region("Health")).queryByRole("alert")).toBeNull();
+      expect(within(region("PC")).getByRole("listitem", { name: "zeepo" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the owner gets the panels, each failure in its own panel", async () => {
+    page.userId = "owner";
+    render(await HubAdminPage());
+    expect(within(region("Health")).getByRole("alert").textContent).toBe("The hub is unavailable.");
+    expect(within(region("Agents")).getByRole("row", { name: /ops-builder/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Admin" })[0].getAttribute("aria-current")).toBe("page");
+  });
+
+  it("a non-owner gets the owner-only text and no hub read", async () => {
+    page.userId = "guest";
+    page.hubCalls = 0;
+    render(await HubAdminPage());
+    expect(screen.getByText("Only the owner sees the admin dashboard.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+    expect(page.hubCalls).toBe(0);
   });
 });
