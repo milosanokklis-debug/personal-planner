@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from "react";
-import type { AdminUsage, UsageBy, UsageRange } from "@ops-hub/client";
-import { NONE, USAGE_BY, USAGE_RANGES, agentRows, dailyCost, windowDays } from "@/lib/ops/hub-admin-stats";
+import type { AdminHealth, AdminUsage, DeviceUsage, MetricsSample, UsageBy, UsageRange } from "@ops-hub/client";
+import { HEALTH_GROUPS, NONE, USAGE_BY, USAGE_RANGES, agentRows, dailyCost, healthParts, sample, windowDays, type HealthGroup, type HealthTone } from "@/lib/ops/hub-admin-stats";
 import { formatCost, formatTokens } from "@/lib/ops/work-mode-usage-stats";
-import { hubError } from "./bits";
-import { DayBars, Sparkline, dayLabel } from "./charts";
-import { MONO, NOTE, NO_DATA } from "./dash";
-import { Choice, Panel } from "./usage-panels";
+import { hubError, shortDateTime } from "./bits";
+import { DayBars, LegendSquare, Sparkline, TONE_FILL, dayLabel } from "./charts";
+import { HINT, MONO, NOTE, NO_DATA } from "./dash";
+import { Choice, Panel, Windows } from "./usage-panels";
 
 /** A hub read as the panels see it: the value (null: a hub before v3.41), or the text of the failure. */
 export type Got<T> = { value: T | null } | { error: string };
@@ -48,13 +48,19 @@ function useUsage(by: UsageBy, range: UsageRange, initial: Got<AdminUsage>): Got
   return got[key] ?? null;
 }
 
-/** Loading, error and empty lines; `children` only for an answer with rows. */
-function States({ got, children }: { got: Got<AdminUsage> | null; children: (u: AdminUsage) => React.ReactNode }) {
+const ALERT = "p-3 text-[13px] leading-[18px] text-wm-amber";
+
+/** Loading, error and old-hub lines; `children` for an answer, which shows `empty` when `isEmpty` says so. */
+function States<T>({ got, isEmpty, empty = NO_DATA, children }: {
+  got: Got<T> | null; isEmpty: (v: T) => boolean; empty?: string; children: (v: T) => React.ReactNode;
+}) {
   if (got === null) return <p className={NOTE}>Loading…</p>;
-  if ("error" in got) return <p role="alert" className="p-3 text-[13px] leading-[18px] text-wm-amber">{got.error}</p>;
-  if (!got.value || got.value.rows.length === 0) return <p className={NOTE}>{NO_DATA}</p>;
+  if ("error" in got) return <p role="alert" className={ALERT}>{got.error}</p>;
+  if (got.value === null) return <p className={NOTE}>{NO_DATA}</p>;
+  if (isEmpty(got.value)) return <p className={NOTE}>{empty}</p>;
   return children(got.value);
 }
+const noRows = (u: AdminUsage) => u.rows.length === 0;
 
 const rangeChoice = (value: UsageRange, onChange: (v: UsageRange) => void) => (
   <Choice label="Range" options={USAGE_RANGES} value={value} onChange={onChange} />
@@ -66,7 +72,7 @@ export function AgentsPanel({ initial, className = "" }: { initial: Got<AdminUsa
   const got = useUsage("agent", range, initial);
   return (
     <Panel title="Agents" extra={rangeChoice(range, setRange)} className={className}>
-      <States got={got}>
+      <States got={got} isEmpty={noRows}>
         {(u) => (
           <div className="overflow-x-auto px-1 pb-1">
             <table className={TABLE}>
@@ -119,7 +125,7 @@ export function CostPanel({ initial, className = "" }: { initial: Got<AdminUsage
   );
   return (
     <Panel title="Cost" extra={extra} className={className}>
-      <States got={got}>
+      <States got={got} isEmpty={noRows}>
         {(u) => {
           const days = windowDays(u);
           const perDay = dailyCost(u);
@@ -168,6 +174,102 @@ export function CostPanel({ initial, className = "" }: { initial: Got<AdminUsage
               </div>
             </div>
           );
+        }}
+      </States>
+    </Panel>
+  );
+}
+
+const METRICS: { key: keyof MetricsSample; label: string; format: (v: number) => string }[] = [
+  { key: "cpu_pct", label: "CPU", format: (v) => `${Math.round(v)}%` },
+  { key: "mem_pct", label: "Memory", format: (v) => `${Math.round(v)}%` },
+  { key: "swap_pct", label: "Swap", format: (v) => `${Math.round(v)}%` },
+  { key: "disk_free_gb", label: "Disk free", format: (v) => `${Math.round(v)} GB` },
+  { key: "load1", label: "Load", format: (v) => v.toFixed(2) },
+];
+
+/** Each PC's load now and over the hub's 7 days of heartbeats (hourly), then every PC's Claude usage windows. */
+export function PcPanel({ health, windows, now, className = "" }: { health: Got<AdminHealth> | null; windows: Got<DeviceUsage[]>; now: number; className?: string }) {
+  return (
+    <div className={`grid min-w-0 content-start gap-3 ${className}`}>
+      <Panel title="PC">
+        <States got={health} isEmpty={(h) => h.devices.length === 0} empty="No devices reported yet.">
+          {(h) => (
+            <ul className="divide-y divide-wm-dash-line">
+              {h.devices.map((d) => {
+                const history = sample(d.metrics_history);
+                return (
+                  <li key={d.id} aria-label={d.name} className="grid gap-1 px-3 py-2">
+                    <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${MONO}`}>
+                      <span translate="no" className="text-wm-dash-text">{d.name}</span>
+                      <span className="text-wm-dash-muted">{d.lane}</span>
+                      <span className="text-wm-dash-subtle">{d.last_heartbeat_at ? `heartbeat ${shortDateTime(d.last_heartbeat_at)}` : "no heartbeat"}</span>
+                    </span>
+                    {d.metrics === null ? <p className={HINT}>No metrics yet.</p> : (
+                      <dl className="grid gap-x-4 @lg:grid-cols-2">
+                        {METRICS.map((m) => {
+                          const v = d.metrics![m.key];
+                          return (
+                            <div key={m.key} className="flex min-h-7 items-center gap-2 text-xs leading-4">
+                              <dt className="w-16 shrink-0 text-wm-dash-muted">{m.label}</dt>
+                              <dd className={`w-14 shrink-0 text-wm-dash-text ${MONO}`}>{v === null ? "–" : m.format(v)}</dd>
+                              <dd className="min-w-0">
+                                <Sparkline label={`${d.name} ${m.label}`} values={history.map((x) => x[m.key])} width={96} height={14} format={m.format} per="hour" />
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </States>
+      </Panel>
+      {"error" in windows ? (
+        <Panel title="Claude usage per PC"><p role="alert" className={ALERT}>{windows.error}</p></Panel>
+      ) : <Windows lane={null} windows={windows.value} now={now} className="" />}
+    </div>
+  );
+}
+
+const TONE_TEXT: Record<HealthTone, string> = { green: "text-wm-green", amber: "text-wm-amber", red: "text-wm-red" };
+const GROUP_EMPTY: Partial<Record<HealthGroup, string>> = {
+  Devices: "No devices reported yet.", Timers: "No timers reported yet.", Feeds: "No feeds reported yet.", CI: "No CI runs reported yet.", Auditors: "No auditor runs yet.",
+};
+
+/** Red, amber or green per part of the hub, with the word and the reason (never colour alone). */
+export function HealthPanel({ health, now, className = "" }: { health: Got<AdminHealth> | null; now: number; className?: string }) {
+  const at = health && "value" in health && health.value ? <span className={`${HINT} ${MONO}`}>{shortDateTime(health.value.at)}</span> : null;
+  return (
+    <Panel title="Health" extra={at} className={className}>
+      <States got={health} isEmpty={() => false}>
+        {(h) => {
+          const parts = healthParts(h, now);
+          return HEALTH_GROUPS.map((g) => {
+            const rows = parts.filter((p) => p.group === g);
+            return (
+              <div key={g} className="border-b border-wm-dash-line last:border-0">
+                <h3 className="flex min-h-7 items-end px-3 pb-1 text-xs leading-4 font-medium text-wm-dash-muted">{g}</h3>
+                {rows.length === 0 ? <p className={`px-3 pb-2 ${HINT}`}>{GROUP_EMPTY[g] ?? NO_DATA}</p> : (
+                  <ul className="pb-1">
+                    {rows.map((p) => (
+                      <li key={p.name} aria-label={p.name} className="grid grid-cols-[auto_3rem_minmax(0,1fr)] items-baseline gap-x-2 px-3 py-1 text-xs leading-4">
+                        <LegendSquare fill={TONE_FILL[p.tone]} />
+                        <span className={`${TONE_TEXT[p.tone]} ${MONO}`}>{p.tone}</span>
+                        <span className="min-w-0">
+                          <span translate="no" className={`text-wm-dash-text ${MONO}`}>{p.name}</span>{" "}
+                          <span className="text-wm-dash-subtle">{p.reason}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          });
         }}
       </States>
     </Panel>

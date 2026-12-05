@@ -25,6 +25,12 @@ export function dailyCost(u: AdminUsage, key?: string | null): number[] {
   return out;
 }
 
+/** At most `max` evenly spaced points, oldest first, always ending on the newest (a week of heartbeats is ~2,000). */
+export function sample<T>(xs: T[], max = 168): T[] {
+  if (xs.length <= max) return xs;
+  return Array.from({ length: max }, (_, i) => xs[Math.floor(((i + 1) * xs.length) / max) - 1]);
+}
+
 export type AgentStat = {
   label: string; runs: number; costUsd: number; tokens: number; turns: number;
   /** (runs - failures) / runs; null with no runs. */
