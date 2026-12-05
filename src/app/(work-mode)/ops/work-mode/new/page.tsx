@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { NewJobForm } from "@/components/work-mode/new-job-form";
 import { WorkShell } from "@/components/work-mode/shell";
+import { loadHubRepos } from "@/lib/ops/hub-repos";
 import { pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
@@ -9,11 +10,12 @@ export default async function NewJobPage({ searchParams }: { searchParams: Searc
   // Each page checks the session itself: a layout does not re-run on client navigation.
   await requireUser();
   const lane = await pageLane(searchParams);
-  const side = await sidebarBoard(lane);
+  const [side, hub] = await Promise.all([sidebarBoard(lane), lane === "hub" ? loadHubRepos() : null]);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="new">
       <div className="h-full overflow-y-auto">
-        <NewJobForm lane={lane} repos={side.board?.repos.map((r) => r.repo) ?? []} />
+        {hub ? <NewJobForm lane={lane} repos={hub.ok ? hub.value.repos : null} restrictRepos />
+          : <NewJobForm lane={lane} repos={side.board?.repos.map((r) => r.repo) ?? []} />}
       </div>
     </WorkShell>
   );
