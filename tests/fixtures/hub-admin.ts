@@ -1,6 +1,6 @@
-import type { AdminHealth, AdminUsage, UsageBy, UsageRange, UsageSums } from "@ops-hub/client";
+import type { AdminHealth, AdminUsage, Auditor, AuditorsResponse, FindingsResponse, SweepReport, UsageBy, UsageRange, UsageSums } from "@ops-hub/client";
 
-// Hub /admin/usage and /admin/health answers (contract v3.41) for the vitest and Playwright tests. Plain erasable
+// Hub /admin/usage and /admin/health answers (contract v3.41) and the auditor reads (v3.42) for the vitest and Playwright tests. Plain erasable
 // TypeScript, so tests/e2e/mock-hub.mjs imports it too.
 
 export const NOW = Date.parse("2026-12-05T12:00:00Z");
@@ -86,6 +86,75 @@ export function healthFixture(now = NOW): AdminHealth {
 /** A fresh hub: the cron ran, nothing else is reported yet. */
 export function emptyHealthFixture(now = NOW): AdminHealth {
   return { at: new Date(now).toISOString(), cron: { last_run_at: ago(now, 1) }, devices: [], outbox: { pending: 0, oldest_at: null }, feeds: [], ci: [], auditors: [] };
+}
+
+const auditor = (o: Partial<Auditor> & Pick<Auditor, "key">): Auditor => ({
+  enabled: true, cadence: "daily", targets: null, last_run_at: null, next_run_at: null, current_target: null, running_job_id: null,
+  selftest: { state: "passed", at: null, details: null },
+  stats: { fix_jobs_started: 0, fix_jobs_merged: 0, cost_usd: 0, fix_cost_usd: 0, findings_open: 0 }, ...o,
+});
+
+/** agent-audit off (weekly), hub-audit running on a target with a failed self-test, lane-sweep hourly; kill switch off. */
+export function auditorsFixture(now = NOW): AuditorsResponse {
+  return {
+    kill_switch: false,
+    auditors: [
+      auditor({ key: "agent-audit", enabled: false, cadence: "weekly", last_run_at: ago(now, 3 * 1440), selftest: { state: "passed", at: ago(now, 3 * 1440), details: null },
+        stats: { fix_jobs_started: 1, fix_jobs_merged: 1, cost_usd: 1.2, fix_cost_usd: 0.8, findings_open: 1 } }),
+      auditor({ key: "hub-audit", last_run_at: ago(now, 300), next_run_at: ago(now, -19 * 60), current_target: "agent:ops-builder", running_job_id: "job-w2",
+        selftest: { state: "failed", at: ago(now, 300), details: { error: "baseline query timed out" } },
+        stats: { fix_jobs_started: 3, fix_jobs_merged: 2, cost_usd: 14.75, fix_cost_usd: 9.5, findings_open: 2 } }),
+      auditor({ key: "lane-sweep", cadence: "hourly", last_run_at: ago(now, 20), next_run_at: ago(now, -40), selftest: { state: null, at: null, details: null } }),
+    ],
+  };
+}
+
+type FindingRow = FindingsResponse["findings"][number];
+const finding = (now: number, o: Partial<FindingRow> & Pick<FindingRow, "id" | "auditor" | "target" | "summary">): FindingRow => ({
+  kind: "cost", fingerprint: o.id, metric: null, baseline: null, state: "fixed", fix_job_id: o.fix_job?.id ?? null, revert_of: null,
+  after_fix: null, after_fix_value: null, after_fix_note: null, after_fix_at: null, created_by: `auditor:${o.auditor}`,
+  created_at: ago(now, 2 * 1440), updated_at: ago(now, 60), notes: [], fix_job: null, ...o,
+});
+const fixJob = (id: string, state: "done" | "building" | "review", pr_urls: string[]) => ({ id, state, pr_url: pr_urls[0] ?? null, pr_urls });
+
+/** Newest first: each after_fix value, a pending one, one with too few runs, one with no fix job; two target notes. */
+export function findingsFixture(now = NOW): FindingsResponse {
+  return {
+    findings: [
+      finding(now, { id: "fd-6", auditor: "lane-sweep", target: "device:d-zeepo", summary: "Swap stays above 60% after sweeps", state: "open", created_at: ago(now, 30) }),
+      finding(now, { id: "fd-5", auditor: "hub-audit", target: "agent:ops-qualifier", summary: "Qualifier turns grew 40% in a week", after_fix_note: "insufficient_runs",
+        fix_job: fixJob("job-w4", "done", ["https://github.com/acme/api/pull/31"]) }),
+      finding(now, { id: "fd-4", auditor: "agent-audit", target: "repo:acme/web", summary: "Builder reruns the full e2e suite each step", state: "fixing",
+        fix_job: fixJob("job-w3", "building", []) }),
+      finding(now, { id: "fd-3", auditor: "agent-audit", target: "repo:acme/api", summary: "Reviewer reads the whole repo", after_fix: "worse", after_fix_value: 3.4, after_fix_at: ago(now, 120),
+        fix_job: fixJob("job-w4", "done", ["https://github.com/acme/api/pull/29"]) }),
+      finding(now, { id: "fd-2", auditor: "hub-audit", target: "agent:ops-builder", summary: "Builder cost per job above baseline", after_fix: "no_change", after_fix_value: 2.1, after_fix_at: ago(now, 240),
+        fix_job: fixJob("job-w2", "review", ["https://github.com/acme/api/pull/12", "https://github.com/acme/web/pull/5"]) }),
+      finding(now, { id: "fd-1", auditor: "hub-audit", target: "agent:ops-builder", summary: "Builder turns per step doubled", after_fix: "improved", after_fix_value: 0.6, after_fix_at: ago(now, 1440),
+        fix_job: fixJob("job-w4", "done", ["https://github.com/acme/api/pull/27"]) }),
+    ],
+    target_notes: [
+      { id: 1, auditor: "hub-audit", target: "agent:ops-builder", text: "Opus on purpose for critical jobs; judge cost per merged PR.", actor: "person:owner", created_at: ago(now, 3 * 1440) },
+      { id: 2, auditor: "agent-audit", target: "repo:acme/web", text: "e2e needs a browser; CI has none.", actor: "person:owner", created_at: ago(now, 1440) },
+    ],
+  };
+}
+
+const sweep = (now: number, id: number, device_id: string, minAgo: number, o: Partial<SweepReport> = {}): SweepReport => ({
+  id, device_id, command_id: null, dry_run: false, freed_count: 0, freed_mb: 0, mem_before: 70, mem_after: 70, swap_before: 20, swap_after: 20, details: null, created_at: ago(now, minAgo), ...o,
+});
+
+/** Newest first: four in the last 7 days on two PCs (one a dry run of 300 MB), one 10 days ago. */
+export function sweepsFixture(now = NOW): { sweeps: SweepReport[] } {
+  return {
+    sweeps: [
+      sweep(now, 5, "d-zeepo", 20, { freed_count: 4, freed_mb: 512.5, mem_before: 81, mem_after: 66, swap_before: 40, swap_after: 22 }),
+      sweep(now, 4, "d-zeepo", 80, { dry_run: true, freed_count: 2, freed_mb: 300 }),
+      sweep(now, 3, "d-old", 2 * 1440, { freed_count: 1, freed_mb: 128 }),
+      sweep(now, 2, "d-zeepo", 6 * 1440),
+      sweep(now, 1, "d-old", 10 * 1440, { freed_count: 6, freed_mb: 2048 }),
+    ],
+  };
 }
 
 /** An old hub (before v3.41) answers the admin routes with this 404 body. */

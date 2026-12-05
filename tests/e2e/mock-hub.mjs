@@ -1,8 +1,8 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18 and v3.41 admin routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
-import { healthFixture, usageFixture } from "../fixtures/hub-admin.ts";
+import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
@@ -125,7 +125,7 @@ function seed() {
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
     device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
-  return { jobs, projects, settings, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, oldHub: false };
+  return { jobs, projects, settings, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
 }
 let db;
 function reset() {
@@ -183,7 +183,7 @@ const findJob = (id) => db.jobs.find((j) => j.id === id);
 async function handle(req, res) {
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
-  const body = req.method === "POST" || req.method === "PUT" ? await readJson(req) : undefined;
+  const body = ["POST", "PUT", "PATCH"].includes(req.method) ? await readJson(req) : undefined;
   if (p.startsWith("/v1/") && req.method !== "GET") db.calls.push({ method: req.method, path: p, body });
 
   if (p === "/health") return send(res, 200, { ok: true });
@@ -208,6 +208,23 @@ async function handle(req, res) {
   if (p.startsWith("/v1/admin/") && db.oldHub) return err(res, 404, "not_found");
   if (p === "/v1/admin/usage") return send(res, 200, usageFixture(url.searchParams.get("by"), url.searchParams.get("range"), Date.now()));
   if (p === "/v1/admin/health") return send(res, 200, healthFixture(Date.now()));
+  // v3.42 auditors: the PATCHes change the mock's state, so a reload shows them.
+  if (p === "/v1/admin/auditors" && req.method === "GET") return send(res, 200, db.auditors);
+  if (p === "/v1/admin/auditors" && req.method === "PATCH") {
+    db.auditors.kill_switch = body.kill_switch;
+    return send(res, 200, db.auditors);
+  }
+  const auditorKey = p.match(/^\/v1\/admin\/auditors\/([^/]+)$/)?.[1];
+  if (auditorKey && req.method === "PATCH") {
+    const a = db.auditors.auditors.find((x) => x.key === auditorKey);
+    if (!a) return err(res, 404, "not_found");
+    if (body.enabled !== undefined) a.enabled = body.enabled;
+    if (body.cadence !== undefined) a.cadence = body.cadence;
+    if (body.run_now) a.next_run_at = new Date().toISOString();
+    return send(res, 200, a);
+  }
+  if (p === "/v1/admin/findings") return send(res, 200, findingsFixture(Date.now()));
+  if (p === "/v1/admin/sweeps") return send(res, 200, sweepsFixture(Date.now()));
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, db.jobs);
   if (p === "/v1/jobs" && req.method === "POST") {

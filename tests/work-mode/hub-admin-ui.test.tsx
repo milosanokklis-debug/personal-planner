@@ -6,7 +6,7 @@ import type { LaneBoard } from "@/lib/ops/work-mode-board";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/hub-admin", useRouter: () => nav, useSearchParams: () => new URLSearchParams() }));
-const page = vi.hoisted(() => ({ userId: "owner", hubCalls: 0 }));
+const page = vi.hoisted(() => ({ userId: "owner", hubCalls: 0, oldAuditHub: false }));
 vi.mock("@/lib/auth/session", () => ({ requireUser: async () => ({ id: page.userId, email: "x@x.test", name: null, picture: null }) }));
 vi.mock("@/lib/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/lib/ops/owner", () => ({ opsOwnerId: () => "owner" }));
@@ -25,6 +25,9 @@ vi.mock("@/lib/ops/hub-admin", async () => {
     loadAdminHealth: () => Promise.resolve({ ok: false as const, reason: "unavailable" as const }),
     loadAdminUsage: () => ok(f.usageFixture()),
     loadAllUsageWindows: () => ok([]),
+    loadAuditors: () => ok(page.oldAuditHub ? null : f.auditorsFixture()),
+    loadFindings: () => ok(page.oldAuditHub ? null : f.findingsFixture()),
+    loadSweeps: () => ok(page.oldAuditHub ? null : f.sweepsFixture()),
   };
 });
 
@@ -254,6 +257,37 @@ describe("Admin page", () => {
     render(await HubAdminPage());
     expect(screen.getByText("Only the owner sees the admin dashboard.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Agents" })).toBeNull();
+    expect(page.hubCalls).toBe(0);
+  });
+});
+
+describe("Admin page auditors", () => {
+  afterEach(() => {
+    page.oldAuditHub = false;
+  });
+
+  it("the owner gets the Auditors panel, the findings and the sweep history under the columns", async () => {
+    page.userId = "owner";
+    render(await HubAdminPage());
+    expect(within(region("Auditors")).getByRole("listitem", { name: "hub-audit" })).toBeTruthy();
+    expect(within(region("Findings")).getByRole("listitem", { name: "Builder turns per step doubled" })).toBeTruthy();
+    expect(within(region("Sweep history")).getAllByRole("row")).toHaveLength(6);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(-3)).toEqual(["Auditors", "Findings", "Sweep history"]);
+  });
+
+  it("a hub before v3.42 shows the no-auditors line", async () => {
+    page.userId = "owner";
+    page.oldAuditHub = true;
+    render(await HubAdminPage());
+    expect(within(region("Auditors")).getByText("This hub has no auditors yet.")).toBeTruthy();
+    expect(within(region("Auditors")).queryByRole("alert")).toBeNull();
+  });
+
+  it("a non-owner gets no auditor read", async () => {
+    page.userId = "guest";
+    page.hubCalls = 0;
+    render(await HubAdminPage());
+    expect(screen.queryByRole("region", { name: "Auditors" })).toBeNull();
     expect(page.hubCalls).toBe(0);
   });
 });

@@ -50,9 +50,9 @@ function useUsage(by: UsageBy, range: UsageRange, initial: Got<AdminUsage>): Got
 
 const ALERT = "p-3 text-[13px] leading-[18px] text-wm-amber";
 
-/** Loading, error and old-hub lines; `children` for an answer, which shows `empty` when `isEmpty` says so. */
-function States<T>({ got, isEmpty, empty = NO_DATA, children }: {
-  got: Got<T> | null; isEmpty: (v: T) => boolean; empty?: string; children: (v: T) => React.ReactNode;
+/** Loading, error and old-hub (`missing`) lines; `children` for an answer, which shows `empty` when `isEmpty` says so. */
+export function States<T>({ got, isEmpty, empty = NO_DATA, missing = NO_DATA, children }: {
+  got: Got<T> | null; isEmpty: (v: T) => boolean; empty?: string; missing?: string; children: (v: T) => React.ReactNode;
 }) {
   if (got === null) return <p className={NOTE}>Loading…</p>;
   const alert = got.error && <p role="alert" className={ALERT}>{got.error}</p>;
@@ -61,7 +61,7 @@ function States<T>({ got, isEmpty, empty = NO_DATA, children }: {
   return (
     <>
       {alert}
-      {v === null ? <p className={NOTE}>{NO_DATA}</p> : isEmpty(v) ? <p className={NOTE}>{empty}</p> : children(v)}
+      {v === null ? <p className={NOTE}>{missing}</p> : isEmpty(v) ? <p className={NOTE}>{empty}</p> : children(v)}
     </>
   );
 }
