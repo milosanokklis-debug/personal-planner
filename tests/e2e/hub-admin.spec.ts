@@ -85,3 +85,38 @@ test("Cost switches load the chosen grouping and range", async ({ page }) => {
   await expect(cost.getByRole("row", { name: /acme\/api/ })).toBeVisible();
   await expect(cost.getByRole("button", { name: "30d" })).toHaveAttribute("aria-pressed", "true");
 });
+
+// Last: it changes the mock hub's auditors (reset before each test) and drops the planner's cached auditors.
+test("auditor switch, cadence and kill switch go to the hub and stay after a reload; a finding links its PR", async ({ page }) => {
+  // The dev server compiles on the first visit and may reload the page: visit once, then use the second visit.
+  await page.goto("/ops/work-mode/hub-admin?lane=hub");
+  await page.locator("h1").first().waitFor({ timeout: 60_000 });
+  await page.goto("/ops/work-mode/hub-admin?lane=hub");
+  const panel = page.getByRole("region", { name: "Auditors" });
+  const agent = () => panel.getByRole("listitem", { name: "agent-audit" });
+  await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "false");
+  await agent().getByRole("switch", { name: "agent-audit" }).click();
+  await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "true");
+  await agent().getByRole("button", { name: "daily" }).click();
+  await expect(agent().getByRole("button", { name: "daily" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.reload();
+  await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "true");
+  await expect(agent().getByRole("button", { name: "daily" })).toHaveAttribute("aria-pressed", "true");
+
+  page.once("dialog", (d) => void d.accept());
+  await panel.getByRole("switch", { name: "Kill switch" }).click();
+  await expect(panel.getByRole("switch", { name: "Kill switch" })).toHaveAttribute("aria-checked", "true");
+  await expect(panel.getByText("Auditors paused")).toBeVisible();
+
+  const pr = page.getByRole("region", { name: "Findings" }).getByRole("link", { name: "acme/api#27" });
+  await expect(pr).toBeVisible();
+  await expect(pr).toHaveAttribute("href", "https://github.com/acme/api/pull/27");
+
+  const calls = (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string; body: unknown }[];
+  expect(calls.filter((c) => c.path.startsWith("/v1/admin/"))).toEqual([
+    { method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { enabled: true } },
+    { method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { cadence: "daily" } },
+    { method: "PATCH", path: "/v1/admin/auditors", body: { kill_switch: true } },
+  ]);
+});
