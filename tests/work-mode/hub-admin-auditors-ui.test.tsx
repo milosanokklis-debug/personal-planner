@@ -95,6 +95,20 @@ describe("Auditors panel", () => {
     expect((await within(item("agent-audit")).findByRole("alert")).textContent).toBe("Only the owner can change auditors.");
   });
 
+  it("the planner's own owner_only answer shows the owner-only text too", async () => {
+    answer = () => Response.json({ error: "owner_only" }, { status: 403 });
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    fireEvent.click(toggle("agent-audit"));
+    expect((await within(item("agent-audit")).findByRole("alert")).textContent).toBe("Only the owner can change auditors.");
+  });
+
+  it("Run now says the run was requested once the hub answers", async () => {
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    expect(within(item("lane-sweep")).getByRole("status").textContent).toBe("");
+    fireEvent.click(within(item("lane-sweep")).getByRole("button", { name: "Run now" }));
+    await waitFor(() => expect(within(item("lane-sweep")).getByRole("status").textContent).toBe("Run requested."));
+  });
+
   it("changing the cadence sends {cadence}; Run now sends {run_now:true}", async () => {
     render(<AuditorsPanel initial={{ value: fixture }} />);
     fireEvent.click(within(item("agent-audit")).getByRole("button", { name: "monthly" }));

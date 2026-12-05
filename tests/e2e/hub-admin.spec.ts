@@ -95,8 +95,11 @@ test("auditor switch, cadence and kill switch go to the hub and stay after a rel
   const panel = page.getByRole("region", { name: "Auditors" });
   const agent = () => panel.getByRole("listitem", { name: "agent-audit" });
   await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "false");
-  await agent().getByRole("switch", { name: "agent-audit" }).click();
+  await agent().getByRole("switch", { name: "agent-audit" }).focus();
+  await page.keyboard.press("Space");
   await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "true");
+  // The control is disabled while its PATCH runs; keyboard focus must come back to it.
+  await expect(agent().getByRole("switch", { name: "agent-audit" })).toBeFocused();
   await agent().getByRole("button", { name: "daily" }).click();
   await expect(agent().getByRole("button", { name: "daily" })).toHaveAttribute("aria-pressed", "true");
 

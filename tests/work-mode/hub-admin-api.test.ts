@@ -209,6 +209,14 @@ describe("/api/ops/hub-admin/auditors", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("inherited or prototype keys in the body are 400, not passed on or a crash", async () => {
+    expect((await patchKey("agent-audit", { constructor: 1 })).status).toBe(400);
+    expect((await patchKey("agent-audit", { toString: 1 })).status).toBe(400);
+    const raw = new Request(`${ORIGIN}/api/ops/hub-admin/auditors/agent-audit`, { method: "PATCH", headers: { origin: ORIGIN, "content-type": "application/json" }, body: '{"__proto__":1}' });
+    expect((await (await keyRoute()).PATCH(raw, { params: Promise.resolve({ key: "agent-audit" }) })).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
   it("PATCH {enabled:true} goes to the hub and answers the hub's auditor", async () => {
     const res = await patchKey("agent-audit", { enabled: true });
     expect(res.status).toBe(200);
