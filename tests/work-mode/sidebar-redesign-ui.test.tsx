@@ -77,6 +77,16 @@ describe("redesigned sidebar", () => {
     }
   });
 
+  it("switches between three profiles: Personal, Work and Hub", () => {
+    render(<WorkShell lane="hub" board={IDLE}><p>page</p></WorkShell>);
+    const nav = screen.getAllByRole("navigation", { name: "Lane" })[0];
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual(["Personal", "Work", "Hub"]);
+    expect(within(nav).getByRole("link", { name: "Hub" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Hub" }).getAttribute("href")).toBe("/ops/work-mode?lane=hub");
+    expect(document.querySelector("[data-wm-frame]")?.getAttribute("data-wm-lane")).toBe("hub");
+  });
+
   it("marks the frame with its lane and whether an agent is running", () => {
     render(<WorkShell lane="work" board={BOARD}><p>page</p></WorkShell>);
     expect(document.querySelector("[data-wm-frame]")?.getAttribute("data-wm-lane")).toBe("work");
