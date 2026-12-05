@@ -57,8 +57,9 @@ export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { ti
     return { ok: true, value: await fn(client) };
   } catch (e) {
     if (e instanceof HubError) {
-      // Access answers a bad or missing token with a redirect, 401 or 403.
-      if ((e.status >= 300 && e.status < 400) || e.status === 401 || e.status === 403) return { ok: false, reason: "unauthorized" };
+      // Access answers a bad or missing token with a redirect, 401 or 403; the hub's own not_hub_repo 403 is a refusal by name.
+      const notHubRepo = e.status === 403 && e.error === "not_hub_repo";
+      if (!notHubRepo && ((e.status >= 300 && e.status < 400) || e.status === 401 || e.status === 403)) return { ok: false, reason: "unauthorized" };
       if (e.error === "bad_response") return { ok: false, reason: "unavailable" };
       return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail.slice(0, 300) };
     }
@@ -101,6 +102,6 @@ export function hubFailureResponse(f: HubFailure): Response {
   if (f.reason !== "hub_error") return json({ error: `hub_${f.reason}` }, 503);
   // The hub's detail stays in the server log; the browser gets the error name only.
   console.error(`ops hub: ${f.status} ${f.error}: ${f.detail}`);
-  const passThrough = [400, 404, 409, 422].includes(f.status);
+  const passThrough = [400, 404, 409, 422].includes(f.status) || (f.status === 403 && f.error === "not_hub_repo");
   return json({ error: f.error }, passThrough ? f.status : 502);
 }
