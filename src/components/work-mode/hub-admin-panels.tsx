@@ -48,7 +48,7 @@ function useUsage(by: UsageBy, range: UsageRange, initial: Got<AdminUsage>): Got
   return got[key] ?? null;
 }
 
-export const ALERT = "p-3 text-[13px] leading-[18px] text-wm-amber";
+const ALERT = "p-3 text-[13px] leading-[18px] text-wm-amber";
 
 /** Loading, error and old-hub (`missing`) lines; `children` for an answer, which shows `empty` when `isEmpty` says so. */
 export function States<T>({ got, isEmpty, empty = NO_DATA, missing = NO_DATA, children }: {

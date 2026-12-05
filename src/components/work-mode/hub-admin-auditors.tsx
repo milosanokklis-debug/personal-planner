@@ -7,7 +7,7 @@ import { AUDITOR_KEYS, CADENCES, findingGroups, freedMbSince, prLabel, type Find
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
 import { hubError, shortDateTime, stateLabel } from "./bits";
 import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
-import { ALERT, States, getValue, type Got } from "./hub-admin-panels";
+import { States, getValue, type Got } from "./hub-admin-panels";
 import { jobHref } from "./shell";
 import { Choice, Panel } from "./usage-panels";
 
@@ -71,7 +71,7 @@ function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => voi
   const { busy, error, send } = useWrite();
   const change = (body: AuditorPatch) => void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, onAnswer);
   const t = a.selftest;
-  const details = t.details ? Object.values(t.details).map(String).join("; ") : "";
+  const details = t.details ? Object.values(t.details).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join("; ") : "";
   return (
     <li aria-label={a.key} className="grid gap-2 px-3 py-2">
       <fieldset disabled={busy} className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -81,7 +81,7 @@ function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => voi
         <Choice label={`${a.key} cadence`} options={CADENCES} value={a.cadence} onChange={(cadence) => cadence !== a.cadence && change({ cadence })} />
         <button type="button" disabled={busy} onClick={() => change({ run_now: true })} className={`${PILL} ${OFF}`}>Run now</button>
       </fieldset>
-      {error && <p role="alert" className={`${ALERT} p-0`}>{error}</p>}
+      {error && <p role="alert" className="text-[13px] leading-[18px] text-wm-amber">{error}</p>}
       <dl className="grid gap-x-6 @2xl:grid-cols-2">
         <Fact term="Last run">{when(a.last_run_at, "never")}</Fact>
         <Fact term="Next run">{when(a.next_run_at, "not scheduled")}</Fact>
