@@ -42,7 +42,7 @@ for (const [vp, size] of SIZES) {
     const health = watch(page);
     await page.goto("/ops/work-mode?lane=hub");
     await page.waitForLoadState("load");
-    await page.screenshot({ path: `test-results/hub-admin/after-hub-dashboard-${vp}.png` });
+    await page.screenshot({ path: `test-results/hub-admin/after-hub-dashboard-${vp}.png`, caret: "initial" });
     if (vp === "phone") await page.getByRole("button", { name: "Open sidebar" }).click();
     const admin = page.getByRole("link", { name: "Admin" }).first();
     await expect(admin).toHaveAttribute("href", "/ops/work-mode/hub-admin?lane=hub");
@@ -52,10 +52,10 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("region", { name: "Agents" }).getByRole("row", { name: /ops-builder/ })).toContainText("75%");
     const stale = page.getByRole("region", { name: "Health" }).getByRole("listitem", { name: "old-pc" });
     await expect(stale).toContainText("red");
-    await stale.scrollIntoViewIfNeeded();
-    await page.getByRole("heading", { level: 1 }).scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `test-results/hub-admin/after-hub-admin-${vp}.png`, fullPage: true });
+    await page.screenshot({ path: `test-results/hub-admin/after-hub-admin-${vp}.png`, caret: "initial" });
+    await page.getByRole("region", { name: "Health" }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/hub-admin/after-hub-admin-health-${vp}.png`, caret: "initial" });
 
     const metrics = await page.evaluate(async () => {
       await document.fonts.ready;
