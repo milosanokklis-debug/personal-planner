@@ -8,7 +8,7 @@ import { opsOwnerId } from "@/lib/ops/owner";
 
 type Ctx = { params: Promise<{ key: string }> };
 
-/** Body {target} (1 to 300 characters): the owner starts a one-shot test run (hub v3.48); answers the hub's job with 201. */
+/** Body {target} (1 to 300 characters): the owner starts a one-shot test run (hub v3.49); answers the hub's job with 201. */
 export async function POST(req: Request, { params }: Ctx) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
   const user = await requireApiUser();

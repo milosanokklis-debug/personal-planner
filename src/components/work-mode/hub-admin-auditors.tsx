@@ -74,7 +74,7 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
-// shortcut: running_test is hub v3.48 and not in the vendored client 0.19.0; drop this type with the next client.
+// shortcut: running_test is hub v3.49 and not in the vendored client 0.19.0; drop this type with the next client.
 type AuditorRowValue = Auditor & { running_test?: boolean };
 
 function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: AuditorRowValue) => void }) {

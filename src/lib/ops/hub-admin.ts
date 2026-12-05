@@ -53,7 +53,7 @@ async function auditorWrite<T>(path: string, body: unknown, ownerFrom: Request, 
 export const patchAuditor = (key: AuditorKey, patch: AuditorPatch, ownerFrom: Request) =>
   auditorWrite<Auditor>(`/admin/auditors/${key}`, patch, ownerFrom);
 
-/** Hub v3.48: the owner starts a one-shot test run of one auditor on one target; the hub answers the new job. */
+/** Hub v3.49: the owner starts a one-shot test run of one auditor on one target; the hub answers the new job. */
 export const postAuditorTest = (key: AuditorKey, target: string, ownerFrom: Request) =>
   auditorWrite<Job>(`/admin/auditors/${key}/test`, { target }, ownerFrom, "POST");
 
