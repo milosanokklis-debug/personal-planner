@@ -201,9 +201,10 @@ describe("board, job and cancel", () => {
     expect(d.lane).toBe("personal");
     expect(d.repos.map((r: { repo: string }) => r.repo)).toEqual(["o/r"]);
     expect(d.stats).toMatchObject({ total: 1, open: 1 });
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/jobs"]);
+    // GET /changes first (this fake hub predates it: 404), then the full job list.
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/changes", "GET /v1/jobs"]);
     expect((await (await dashboardRoute()).GET(get("/api/ops/console/x/dashboard"), ctx({ lane: "x" }))).status).toBe(404);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it("the dashboard answers a hub failure the way the board does", async () => {
