@@ -147,8 +147,7 @@ export function JobDetail({ job }: { job: Job }) {
 
 /** The job page: re-reads the job every 30 s so the Builder's progress shows as it is posted. */
 export function JobLive({ initial }: { initial: Job }) {
-  const { data, down } = usePoll<Job[]>("/api/ops/jobs", "jobs", [initial]);
-  const job = data.find((j) => j.id === initial.id) ?? initial;
+  const { data: job, down } = usePoll<Job>(`/api/ops/jobs/${encodeURIComponent(initial.id)}`, "job", initial);
   return (
     <>
       {down ? <p role="status" className="mb-3 text-sm text-danger">Hub unavailable: showing the last state.</p> : null}

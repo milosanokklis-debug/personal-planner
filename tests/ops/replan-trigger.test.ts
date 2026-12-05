@@ -118,6 +118,28 @@ describe("replan poller", () => {
     expect(eventQueries.at(-1)?.get("since")).toBe("4");
   });
 
+  it("the cursor is the highest event id seen: the second poll asks since=3", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    hubEvents = [ev(1, "replan.requested", "a"), ev(2, "replan.requested", "b"), ev(3, "replan.requested", "c")];
+    await pollReplanRequests(db);
+    await pollReplanRequests(db);
+    expect(eventQueries.map((q) => q.get("since"))).toEqual(["0", "3"]);
+    const stored = db.prepare("SELECT value FROM ops_state WHERE user_id=? AND key='replan_events_cursor'").get(U) as { value: string };
+    expect(stored.value).toBe("3");
+  });
+
+  it("with no replan events each poll is one /events call and the stored cursor never goes backwards", async () => {
+    const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
+    const cursor = () => (db.prepare("SELECT value FROM ops_state WHERE user_id=? AND key='replan_events_cursor'").get(U) as { value: string } | undefined)?.value;
+    db.prepare("INSERT INTO ops_state(user_id,key,value,updated_at) VALUES(?,?,?,?)").run(U, "replan_events_cursor", "41", new Date().toISOString());
+    for (let i = 1; i <= 3; i++) {
+      await pollReplanRequests(db);
+      expect(eventQueries).toHaveLength(i);
+      expect(eventQueries[i - 1].get("since")).toBe("41");
+      expect(cursor()).toBe("41");
+    }
+  });
+
   it("AC-5.4 only replan.requested events trigger a replan, even when the hub ignores the type filter", async () => {
     const { pollReplanRequests } = await import("@/lib/ops/replan-trigger");
     await pollReplanRequests(db); // no events yet: cursor 0

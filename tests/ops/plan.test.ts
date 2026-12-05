@@ -125,6 +125,14 @@ describe("Plan my week", () => {
     for (const c of calls.filter((x) => x.url.host === "www.googleapis.com")) expect(decodeURIComponent(c.url.pathname)).toContain(CAL);
   });
 
+  it("reads only open hub jobs (open=1): the plan schedules active jobs only", async () => {
+    const { POST } = await import("@/app/api/ops/plan/route");
+    expect((await POST(post())).status).toBe(200);
+    const lists = calls.filter((c) => c.url.host === "hub.test" && c.url.pathname === "/v1/jobs");
+    expect(lists.length).toBeGreaterThan(0);
+    for (const c of lists) expect(c.url.searchParams.get("open")).toBe("1");
+  });
+
   it("AC-8.2 a second run replaces the scheduler's future events with no duplicates", async () => {
     const { POST } = await import("@/app/api/ops/plan/route");
     await POST(post());

@@ -84,14 +84,18 @@ describe("lane board", () => {
 
   describe("loading from the hub", () => {
     let calls = 0;
+    let jobReads = 0;
     let fail: number | null = null;
     beforeEach(() => {
       Object.assign(process.env, ENV);
       calls = 0;
+      jobReads = 0;
       fail = null;
       vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request) => {
         const url = new URL(typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url);
         calls++;
+        if (url.pathname === "/v1/changes") return Response.json({ seq: 7, changed: url.searchParams.get("since") !== "7" });
+        if (url.pathname === "/v1/jobs") jobReads++;
         if (fail) return new Response(JSON.stringify({ error: "boom", detail: "" }), { status: fail, headers: { "content-type": "application/json" } });
         if (url.pathname === "/v1/jobs") return Response.json(JOBS);
         if (url.pathname === "/v1/projects") return Response.json(url.searchParams.get("lane") === "work" ? [PROJ("pw", "work", 5)] : []);
@@ -103,13 +107,13 @@ describe("lane board", () => {
       for (const k of Object.keys(ENV)) delete process.env[k];
     });
 
-    it("AC-3.2 loads the lane board with a fresh hub call each time", async () => {
+    it("AC-3.2 loads the lane board through the shared /changes-gated jobs read: no hub change, no second jobs list", async () => {
       const a = await loadLaneBoard("work");
       const b = await loadLaneBoard("work");
       expect(a.ok && a.value.repos.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
       expect(a.ok && a.value.projects.map((p) => p.id)).toEqual(["pw"]);
-      expect(b.ok).toBe(true);
-      expect(calls).toBe(4);
+      expect(b.ok && b.value.repos.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
+      expect(jobReads).toBe(1);
     });
 
     it("the hub board has only hub-lane jobs", async () => {

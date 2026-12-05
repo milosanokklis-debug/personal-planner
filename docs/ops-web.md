@@ -64,14 +64,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.18.0 (contract v3.39: start several project sections at once, on top of v3.37's project estimate
-rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the job
-drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.18.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.18.0 has no release yet; it was packed from ops-hub main (`npm ci` at the repo root, then
-`cd packages/client && npm pack`, which builds first) at contract v3.38+, so its `Lane` is `personal | work | hub` and it
-has `HubRepos`. Replace it with the release asset
-once `client-v0.18.0` is cut. To update it:
+`@ops-hub/client` 0.19.0 (contract v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
+estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
+job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
+`vendor/ops-hub-client-0.19.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.19.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch that adds v3.47 on top of main (49537af), so its `Lane` is `personal | work | hub`.
+Replace it with the release asset once `client-v0.19.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber

@@ -4,16 +4,16 @@ import { JobLive } from "@/components/ops/job-detail";
 import { PageBody } from "@/components/shell/page-body";
 import { PageHeader } from "@/components/shell/page-header";
 import { requireUser } from "@/lib/auth/session";
-import { loadJobs } from "@/lib/ops/jobs";
+import { loadJob } from "@/lib/ops/jobs";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
-  const r = await loadJobs();
-  const job = r.ok ? r.value.find((j) => j.id === id) : undefined;
-  if (r.ok && !job) notFound();
+  const r = await loadJob(id);
+  if (!r.ok && r.reason === "hub_error" && r.status === 404) notFound();
+  const job = r.ok ? r.value : undefined;
   // A new key remounts the live view when the server render differs (after Submit/Approve/Reject), so the polled copy never hides it.
   const version = job ? `${job.state}:${(job.progress ?? []).length}:${(job.questions ?? []).filter((q) => q.answer !== null).length}:${(job.flags ?? []).filter((f) => f.cleared_at === null).length}` : "";
   return (
