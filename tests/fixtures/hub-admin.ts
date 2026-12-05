@@ -51,7 +51,8 @@ export function emptyUsageFixture(by: UsageBy = "agent", range: UsageRange = "7d
 function history(now: number, hours: number) {
   return Array.from({ length: hours }, (_, i) => {
     const h = hours - 1 - i;
-    return { at: ago(now, h * 60), cpu_pct: 20 + ((i * 7) % 50), mem_pct: 55 + (i % 10), swap_pct: 5, disk_free_gb: 80 - i / 100, load1: 0.5 + (i % 6) / 4 };
+    const day = Math.sin((i / 24) * 2 * Math.PI);
+    return { at: ago(now, h * 60), cpu_pct: Math.round(30 + 15 * day), mem_pct: Math.round(58 + 4 * day), swap_pct: 5, disk_free_gb: 80 + Math.round((hours - i) / 24), load1: Math.round((1 + 0.6 * day) * 100) / 100 };
   });
 }
 
