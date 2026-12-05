@@ -24,6 +24,8 @@ const user = (id: string) => ({ id, email: `${id}@x.test`, name: null, picture: 
 let calls: string[] = [];
 let sent: { method: string; path: string; body: unknown }[] = [];
 let oldHub = false;
+const TEST_JOB = () => Response.json({ id: "job-1", auditor: "agent-audit", test_target: "agents/a.md" }, { status: 201 });
+let testReply = TEST_JOB;
 let clock = Date.parse("2026-12-05T12:00:00Z");
 
 beforeAll(() => {
@@ -38,6 +40,7 @@ beforeEach(() => {
   calls = [];
   sent = [];
   oldHub = false;
+  testReply = TEST_JOB;
   // Each test starts an hour later, so the server-side read cache of an earlier test has expired.
   clock += 3_600_000;
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -50,6 +53,7 @@ beforeEach(() => {
     if (oldHub) return Response.json(NOT_FOUND, { status: 404 });
     if (url.pathname === "/v1/admin/health") return Response.json(healthFixture(clock));
     if (url.pathname === "/v1/admin/auditors") return Response.json(method === "GET" ? AUDITORS : { ...AUDITORS, kill_switch: true });
+    if (url.pathname === "/v1/admin/auditors/agent-audit/test") return testReply();
     if (url.pathname === "/v1/admin/auditors/agent-audit") return Response.json({ ...AUDITOR, enabled: true });
     if (url.pathname === "/v1/admin/findings") return Response.json(FINDINGS);
     if (url.pathname === "/v1/admin/sweeps") return Response.json(SWEEPS);
@@ -241,6 +245,60 @@ describe("/api/ops/hub-admin/auditors", () => {
     await patchKey("agent-audit", { enabled: true });
     await (await auditorsRoute()).GET();
     expect(calls).toEqual(["/v1/admin/auditors", "/v1/admin/auditors/agent-audit", "/v1/admin/auditors"]);
+  });
+});
+
+describe("/api/ops/hub-admin/auditors/[key]/test", () => {
+  const testRoute = () => import("@/app/api/ops/hub-admin/auditors/[key]/test/route");
+  const postTest = async (key: string, body: unknown, origin = ORIGIN) =>
+    (await testRoute()).POST(
+      new Request(`${ORIGIN}/api/ops/hub-admin/auditors/${key}/test`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) }),
+      { params: Promise.resolve({ key }) },
+    );
+
+  it("a non-owner gets 403 owner_only and another origin 403 forbidden, with no hub call", async () => {
+    expect((await postTest("agent-audit", { target: "agents/a.md" }, "https://evil.test")).status).toBe(403);
+    h.user = user("guest");
+    const res = await postTest("agent-audit", { target: "agents/a.md" });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "owner_only" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a bad key or body is 400 with no hub call", async () => {
+    for (const [key, body] of [
+      ["lane-sweep", { target: "a" }],
+      ["bogus", { target: "a" }],
+      ["agent-audit", {}],
+      ["agent-audit", { target: "" }],
+      ["agent-audit", { target: "   " }],
+      ["agent-audit", { target: 5 }],
+      ["agent-audit", { target: "x".repeat(301) }],
+      ["agent-audit", { target: "a", extra: 1 }],
+    ] as const) expect((await postTest(key, body)).status, JSON.stringify([key, body])).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a good body goes to the hub's POST and answers its job with 201", async () => {
+    const res = await postTest("agent-audit", { target: "agents/a.md" });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: "job-1", auditor: "agent-audit", test_target: "agents/a.md" });
+    expect(sent).toEqual([{ method: "POST", path: "/v1/admin/auditors/agent-audit/test", body: { target: "agents/a.md" } }]);
+  });
+
+  it("a hub refusal (409) passes its reason on as the error", async () => {
+    const why = "self-test is failing: rerun the self-test (opsctl audit selftest) first";
+    testReply = () => Response.json({ error: "bad_state", detail: why }, { status: 409 });
+    const res = await postTest("agent-audit", { target: "agents/a.md" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: why });
+  });
+
+  it("a started test run drops the cached auditors, so the next GET reads the hub", async () => {
+    await (await auditorsRoute()).GET();
+    await postTest("agent-audit", { target: "agents/a.md" });
+    await (await auditorsRoute()).GET();
+    expect(calls).toEqual(["/v1/admin/auditors", "/v1/admin/auditors/agent-audit/test", "/v1/admin/auditors"]);
   });
 });
 
