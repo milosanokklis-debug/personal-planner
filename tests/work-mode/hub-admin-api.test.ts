@@ -14,9 +14,15 @@ import { getDb, migrate } from "@/lib/db";
 
 const ORIGIN = "https://planner.example.com";
 const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret", LOCAL_USER_EMAIL: "owner@x.test" };
+const AUDITOR = { key: "agent-audit", enabled: false, cadence: "weekly", targets: null, last_run_at: null, next_run_at: null, current_target: null, running_job_id: null,
+  selftest: { state: null, at: null, details: null }, stats: { fix_jobs_started: 0, fix_jobs_merged: 0, cost_usd: 0, fix_cost_usd: 0, findings_open: 0 } };
+const AUDITORS = { kill_switch: false, auditors: [AUDITOR] };
+const FINDINGS = { findings: [], target_notes: [] };
+const SWEEPS = { sweeps: [] };
 const user = (id: string) => ({ id, email: `${id}@x.test`, name: null, picture: null });
 
 let calls: string[] = [];
+let sent: { method: string; path: string; body: unknown }[] = [];
 let oldHub = false;
 let clock = Date.parse("2026-12-05T12:00:00Z");
 
@@ -30,16 +36,23 @@ beforeEach(() => {
   Object.assign(process.env, ENV);
   h.user = user("owner");
   calls = [];
+  sent = [];
   oldHub = false;
   // Each test starts an hour later, so the server-side read cache of an earlier test has expired.
   clock += 3_600_000;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(clock);
-  vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request) => {
+  vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request, init?: RequestInit) => {
     const url = new URL(typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url);
     calls.push(url.pathname + url.search);
+    const method = init?.method ?? "GET";
+    sent.push({ method, path: url.pathname + url.search, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
     if (oldHub) return Response.json(NOT_FOUND, { status: 404 });
     if (url.pathname === "/v1/admin/health") return Response.json(healthFixture(clock));
+    if (url.pathname === "/v1/admin/auditors") return Response.json(method === "GET" ? AUDITORS : { ...AUDITORS, kill_switch: true });
+    if (url.pathname === "/v1/admin/auditors/agent-audit") return Response.json({ ...AUDITOR, enabled: true });
+    if (url.pathname === "/v1/admin/findings") return Response.json(FINDINGS);
+    if (url.pathname === "/v1/admin/sweeps") return Response.json(SWEEPS);
     if (url.pathname === "/v1/admin/usage") return Response.json(usageFixture(url.searchParams.get("by") as "agent", url.searchParams.get("range") as "7d", clock));
     return Response.json(NOT_FOUND, { status: 404 });
   }));
@@ -140,5 +153,119 @@ describe("/api/ops/hub-admin/usage", () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "hub_unavailable" });
     expect((await usage("?by=lane&range=1y")).status).toBe(200);
+  });
+});
+
+const auditorsRoute = () => import("@/app/api/ops/hub-admin/auditors/route");
+const keyRoute = () => import("@/app/api/ops/hub-admin/auditors/[key]/route");
+const patch = (path: string, body: unknown, origin = ORIGIN) =>
+  new Request(`${ORIGIN}/api/ops/hub-admin/${path}`, { method: "PATCH", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
+const patchKey = async (key: string, body: unknown, origin?: string) =>
+  (await keyRoute()).PATCH(patch(`auditors/${key}`, body, origin), { params: Promise.resolve({ key }) });
+const patchKill = async (body: unknown, origin?: string) => (await auditorsRoute()).PATCH(patch("auditors", body, origin));
+
+describe("/api/ops/hub-admin/auditors", () => {
+  it("a non-owner gets 403 owner_only from GET and both PATCHes, with no hub call", async () => {
+    h.user = user("guest");
+    for (const res of [await (await auditorsRoute()).GET(), await patchKey("agent-audit", { enabled: true }), await patchKill({ kill_switch: true })]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "owner_only" });
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a PATCH from another origin is 403 forbidden with no hub call", async () => {
+    expect((await patchKey("agent-audit", { enabled: true }, "https://evil.test")).status).toBe(403);
+    expect((await patchKill({ kill_switch: true }, "https://evil.test")).status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the owner GETs the hub's auditors, read at most once a minute", async () => {
+    const res = await (await auditorsRoute()).GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ value: AUDITORS });
+    vi.setSystemTime(clock + 59_000);
+    await (await auditorsRoute()).GET();
+    expect(calls).toEqual(["/v1/admin/auditors"]);
+  });
+
+  it("an old hub (404) answers {value: null}", async () => {
+    oldHub = true;
+    const res = await (await auditorsRoute()).GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ value: null });
+  });
+
+  it("a bad key or body is 400 with no hub call", async () => {
+    for (const [key, body] of [
+      ["bogus", { enabled: true }],
+      ["agent-audit", { cadence: "yearly" }],
+      ["agent-audit", { enabled: "yes" }],
+      ["agent-audit", { run_now: false }],
+      ["agent-audit", { enabled: true, extra: 1 }],
+      ["agent-audit", {}],
+    ] as const) expect((await patchKey(key, body)).status).toBe(400);
+    for (const body of [{}, { kill_switch: "on" }, { kill_switch: true, enabled: true }]) expect((await patchKill(body)).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("PATCH {enabled:true} goes to the hub and answers the hub's auditor", async () => {
+    const res = await patchKey("agent-audit", { enabled: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...AUDITOR, enabled: true });
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { enabled: true } }]);
+  });
+
+  it("PATCH {cadence, run_now} passes both through", async () => {
+    await patchKey("agent-audit", { cadence: "daily", run_now: true });
+    expect(sent[0].body).toEqual({ cadence: "daily", run_now: true });
+  });
+
+  it("PATCH {kill_switch:true} goes to PATCH /admin/auditors and answers the full list", async () => {
+    const res = await patchKill({ kill_switch: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...AUDITORS, kill_switch: true });
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/admin/auditors", body: { kill_switch: true } }]);
+  });
+
+  it("a successful PATCH drops the cached auditors, so the next GET reads the hub", async () => {
+    await (await auditorsRoute()).GET();
+    await patchKey("agent-audit", { enabled: true });
+    await (await auditorsRoute()).GET();
+    expect(calls).toEqual(["/v1/admin/auditors", "/v1/admin/auditors/agent-audit", "/v1/admin/auditors"]);
+  });
+});
+
+describe("/api/ops/hub-admin/findings and sweeps", () => {
+  const findings = async (q = "") => (await import("@/app/api/ops/hub-admin/findings/route")).GET(new Request(`${ORIGIN}/api/ops/hub-admin/findings${q}`));
+  const sweeps = async () => (await import("@/app/api/ops/hub-admin/sweeps/route")).GET();
+
+  it("a non-owner gets 403 owner_only with no hub call", async () => {
+    h.user = user("guest");
+    expect((await findings()).status).toBe(403);
+    expect((await sweeps()).status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the owner gets the hub's findings, all or of one auditor", async () => {
+    expect(await (await findings()).json()).toEqual({ value: FINDINGS });
+    await findings("?auditor=lane-sweep");
+    expect(calls).toEqual(["/v1/admin/findings", "/v1/admin/findings?auditor=lane-sweep"]);
+  });
+
+  it("a bad auditor is 400 with no hub call", async () => {
+    expect((await findings("?auditor=bogus")).status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("the owner gets the newest 50 sweeps", async () => {
+    expect(await (await sweeps()).json()).toEqual({ value: SWEEPS });
+    expect(calls).toEqual(["/v1/admin/sweeps?limit=50"]);
+  });
+
+  it("an old hub (404) answers {value: null}", async () => {
+    oldHub = true;
+    expect(await (await findings()).json()).toEqual({ value: null });
+    expect(await (await sweeps()).json()).toEqual({ value: null });
   });
 });
