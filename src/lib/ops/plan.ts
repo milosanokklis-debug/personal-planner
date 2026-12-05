@@ -65,7 +65,7 @@ export async function runPlanWeek(db: Db, user: { id: string }, opts: { dryRun?:
 
 async function run(db: Db, userId: string, dryRun: boolean, now: Date): Promise<PlanOutcome> {
   const hub = await withHub(async (c) => {
-    const [open, doing, jobs] = await Promise.all([c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listJobs()]);
+    const [open, doing, jobs] = await Promise.all([c.listTasks({ status: "open" }), c.listTasks({ status: "in_progress" }), c.listJobs({ open: "1" })]);
     return { tasks: [...open, ...doing], jobs };
   });
   if (!hub.ok) return { status: "hub", failure: hub };

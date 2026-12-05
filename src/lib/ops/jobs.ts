@@ -12,6 +12,9 @@ export function validateAnswer(b: Record<string, unknown>): Valid<string> {
 
 export const loadJobs = (): Promise<HubResult<Job[]>> => withHub((c) => c.listJobs());
 
+/** One job with its whole progress log (a job list carries only the latest entries, hub v3.47). */
+export const loadJob = (id: string): Promise<HubResult<Job>> => withHub((c) => c.getJob(id));
+
 /** Questions still waiting for an answer, in job order. */
 export function openQuestions(jobs: Job[]): { job: Job; question: Question }[] {
   return jobs.flatMap((job) => (job.questions ?? []).filter((q) => q.answer === null).map((question) => ({ job, question })));
