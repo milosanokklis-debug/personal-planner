@@ -41,7 +41,7 @@ for (const [vp, size] of SIZES) {
     await page.locator("h1").first().waitFor({ timeout: 60_000 });
     const health = watch(page);
     await page.goto("/ops/work-mode?lane=hub");
-    await page.waitForLoadState("load");
+    await expect(page.getByRole("heading", { level: 1, name: "hub dashboard" })).toBeVisible();
     await page.screenshot({ path: `test-results/hub-admin/after-hub-dashboard-${vp}.png`, caret: "initial" });
     if (vp === "phone") await page.getByRole("button", { name: "Open sidebar" }).click();
     const admin = page.getByRole("link", { name: "Admin" }).first();

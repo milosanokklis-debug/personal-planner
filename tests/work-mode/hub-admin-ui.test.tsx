@@ -101,6 +101,12 @@ describe("Cost panel", () => {
     expect(within(cost).getByRole("img", { name: /Cost per day/ })).toBeTruthy();
   });
 
+  it("a year of daily bars gets a short label: the days, the total and the highest day", () => {
+    render(<CostPanel initial={{ value: usageFixture("agent", "1y") }} />);
+    const bars = within(region("Cost")).getByRole("img", { name: /Cost per day/ });
+    expect(bars.getAttribute("aria-label")).toMatch(/^Cost per day, 365 days to today: \$17\.00 in total, highest .+ \$9\.50$/);
+  });
+
   it("clicking 30d fetches by=agent&range=30d; clicking repo fetches by=repo", async () => {
     render(<CostPanel initial={full} />);
     const cost = region("Cost");
@@ -132,7 +138,7 @@ describe("PC panel", () => {
     const zeepo = within(pc).getByRole("listitem", { name: "zeepo" });
     expect(zeepo.textContent).toContain("42%");
     expect(zeepo.textContent).toContain("80 GB");
-    expect(within(zeepo).getByRole("img", { name: /^zeepo CPU, 168 hours, oldest first/ })).toBeTruthy();
+    expect(within(zeepo).getByRole("img", { name: /^zeepo CPU, last 168 hours: low \S+, high \S+, now \S+$/ })).toBeTruthy();
     expect(within(pc).getByRole("listitem", { name: "old-pc" }).textContent).toContain("No metrics yet.");
     const claude = region("Claude usage per PC");
     expect(within(claude).getByText("home-pc")).toBeTruthy();
@@ -212,6 +218,22 @@ describe("Admin page", () => {
       });
       expect(urls).toEqual(["/api/ops/hub-admin/health"]);
       expect(within(region("Health")).queryByRole("alert")).toBeNull();
+      expect(within(region("PC")).getByRole("listitem", { name: "zeepo" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed health read keeps the last answer under the alert", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<HubAdminPane health={{ value: healthFixture() }} usage={full} windows={{ value: windows }} now={NOW} />);
+      answer = () => Response.json({ error: "hub_unavailable" }, { status: 503 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(within(region("Health")).getByRole("alert").textContent).toMatch(/Showing the last answer\.$/);
+      expect(within(region("Health")).getByRole("listitem", { name: "old-pc" })).toBeTruthy();
       expect(within(region("PC")).getByRole("listitem", { name: "zeepo" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
