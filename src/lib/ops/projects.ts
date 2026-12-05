@@ -20,7 +20,7 @@ export const parseOwnerState = (v: unknown) => (OWNER_STATES as readonly unknown
 export const SECTION_KEY_RE = /^[a-z0-9-]{1,40}$/;
 
 export function validateProject(b: Record<string, unknown>): Valid<ProjectInput> {
-  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal or work" };
+  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
   const title = text(b.title, 300);
   const proposal = text(b.proposal, 20_000);
   const key = text(b.idempotency_key, 200);

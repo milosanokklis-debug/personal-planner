@@ -39,7 +39,7 @@ export function validateManualTask(b: Record<string, unknown>): Valid<TaskInput>
   const title = typeof b.title === "string" ? b.title.trim() : "";
   if (!title || title.length > 300) return { ok: false, error: "title is required (at most 300 characters)" };
   if (!TASK_KINDS.includes(b.kind as TaskKind)) return { ok: false, error: `kind must be one of ${TASK_KINDS.join(", ")}` };
-  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal or work" };
+  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
   if (b.due_at != null && !isIso(b.due_at)) return { ok: false, error: "due_at must be an ISO 8601 time" };
   if (b.estimate_min != null && !isMinutes(b.estimate_min)) return { ok: false, error: "estimate_min must be a whole number of minutes" };
   if (b.important != null && typeof b.important !== "boolean") return { ok: false, error: "important must be true or false" };

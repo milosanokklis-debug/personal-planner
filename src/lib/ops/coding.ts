@@ -7,7 +7,7 @@ const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() && 
 
 /** A coding task from the website form: a v3 draft. The repo's path is always the repo root; the Qualifier refines the rest. */
 export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
-  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal or work" };
+  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
   const repo = text(b.repo, 200);
   const title = text(b.title, 300);
   const prompt = text(b.description, 20_000);

@@ -2,7 +2,7 @@ import type { Lane, TaskKind } from "@ops-hub/client";
 
 /** Shared by server and client code: no Node imports here. */
 export const TASK_KINDS: TaskKind[] = ["homework", "email", "application", "personal"];
-export const LANES: Lane[] = ["personal", "work"];
+export const LANES: Lane[] = ["personal", "work", "hub"];
 export const KIND_LABEL: Record<TaskKind, string> = {
   homework: "Homework",
   email: "Email",
