@@ -99,7 +99,7 @@ export function AgentsPanel({ initial, className = "" }: { initial: Got<AdminUsa
                     <td className={TD}>{pct(r.successRate)}</td>
                     <td className={TD}>{r.minPerRun === null ? "–" : r.minPerRun.toFixed(1)}</td>
                     <td className="px-1.5 py-1.5 @lg:px-2">
-                      <Sparkline label={`${r.label} cost per day`} values={r.trend} width={64} height={14} format={formatCost} />
+                      <Sparkline label={`${r.label} cost per day`} values={r.trend} width={48} height={14} format={formatCost} />
                     </td>
                   </tr>
                 ))}
@@ -117,14 +117,11 @@ export function CostPanel({ initial, className = "" }: { initial: Got<AdminUsage
   const [by, setBy] = React.useState<UsageBy>("agent");
   const [range, setRange] = React.useState<UsageRange>("7d");
   const got = useUsage(by, range, initial);
-  const extra = (
-    <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 py-1.5">
-      <Choice label="Group by" options={USAGE_BY} value={by} onChange={setBy} />
-      {rangeChoice(range, setRange)}
-    </div>
-  );
   return (
-    <Panel title="Cost" extra={extra} className={className}>
+    <Panel title="Cost" extra={rangeChoice(range, setRange)} className={className}>
+      <div className="px-3 pt-3">
+        <Choice label="Group by" options={USAGE_BY} value={by} onChange={setBy} />
+      </div>
       <States got={got} isEmpty={noRows}>
         {(u) => {
           const days = windowDays(u);
@@ -206,7 +203,7 @@ export function PcPanel({ health, windows, now, className = "" }: { health: Got<
                       <span className="text-wm-dash-subtle">{d.last_heartbeat_at ? `heartbeat ${shortDateTime(d.last_heartbeat_at)}` : "no heartbeat"}</span>
                     </span>
                     {d.metrics === null ? <p className={HINT}>No metrics yet.</p> : (
-                      <dl className="grid gap-x-4 @lg:grid-cols-2">
+                      <dl className="grid">
                         {METRICS.map((m) => {
                           const v = d.metrics![m.key];
                           return (
