@@ -77,12 +77,12 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 // shortcut: running_test is hub v3.48 and not in the vendored client 0.19.0; drop this type with the next client.
 type AuditorRowValue = Auditor & { running_test?: boolean };
 
-function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor) => void }) {
+function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: AuditorRowValue) => void }) {
   const { busy, error, send } = useWrite();
   const [requested, setRequested] = React.useState(false);
   const [target, setTarget] = React.useState("");
-  const [testJob, setTestJob] = React.useState<string | null>(null);
-  const testRun = () => void send<Job>(`/api/ops/hub-admin/auditors/${a.key}/test`, { target: target.trim() }, (j) => setTestJob(j.id), "POST");
+  const testRun = () =>
+    void send<Job>(`/api/ops/hub-admin/auditors/${a.key}/test`, { target: target.trim() }, (j) => onAnswer({ ...a, running_job_id: j.id, running_test: true }), "POST");
   const change = (body: AuditorPatch) =>
     void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, (n) => {
       setRequested(body.run_now === true);
@@ -102,13 +102,13 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
           <span className="flex items-center gap-2">
             <input type="text" aria-label={`${a.key} test target`} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={300}
               placeholder="target, e.g. agents/ops-builder.md" autoComplete="off" spellCheck={false} translate="no" className={`${INPUT} w-56 py-0.5 text-xs`} />
-            <button type="button" disabled={busy || !target.trim() || a.running_job_id !== null || testJob !== null} onClick={testRun} className={`${PILL} ${OFF}`}>
+            <button type="button" disabled={busy || !target.trim() || a.running_job_id !== null} onClick={testRun} className={`${PILL} ${OFF}`}>
               Test run
             </button>
           </span>
         )}
         <span role="status" className="text-xs leading-4 text-wm-dash-muted">
-          {testJob ? <Link href={hubJob(testJob)} className={LINK}>Test run started</Link> : a.running_test ? "test running" : requested ? "Run requested." : ""}
+          {a.running_test && a.running_job_id ? <Link href={hubJob(a.running_job_id)} className={LINK}>test running</Link> : requested ? "Run requested." : ""}
         </span>
       </fieldset>
       {error && <p role="alert" className="text-[13px] leading-[18px] text-wm-amber">{error}</p>}
