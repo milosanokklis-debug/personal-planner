@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The polled board and dashboard keep one job list: a full GET /v1/jobs every 1800 s, and after a hub change (GET
- * /changes) only the jobs changed since the newest time seen on a job, minus 60 s (hub v3.45 updated_since), merged by id.
+ * /changes) only the jobs changed since the newest time seen on a job, minus 60 s (hub v3.46 updated_since), merged by id.
  */
 const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" };
 const T0 = Date.parse("2026-12-05T12:00:00Z");

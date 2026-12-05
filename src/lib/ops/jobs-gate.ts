@@ -23,7 +23,7 @@ function newestOf(jobs: Job[], from: string | null): string | null {
   return n;
 }
 
-/** The jobs changed since the newest time seen, or null when the hub cannot say (before v3.45 it answers 422). */
+/** The jobs changed since the newest time seen, or null when the hub cannot say (before v3.46 it answers 422). */
 async function changedJobs(c: PersonClient, newest: string): Promise<Job[] | null> {
   const f: JobFilter & { updated_since: string } = { updated_since: new Date(Date.parse(newest) - OVERLAP_MS).toISOString() };
   try {
@@ -36,7 +36,7 @@ async function changedJobs(c: PersonClient, newest: string): Promise<Job[] | nul
 
 /**
  * Every hub job, for the polled board and dashboard (resource budget: the full list reads every job row on the hub).
- * Reads GET /changes first: no change returns the kept list; a change reads only the changed jobs (hub v3.45) and
+ * Reads GET /changes first: no change returns the kept list; a change reads only the changed jobs (hub v3.46) and
  * replaces them by id. A full read every 1800 s, and on every poll against a hub without GET /changes.
  */
 export async function gatedJobs(c: PersonClient): Promise<Job[]> {
