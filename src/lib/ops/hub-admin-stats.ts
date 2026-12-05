@@ -1,10 +1,12 @@
-import type { AdminHealth, AdminUsage, UsageRange } from "@ops-hub/client";
+import type { AdminHealth, AdminUsage, UsageBy, UsageRange } from "@ops-hub/client";
 
 /** Pure views of the hub's admin answers (client-safe: no server imports). */
 
 const DAY_MS = 86_400_000;
 const RANGE_DAYS: Record<UsageRange, number> = { "1d": 1, "7d": 7, "30d": 30, "1y": 365 };
 export const NONE = "(none)";
+export const USAGE_BY: readonly UsageBy[] = ["agent", "role", "lane", "repo", "model", "project"];
+export const USAGE_RANGES: readonly UsageRange[] = ["1d", "7d", "30d", "1y"];
 
 /** Every UTC day of the answer's range, oldest first, from `since_day`. */
 export function windowDays(u: AdminUsage): string[] {

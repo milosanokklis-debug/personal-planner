@@ -2,7 +2,8 @@ import { json } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { hubFailureResponse } from "@/lib/ops/hub";
-import { USAGE_BY, USAGE_RANGES, loadAdminUsage } from "@/lib/ops/hub-admin";
+import { loadAdminUsage } from "@/lib/ops/hub-admin";
+import { USAGE_BY, USAGE_RANGES } from "@/lib/ops/hub-admin-stats";
 import { opsOwnerId } from "@/lib/ops/owner";
 
 /** ?by=&range= (fixed lists): the hub's /admin/usage for the owner, {value: AdminUsage | null}; null is a hub before v3.41. */

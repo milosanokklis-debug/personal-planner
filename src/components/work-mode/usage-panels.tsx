@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import type { DeviceUsage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { LaneUsage } from "@/lib/ops/work-mode-usage";
 import { formatDuration } from "@/lib/ops/work-mode-stats";
@@ -63,7 +64,7 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
       ]}
       right={[
         ...(lead?.right ?? []),
-        <Windows key="windows" lane={lane} data={data} now={now} className={cls("order-7")} />,
+        <Windows key="windows" lane={lane} windows={data.windows} now={now} className={cls("order-7")} />,
         <Agents key="agents" lane={lane} data={data} now={now} className={cls("order-9")} />,
       ]}
       after={<Tokens lane={lane} data={data} now={now} enter={enter} className={cls("order-5")} />}
@@ -71,7 +72,23 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
   );
 }
 
-function Panel({ title, children, extra, className = "" }: { title: string; children: React.ReactNode; extra?: React.ReactNode; className?: string }) {
+/** A row of pressed/unpressed buttons choosing one of `options`. */
+export function Choice<T extends string | number>({ label, options, value, onChange, word = String }: {
+  label: string; options: readonly T[]; value: T; onChange: (v: T) => void; word?: (v: T) => string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1 text-xs leading-4 font-medium">
+      {options.map((o) => (
+        <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)}
+          className={`wm-hover min-h-6 rounded-tile border px-2 ${FOCUS} ${value === o ? "border-wm-lane bg-wm-lane-dim text-wm-dash-text" : "border-wm-dash-line text-wm-dash-muted hover:bg-wm-dash-hover"}`}>
+          {word(o)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Panel({ title, children, extra, className = "" }: { title: string; children: React.ReactNode; extra?: React.ReactNode; className?: string }) {
   const id = React.useId();
   return (
     <section aria-labelledby={id} style={stagger(3)} className={`${PLATE} ${className}`}>
@@ -84,16 +101,18 @@ function Panel({ title, children, extra, className = "" }: { title: string; chil
   );
 }
 
-function Windows({ lane, data, now, className }: { lane: Lane; data: LaneUsage; now: number; className: string }) {
-  const rows = data.windows ? windowRows(data.windows, lane, now) : [];
+/** Each PC's Claude usage windows in `lane`, or in every lane (with the lane named) when `lane` is null. */
+export function Windows({ lane, windows, now, className }: { lane: Lane | null; windows: DeviceUsage[] | null; now: number; className: string }) {
+  const rows = windows ? windowRows(windows, lane, now) : [];
   return (
     <Panel title="Claude usage per PC" className={className}>
       {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
         <ul className="divide-y divide-wm-dash-line">
           {rows.map((d) => (
-            <li key={d.deviceId} className="grid px-3 py-1">
+            <li key={`${d.deviceId}:${d.lane}`} className="grid px-3 py-1">
               <span className="flex min-h-7 flex-wrap items-center gap-x-2">
                 <span translate="no" className={`text-xs leading-4 text-wm-dash-text ${MONO}`}>{d.device}</span>
+                {lane === null ? <span className={`text-xs leading-4 text-wm-dash-muted ${MONO}`}>{d.lane}</span> : null}
                 <span className={`text-xs leading-4 text-wm-dash-subtle ${MONO}`}>{d.source}, {shortDateTime(d.observedAt)}</span>
                 {d.stale ? <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`} title="No reading in the last 30 minutes">stale</span> : null}
               </span>
@@ -170,16 +189,7 @@ function CostTrend({ lane, data, now, enter }: { lane: Lane; data: LaneUsage; no
 function Tokens({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsage; now: number; enter: boolean; className: string }) {
   const [days, setDays] = React.useState<1 | 7>(1);
   const v = tokenView(data.summaries[days], lane);
-  const toggle = (
-    <div role="group" aria-label="Token use window" className="flex gap-1 text-xs leading-4 font-medium">
-      {([1, 7] as const).map((d) => (
-        <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}
-          className={`wm-hover min-h-6 rounded-tile border px-2 ${FOCUS} ${days === d ? "border-wm-lane bg-wm-lane-dim text-wm-dash-text" : "border-wm-dash-line text-wm-dash-muted hover:bg-wm-dash-hover"}`}>
-          {d === 1 ? "1 day" : "7 days"}
-        </button>
-      ))}
-    </div>
-  );
+  const toggle = <Choice label="Token use window" options={[1, 7] as const} value={days} onChange={setDays} word={(d) => (d === 1 ? "1 day" : "7 days")} />;
   return (
     <Panel title="Token use" extra={toggle} className={className}>
       <div className="grid gap-3 py-3">

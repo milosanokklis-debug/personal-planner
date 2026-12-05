@@ -14,7 +14,7 @@ export const STALE_MS = 30 * 60_000;
 export const WINDOW_LABEL: Record<UsageWindowName, string> = { five_hour: "5-hour", seven_day: "7-day" };
 export type Tone = "green" | "amber" | "red" | "plain";
 export type WindowView = { key: UsageWindowName; label: string; pct: number | null; resets: string | null; status: string | null; tone: Tone };
-export type DeviceWindows = { deviceId: string; device: string; source: string; observedAt: string; stale: boolean; windows: WindowView[] };
+export type DeviceWindows = { deviceId: string; device: string; lane: Lane; source: string; observedAt: string; stale: boolean; windows: WindowView[] };
 
 const timeFmt = new Map<string, Intl.DateTimeFormat>();
 /** "Mon 2:30 PM" in the time zone. */
@@ -38,12 +38,14 @@ export function windowTone(pct: number | null, status: string | null): Tone {
 }
 
 /** One row per PC of the lane, with both windows (null numbers when the PC did not report one). */
-export function windowRows(rows: DeviceUsage[], lane: Lane, now: number, tz = TZ): DeviceWindows[] {
+/** The PCs' windows in `lane`, or in every lane when it is null. */
+export function windowRows(rows: DeviceUsage[], lane: Lane | null, now: number, tz = TZ): DeviceWindows[] {
   return rows
-    .filter((r) => r.lane === lane)
+    .filter((r) => lane === null || r.lane === lane)
     .map((r) => ({
       deviceId: r.device_id,
       device: r.device_name,
+      lane: r.lane,
       source: r.source,
       observedAt: r.observed_at,
       stale: now - Date.parse(r.observed_at) > STALE_MS,
