@@ -26,17 +26,24 @@ async function patch<T>(url: string, body: unknown): Promise<Sent<T>> {
     const res = await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (res.ok) return { ok: true, value: b };
-    return { ok: false, error: b.error === "hub_unauthorized" ? OWNER_ONLY : hubError(b.error, res.status) };
+    return { ok: false, error: b.error === "hub_unauthorized" || b.error === "owner_only" ? OWNER_ONLY : hubError(b.error, res.status) };
   } catch {
     return { ok: false, error: "The planner did not answer." };
   }
 }
 
-/** One request at a time; the caller applies the answer, a failure keeps the old value and shows its text. */
+/** One request at a time; the caller applies the answer, a failure keeps the old value and shows its text; focus comes back after. */
 function useWrite() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const focused = React.useRef<HTMLElement | null>(null);
+  React.useEffect(() => {
+    if (busy || !focused.current) return;
+    focused.current.focus();
+    focused.current = null;
+  }, [busy]);
   const send = async <T,>(url: string, body: unknown, apply: (v: T) => void) => {
+    focused.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     setBusy(true);
     setError(null);
     const r = await patch<T>(url, body);
@@ -69,7 +76,12 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
 
 function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => void }) {
   const { busy, error, send } = useWrite();
-  const change = (body: AuditorPatch) => void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, onAnswer);
+  const [requested, setRequested] = React.useState(false);
+  const change = (body: AuditorPatch) =>
+    void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, (n) => {
+      setRequested(body.run_now === true);
+      onAnswer(n);
+    });
   const t = a.selftest;
   const details = t.details ? Object.values(t.details).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join("; ") : "";
   return (
@@ -80,6 +92,7 @@ function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => voi
         <Switch label={a.key} on={a.enabled} disabled={busy} onClick={() => change({ enabled: !a.enabled })} />
         <Choice label={`${a.key} cadence`} options={CADENCES} value={a.cadence} onChange={(cadence) => cadence !== a.cadence && change({ cadence })} />
         <button type="button" disabled={busy} onClick={() => change({ run_now: true })} className={`${PILL} ${OFF}`}>Run now</button>
+        <span role="status" className="text-xs leading-4 text-wm-dash-muted">{requested ? "Run requested." : ""}</span>
       </fieldset>
       {error && <p role="alert" className="text-[13px] leading-[18px] text-wm-amber">{error}</p>}
       <dl className="grid gap-x-6 @2xl:grid-cols-2">
@@ -181,7 +194,7 @@ function Finding({ f }: { f: FindingRow }) {
   return (
     <li aria-label={f.summary} className="grid gap-1 py-1.5">
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-[13px] leading-[18px] text-wm-dash-text">{f.summary}</span>
+        <span className="min-w-0 break-words text-[13px] leading-[18px] text-wm-dash-text">{f.summary}</span>
         {badge && <span className={`${CHIP} ${AFTER_FIX[badge][1]}`} title="Result after the fix">{AFTER_FIX[badge][0]}</span>}
       </span>
       <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${HINT} ${MONO}`}>
@@ -217,9 +230,9 @@ export function FindingsList({ initial, className = "" }: { initial: Got<Finding
             <ul className="divide-y divide-wm-dash-line">
               {findingGroups(r).map((g) => (
                 <li key={g.target} aria-label={g.target} className="grid gap-1 px-3 py-2">
-                  <h3 translate="no" className={`text-xs leading-4 font-medium text-wm-dash-muted ${MONO}`}>{g.target}</h3>
+                  <h3 translate="no" className={`min-w-0 break-words text-xs leading-4 font-medium text-wm-dash-muted ${MONO}`}>{g.target}</h3>
                   {g.notes.map((n) => (
-                    <p key={n.id} className="border-l-2 border-wm-dash-line pl-2 text-xs leading-4 text-wm-dash-text">
+                    <p key={n.id} className="min-w-0 break-words border-l-2 border-wm-dash-line pl-2 text-xs leading-4 text-wm-dash-text">
                       {n.text} <span className={`${HINT} ${MONO}`}>{n.auditor}, {shortDateTime(n.created_at)}</span>
                     </p>
                   ))}

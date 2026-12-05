@@ -26,7 +26,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (!key) return json({ error: `the auditor must be one of ${AUDITOR_KEYS.join(", ")}` }, 400);
   const body = await readBody(req);
   const entries = Object.entries(body);
-  const valid = entries.length > 0 && entries.every(([k, v]) => k in FIELDS && FIELDS[k as keyof AuditorPatch](v));
+  const valid = entries.length > 0 && entries.every(([k, v]) => Object.hasOwn(FIELDS, k) && FIELDS[k as keyof AuditorPatch](v));
   if (!valid) return json({ error: `the body takes enabled (boolean), cadence (${CADENCES.join(", ")}) and run_now (true)` }, 400);
   const r = await patchAuditor(key, body as AuditorPatch, req);
   return r.ok ? json(r.value) : hubFailureResponse(r);
