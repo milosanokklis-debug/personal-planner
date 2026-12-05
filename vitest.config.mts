@@ -8,5 +8,6 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.{ts,tsx}"],
+    maxWorkers: Number(process.env.OPSCTL_CHECK_JOBS) || undefined,
   },
 });

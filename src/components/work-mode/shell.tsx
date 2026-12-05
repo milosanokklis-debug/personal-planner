@@ -8,6 +8,7 @@ import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/co
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
+import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
 
@@ -67,18 +68,11 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
   }, [lane]);
 
   // The sidebar keeps itself fresh; the hub call happens on the server.
-  React.useEffect(() => {
-    const t = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch(`/api/ops/console/${lane}/board`);
-        if (res.ok) setBoard((await res.json()) as LaneBoard);
-      } catch {
-        // keep the last board
-      }
-    }, BOARD_POLL_MS);
-    return () => clearInterval(t);
-  }, [lane]);
+  useVisiblePoll(async () => {
+    const res = await fetch(`/api/ops/console/${lane}/board`);
+    if (res.ok) setBoard((await res.json()) as LaneBoard);
+    return res.ok;
+  }, BOARD_POLL_MS);
 
   const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeProject={activeProject} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;

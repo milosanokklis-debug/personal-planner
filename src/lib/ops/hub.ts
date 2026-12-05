@@ -71,6 +71,25 @@ export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { ti
   }
 }
 
+/**
+ * GET /v1/changes (hub v3.43): the hub's change stamp `{seq, changed}` against `since`, or null when the hub cannot
+ * say (not configured, unreachable, an error, or a hub before v3.43). Null means "read everything".
+ */
+export async function hubChanges(since: number | null, opts: { timeoutMs?: number } = {}): Promise<{ seq: number; changed: boolean } | null> {
+  const c = config();
+  if (!c) return null;
+  const url = `${c.url.replace(/\/+$/, "")}/v1/changes${since === null ? "" : `?since=${since}`}`;
+  try {
+    const res = await timedFetch(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)(url, { headers: { "CF-Access-Client-Id": c.id, "CF-Access-Client-Secret": c.secret } });
+    if (!res.ok) return null;
+    const b = (await res.json()) as { seq?: unknown; changed?: unknown };
+    return typeof b.seq === "number" && typeof b.changed === "boolean" ? { seq: b.seq, changed: b.changed } : null;
+  } catch (e) {
+    console.warn(`ops hub: GET /changes failed, reading everything (${e instanceof Error ? e.message : String(e)})`);
+    return null;
+  }
+}
+
 /** GET /health (no auth), with the same timeout. */
 export async function hubReachable(opts: { timeoutMs?: number } = {}): Promise<boolean> {
   const c = config();

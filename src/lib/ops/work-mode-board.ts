@@ -124,9 +124,10 @@ export function liveJobs(board: LaneBoard): BoardJob[] {
 /** No cache: every call reads the hub, so an answer or approval shows at the next refresh. */
 export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane));
 
-export async function fetchLaneBoard(c: PersonClient, lane: Lane): Promise<LaneBoard> {
-  const [jobs, projects] = await Promise.all([c.listJobs(), c.listProjects({ lane })]);
-  return buildBoard(jobs, lane, projects);
+/** `jobs`: how the job list is read (the polled route passes gatedJobs). */
+export async function fetchLaneBoard(c: PersonClient, lane: Lane, jobs = () => c.listJobs()): Promise<LaneBoard> {
+  const [all, projects] = await Promise.all([jobs(), c.listProjects({ lane })]);
+  return buildBoard(all, lane, projects);
 }
 
 /** A job for the job view; a project's plan job also reads its project, for Start project. */
