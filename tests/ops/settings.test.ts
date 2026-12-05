@@ -157,6 +157,15 @@ describe("settings", () => {
     expect(await PUT(req("PUT", { project_usage_cap_pct: 0, project_usage_cap_pct_work: 100 })).then((r) => r.status)).toBe(200);
   });
 
+  it("the hub lane's project usage cap passes through, and a bad one is 400", async () => {
+    const { PUT } = await import("@/app/api/ops/settings/route");
+    expect((await PUT(req("PUT", { project_usage_cap_pct_hub: 30 }))).status).toBe(200);
+    expect(hubPuts).toEqual([{ project_usage_cap_pct_hub: 30 }]);
+    const bad = await PUT(req("PUT", { project_usage_cap_pct_hub: 101 }));
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: "invalid", field: "project_usage_cap_pct_hub" });
+  });
+
   it("step 1: a cap outside 0-100 or not whole is 400 naming the field, with no hub call", async () => {
     const { PUT } = await import("@/app/api/ops/settings/route");
     const cases: [Record<string, unknown>, string][] = [
