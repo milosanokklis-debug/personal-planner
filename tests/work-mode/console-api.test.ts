@@ -194,6 +194,13 @@ describe("board, job and cancel", () => {
     expect((await (await boardRoute()).GET(get("/api/ops/console/x/board"), ctx({ lane: "x" }))).status).toBe(404);
   });
 
+  it("the hub board answers", async () => {
+    const res = await (await boardRoute()).GET(get("/api/ops/console/hub/board"), ctx({ lane: "hub" }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).lane).toBe("hub");
+    expect(calls.find((c) => c.path === "/v1/projects")?.search).toBe("?lane=hub");
+  });
+
   it("the dashboard is the lane's own: its repos, needs-you and totals only", async () => {
     const res = await (await dashboardRoute()).GET(get("/api/ops/console/personal/dashboard"), ctx({ lane: "personal" }));
     expect(res.status).toBe(200);

@@ -100,6 +100,13 @@ describe("Projects list page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
     await waitFor(() => expect(calls.find((c) => c.url === "/api/ops/settings")?.body).toEqual({ project_usage_cap_pct: 40 }));
   });
+
+  it("the hub lane's cap field saves its own project_usage_cap_pct_hub", async () => {
+    render(<ProjectsPane initial={{ ...DATA, lane: "hub" }} />);
+    fireEvent.change(screen.getByLabelText(/Usage cap/), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
+    await waitFor(() => expect(calls.find((c) => c.url === "/api/ops/settings")?.body).toEqual({ project_usage_cap_pct_hub: 30 }));
+  });
 });
 
 describe("Projects list subjobs (step 9)", () => {

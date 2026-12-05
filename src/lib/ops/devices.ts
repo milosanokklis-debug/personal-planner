@@ -11,7 +11,7 @@ type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 export function validateDevice(b: Record<string, unknown>): Valid<DeviceInput> {
   const name = typeof b.name === "string" ? b.name.trim() : "";
   if (!name || name.length > 100) return { ok: false, error: "name is required (at most 100 characters)" };
-  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal or work" };
+  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
   const key = typeof b.public_key === "string" ? b.public_key.trim() : "";
   if (!/^[A-Za-z0-9+/]{43}=$/.test(key)) // 43 base64 chars + "=" is exactly 32 bytes
     return { ok: false, error: "public_key must be the base64 of a 32-byte Ed25519 public key" };

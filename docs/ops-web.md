@@ -65,14 +65,13 @@ The planner and the hub must be in the same Access team. Until the secrets are s
 the hub records `service:*` as before.
 
 `@ops-hub/client` 0.19.0 (contract v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
-`changes()`, on top of v3.39's start of several project sections at once, v3.37's project estimate rows, projects with
-their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the job drive, the Qualifier
-chat, the lane console, usage windows, agent runs and the PR record) is vendored as
+`changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
+estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
+job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
 `vendor/ops-hub-client-0.19.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.19.0 has no release yet. Like 0.18.0 it predates v3.38's hub lane in its types, so its `Lane` is still
-`personal | work`: it was packed (`cd packages/client && npm pack`, which builds first) from 0.18.0's source (ops-hub
-commit 945549ce) with only the v3.47 client changes of the ops-hub job that added them applied on top. Replace it with
-the release asset once the planner handles the hub lane and `client-v0.19.0` is cut. To update it:
+0.19.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch that adds v3.47 on top of main (49537af), so its `Lane` is `personal | work | hub`.
+Replace it with the release asset once `client-v0.19.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber

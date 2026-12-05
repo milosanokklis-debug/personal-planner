@@ -36,6 +36,16 @@ describe("Work Mode theme", () => {
     expect(css).toMatch(/\[data-wm-lane="personal"\][^{]*\{[^}]*--wm-lane:\s*var\(--wm-green\)/);
   });
 
+  it("maps the hub lane to amber, with its own rail, tick, grid, bracket and glow", () => {
+    const hub = /\[data-wm-frame\]\[data-wm-lane="hub"\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(hub).toMatch(/--wm-lane:\s*var\(--wm-amber\);/);
+    expect(hub).toMatch(/--wm-lane-dim:\s*var\(--wm-amber-dim\);/);
+    for (const t of ["rail", "tick", "grid", "bracket", "glow"]) {
+      expect(hub).toContain(`--wm-${t}: var(--wm-amber-${t});`);
+      expect(token(`wm-amber-${t}`)).toMatch(/rgb\(243 181 63 \/ 0\.\d+\)/);
+    }
+  });
+
   it("switches every animation and transition off under data-wm-motion=off", () => {
     const rule = /\[data-wm-motion="off"\][^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toMatch(/animation:\s*none\s*!important/);

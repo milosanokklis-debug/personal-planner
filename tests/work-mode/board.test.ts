@@ -116,6 +116,16 @@ describe("lane board", () => {
       expect(jobReads).toBe(1);
     });
 
+    it("the hub board has only hub-lane jobs", async () => {
+      const hubJobs = [...JOBS, job({ id: "h1", lane: "hub", repo: "o/hubbed" })];
+      vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request) => {
+        const url = new URL(typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url);
+        return Response.json(url.pathname === "/v1/jobs" ? hubJobs : []);
+      }));
+      const r = await loadLaneBoard("hub");
+      expect(r.ok && r.value.repos.flatMap((x) => x.jobs.map((j) => j.id))).toEqual(["h1"]);
+    });
+
     it("AC-3.3 a hub failure is a result, never a throw", async () => {
       fail = 500;
       await expect(loadLaneBoard("work")).resolves.toMatchObject({ ok: false, reason: "hub_error" });

@@ -59,8 +59,7 @@ export function windowRows(rows: DeviceUsage[], lane: Lane, now: number, tz = TZ
 
 // ---- token use ----
 
-export const ROLE_LABEL: Record<RunRole, string> = { qualifier: "Qualifier", builder: "Builder", steven: "BigBossSteven", devops: "Devops", console: "Lane console" };
-const ROLES = Object.keys(ROLE_LABEL) as RunRole[];
+export const ROLE_LABEL: Partial<Record<RunRole, string>> = { qualifier: "Qualifier", builder: "Builder", steven: "BigBossSteven", devops: "Devops", console: "Lane console" };
 
 export type TokenRow = {
   key: string;
@@ -96,7 +95,7 @@ const byWeight = (a: TokenRow, b: TokenRow) => b.cost - a.cost || b.total - a.to
 export function tokenView(s: RunSummary | null, lane: Lane, n = 5): TokenView | null {
   if (!s || (s.lane !== null && s.lane !== lane)) return null;
   const all = totalTokens(s.totals);
-  const byRole = s.by_role.filter((r) => ROLES.includes(r.role)).map((r) => tokenRow(r.role, ROLE_LABEL[r.role], null, r, all)).sort(byWeight);
+  const byRole = s.by_role.flatMap((r) => { const label = ROLE_LABEL[r.role]; return label ? [tokenRow(r.role, label, null, r, all)] : []; }).sort(byWeight);
   return {
     days: s.days,
     totals: tokenRow("total", "All agents", null, s.totals, all),

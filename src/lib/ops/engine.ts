@@ -25,6 +25,11 @@ const ENGINES: Record<Lane, Engine> = {
     tag: () => "[lane: personal]",
     conciergeEnv: "CONCIERGE",
   },
+  hub: {
+    conversationIdFor: () => "hub",
+    tag: () => "[lane: hub]",
+    conciergeEnv: "CONCIERGE",
+  },
 };
 
 export const engineFor = (lane: Lane): Engine => ENGINES[lane];

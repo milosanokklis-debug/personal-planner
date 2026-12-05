@@ -7,10 +7,13 @@ import { BUTTON_PRIMARY, DictationField, DriveField, H1, INPUT, LABEL, postJson 
 import { enterCls, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
 
-/** A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit. */
-export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
+/**
+ * A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit.
+ * `restrictRepos`: the repo is picked from `repos` only (the hub lane's allowlist); null means the list did not load.
+ */
+export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean }) {
   const router = useRouter();
-  const [repo, setRepo] = React.useState("");
+  const [repo, setRepo] = React.useState(restrictRepos ? repos?.[0] ?? "" : "");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [drive, setDrive] = React.useState<"auto" | "plan">("auto");
@@ -45,13 +48,24 @@ export function NewJobForm({ lane, repos }: { lane: Lane; repos: string[] }) {
         <div className="grid gap-1">
           <label htmlFor={repoId} className={LABEL}>Repo</label>
           <div className="flex items-start gap-2">
-            <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-              className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+            {restrictRepos ? (
+              <select id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required translate="no" className={`${INPUT} font-wm-mono font-stretch-[87.5%]`}>
+                {(repos ?? []).map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            ) : (
+              <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+                className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+            )}
             <span aria-hidden="true" className="w-10 shrink-0" />
           </div>
-          <datalist id={listId}>
-            {repos.map((r) => <option key={r} value={r} />)}
-          </datalist>
+          {restrictRepos ? (
+            repos === null ? <p role="alert" className="text-[13px] text-wm-red">Could not load the hub repos list.</p>
+            : repos.length === 0 ? <p className="text-[13px] text-wm-subtle">No hub repos yet. The owner can add them under Hub repos.</p> : null
+          ) : (
+            <datalist id={listId}>
+              {(repos ?? []).map((r) => <option key={r} value={r} />)}
+            </datalist>
+          )}
         </div>
         <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
         <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
