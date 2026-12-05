@@ -14,7 +14,9 @@ import { orMissing } from "./work-mode-usage";
 const USAGE_EVERY_MS = 5 * 60_000;
 const HEALTH_EVERY_MS = 60_000;
 const AUDITORS_EVERY_MS = 60_000;
-const cache = new Map<string, { at: number; value: unknown }>();
+// On globalThis: Next bundles each route and page apart, and a PATCH route must drop the page's cached auditors too.
+const g = globalThis as unknown as { __opsHubAdminCache?: Map<string, { at: number; value: unknown }> };
+const cache = (g.__opsHubAdminCache ??= new Map());
 
 async function cached<T>(key: string, everyMs: number, now: number, path: string): Promise<HubResult<T | null>> {
   const hit = cache.get(key);
