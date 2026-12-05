@@ -44,17 +44,14 @@ function timedFetch(ms: number): typeof fetch {
  * `ownerFrom`: an owner action's request; its Access JWT goes to the hub as X-Owner-Access-Jwt, so the hub records the
  * owner rather than the service token (hub contract v3.29). Absent in local mode, where the actor stays the service.
  */
-export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { timeoutMs?: number; ownerFrom?: Request } = {}): Promise<HubResult<T>> {
+export async function withHub<T>(fn: (c: PersonClient, send: HubSend) => Promise<T>, opts: { timeoutMs?: number; ownerFrom?: Request } = {}): Promise<HubResult<T>> {
   const c = config();
   if (!c) return { ok: false, reason: "not_configured" };
   const ownerJwt = opts.ownerFrom?.headers.get(ACCESS_HEADER);
-  const client = personClient({
-    baseUrl: c.url,
-    headers: { "CF-Access-Client-Id": c.id, "CF-Access-Client-Secret": c.secret, ...(ownerJwt ? { "X-Owner-Access-Jwt": ownerJwt } : {}) },
-    fetch: timedFetch(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
-  });
+  const headers = { "CF-Access-Client-Id": c.id, "CF-Access-Client-Secret": c.secret, ...(ownerJwt ? { "X-Owner-Access-Jwt": ownerJwt } : {}) };
+  const f = timedFetch(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   try {
-    return { ok: true, value: await fn(client) };
+    return { ok: true, value: await fn(personClient({ baseUrl: c.url, headers, fetch: f }), hubSend(c.url, headers, f)) };
   } catch (e) {
     if (e instanceof HubError) {
       // Access answers a bad or missing token with a redirect, 401 or 403; the hub's own not_hub_repo 403 is a refusal by name.
@@ -70,6 +67,28 @@ export async function withHub<T>(fn: (c: PersonClient) => Promise<T>, opts: { ti
     }
     throw e;
   }
+}
+
+/** A /v1 call the client has no method for; it fails with a HubError, as the client's own calls do. */
+export type HubSend = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+
+function hubSend(url: string, headers: Record<string, string>, f: typeof fetch): HubSend {
+  return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await f(`${url.replace(/\/+$/, "")}/v1${path}`, {
+      method,
+      headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let b: { error?: string; detail?: string } | null;
+    try {
+      b = text ? JSON.parse(text) : null;
+    } catch {
+      throw new HubError(res.status, res.ok ? "bad_response" : "http_error", text.slice(0, 200) || res.statusText);
+    }
+    if (!res.ok) throw new HubError(res.status, b?.error ?? "http_error", b?.detail ?? res.statusText);
+    return b as T;
+  };
 }
 
 /**
