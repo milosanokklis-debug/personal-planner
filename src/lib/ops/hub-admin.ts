@@ -1,4 +1,4 @@
-import type { AdminHealth, AdminUsage, Auditor, AuditorKey, AuditorPatch, AuditorsResponse, DeviceUsage, FindingsResponse, SweepReport, UsageBy, UsageRange } from "@ops-hub/client";
+import type { AdminHealth, AdminUsage, Auditor, AuditorKey, AuditorPatch, AuditorsResponse, DeviceUsage, FindingsResponse, Job, SweepReport, UsageBy, UsageRange } from "@ops-hub/client";
 import { withHub, type HubResult } from "./hub";
 import { orMissing } from "./work-mode-usage";
 
@@ -43,8 +43,8 @@ export const loadFindings = (auditor: AuditorKey | null, now: number) =>
 /** The newest 50 sweep reports of every device. */
 export const loadSweeps = (now: number) => cached<{ sweeps: SweepReport[] }>("sweeps", AUDITORS_EVERY_MS, now, "/admin/sweeps?limit=50");
 
-async function auditorWrite<T>(path: string, body: unknown, ownerFrom: Request): Promise<HubResult<T>> {
-  const r = await withHub((_c, send) => send<T>("PATCH", path, body), { ownerFrom });
+async function auditorWrite<T>(path: string, body: unknown, ownerFrom: Request, method = "PATCH"): Promise<HubResult<T>> {
+  const r = await withHub((_c, send) => send<T>(method, path, body), { ownerFrom });
   if (r.ok) cache.delete("auditors");
   return r;
 }
@@ -52,6 +52,10 @@ async function auditorWrite<T>(path: string, body: unknown, ownerFrom: Request):
 /** The owner turns one auditor on or off, sets its cadence or starts a run; the hub answers that auditor. */
 export const patchAuditor = (key: AuditorKey, patch: AuditorPatch, ownerFrom: Request) =>
   auditorWrite<Auditor>(`/admin/auditors/${key}`, patch, ownerFrom);
+
+/** Hub v3.48: the owner starts a one-shot test run of one auditor on one target; the hub answers the new job. */
+export const postAuditorTest = (key: AuditorKey, target: string, ownerFrom: Request) =>
+  auditorWrite<Job>(`/admin/auditors/${key}/test`, { target }, ownerFrom, "POST");
 
 /** The owner pauses (true) or resumes every auditor; the hub answers the full list. */
 export const setKillSwitch = (on: boolean, ownerFrom: Request) =>
