@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import type { Auditor, AuditorPatch, AuditorsResponse, FindingsResponse, SweepReport } from "@ops-hub/client";
-import { AUDITOR_KEYS, CADENCES, findingGroups, freedMbSince, prLabel, type FindingRow } from "@/lib/ops/hub-admin-stats";
+import type { Auditor, AuditorPatch, AuditorsResponse, FindingsResponse, Job, SweepReport } from "@ops-hub/client";
+import { AUDITOR_KEYS, CADENCES, TEST_RUN_KEYS, findingGroups, freedMbSince, prLabel, type FindingRow } from "@/lib/ops/hub-admin-stats";
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
-import { hubError, shortDateTime, stateLabel } from "./bits";
+import { INPUT, hubError, shortDateTime, stateLabel } from "./bits";
 import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
 import { States, getValue, type Got } from "./hub-admin-panels";
 import { jobHref } from "./shell";
@@ -20,10 +20,10 @@ const SELFTEST: Record<"passed" | "failed", string> = { passed: "text-wm-green",
 
 type Sent<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** PATCH a planner route; the hub's answer, or the error text (a hub refusing the planner means a non-owner caller). */
-async function patch<T>(url: string, body: unknown): Promise<Sent<T>> {
+/** PATCH or POST a planner route; the hub's answer, or the error text (a hub refusing the planner means a non-owner caller). */
+async function write<T>(url: string, body: unknown, method: string): Promise<Sent<T>> {
   try {
-    const res = await fetch(url, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (res.ok) return { ok: true, value: b };
     return { ok: false, error: b.error === "hub_unauthorized" || b.error === "owner_only" ? OWNER_ONLY : hubError(b.error, res.status) };
@@ -42,11 +42,11 @@ function useWrite() {
     focused.current.focus();
     focused.current = null;
   }, [busy]);
-  const send = async <T,>(url: string, body: unknown, apply: (v: T) => void) => {
+  const send = async <T,>(url: string, body: unknown, apply: (v: T) => void, method = "PATCH") => {
     focused.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     setBusy(true);
     setError(null);
-    const r = await patch<T>(url, body);
+    const r = await write<T>(url, body, method);
     setBusy(false);
     if (r.ok) apply(r.value);
     else setError(r.error);
@@ -74,9 +74,15 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
-function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => void }) {
+// shortcut: running_test is hub v3.48 and not in the vendored client 0.19.0; drop this type with the next client.
+type AuditorRowValue = Auditor & { running_test?: boolean };
+
+function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor) => void }) {
   const { busy, error, send } = useWrite();
   const [requested, setRequested] = React.useState(false);
+  const [target, setTarget] = React.useState("");
+  const [testJob, setTestJob] = React.useState<string | null>(null);
+  const testRun = () => void send<Job>(`/api/ops/hub-admin/auditors/${a.key}/test`, { target: target.trim() }, (j) => setTestJob(j.id), "POST");
   const change = (body: AuditorPatch) =>
     void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, (n) => {
       setRequested(body.run_now === true);
@@ -92,7 +98,18 @@ function AuditorRow({ a, onAnswer }: { a: Auditor; onAnswer: (a: Auditor) => voi
         <Switch label={a.key} on={a.enabled} disabled={busy} onClick={() => change({ enabled: !a.enabled })} />
         <Choice label={`${a.key} cadence`} options={CADENCES} value={a.cadence} onChange={(cadence) => cadence !== a.cadence && change({ cadence })} />
         <button type="button" disabled={busy} onClick={() => change({ run_now: true })} className={`${PILL} ${OFF}`}>Run now</button>
-        <span role="status" className="text-xs leading-4 text-wm-dash-muted">{requested ? "Run requested." : ""}</span>
+        {TEST_RUN_KEYS.includes(a.key) && (
+          <span className="flex items-center gap-2">
+            <input type="text" aria-label={`${a.key} test target`} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={300}
+              placeholder="target, e.g. agents/ops-builder.md" autoComplete="off" spellCheck={false} translate="no" className={`${INPUT} w-56 py-0.5 text-xs`} />
+            <button type="button" disabled={busy || !target.trim() || a.running_job_id !== null || testJob !== null} onClick={testRun} className={`${PILL} ${OFF}`}>
+              Test run
+            </button>
+          </span>
+        )}
+        <span role="status" className="text-xs leading-4 text-wm-dash-muted">
+          {testJob ? <Link href={hubJob(testJob)} className={LINK}>Test run started</Link> : a.running_test ? "test running" : requested ? "Run requested." : ""}
+        </span>
       </fieldset>
       {error && <p role="alert" className="text-[13px] leading-[18px] text-wm-amber">{error}</p>}
       <dl className="grid gap-x-6 @2xl:grid-cols-2">
