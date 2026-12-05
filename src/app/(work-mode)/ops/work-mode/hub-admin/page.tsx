@@ -4,7 +4,7 @@ import type { Got } from "@/components/work-mode/hub-admin-panels";
 import { WorkShell } from "@/components/work-mode/shell";
 import { getDb } from "@/lib/db";
 import type { HubResult } from "@/lib/ops/hub";
-import { loadAdminHealth, loadAdminUsage, loadAllUsageWindows } from "@/lib/ops/hub-admin";
+import { loadAdminHealth, loadAdminUsage, loadAllUsageWindows, loadAuditors, loadFindings, loadSweeps } from "@/lib/ops/hub-admin";
 import { opsOwnerId } from "@/lib/ops/owner";
 import { FAILURE_TEXT, pageSidebarView, sidebarBoard } from "@/lib/ops/work-mode-page";
 
@@ -25,10 +25,13 @@ export default async function HubAdminPage() {
     );
   }
   const now = requestTime();
-  const [health, usage, windows] = await Promise.all([loadAdminHealth(now), loadAdminUsage("agent", "7d", now), loadAllUsageWindows()]);
+  const [health, usage, windows, auditors, findings, sweeps] = await Promise.all([
+    loadAdminHealth(now), loadAdminUsage("agent", "7d", now), loadAllUsageWindows(), loadAuditors(now), loadFindings(null, now), loadSweeps(now),
+  ]);
   return (
     <WorkShell lane="hub" sidebarView={sidebarView} {...side} activeView="hub-admin">
-      <HubAdminPane health={got(health)} usage={got(usage)} windows={got(windows)} now={now} />
+      <HubAdminPane health={got(health)} usage={got(usage)} windows={got(windows)} now={now}
+        audit={{ auditors: got(auditors), findings: got(findings), sweeps: got(sweeps) }} />
     </WorkShell>
   );
 }
