@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
+import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -30,19 +31,11 @@ export function JobPane({ initial }: { initial: JobView }) {
     setJob(initial);
   }
 
-  const reload = React.useCallback(async () => {
-    try {
-      const res = await fetch(`/api/ops/console/jobs/${encodeURIComponent(initial.id)}`);
-      if (res.ok) setJob((await res.json()) as JobView);
-    } catch {
-      // keep what is shown
-    }
-  }, [initial.id]);
-
-  React.useEffect(() => {
-    const t = setInterval(() => !document.hidden && void reload(), POLL_MS);
-    return () => clearInterval(t);
-  }, [reload]);
+  useVisiblePoll(async () => {
+    const res = await fetch(`/api/ops/console/jobs/${encodeURIComponent(initial.id)}`);
+    if (res.ok) setJob((await res.json()) as JobView);
+    return res.ok;
+  }, POLL_MS);
 
   /** Runs one action, then refreshes this job and the sidebar. */
   async function run(url: string, body: unknown = {}): Promise<boolean> {

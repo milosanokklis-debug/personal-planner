@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Lane } from "@/lib/ops/lane";
 import type { LaneUsage } from "@/lib/ops/work-mode-usage";
 import { formatDuration } from "@/lib/ops/work-mode-stats";
+import { useVisiblePoll } from "@/components/ops/use-poll";
 import {
   agentsView, costByDay, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
@@ -35,25 +36,13 @@ export function UsagePanels({ lane, initial, now: initialNow, error }: { lane: L
   const [now, setNow] = React.useState(initialNow);
   const enter = useEnter();
 
-  React.useEffect(() => {
-    let alive = true;
-    const t = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch(`/api/ops/console/${lane}/usage`);
-        if (res.ok && alive) {
-          setData((await res.json()) as LaneUsage);
-          setNow(Date.now());
-        }
-      } catch {
-        // keep the last numbers
-      }
-    }, USAGE_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [lane]);
+  useVisiblePoll(async () => {
+    const res = await fetch(`/api/ops/console/${lane}/usage`);
+    if (!res.ok) return false;
+    setData((await res.json()) as LaneUsage);
+    setNow(Date.now());
+    return true;
+  }, USAGE_POLL_MS);
 
   const lead = React.useContext(LeadPlates);
   const cls = (order: string) => `${order} ${enterCls(enter)}`;

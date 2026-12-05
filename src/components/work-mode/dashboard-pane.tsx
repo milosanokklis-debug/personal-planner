@@ -7,6 +7,7 @@ import type { Lane } from "@/lib/ops/lane";
 import type { DashboardDay, LaneDashboard } from "@/lib/ops/work-mode-dashboard";
 import { JOB_STATE_ORDER, formatDuration } from "@/lib/ops/work-mode-stats";
 import { StatTile } from "@/components/ops/stat-tiles";
+import { useVisiblePoll } from "@/components/ops/use-poll";
 import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
 import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, dayLabel, type BarPart, type Tone } from "./charts";
 import { Columns, LeadPlates } from "./columns";
@@ -30,25 +31,13 @@ export function DashboardPane({ lane, initial, error: initialError, usage, child
   const [dash, setDash] = React.useState(initial);
   const [error, setError] = React.useState(initialError);
 
-  React.useEffect(() => {
-    let alive = true;
-    const t = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch(`/api/ops/console/${lane}/dashboard`);
-        if (res.ok && alive) {
-          setDash((await res.json()) as LaneDashboard);
-          setError(undefined);
-        }
-      } catch {
-        // keep the last numbers
-      }
-    }, DASHBOARD_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [lane]);
+  useVisiblePoll(async () => {
+    const res = await fetch(`/api/ops/console/${lane}/dashboard`);
+    if (!res.ok) return false;
+    setDash((await res.json()) as LaneDashboard);
+    setError(undefined);
+    return true;
+  }, DASHBOARD_POLL_MS);
 
   const enter = useEnter();
   const series = dash ? (dash.series ?? []) : null;
