@@ -69,7 +69,7 @@ describe("GET /api/ops/jobs", () => {
     const res = await GET(req("GET", "/api/ops/jobs", undefined, null));
     expect(res.status).toBe(200);
     expect((await res.json()).jobs).toEqual(jobs);
-    expect(calls).toEqual([{ method: "GET", url: "https://hub.test/v1/jobs", body: undefined }]);
+    expect(calls.filter((c) => !c.url.startsWith("https://hub.test/v1/changes"))).toEqual([{ method: "GET", url: "https://hub.test/v1/jobs", body: undefined }]);
   });
 
   it("AC-4.2 the hub down answers 503 hub_unavailable", async () => {

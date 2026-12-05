@@ -9,6 +9,7 @@ import { withHub } from "@/lib/ops/hub";
 import { buildBoard } from "@/lib/ops/work-mode-board";
 import { buildDashboard } from "@/lib/ops/work-mode-dashboard";
 import { loadLaneUsage } from "@/lib/ops/work-mode-usage";
+import { gatedJobs } from "@/lib/ops/jobs-gate";
 import { FAILURE_TEXT, pageLane, pageSidebarView, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const now = requestTime();
   const [views, snap, usage] = await Promise.all([
     withHub(async (c) => {
-      const [jobs, projects] = await Promise.all([c.listJobs(), c.listProjects({ lane })]);
+      const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
       return { board: buildBoard(jobs, lane, projects), dash: buildDashboard(jobs, lane, now) };
     }),
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
