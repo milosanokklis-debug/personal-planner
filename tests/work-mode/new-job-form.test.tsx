@@ -45,3 +45,13 @@ describe("v3.25 new job drive", () => {
     expect(bodies[0].drive).toBe("plan");
   });
 });
+
+describe("hub lane", () => {
+  it("a hub 403 not_hub_repo shows the fixed message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "not_hub_repo" }, { status: 403 })));
+    render(<NewJobForm lane="hub" repos={[]} />);
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That repo is not on the hub repos list. The owner can add it under Hub repos.");
+  });
+});
