@@ -19,6 +19,7 @@ const THRESHOLD_LABEL: Record<keyof typeof THRESHOLDS, string> = {
 const CAP_LABEL: Record<keyof typeof PROJECT_CAPS, string> = {
   project_usage_cap_pct: "Personal lane (% of the week)",
   project_usage_cap_pct_work: "Work lane (% of the week)",
+  project_usage_cap_pct_hub: "Hub lane (% of the week)",
 };
 const ENGINE_LABEL: Record<SpeechEngine, string> = { kokoro: "Kokoro (self-hosted)", hosted: "Hosted voice" };
 const PERMISSIONS: { key: Permission; id: string; label: string; hint: string }[] = [
@@ -36,7 +37,7 @@ function withPermissions(initial: Form): Form {
 }
 
 export function SettingsForm({ initial }: { initial: Form }) {
-  const [f, setF] = React.useState<Form>(() => ({ project_usage_cap_pct: DEFAULT_CAP, project_usage_cap_pct_work: DEFAULT_CAP, ...withPermissions(initial) }));
+  const [f, setF] = React.useState<Form>(() => ({ project_usage_cap_pct: DEFAULT_CAP, project_usage_cap_pct_work: DEFAULT_CAP, project_usage_cap_pct_hub: DEFAULT_CAP, ...withPermissions(initial) }));
   const hasPermissions = f.device_answer_personal !== undefined;
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<{ ok: boolean; text: string } | null>(null);

@@ -14,7 +14,7 @@ export async function recentCommands(): Promise<HubResult<CommandView[]>> {
   return {
     ok: true,
     value: r.value.slice(0, RECENT).map((c) => ({
-      id: c.id, device: c.device_name ?? c.device_id, state: c.state, status: c.result?.status ?? null, at: c.finished_at ?? c.started_at ?? c.created_at,
+      id: c.id, device: c.device_name ?? c.device_id, state: c.state, status: c.result && "status" in c.result ? c.result.status : null, at: c.finished_at ?? c.started_at ?? c.created_at,
     })),
   };
 }

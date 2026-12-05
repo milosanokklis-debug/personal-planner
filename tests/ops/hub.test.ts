@@ -142,6 +142,23 @@ describe("hub auth failures (AC-2.6)", () => {
     await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "unauthorized" });
   });
 
+  it("a hub 403 not_hub_repo is a hub error that passes through by name", async () => {
+    stubFetch(() => Response.json({ error: "not_hub_repo", detail: "o/x is not in hub_repos" }, { status: 403 }));
+    const { withHub, hubFailureResponse } = await import("@/lib/ops/hub");
+    const r = await withHub((c) => c.listTasks());
+    expect(r).toEqual({ ok: false, reason: "hub_error", status: 403, error: "not_hub_repo", detail: "o/x is not in hub_repos" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = hubFailureResponse(r as Extract<typeof r, { reason: "hub_error" }>);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "not_hub_repo" });
+  });
+
+  it("any other hub 403 with a JSON error still reads as unauthorized", async () => {
+    stubFetch(() => Response.json({ error: "forbidden", detail: "" }, { status: 403 }));
+    const { withHub } = await import("@/lib/ops/hub");
+    await expect(withHub((c) => c.listTasks())).resolves.toEqual({ ok: false, reason: "unauthorized" });
+  });
+
   it("AC-2.6 /health behind a login redirect is not reachable", async () => {
     stubFetch((_u, init) => (init?.redirect === "manual" ? new Response("", { status: 302 }) : new Response("login page", { status: 200 })));
     const { hubReachable } = await import("@/lib/ops/hub");

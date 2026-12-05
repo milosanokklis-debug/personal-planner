@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -43,5 +43,28 @@ describe("v3.25 new job drive", () => {
     fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].drive).toBe("plan");
+  });
+});
+
+describe("hub lane", () => {
+  it("a hub 403 not_hub_repo shows the fixed message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "not_hub_repo" }, { status: 403 })));
+    render(<NewJobForm lane="hub" repos={[]} />);
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    expect((await screen.findByRole("alert")).textContent).toBe("That repo is not on the hub repos list. The owner can add it under Hub repos.");
+  });
+});
+
+describe("hub repo picker", () => {
+  it("offers exactly the hub repos in a select", () => {
+    render(<NewJobForm lane="hub" repos={["a/b", "c/d"]} restrictRepos />);
+    const box = screen.getByRole("combobox", { name: "Repo" });
+    expect(within(box).getAllByRole("option").map((o) => o.textContent)).toEqual(["a/b", "c/d"]);
+  });
+
+  it("says so when the hub repos list did not load", () => {
+    render(<NewJobForm lane="hub" repos={null} restrictRepos />);
+    expect(screen.getByRole("alert").textContent).toBe("Could not load the hub repos list.");
   });
 });

@@ -21,7 +21,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** A refused token or garbled reply is retried this many times (about an hour of minute loops), then failed. */
 const MAX_CAPPED_TRIES = 60;
 
-export type ThreadScope = { lane: Lane; project: string | null };
+export type ThreadScope = { lane: "work" | "personal"; project: string | null };
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** Lane and project from the query or body: work needs an owner/repo project; personal has none. */
@@ -70,7 +70,7 @@ export function flushThreadsFor(db: Db, userId: string): Promise<void> {
 async function deliverQueued(db: Db, userId: string): Promise<void> {
   const speechEngine = speechEngineOf(db, userId);
   const queued = db.prepare("SELECT id, lane, project, conversation_id, text, attempts FROM ops_thread_messages WHERE user_id=? AND state='queued' ORDER BY created_at, rowid")
-    .all(userId) as { id: string; lane: Lane; project: string | null; conversation_id: string; text: string; attempts: number }[];
+    .all(userId) as { id: string; lane: ThreadScope["lane"]; project: string | null; conversation_id: string; text: string; attempts: number }[];
   // Each lane can have its own concierge: one that is down holds back only its own lane's messages.
   const blocked = new Set<Lane>();
   for (const q of queued) {

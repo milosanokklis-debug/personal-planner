@@ -9,8 +9,9 @@ export const THRESHOLDS = {
   heartbeat_stale_min: [1, 1440],
 } as const;
 
-/** Hub v3.31: each lane's project usage cap, a whole percent of the weekly Claude usage. */
+/** Hub v3.31 (hub lane v3.38): each lane's project usage cap, a whole percent of the weekly Claude usage. */
 export const PROJECT_CAPS = {
   project_usage_cap_pct: [0, 100],
   project_usage_cap_pct_work: [0, 100],
+  project_usage_cap_pct_hub: [0, 100],
 } as const;

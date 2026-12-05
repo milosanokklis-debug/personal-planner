@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, LayoutDashboard, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, FolderKanban, LayoutDashboard, ListChecks, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
@@ -16,6 +16,7 @@ const BOARD_POLL_MS = 30_000;
 const LANES: { lane: Lane; label: string }[] = [
   { lane: "personal", label: "Personal" },
   { lane: "work", label: "Work" },
+  { lane: "hub", label: "Hub" },
 ];
 
 export const repoHref = (repo: string, lane: Lane) => `/ops/work-mode/repo/${encodeURIComponent(repoToSlug(repo))}?lane=${lane}`;
@@ -30,7 +31,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "console" | "new" | "projects";
+  activeView?: "dashboard" | "console" | "new" | "projects" | "hub-repos";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -149,6 +150,7 @@ function Rail({ lane, activeView, view, onView }: { lane: Lane; activeView: Prop
       <RailLink href={`/ops/work-mode?lane=${lane}`} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
       <RailLink href={`/ops/work-mode/console?lane=${lane}`} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />
+      {lane === "hub" ? <RailLink href="/ops/work-mode/hub-repos?lane=hub" icon={ListChecks} label="Hub repos" current={activeView === "hub-repos"} narrow /> : null}
       <div role="group" aria-label="Sidebar view" className="mt-3 grid">
         {(["projects", "jobs"] as const).map((v) => {
           const Icon = v === "projects" ? FolderKanban : ListTree;

@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   const lane = parseLane(new URL(req.url).searchParams.get("lane"));
-  if (!lane) return json({ error: "lane must be personal or work" }, 400);
+  if (!lane) return json({ error: "lane must be personal, work or hub" }, 400);
   const r = await withHub((c) => c.listProjects({ lane }));
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }
