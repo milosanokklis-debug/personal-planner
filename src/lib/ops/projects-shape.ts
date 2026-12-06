@@ -1,4 +1,4 @@
-import type { Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
 import type { ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
@@ -17,13 +17,36 @@ export function usageRows(p: Pick<Project, "usage" | "usage_manual">): { counted
   ];
 }
 
-export type WeeklyShare = { pct: number; cap: number; over: boolean; text: string };
+export type WeeklyShare = { pct: number | null; cap: number; over: boolean; text: string };
 
-/** The lane's project share of the week's cost (the hub's run summary, v3.31), against the lane's cap; null without data. */
-export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number): WeeklyShare | null {
+const pct1 = (n: number) => `${Math.round(n * 10) / 10}%`;
+
+/**
+ * The lane's project share of the week, as the listener's cap check (ops-controller opsctl/projectcap.py) works it out:
+ * weekly pct x projects' cost / all the lane's cost. Over when the cap is 0 or the share reaches it; never without a
+ * weekly reading. Null when the hub's run summary has no projects field.
+ */
+export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number, weekly: { pct: number } | null): WeeklyShare | null {
   if (!s?.projects) return null;
-  const pct = s.totals.cost_usd > 0 ? Math.round((s.projects.cost_usd / s.totals.cost_usd) * 100) : 0;
-  return { pct, cap, over: pct > cap, text: `${pct}% of the week, cap ${cap}%` };
+  const total = s.totals.cost_usd;
+  const share = weekly && total > 0 ? (weekly.pct * s.projects.cost_usd) / total : null;
+  const over = weekly !== null && (cap <= 0 || (share !== null && share >= cap));
+  const text = weekly && share !== null
+    ? `${pct1(share)} of the week (${pct1(weekly.pct)} used × ${Math.round((s.projects.cost_usd / total) * 100)}% on projects), cap ${cap}%`
+    : `unknown share of the week, cap ${cap}%`;
+  return { pct: share, cap, over, text };
+}
+
+/** The lane's newest seven_day reading whose reset is ahead (as the listener's Usage.weekly); null when there is none. */
+export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: number): { pct: number; resets_at: number } | null {
+  let best: { at: number; pct: number; resets_at: number } | null = null;
+  for (const r of rows ?? []) {
+    const w = r.windows.seven_day;
+    const at = Date.parse(r.observed_at);
+    if (r.lane !== lane || typeof w?.pct !== "number" || typeof w.resets_at !== "number" || w.resets_at <= nowSec) continue;
+    if (!best || at > best.at) best = { at, pct: w.pct, resets_at: w.resets_at };
+  }
+  return best && { pct: best.pct, resets_at: best.resets_at };
 }
 
 /** Hub v3.31: the personal lane's cap keeps the original setting name; v3.38 adds the hub lane's. */
