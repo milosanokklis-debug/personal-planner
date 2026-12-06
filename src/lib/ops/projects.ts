@@ -3,7 +3,8 @@ import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
 import { CLOSED } from "./project-eta";
-import { DEFAULT_CAP, capKey, weeklyShare, type WeeklyShare } from "./projects-shape";
+import { DEFAULT_CAP, capKey, laneWeekly, weeklyShare, type WeeklyShare } from "./projects-shape";
+import { orMissing } from "./work-mode-usage";
 import { REPO_RE } from "./work-mode-stats";
 
 /** Server-side project helpers: request checks for the routes (hub v3.27) and the page loaders. */
@@ -44,11 +45,11 @@ export function validateProjectJob(b: Record<string, unknown>): Valid<ProjectJob
   return repo ? { ok: true, value: { title, prompt, repo, idempotency_key: key } } : { ok: false, error: "repo must be owner/name" };
 }
 
-/** The lane's cap and its project share of the last 7 days' cost. */
+/** The lane's cap and its project share of the week, from the last 7 days' cost and the lane's seven_day reading. */
 async function capAndShare(c: PersonClient, lane: Lane): Promise<{ cap: number; share: WeeklyShare | null }> {
-  const [settings, summary] = await Promise.all([c.getSettings(), c.runSummary({ lane, days: 7 })]);
+  const [settings, summary, windows] = await Promise.all([c.getSettings(), c.runSummary({ lane, days: 7 }), orMissing(c.getUsageWindows({ lane }))]);
   const cap = settings[capKey(lane)] ?? DEFAULT_CAP;
-  return { cap, share: weeklyShare(summary, cap, null) };
+  return { cap, share: weeklyShare(summary, cap, laneWeekly(windows, lane, Date.now() / 1000)) };
 }
 
 export type Subjob = { id: string; title: string; state: JobState; estimate: Estimate | null | undefined };

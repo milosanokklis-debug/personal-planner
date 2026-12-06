@@ -1,4 +1,4 @@
-import type { Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
 import type { ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
@@ -35,6 +35,18 @@ export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, c
     ? `${pct1(share)} of the week (${pct1(weekly.pct)} used × ${Math.round((s.projects.cost_usd / total) * 100)}% on projects), cap ${cap}%`
     : `unknown share of the week, cap ${cap}%`;
   return { pct: share, cap, over, text };
+}
+
+/** The lane's newest seven_day reading whose reset is ahead (as the listener's Usage.weekly); null when there is none. */
+export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: number): { pct: number; resets_at: number } | null {
+  let best: { at: number; pct: number; resets_at: number } | null = null;
+  for (const r of rows ?? []) {
+    const w = r.windows.seven_day;
+    const at = Date.parse(r.observed_at);
+    if (r.lane !== lane || typeof w?.pct !== "number" || typeof w.resets_at !== "number" || w.resets_at <= nowSec) continue;
+    if (!best || at > best.at) best = { at, pct: w.pct, resets_at: w.resets_at };
+  }
+  return best && { pct: best.pct, resets_at: best.resets_at };
 }
 
 /** Hub v3.31: the personal lane's cap keeps the original setting name; v3.38 adds the hub lane's. */
