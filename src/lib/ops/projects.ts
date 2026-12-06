@@ -48,7 +48,7 @@ export function validateProjectJob(b: Record<string, unknown>): Valid<ProjectJob
 async function capAndShare(c: PersonClient, lane: Lane): Promise<{ cap: number; share: WeeklyShare | null }> {
   const [settings, summary] = await Promise.all([c.getSettings(), c.runSummary({ lane, days: 7 })]);
   const cap = settings[capKey(lane)] ?? DEFAULT_CAP;
-  return { cap, share: weeklyShare(summary, cap) };
+  return { cap, share: weeklyShare(summary, cap, null) };
 }
 
 export type Subjob = { id: string; title: string; state: JobState; estimate: Estimate | null | undefined };
