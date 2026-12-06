@@ -28,15 +28,38 @@ describe("project data helper", () => {
     expect(rows.map((r) => [r.counted, r.usage.runs, r.usage.cost_usd])).toEqual([[true, 7, 12.4], [false, 1, 0.9]]);
   });
 
-  it("step 3: a weekly project share of 30 with cap 50 reads '30% of the week, cap 50%'", () => {
-    expect(weeklyShare({ totals: T(10), projects: T(3) }, 50)).toEqual({ pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" });
-    expect(weeklyShare({ totals: T(10), projects: T(6) }, 50)).toMatchObject({ pct: 60, over: true });
-    expect(weeklyShare({ totals: T(0), projects: T(0) }, 50)).toMatchObject({ pct: 0, text: "0% of the week, cap 50%" });
+  it("step 1 (a): a 5% week with 51% on projects reads 2.6% and is under a 35% cap", () => {
+    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 5 });
+    expect(s?.text).toBe("2.6% of the week (5% used × 51% on projects), cap 35%");
+    expect(s?.over).toBe(false);
+  });
+
+  it("step 1 (b): no weekly reading reads unknown and is never over", () => {
+    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, null);
+    expect(s?.text).toBe("unknown share of the week, cap 35%");
+    expect(s?.over).toBe(false);
+  });
+
+  it("step 1 (c, d): a cap of 0 is over with a weekly reading, not without one", () => {
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, { pct: 5 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, null)?.over).toBe(false);
+  });
+
+  it("step 1 (e): over when share >= cap (70% x 51% = 35.7 >= 35), not over just below", () => {
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 70 })).toMatchObject({ over: true, text: "35.7% of the week (70% used × 51% on projects), cap 35%" });
+    expect(weeklyShare({ totals: T(100), projects: T(50) }, 35, { pct: 70 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(49) }, 35, { pct: 70 })?.over).toBe(false);
+  });
+
+  it("step 1: no lane spend gives an unknown share, not over, like the listener", () => {
+    const s = weeklyShare({ totals: T(0), projects: T(0) }, 35, { pct: 5 });
+    expect(s?.over).toBe(false);
+    expect(s?.text).toContain("unknown");
   });
 
   it("step 3: no summary or no projects field (older hub) gives no share", () => {
-    expect(weeklyShare(null, 50)).toBeNull();
-    expect(weeklyShare({ totals: T(10) } as never, 50)).toBeNull();
+    expect(weeklyShare(null, 50, { pct: 5 })).toBeNull();
+    expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
   });
 
   it("step 3: each lane has its own cap setting", () => {
