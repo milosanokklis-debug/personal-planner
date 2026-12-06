@@ -57,6 +57,10 @@ describe("project data helper", () => {
     expect(s?.text).toContain("unknown");
   });
 
+  it("step 1 (c): a cap of 0 is over with a weekly reading even when the lane has no spend, like the listener", () => {
+    expect(weeklyShare({ totals: T(0), projects: T(0) }, 0, { pct: 5 })?.over).toBe(true);
+  });
+
   it("step 3: no summary or no projects field (older hub) gives no share", () => {
     expect(weeklyShare(null, 50, { pct: 5 })).toBeNull();
     expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
