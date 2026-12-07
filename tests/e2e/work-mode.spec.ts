@@ -139,7 +139,7 @@ test("desktop sidebar: drag to resize and collapse to the rail, both kept after 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode/projects?lane=work");
   const aside = page.locator("aside").first();
-  const width = async () => (await aside.boundingBox())!.width;
+  const width = async () => (await aside.boundingBox())?.width ?? 0;
   const box = (await page.getByRole("separator", { name: "Resize sidebar" }).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
