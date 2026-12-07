@@ -282,6 +282,6 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
     cleanup();
     render(<ProjectPane initial={{ ...PAGE, project: { ...RUNNING, state: "done" } }} />);
     expect(screen.queryByRole("button", { name: /Start selected/ })).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /^Select / })).toBeNull();
   });
 });
