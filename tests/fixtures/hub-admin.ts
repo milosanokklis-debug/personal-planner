@@ -99,7 +99,7 @@ const laneSweepStats = (now: number) => {
   const stats = {
     fix_jobs_started: 0, fix_jobs_merged: 0, cost_usd: 0, fix_cost_usd: 0, findings_open: 0,
     sweep: { last_run_at: ago(now, 20), runs: 3, scheduled: 2, early: 1, manual: 0, freed_count: 3, freed_mb: 150.5,
-      mem_before: 54, mem_after: 54, swap_before: 78, swap_after: 78, period_days: 7 },
+      mem_before: 54.4, mem_after: 53.6, swap_before: 78, swap_after: 78.2, period_days: 7 },
   };
   return stats;
 };
