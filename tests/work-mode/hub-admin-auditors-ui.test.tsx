@@ -62,6 +62,25 @@ describe("Auditors panel", () => {
     expect(killSwitch().getAttribute("aria-checked")).toBe("false");
   });
 
+  it("shows lane-sweep's sweep stats and no model cost; no runs yet without stats.sweep", () => {
+    const lane = byKey("lane-sweep");
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    const text = item("lane-sweep").textContent!;
+    expect(text).toContain(shortDateTime(lane.last_run_at!));
+    expect(text).toContain("3 runs (2 scheduled, 1 early)");
+    expect(text).toContain("3 items, 150.5 MB");
+    expect(text).toContain("54% to 54%");
+    expect(text).toContain("78% to 78%");
+    expect(text).toContain("no model cost");
+    expect(text).not.toContain("$0.00");
+    expect(item("hub-audit").textContent).not.toContain("no model cost");
+    cleanup();
+    const none = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "lane-sweep" ? { ...a, stats: { ...a.stats, sweep: null } } : a)) };
+    render(<AuditorsPanel initial={{ value: none }} />);
+    expect(item("lane-sweep").textContent).toContain("no runs yet");
+    expect(item("lane-sweep").textContent).toContain("no model cost");
+  });
+
   it("the toggle sends {enabled:false}, is disabled meanwhile and shows the hub's answer", async () => {
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
