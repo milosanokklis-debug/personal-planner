@@ -26,6 +26,7 @@ let sent: { method: string; path: string; body: unknown }[] = [];
 let oldHub = false;
 const TEST_JOB = () => Response.json({ id: "job-1", auditor: "agent-audit", test_target: "agents/a.md" }, { status: 201 });
 let testReply = TEST_JOB;
+let keyReply = () => Response.json({ ...AUDITOR, enabled: true });
 let clock = Date.parse("2026-12-05T12:00:00Z");
 
 beforeAll(() => {
@@ -41,6 +42,7 @@ beforeEach(() => {
   sent = [];
   oldHub = false;
   testReply = TEST_JOB;
+  keyReply = () => Response.json({ ...AUDITOR, enabled: true });
   // Each test starts an hour later, so the server-side read cache of an earlier test has expired.
   clock += 3_600_000;
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -54,7 +56,7 @@ beforeEach(() => {
     if (url.pathname === "/v1/admin/health") return Response.json(healthFixture(clock));
     if (url.pathname === "/v1/admin/auditors") return Response.json(method === "GET" ? AUDITORS : { ...AUDITORS, kill_switch: true });
     if (url.pathname === "/v1/admin/auditors/agent-audit/test") return testReply();
-    if (url.pathname === "/v1/admin/auditors/agent-audit") return Response.json({ ...AUDITOR, enabled: true });
+    if (url.pathname === "/v1/admin/auditors/agent-audit") return keyReply();
     if (url.pathname === "/v1/admin/findings") return Response.json(FINDINGS);
     if (url.pathname === "/v1/admin/sweeps") return Response.json(SWEEPS);
     if (url.pathname === "/v1/admin/usage") return Response.json(usageFixture(url.searchParams.get("by") as "agent", url.searchParams.get("range") as "7d", clock));
@@ -231,6 +233,14 @@ describe("/api/ops/hub-admin/auditors", () => {
   it("PATCH {cadence, run_now} passes both through", async () => {
     await patchKey("agent-audit", { cadence: "daily", run_now: true });
     expect(sent[0].body).toEqual({ cadence: "daily", run_now: true });
+  });
+
+  it("a hub refusal of run_now (409) passes its reason on as the error", async () => {
+    const why = "job_open: one of its jobs is still open";
+    keyReply = () => Response.json({ error: "bad_state", detail: why }, { status: 409 });
+    const res = await patchKey("agent-audit", { run_now: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: why });
   });
 
   it("PATCH {kill_switch:true} goes to PATCH /admin/auditors and answers the full list", async () => {

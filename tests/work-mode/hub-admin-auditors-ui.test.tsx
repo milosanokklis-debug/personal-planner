@@ -109,6 +109,24 @@ describe("Auditors panel", () => {
     await waitFor(() => expect(within(item("lane-sweep")).getByRole("status").textContent).toBe("Run requested."));
   });
 
+  it("Run now refused by the hub shows why next to the button, and no run requested", async () => {
+    answer = () => Response.json({ error: "job_open: one of its jobs is still open" }, { status: 409 });
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    fireEvent.click(within(item("hub-audit")).getByRole("button", { name: "Run now" }));
+    expect((await within(item("hub-audit")).findByRole("alert")).textContent).toBe("Not started: one of its jobs is still open.");
+    expect(within(item("hub-audit")).getByRole("status").textContent).toBe("");
+  });
+
+  it("shows the hub's last skip reason and when, and nothing for an auditor never skipped", () => {
+    const at = new Date(NOW - 600_000).toISOString();
+    const skipped = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "hub-audit" ? { ...a, last_skip_reason: "selftest_failed", last_skip_at: at } : a)) };
+    render(<AuditorsPanel initial={{ value: skipped }} />);
+    const text = within(item("hub-audit")).getByText("Skipped").parentElement!.textContent!;
+    expect(text).toContain("its self-test failed");
+    expect(text).toContain(shortDateTime(at));
+    expect(within(item("agent-audit")).queryByText("Skipped")).toBeNull();
+  });
+
   it("changing the cadence sends {cadence}; Run now sends {run_now:true}", async () => {
     render(<AuditorsPanel initial={{ value: fixture }} />);
     fireEvent.click(within(item("agent-audit")).getByRole("button", { name: "monthly" }));
