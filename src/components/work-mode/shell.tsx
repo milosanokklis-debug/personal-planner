@@ -248,7 +248,7 @@ function ProjectItem({ project: p, active }: { project: BoardProject; active: bo
         className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
         <StatusDot status={PROJECT_STATUS[p.state]} decorative />
         <span className="min-w-0 flex-1">
-          <span title={p.title} className="block truncate text-wm-text">{p.title}</span>
+          <span title={p.title} className="block break-words [overflow-wrap:anywhere] text-wm-text">{p.title}</span>
           <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state} · {p.drive}</span>
         </span>
         <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">
@@ -266,7 +266,7 @@ function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
         className={`wm-tap wm-hover flex min-h-10 items-center gap-1.5 rounded-tile py-[3px] pr-3 pl-2 text-[12.5px] leading-4 text-wm-muted md:min-h-9 ${FOCUS}`}>
         <StatusDot state={job.state} />
         <span className="min-w-0 flex-1">
-          <span title={job.title} className="block truncate">{job.title}</span>
+          <span title={job.title} className="block break-words [overflow-wrap:anywhere]">{job.title}</span>
           <span translate="no" className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">
             {job.repo.split("/").pop()}{job.relatedRepos.length > 0 ? ` +${job.relatedRepos.length}` : ""}
           </span>
