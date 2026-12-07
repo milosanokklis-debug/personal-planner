@@ -166,8 +166,8 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
         <Fact term="Fix jobs">{a.stats.fix_jobs_started} started / {a.stats.fix_jobs_merged} merged</Fact>
         {a.key === "lane-sweep" && <SweepFacts s={a.stats.sweep} />}
         <Fact term="Cost">
-          {a.key === "lane-sweep" ? "no model cost" : `${formatCost(a.stats.cost_usd)} total`}
-          <span className="text-wm-dash-subtle"> · fixes {formatCost(a.stats.fix_cost_usd)}</span>
+          {a.key === "lane-sweep" ? "no model cost" : formatCost(a.stats.cost_usd)}{" "}
+          <span className="text-wm-dash-subtle">{a.key === "lane-sweep" ? "·" : "total ·"} fixes {formatCost(a.stats.fix_cost_usd)}</span>
         </Fact>
         <Fact term="Self-test">
           {t.state === null ? <span className="text-wm-dash-subtle">not run yet</span> : (
