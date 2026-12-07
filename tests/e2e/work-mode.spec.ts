@@ -135,6 +135,35 @@ test("sidebar is 320px wide and the rail stays 56px", async ({ page }) => {
   expect(Math.abs((await aside.locator("> * > *").first().boundingBox())!.width - 56)).toBeLessThanOrEqual(1);
 });
 
+test("desktop sidebar: drag to resize and collapse to the rail, both kept after a reload; none of it on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode/projects?lane=work");
+  const aside = page.locator("aside").first();
+  const width = async () => (await aside.boundingBox())?.width ?? 0;
+  const box = (await page.getByRole("separator", { name: "Resize sidebar" }).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 50, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2);
+  await page.mouse.up();
+  expect(Math.abs((await width()) - 420)).toBeLessThanOrEqual(2);
+  await page.reload();
+  await expect.poll(width).toBeGreaterThan(418);
+  expect(Math.abs((await width()) - 420)).toBeLessThanOrEqual(2);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.getByRole("navigation", { name: "Projects" })).toBeHidden();
+  expect(Math.abs((await width()) - 56)).toBeLessThanOrEqual(1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Projects" })).toBeHidden();
+  expect(Math.abs((await width()) - 56)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open sidebar" })).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Resize sidebar" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390)).toBe(true);
+});
+
 test("sidebar text is compact", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode?lane=work");

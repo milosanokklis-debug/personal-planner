@@ -29,4 +29,13 @@ describe("sidebar Projects / Jobs switch", () => {
     shell(board([job("b", "Done job", "done")]), "jobs");
     expect(screen.getByText("No live jobs right now.")).toBeTruthy();
   });
+
+  it("step 4: a long live job title wraps instead of being cut", () => {
+    const title = "Move every invoice, credit note and refund to the new billing provider, with webhooks, retries and a usage page" + "x".repeat(9);
+    expect(title).toHaveLength(120);
+    shell(board([job("a", title, "building")]), "jobs");
+    const span = document.querySelector(`aside span[title="${title}"]`) as HTMLElement;
+    expect(span.className).not.toMatch(/\btruncate\b/);
+    expect(span.className).toMatch(/break-words|\[overflow-wrap:anywhere\]/);
+  });
 });

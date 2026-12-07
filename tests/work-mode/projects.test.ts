@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HubError, type DeviceUsage, type Project, type ProjectSection, type ProjectSummary, type RunTotals } from "@ops-hub/client";
 import { capKey, laneWeekly, sectionProgress, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
 import { fetchLaneProjects, fetchProjectPage } from "@/lib/ops/projects";
+import { isClosed } from "@/lib/ops/work-mode-stats";
 import type { PersonClient } from "@/lib/ops/hub";
 
 const section = (key: string, state: ProjectSection["state"]): ProjectSection => ({
@@ -87,7 +88,7 @@ describe("fetchLaneProjects subjobs (step 9)", () => {
     getProject: vi.fn(get),
   }) as unknown as PersonClient & { getProject: ReturnType<typeof vi.fn> };
 
-  it("groups the open non-plan jobs of active and paused projects by section title", async () => {
+  it("groups the non-plan jobs of active and paused projects by section title", async () => {
     const api = { ...section("api", "active"), title: "API", job: { id: "j1", state: "building" as const, title: "Job j1", pr_url: null, pr_urls: [] } };
     const c = client([summary("p1", "active"), summary("p2", "paused"), summary("p3", "done"), summary("p4", "planning")], async (id) =>
       id === "p1" ? project("p1", [pjob("j0", "building", "plan"), pjob("j1", "building", "section"), pjob("j2", "done", "section"), pjob("j3", "queued", "change")], [api]) : project(id, []));
@@ -95,7 +96,7 @@ describe("fetchLaneProjects subjobs (step 9)", () => {
     expect(c.getProject.mock.calls.map(([id]) => id).sort()).toEqual(["p1", "p2"]);
     expect(r.subjobs.p1).toEqual([
       { label: "API", jobs: [expect.objectContaining({ id: "j1", state: "building", title: "Job j1" })] },
-      { label: "Project jobs", jobs: [expect.objectContaining({ id: "j3", state: "queued" })] },
+      { label: "Project jobs", jobs: [expect.objectContaining({ id: "j2", state: "done" }), expect.objectContaining({ id: "j3", state: "queued" })] },
     ]);
     expect(r.subjobs.p2).toEqual([]);
     expect(r.subjobs.p3).toBeUndefined();
@@ -111,6 +112,14 @@ describe("fetchLaneProjects subjobs (step 9)", () => {
     expect(r.projects).toHaveLength(2);
     expect(r.subjobs.p1).toBeUndefined();
     expect(r.subjobs.p2).toEqual([{ label: "Project jobs", jobs: [expect.objectContaining({ id: "j9" })] }]);
+  });
+
+  it("step 1: keeps closed jobs (the client hides them); isClosed marks exactly the failed and done ones", async () => {
+    const c = client([summary("p1", "active")], async () =>
+      project("p1", [pjob("j1", "building", "change"), pjob("j2", "failed", "change"), pjob("j3", "done", "change")]));
+    const jobs = (await fetchLaneProjects(c, "work")).subjobs.p1.flatMap((g) => g.jobs);
+    expect(jobs.map((j) => j.id)).toEqual(["j1", "j2", "j3"]);
+    expect(jobs.filter(isClosed).map((j) => j.id)).toEqual(["j2", "j3"]);
   });
 
   it("loads at most 10 projects", async () => {

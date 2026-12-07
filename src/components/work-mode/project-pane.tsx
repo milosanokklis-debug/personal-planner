@@ -8,12 +8,13 @@ import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress, usageRows } from "@/lib/ops/projects-shape";
+import { isClosed } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, INPUT, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
-import { ProjectEta } from "./projects-pane";
+import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
 type Run = (path: string, body?: unknown) => Promise<boolean>;
@@ -49,7 +50,9 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
   const sections = [...p.sections].sort((a, b) => a.position - b.position);
-  const ownJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
+  const [showClosed, setShowClosed] = React.useState(false);
+  const allOwnJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
+  const ownJobs = showClosed ? allOwnJobs : allOwnJobs.filter((j) => !isClosed(j));
   const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
   const canStart = p.state === "planning" || p.state === "active" || p.state === "paused";
   const pickable = (s: ProjectSection) => canStart && s.state === "ready" && !s.job && !s.start_requested_at;
@@ -79,7 +82,8 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <ProjectDoc doc={p.doc} />
           </CollapsiblePanel>
           <CollapsiblePanel {...fold("jobs", "Project jobs", 4)}>
-            {ownJobs.length === 0 ? <p className={EMPTY}>No jobs yet.</p> : null}
+            <ShowClosedToggle checked={showClosed} onChange={setShowClosed} />
+            {ownJobs.length === 0 ? <p className={EMPTY}>{allOwnJobs.length === 0 ? "No jobs yet." : "No open jobs."}</p> : null}
             <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
               {ownJobs.map((j) => (
                 <li key={j.id}>
@@ -121,7 +125,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             ) : null}
             <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
               {sections.map((s) => (
-                <SectionItem key={s.key} section={s} estimate={s.job ? estimates.get(s.job.id) : undefined} busy={busy} run={run}
+                <SectionItem key={s.key} section={s} showJob={showClosed || !s.job || !isClosed(s.job)} estimate={s.job ? estimates.get(s.job.id) : undefined} busy={busy} run={run}
                   picked={pickable(s) ? picked.includes(s.key) : undefined} onPick={(on) => pick(s.key, on)} />
               ))}
             </ol>
@@ -153,8 +157,8 @@ function Controls({ project: p, busy, run, className, style }: { project: Projec
   );
 }
 
-function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
-  section: ProjectSection; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
+function SectionItem({ section: s, showJob, estimate, busy, run, picked, onPick }: {
+  section: ProjectSection; showJob: boolean; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
 }) {
   const key = encodeURIComponent(s.key);
   const skippable = s.state === "failed" || s.state === "blocked" || s.state === "ready";
@@ -175,7 +179,7 @@ function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
       <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">
         {[s.repo, ...s.related_repos].join(" · ")}{s.depends_on.length ? ` · depends on ${s.depends_on.join(", ")}` : ""}
       </p>
-      {s.job ? (
+      {s.job && showJob ? (
         <Link href={jobHref(s.job.id)} className="wm-hover ml-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile border-l-2 border-wm-border-strong py-1.5 pr-1 pl-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
           <StatusDot state={s.job.state} decorative />
           <span className="min-w-0 break-words font-medium">{s.job.title}</span>

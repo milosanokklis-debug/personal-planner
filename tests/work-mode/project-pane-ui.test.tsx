@@ -86,6 +86,7 @@ describe("project page", () => {
 
   it("step 6: sections in position order with state, depends-on and job link", () => {
     render(<ProjectPane initial={PAGE} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     const items = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
     expect(items.map((i) => within(i).getByRole("heading").textContent)).toEqual(["Section schema", "Section webhooks", "Section usage-page"]);
     expect(items[1].textContent).toMatch(/failed/);
@@ -106,6 +107,7 @@ describe("project page", () => {
 
   it("step 6: every project job, the changes log oldest first, counted and manual usage, the weekly share", () => {
     render(<ProjectPane initial={PAGE} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     const jobs = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
     expect(jobs.map((j) => j.textContent)).toEqual([expect.stringMatching(/Plan Billing.*plan/), expect.stringMatching(/Rename table.*change/)]);
     expect(within(jobs[1]).getByRole("link").getAttribute("href")).toBe("/ops/work-mode/job/job-b3");
@@ -188,6 +190,25 @@ describe("project page", () => {
     expect(screen.getByText("No changes yet.")).toBeTruthy();
   });
 
+  it("step 3: closed own jobs and closed section job links stay hidden until Show closed jobs is checked", () => {
+    const jobs = [{ ...job("j1", "Running one", "change"), state: "running" as const }, { ...job("j2", "Cancelled one", "change"), state: "cancelled" as const }, job("job-b2", "Webhooks", "section")];
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, jobs } }} />);
+    const own = () => within(screen.getByRole("list", { name: "Project jobs" })).queryAllByRole("link").map((l) => l.textContent);
+    expect(own()).toEqual([expect.stringMatching(/Running one/)]);
+    const webhooks = () => within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[1];
+    expect(within(webhooks()).queryByRole("link")).toBeNull();
+    expect(webhooks().textContent).toMatch(/failed/);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
+    expect(own()).toEqual([expect.stringMatching(/Running one/), expect.stringMatching(/Cancelled one/)]);
+    expect(within(webhooks()).getByRole("link", { name: /Webhooks/ })).toBeTruthy();
+  });
+
+  it("step 3: when every project job is closed it says No open jobs. and keeps the toggle", () => {
+    render(<ProjectPane initial={PAGE} />);
+    expect(screen.getByText("No open jobs.")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Show closed jobs" })).toBeTruthy();
+  });
+
   it("review: a failed Spawn job shows its error inside the form", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "hub_unavailable" }, { status: 503 })));
     render(<ProjectPane initial={PAGE} />);
@@ -232,6 +253,7 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
   it("review: a section's earlier try (no longer its job) stays listed under Project jobs", () => {
     const retried = { ...RUNNING, jobs: [...RUNNING.jobs, { ...job("j0", "Billing: Section c", "section"), state: "failed" as const }] };
     render(<ProjectPane initial={{ ...PAGE, project: retried }} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     const own = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(own).toContain("/ops/work-mode/job/j0");
     expect(own).not.toContain("/ops/work-mode/job/j1");
@@ -260,6 +282,6 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
     cleanup();
     render(<ProjectPane initial={{ ...PAGE, project: { ...RUNNING, state: "done" } }} />);
     expect(screen.queryByRole("button", { name: /Start selected/ })).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /^Select / })).toBeNull();
   });
 });

@@ -127,4 +127,18 @@ describe("Projects list subjobs (step 9)", () => {
     expect(projectLink.contains(link)).toBe(false);
     expect(link.closest("a")!.parentElement!.closest("a")).toBeNull();
   });
+
+  it("step 2: closed jobs stay hidden until the owner turns on Show closed jobs; an emptied group goes too", () => {
+    const subjobs = { "proj-2": [
+      { label: "Project jobs", jobs: [{ id: "j1", title: "New thing", state: "building" as const, estimate: null }, { id: "j2", title: "Old thing", state: "done" as const, estimate: null }] },
+      { label: "Webhooks", jobs: [{ id: "j3", title: "Failed hook", state: "failed" as const, estimate: null }] },
+    ] };
+    render(<ProjectsPane initial={{ ...DATA, subjobs }} />);
+    expect(screen.getByRole("link", { name: /New thing/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Old thing/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Webhooks" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
+    expect(screen.getByRole("link", { name: /Old thing/ })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Webhooks" })).toBeTruthy();
+  });
 });
