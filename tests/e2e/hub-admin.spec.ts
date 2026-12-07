@@ -95,6 +95,8 @@ test("auditor switch, cadence and kill switch go to the hub and stay after a rel
   const panel = page.getByRole("region", { name: "Auditors" });
   const agent = () => panel.getByRole("listitem", { name: "agent-audit" });
   await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "false");
+  await agent().getByRole("button", { name: "Run now" }).click();
+  await expect(agent().getByRole("alert")).toHaveText("Not started: the auditor is off.");
   await agent().getByRole("switch", { name: "agent-audit" }).focus();
   await page.keyboard.press("Space");
   await expect(agent().getByRole("switch", { name: "agent-audit" })).toHaveAttribute("aria-checked", "true");
@@ -118,6 +120,7 @@ test("auditor switch, cadence and kill switch go to the hub and stay after a rel
 
   const calls = (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string; body: unknown }[];
   expect(calls.filter((c) => c.path.startsWith("/v1/admin/"))).toEqual([
+    { method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { run_now: true } },
     { method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { enabled: true } },
     { method: "PATCH", path: "/v1/admin/auditors/agent-audit", body: { cadence: "daily" } },
     { method: "PATCH", path: "/v1/admin/auditors", body: { kill_switch: true } },
