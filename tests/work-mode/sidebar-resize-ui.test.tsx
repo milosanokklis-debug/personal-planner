@@ -36,6 +36,16 @@ describe("desktop sidebar resize and collapse (step 5)", () => {
     expect(handle().getAttribute("aria-valuenow")).toBe("560");
   });
 
+  it("review: an empty or broken stored width reads as the 320 default", () => {
+    localStorage.setItem("wm-sidebar-w", "");
+    shell();
+    expect(handle().getAttribute("aria-valuenow")).toBe("320");
+    cleanup();
+    localStorage.setItem("wm-sidebar-w", "wide");
+    shell();
+    expect(handle().getAttribute("aria-valuenow")).toBe("320");
+  });
+
   it("a double click resets the width to 320", () => {
     localStorage.setItem("wm-sidebar-w", "480");
     shell();
