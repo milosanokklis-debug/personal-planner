@@ -95,7 +95,7 @@ type AuditorRowValue = Auditor & {
   running_test?: boolean; last_skip_reason?: string | null; last_skip_at?: string | null; stats: Auditor["stats"] & { sweep?: SweepStats | null };
 };
 
-const pct = (v: number | null) => (v === null ? "?" : `${v}%`);
+const pct = (v: number | null) => (v === null ? "?" : `${Math.round(v)}%`);
 
 /** lane-sweep's runs from the sweeps table; a hub before v3.56 sends no stats.sweep: no runs yet. */
 function SweepFacts({ s }: { s: SweepStats | null | undefined }) {
