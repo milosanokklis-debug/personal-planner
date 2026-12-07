@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTree, Menu, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTree, Menu, PanelLeftClose, PanelLeftOpen, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
@@ -11,6 +11,7 @@ import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
+import { ResizeHandle, useSidebarLayout } from "./sidebar-layout";
 
 const BOARD_POLL_MS = 30_000;
 const LANES: { lane: Lane; label: string }[] = [
@@ -52,6 +53,8 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
   const [drawer, setDrawer] = React.useState(false);
   const openButton = React.useRef<HTMLButtonElement>(null);
   const motion = useWmMotion();
+  const layout = useSidebarLayout();
+  const [liveWidth, setLiveWidth] = React.useState<number | null>(null);
   const closeDrawer = React.useCallback(() => {
     setDrawer(false);
     openButton.current?.focus();
@@ -76,13 +79,16 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
   }, BOARD_POLL_MS);
 
   const live = board?.repos.some((r) => r.status === "running") ?? false;
-  const sidebar = <Sidebar lane={lane} board={board} boardError={boardError} activeProject={activeProject} activeJob={activeJob} activeView={activeView} view={view} onView={chooseView} />;
+  const sidebarProps = { lane, board, boardError, activeProject, activeJob, activeView, view, onView: chooseView };
   return (
     <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
       </a>
-      <aside inert={drawer} className="hidden w-(--wm-sidebar-w) shrink-0 md:flex">{sidebar}</aside>
+      <aside inert={drawer} style={layout.collapsed ? undefined : { width: liveWidth ?? layout.width }} className={`relative hidden shrink-0 md:flex${layout.collapsed ? " w-14" : ""}`}>
+        <Sidebar {...sidebarProps} fold={{ collapsed: layout.collapsed, onToggle: layout.toggleCollapsed }} />
+        {layout.collapsed ? null : <ResizeHandle width={liveWidth ?? layout.width} onResize={layout.setWidth} onLive={setLiveWidth} />}
+      </aside>
       {/* While the drawer is open the page behind it is inert: Tab stays in the drawer. */}
       <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
         <div aria-hidden="true" data-wm-decor="grid" className="wm-grid pointer-events-none absolute inset-0 z-0 overflow-hidden"><span /></div>
@@ -95,7 +101,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
         </header>
         <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
       </div>
-      {drawer ? <Drawer onClose={closeDrawer}>{sidebar}</Drawer> : null}
+      {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
     </div>
   );
 }
@@ -140,7 +146,10 @@ function RailLink({ href, icon: Icon, label, current, narrow }: { href: string; 
   );
 }
 
-function Rail({ lane, activeView, view, onView }: { lane: Lane; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void }) {
+/** The desktop sidebar's fold; the phone drawer has none. */
+type Fold = { collapsed: boolean; onToggle: () => void };
+
+function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   return (
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
       <Link href="/calendar" aria-label="Back to calendar" className={RAIL_CALENDAR}>
@@ -168,6 +177,12 @@ function Rail({ lane, activeView, view, onView }: { lane: Lane; activeView: Prop
         })}
       </div>
       <div className="flex-1" />
+      {fold ? (
+        <button type="button" aria-expanded={!fold.collapsed} aria-controls="wm-sidebar-list" aria-label={fold.collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={fold.onToggle} className={RAIL_ITEM}>
+          {fold.collapsed ? <PanelLeftOpen {...ICON} /> : <PanelLeftClose {...ICON} />}
+          <span aria-hidden>{fold.collapsed ? "Expand" : "Collapse"}</span>
+        </button>
+      ) : null}
       <MotionToggle className={RAIL_ITEM} />
       <nav aria-label="Lane" className="grid">
         {LANES.map((l) => (
@@ -184,11 +199,11 @@ const NOTE = "px-2 py-2 text-[13px] leading-4";
 /** The list column's scroll box; its scrollbar sits on the left so the rows' taps still meet the signal rail. */
 const LIST = "min-h-0 flex-1 overflow-y-auto py-1 pl-2 [direction:rtl] *:[direction:ltr]";
 
-function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView, view, onView }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void }) {
+function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView, view, onView, fold }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   return (
     <div className="flex h-full min-h-0 w-full">
-      <Rail lane={lane} activeView={activeView} view={view} onView={onView} />
-      <div className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
+      <Rail lane={lane} activeView={activeView} view={view} onView={onView} fold={fold} />
+      <div id={fold ? "wm-sidebar-list" : undefined} hidden={fold?.collapsed} className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
         <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-wm-border px-3 pr-12 md:h-10 md:pr-3">
           <span className="text-[14px] leading-4 font-bold font-stretch-75%">golem</span>
           <span className="font-wm-mono text-xs leading-4 font-stretch-[87.5%] text-wm-subtle">/ work-mode</span>

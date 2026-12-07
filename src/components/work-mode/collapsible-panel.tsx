@@ -4,23 +4,21 @@ import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { H2 } from "./bits";
 
-type PanelState = "open" | "closed";
-
 const EVENT = "wm-panel";
 // Blocked storage (Safari with cookies blocked, a sandboxed frame, a full quota) throws; the choice then lasts for this page.
-const unsaved = new Map<string, PanelState>();
+const unsaved = new Map<string, string>();
 
-function read(key: string): PanelState {
+function read(key: string, fallback: string): string {
   const kept = unsaved.get(key);
-  if (kept) return kept;
+  if (kept !== undefined) return kept;
   try {
-    return localStorage.getItem(key) === "closed" ? "closed" : "open";
+    return localStorage.getItem(key) ?? fallback;
   } catch {
-    return "open";
+    return fallback;
   }
 }
 
-function write(key: string, v: PanelState) {
+function write(key: string, v: string) {
   try {
     localStorage.setItem(key, v);
     unsaved.delete(key);
@@ -39,17 +37,24 @@ function subscribe(onChange: () => void) {
   };
 }
 
+/** A UI choice kept in localStorage[key]; the server render and first paint use `fallback`. */
+export function useStored(key: string, fallback: string): [string, (v: string) => void] {
+  const v = React.useSyncExternalStore(subscribe, () => read(key, fallback), () => fallback);
+  return [v, React.useCallback((next: string) => write(key, next), [key])];
+}
+
 /** A project page panel the owner folds; its state is localStorage["wm-panel:<projectId>:<id>"] ("open"/"closed"). */
 export function CollapsiblePanel({ projectId, id, title, children, className = "", style }: {
   projectId: string; id: string; title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties;
 }) {
   const key = `wm-panel:${projectId}:${id}`;
-  const open = React.useSyncExternalStore(subscribe, () => read(key), () => "open") === "open";
+  const [state, setState] = useStored(key, "open");
+  const open = state !== "closed";
   const uid = React.useId();
   return (
     <section aria-labelledby={`${uid}-h`} className={`grid min-w-0 gap-2 ${className}`} style={style}>
       <h2 id={`${uid}-h`} className={`text-wm-text ${H2}`}>
-        <button type="button" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => write(key, open ? "closed" : "open")}
+        <button type="button" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setState(open ? "closed" : "open")}
           className="wm-hover -mx-1 inline-flex min-h-8 items-center gap-1.5 rounded-tile px-1 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
           <ChevronDown aria-hidden strokeWidth={1.75} className={`size-4 text-wm-muted transition-transform ${open ? "" : "-rotate-90"}`} />
           {title}
