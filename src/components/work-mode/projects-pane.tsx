@@ -1,10 +1,12 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
+import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
@@ -14,11 +16,13 @@ import { UsageCapField } from "./usage-cap-field";
 /** The lane's projects, a New project form and the lane's usage cap. */
 export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } }: { initial: LaneProjects }) {
   const enter = enterCls(useEnter());
+  const [showClosed, setShowClosed] = React.useState(false);
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
-      <header className="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
+      <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="projects-title" className={H1}>Projects</h1>
         <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{lane} · {projects.length} project{projects.length === 1 ? "" : "s"}</span>
+        <ShowClosedToggle checked={showClosed} onChange={setShowClosed} className="ml-auto" />
       </header>
       <div style={stagger(0)} className={`border-b border-wm-border px-4 py-3 md:px-6 ${enter}`}>
         <UsageCapField lane={lane} cap={cap} share={share} />
@@ -36,7 +40,7 @@ export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } 
                 <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
                 <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
               </Link>
-              {subjobs[p.id]?.length ? <Subjobs title={p.title} groups={subjobs[p.id]} /> : null}
+              <Subjobs title={p.title} groups={subjobs[p.id] ?? []} showClosed={showClosed} />
             </li>
           );
         })}
@@ -48,8 +52,20 @@ export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } 
   );
 }
 
-/** A project's open jobs nested under its row, by section; outside the project's link (no nested anchors). */
-function Subjobs({ title, groups }: { title: string; groups: SubjobGroup[] }) {
+/** The owner's switch for done, failed, dead and cancelled jobs in a project's job lists; off on every visit. */
+export function ShowClosedToggle({ checked, onChange, className = "" }: { checked: boolean; onChange: (on: boolean) => void; className?: string }) {
+  return (
+    <label className={`flex min-h-11 cursor-pointer items-center gap-2 text-[13px] leading-4 text-wm-muted ${className}`}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-wm-blue focus-visible:outline-2 focus-visible:outline-wm-blue" />
+      Show closed jobs
+    </label>
+  );
+}
+
+/** A project's jobs nested under its row, by section, closed ones only when shown; outside the project's link (no nested anchors). */
+function Subjobs({ title, groups: all, showClosed }: { title: string; groups: SubjobGroup[]; showClosed: boolean }) {
+  const groups = all.map((g) => ({ ...g, jobs: showClosed ? g.jobs : g.jobs.filter((j) => !isClosed(j)) })).filter((g) => g.jobs.length > 0);
+  if (groups.length === 0) return null;
   return (
     <ul aria-label={`Jobs of ${title}`} className="grid gap-2 pr-4 pb-3 pl-9 md:pr-6 md:pl-11">
       {groups.map((g) => (
