@@ -59,6 +59,6 @@ export function ResizeHandle({ width, onResize, onLive }: { width: number; onRes
         e.preventDefault();
         onResize(next(width));
       }}
-      className="wm-hover absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none hover:bg-wm-border-strong focus-visible:bg-wm-blue focus-visible:outline-none active:bg-wm-blue" />
+      className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors after:duration-(--wm-dur-hover) hover:after:bg-wm-border-strong focus-visible:after:bg-wm-blue active:after:bg-wm-blue" />
   );
 }
