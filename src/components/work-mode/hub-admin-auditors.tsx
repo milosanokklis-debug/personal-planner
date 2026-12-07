@@ -84,8 +84,35 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
-// shortcut: running_test (hub v3.49) and last_skip_* (v3.54) are not in the vendored client 0.19.0; drop this type with the next client.
-type AuditorRowValue = Auditor & { running_test?: boolean; last_skip_reason?: string | null; last_skip_at?: string | null };
+/** Hub v3.56: lane-sweep's real sweeps of the last period_days; mem and swap from the latest one. */
+interface SweepStats {
+  last_run_at: string; runs: number; scheduled: number; early: number; manual: number; freed_count: number; freed_mb: number;
+  mem_before: number | null; mem_after: number | null; swap_before: number | null; swap_after: number | null; period_days: number;
+}
+
+// shortcut: running_test (hub v3.49), last_skip_* (v3.54) and stats.sweep (v3.56) are not in the vendored client 0.19.0; drop this type with the next client.
+type AuditorRowValue = Auditor & {
+  running_test?: boolean; last_skip_reason?: string | null; last_skip_at?: string | null; stats: Auditor["stats"] & { sweep?: SweepStats | null };
+};
+
+const pct = (v: number | null) => (v === null ? "?" : `${Math.round(v)}%`);
+
+/** lane-sweep's runs from the sweeps table; a hub before v3.56 sends no stats.sweep: no runs yet. */
+function SweepFacts({ s }: { s: SweepStats | null | undefined }) {
+  if (!s) return <Fact term="Sweeps"><span className="text-wm-dash-subtle">no runs yet</span></Fact>;
+  const kinds = [`${s.scheduled} scheduled`, `${s.early} early`, ...(s.manual ? [`${s.manual} manual`] : [])].join(", ");
+  return (
+    <>
+      <Fact term="Last sweep">{shortDateTime(s.last_run_at)}</Fact>
+      <Fact term="Sweeps">
+        {s.runs} runs ({kinds}) <span className="text-wm-dash-subtle">in {s.period_days} days</span>
+      </Fact>
+      <Fact term="Freed">{s.freed_count} items, {+s.freed_mb.toFixed(1)} MB</Fact>
+      <Fact term="Memory">{pct(s.mem_before)} to {pct(s.mem_after)}</Fact>
+      <Fact term="Swap">{pct(s.swap_before)} to {pct(s.swap_after)}</Fact>
+    </>
+  );
+}
 
 function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: AuditorRowValue) => void }) {
   const { busy, error, send } = useWrite();
@@ -137,8 +164,10 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
           ) : a.current_target}
         </Fact>
         <Fact term="Fix jobs">{a.stats.fix_jobs_started} started / {a.stats.fix_jobs_merged} merged</Fact>
+        {a.key === "lane-sweep" && <SweepFacts s={a.stats.sweep} />}
         <Fact term="Cost">
-          {formatCost(a.stats.cost_usd)} <span className="text-wm-dash-subtle">total · fixes {formatCost(a.stats.fix_cost_usd)}</span>
+          {a.key === "lane-sweep" ? "no model cost" : formatCost(a.stats.cost_usd)}{" "}
+          <span className="text-wm-dash-subtle">{a.key === "lane-sweep" ? "·" : "total ·"} fixes {formatCost(a.stats.fix_cost_usd)}</span>
         </Fact>
         <Fact term="Self-test">
           {t.state === null ? <span className="text-wm-dash-subtle">not run yet</span> : (
