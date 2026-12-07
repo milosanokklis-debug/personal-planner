@@ -72,7 +72,7 @@ describe("Auditors panel", () => {
     expect(text).toContain("54% to 54%");
     expect(text).toContain("78% to 78%");
     expect(text).toContain("no model cost");
-    expect(text).toContain("fixes $0.00");
+    expect(text).toContain("no model cost · fixes $0");
     expect(item("hub-audit").textContent).not.toContain("no model cost");
     cleanup();
     const none = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "lane-sweep" ? { ...a, stats: { ...a.stats, sweep: null } } : a)) };
