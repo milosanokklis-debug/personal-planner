@@ -13,7 +13,8 @@ const clamp = (w: number) => Math.min(MAX_W, Math.max(MIN_W, Math.round(w)));
 export function useSidebarLayout() {
   const [w, setW] = useStored("wm-sidebar-w", String(DEFAULT_W));
   const [folded, setFolded] = useStored("wm-sidebar-collapsed", "false");
-  const width = Number.isFinite(Number(w)) ? clamp(Number(w)) : DEFAULT_W;
+  const stored = Number(w);
+  const width = stored > 0 ? clamp(stored) : DEFAULT_W;
   return {
     width,
     setWidth: (next: number) => setW(String(clamp(next))),
