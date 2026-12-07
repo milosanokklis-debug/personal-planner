@@ -220,6 +220,7 @@ async function handle(req, res) {
     if (!a) return err(res, 404, "not_found");
     if (body.enabled !== undefined) a.enabled = body.enabled;
     if (body.cadence !== undefined) a.cadence = body.cadence;
+    if (body.run_now && !a.enabled) return send(res, 409, { error: "bad_state", detail: "disabled: the auditor is disabled: enable it first" });
     if (body.run_now) a.next_run_at = new Date().toISOString();
     return send(res, 200, a);
   }

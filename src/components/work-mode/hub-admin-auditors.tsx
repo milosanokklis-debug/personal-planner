@@ -20,12 +20,22 @@ const SELFTEST: Record<"passed" | "failed", string> = { passed: "text-wm-green",
 
 type Sent<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** Hub v3.54: why an auditor cannot start; a refused run_now's error starts with `<reason>:`, last_skip_reason is one of these. */
+const BLOCKED: Record<string, string> = {
+  kill_switch: "the kill switch is on",
+  disabled: "the auditor is off",
+  selftest_failed: "its self-test failed",
+  job_open: "one of its jobs is still open",
+};
+
 /** PATCH or POST a planner route; the hub's answer, or the error text (a hub refusing the planner means a non-owner caller). */
 async function write<T>(url: string, body: unknown, method: string): Promise<Sent<T>> {
   try {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => ({}))) as T & { error?: string };
     if (res.ok) return { ok: true, value: b };
+    const blocked = res.status === 409 ? BLOCKED[b.error?.split(":")[0] ?? ""] : undefined;
+    if (blocked) return { ok: false, error: `Not started: ${blocked}.` };
     return { ok: false, error: b.error === "hub_unauthorized" || b.error === "owner_only" ? OWNER_ONLY : hubError(b.error, res.status) };
   } catch {
     return { ok: false, error: "The planner did not answer." };
@@ -74,8 +84,8 @@ function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
-// shortcut: running_test is hub v3.49 and not in the vendored client 0.19.0; drop this type with the next client.
-type AuditorRowValue = Auditor & { running_test?: boolean };
+// shortcut: running_test (hub v3.49) and last_skip_* (v3.54) are not in the vendored client 0.19.0; drop this type with the next client.
+type AuditorRowValue = Auditor & { running_test?: boolean; last_skip_reason?: string | null; last_skip_at?: string | null };
 
 function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: AuditorRowValue) => void }) {
   const { busy, error, send } = useWrite();
@@ -115,6 +125,12 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
       <dl className="grid gap-x-6 @2xl:grid-cols-2">
         <Fact term="Last run">{when(a.last_run_at, "never")}</Fact>
         <Fact term="Next run">{when(a.next_run_at, "not scheduled")}</Fact>
+        {a.last_skip_reason && (
+          <Fact term="Skipped">
+            {BLOCKED[a.last_skip_reason] ?? a.last_skip_reason}
+            {a.last_skip_at && <span className="text-wm-dash-subtle"> {shortDateTime(a.last_skip_at)}</span>}
+          </Fact>
+        )}
         <Fact term="Target">
           {a.current_target === null ? "none" : a.running_job_id ? (
             <Link href={hubJob(a.running_job_id)} className={LINK}>{a.current_target}</Link>
