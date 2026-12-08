@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { safeHref } from "@/lib/ops/labels";
 import { BOARD_FILTERS, activeFlags, boardJobs } from "@/lib/ops/board";
 import { LANE_ACCENT, filterByLane } from "@/lib/ops/lane";
-import { opsStats } from "@/lib/ops/work-mode-stats";
+import { NO_REPO, opsStats } from "@/lib/ops/work-mode-stats";
 import { estimateOf } from "@/lib/ops/estimate";
 import { CodingForm } from "./coding-form";
 import { EstimateBadge } from "./estimate-badge";
@@ -66,7 +66,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
         <EstimateBadge jobId={job.id} estimate={estimateOf(job)} className="border border-border-strong bg-surface-2 text-foreground" />
         {activeFlags(job).map((f) => <span key={f.id} className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 text-2xs font-semibold uppercase tracking-wide text-danger">{f.kind}</span>)}
         <span className={`rounded-tile border px-1.5 font-mono text-2xs uppercase tracking-wide ${LANE_ACCENT[job.lane].badge}`} data-testid={`lane-${job.id}`}>{job.lane}</span>
-        <span className="text-sm text-muted">{job.repo}:{job.path}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
+        <span className="text-sm text-muted">{job.repo ? `${job.repo}:${job.path}` : NO_REPO}{job.attempts ? ` · attempts ${job.attempts}` : ""}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </div>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}

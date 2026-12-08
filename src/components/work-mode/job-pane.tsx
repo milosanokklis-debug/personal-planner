@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import type { JobView } from "@/lib/ops/work-mode-board";
+import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
@@ -62,8 +63,10 @@ export function JobPane({ initial }: { initial: JobView }) {
   return (
     <article aria-labelledby="job-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
-        <Link href={repoHref(job.repo, job.lane)} translate="no"
-          className={`wm-hover rounded-tile text-sm leading-4 break-all text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${MONO}`}>{job.repo}</Link>
+        {job.repo === NO_REPO ? <span className={`text-sm leading-4 text-wm-muted ${MONO}`}>{job.repo}</span> : (
+          <Link href={repoHref(job.repo, job.lane)} translate="no"
+            className={`wm-hover rounded-tile text-sm leading-4 break-all text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${MONO}`}>{job.repo}</Link>
+        )}
         <span aria-hidden className="text-wm-subtle">/</span>
         <h1 id="job-title" className={`min-w-0 break-words text-pretty ${H1}`}>{job.title}</h1>
         <span className={`inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 ${MONO}`}>

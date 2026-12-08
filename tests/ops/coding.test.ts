@@ -53,9 +53,18 @@ describe("POST /api/ops/coding", () => {
     }]);
   });
 
+  it("v3.58 an empty repo creates the draft without a repo: the Qualifier picks it", async () => {
+    stubHub();
+    const { POST } = await import("@/app/api/ops/coding/route");
+    expect((await POST(req("POST", "/api/ops/coding", { ...good, repo: "" }))).status).toBe(201);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).not.toHaveProperty("repo");
+  });
+
   it.each([
     { ...good, lane: "home" },
-    { ...good, repo: "" },
+    { ...good, repo: 42 },
+    { ...good, repo: `o/${"r".repeat(200)}` },
     { ...good, title: "  " },
     { ...good, description: undefined },
     { ...good, idempotency_key: undefined },

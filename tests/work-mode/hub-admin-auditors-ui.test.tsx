@@ -138,7 +138,7 @@ describe("Auditors panel", () => {
 
   it("shows the hub's last skip reason and when, and nothing for an auditor never skipped", () => {
     const at = new Date(NOW - 600_000).toISOString();
-    const skipped = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "hub-audit" ? { ...a, last_skip_reason: "selftest_failed", last_skip_at: at } : a)) };
+    const skipped = { ...fixture, auditors: fixture.auditors.map((a) => (a.key === "hub-audit" ? { ...a, last_skip_reason: "selftest_failed" as const, last_skip_at: at } : a)) };
     render(<AuditorsPanel initial={{ value: skipped }} />);
     const text = within(item("hub-audit")).getByText("Skipped").parentElement!.textContent!;
     expect(text).toContain("its self-test failed");

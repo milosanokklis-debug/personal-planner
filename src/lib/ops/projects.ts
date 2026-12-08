@@ -27,8 +27,9 @@ export function validateProject(b: Record<string, unknown>): Valid<ProjectInput>
   if (!title) return { ok: false, error: "title is required" };
   if (!proposal) return { ok: false, error: "proposal is required" };
   if (!key) return { ok: false, error: "idempotency_key is required" };
-  const repos = Array.isArray(b.repos) ? b.repos.map(repoOf) : [];
-  if (repos.length < 1 || repos.length > 10 || repos.some((r) => r === null)) return { ok: false, error: "repos must be 1 to 10 owner/name" };
+  if (b.repos !== undefined && !Array.isArray(b.repos)) return { ok: false, error: "repos must be up to 10 owner/name" };
+  const repos = (b.repos ?? []).map(repoOf);
+  if (repos.length > 10 || repos.some((r) => r === null)) return { ok: false, error: "repos must be up to 10 owner/name" };
   return { ok: true, value: { lane: b.lane as Lane, title, proposal, repos: repos as string[], idempotency_key: key } };
 }
 

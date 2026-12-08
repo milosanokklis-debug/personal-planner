@@ -7,7 +7,7 @@ import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
 import { sectionProgress } from "./projects-shape";
-import { isClosed, ownerQuestions, prUrlOf, projectRows, type ProjectStatus } from "./work-mode-stats";
+import { isClosed, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
 
 /** Work Mode's sidebar and views: one lane's repos and jobs, and one job in detail. Client-safe types. */
 export type BoardJob = {
@@ -89,7 +89,7 @@ const boardJob = (j: Job): BoardJob => {
   return {
     id: j.id,
     title: j.title,
-    repo: j.repo,
+    repo: repoOrNone(j.repo),
     relatedRepos: j.related_repos ?? [],
     state: j.state,
     flags: activeFlags(j).map((f) => f.kind),
@@ -114,7 +114,7 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[]):
       status: r.status,
       openQuestions: r.openQuestions,
       lastActivity: r.lastActivity,
-      jobs: inLane.filter((j) => j.repo === r.repo).map(boardJob),
+      jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob),
     })),
     projects: projects.filter((p) => p.lane === lane).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
       .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, ...sectionProgress(p.sections) })),
@@ -162,7 +162,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
   return {
     id: j.id,
     lane: j.lane,
-    repo: j.repo,
+    repo: repoOrNone(j.repo),
     title: j.title,
     state: j.state,
     prompt: j.prompt,

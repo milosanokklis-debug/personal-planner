@@ -114,6 +114,14 @@ describe("lane dashboard", () => {
     expect(within(api).getByText(/^2 open · 3 jobs/)).toBeTruthy();
   });
 
+  it("v3.58 the unset-repo group shows its label without a repo link", () => {
+    const label = "repo: to be picked by the Qualifier";
+    renderDash({ ...DASH, repos: [{ ...DASH.repos[0], repo: label }] });
+    const repos = screen.getByRole("region", { name: "Repos overview" });
+    expect(within(repos).getByText(label).closest("a")).toBeNull();
+    expect(within(repos).queryAllByRole("link").filter((a) => a.getAttribute("href")?.includes("/repo/"))).toEqual([]);
+  });
+
   it("the embedded console has its log, composer and a link to the full console", () => {
     renderDash(DASH);
     const log = screen.getByRole("log", { name: "Console transcript" });
