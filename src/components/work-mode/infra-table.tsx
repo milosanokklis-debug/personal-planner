@@ -35,7 +35,7 @@ export function InfraTable({ estimate, review, canApprove, onApprove, busy = fal
     if (r.name === "Cost" && costNeeds) return "needs approval";
     const over = !!(review && estimate && r.keys.some((k) => review.final[k] > estimate[k]));
     const capped = r.name === "Cost" && !!caps && now.cost_usd_month > caps.cost_usd_month;
-    if (over) return review?.approval ? "approved" : "over";
+    if (over) return review?.approval && (review.approval.source !== "task" || r.name === "Cost") ? "approved" : "over";
     return capped ? "approved" : "within";
   };
 
