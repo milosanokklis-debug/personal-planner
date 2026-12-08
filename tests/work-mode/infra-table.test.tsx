@@ -39,7 +39,7 @@ const row = (name: string) => screen.getByRole("row", { name: new RegExp(`^${nam
 
 afterEach(() => cleanup());
 
-describe("InfraTable (hub v3.59)", () => {
+describe("InfraTable (hub v3.60)", () => {
   it("AC-8 renders nothing when the job has no estimate and no review", () => {
     const { container } = render(<InfraTable estimate={null} review={null} canApprove onApprove={vi.fn()} />);
     expect(container.innerHTML).toBe("");

@@ -52,11 +52,11 @@ export type JobView = {
   estimate?: Estimate | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
   startProject?: { projectId: string } | null;
-  /** Hub v3.59, work lane: the infra estimate and QA Kevin's review; null when the job has neither. */
+  /** Hub v3.60, work lane: the infra estimate and QA Kevin's review; null when the job has neither. */
   infra?: { estimate: InfraEstimate | null; review: InfraReview | null; canApprove: boolean } | null;
 };
 
-/** The states in which the owner may approve a job's infra cost (hub v3.59). */
+/** The states in which the owner may approve a job's infra cost (hub v3.60). */
 const INFRA_APPROVE_STATES: readonly JobState[] = ["qualifying", "needs_answers", "awaiting_approval", "approved", "building", "review"];
 
 /** A job's drive and what the owner may do with it now (hub v3.25). */

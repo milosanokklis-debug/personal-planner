@@ -1,6 +1,6 @@
 /**
- * Hub v3.59 work-lane infra fields of a job (ops-hub packages/client types.ts).
- * shortcut: a local copy, since the vendored client 0.20.0 lacks them (0.21.0 has them); use the client's once a client with them is vendored.
+ * Hub v3.60 work-lane infra fields of a job (ops-hub packages/client types.ts).
+ * shortcut: a local copy, since the vendored client 0.21.0 lacks them (0.22.0 has them); use the client's once a client with them is vendored.
  */
 export type InfraNumbers = {
   cost_usd_month: number;
