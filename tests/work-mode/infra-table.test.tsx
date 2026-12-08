@@ -24,6 +24,7 @@ vi.mock("@/lib/ops/hub", () => ({
 
 import { InfraTable } from "@/components/work-mode/infra-table";
 import { JobPane } from "@/components/work-mode/job-pane";
+import { JobDetail } from "@/components/ops/job-detail";
 import { jobView } from "@/lib/ops/work-mode-board";
 
 const CAPS = { cost_usd_month: 25, grafana_free: { active_series: 10000, logs_gb_month: 50, traces_gb_month: 50 }, grafana_baseline: { active_series: 0, logs_gb_month: 0, traces_gb_month: 0 } };
@@ -94,6 +95,21 @@ describe("InfraTable (hub v3.59)", () => {
     expect(screen.getByText(/10100 \/ 10000 series/)).toBeTruthy();
   });
 
+  it("AC-8 a Grafana block never shows Approve cost, even with cost over 25 unapproved", () => {
+    render(<InfraTable estimate={est({ cost_usd_month: 30, grafana_others: { active_series: 9600, logs_gb_month: 0, traces_gb_month: 0 } })} review={null} canApprove onApprove={vi.fn()} />);
+    expect(within(row("Grafana")).getByText("over free plan (cannot be approved)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve cost" })).toBeNull();
+  });
+
+  it("AC-8 each row shows its basis, Kevin's when he has reviewed", () => {
+    render(<InfraTable estimate={est()} review={null} canApprove onApprove={vi.fn()} />);
+    expect(within(row("Cost")).getByText("one worker")).toBeTruthy();
+    expect(within(row("Latency")).getByText("None expected: no request path")).toBeTruthy();
+    cleanup();
+    render(<InfraTable estimate={est()} review={rev({}, { basis: { ...BASIS, storage: "two rows per job" } })} canApprove onApprove={vi.fn()} />);
+    expect(within(row("Storage")).getByText("two rows per job")).toBeTruthy();
+  });
+
   it("AC-8 no Approve cost button when the job state does not allow it", () => {
     render(<InfraTable estimate={est({ cost_usd_month: 30 })} review={null} canApprove={false} onApprove={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Approve cost" })).toBeNull();
@@ -121,6 +137,16 @@ describe("the job page and the owner route", () => {
     render(<JobPane initial={view} />);
     fireEvent.click(screen.getByRole("button", { name: "Approve cost" }));
     await waitFor(() => expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/infra-approve", method: "POST" }));
+  });
+
+  it("AC-8 the ops job page shows the table and Approve cost posts to the job's infra-approve route", async () => {
+    render(<JobDetail job={{ ...JOB, infra_estimate: est({ cost_usd_month: 30 }), infra_review: null } as Job} />);
+    expect(within(row("Cost")).getByText("needs approval")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve cost" }));
+    await waitFor(() => expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/infra-approve", method: "POST" }));
+    cleanup();
+    render(<JobDetail job={JOB} />);
+    expect(screen.queryByText(/Cost cap/)).toBeNull();
   });
 
   it("AC-8 a job without infra fields shows no table", () => {
