@@ -22,6 +22,11 @@ const MAX_TERMINALS = 3;
 export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: Lane; terminals: Console[]; initial: ConsoleSnapshot | null; draft?: string }) {
   const [list, setList] = React.useState(terminals);
   const [active, setActive] = React.useState(1);
+  const [switched, setSwitched] = React.useState(false);
+  const show = (n: number) => {
+    setSwitched(true);
+    setActive(n);
+  };
   const [error, setError] = React.useState<string | null>(null);
   const base = `/api/ops/console/${lane}/terminals`;
 
@@ -30,7 +35,7 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
     const r = await postJson<Console>(base);
     if (!r.ok) return setError(r.error);
     setList((l) => [...l, r.value]);
-    setActive(r.value.terminal);
+    show(r.value.terminal);
   }
 
   async function close(t: Console) {
@@ -39,7 +44,7 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
     const r = await postJson<Console[]>(`${base}/${t.terminal}/close`);
     if (!r.ok) return setError(r.error);
     setList(r.value);
-    if (active === t.terminal) setActive(1);
+    if (active === t.terminal) show(1);
   }
 
   async function rename(t: Console) {
@@ -56,7 +61,7 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
       <div role="group" aria-label="Terminals" className="flex min-h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-wm-border bg-wm-panel px-4 md:px-6">
         {list.map((t) => (
           <span key={t.terminal} className="flex shrink-0 items-center">
-            <button type="button" aria-pressed={t.terminal === active} onClick={() => setActive(t.terminal)} onDoubleClick={() => void rename(t)}
+            <button type="button" aria-pressed={t.terminal === active} onClick={() => show(t.terminal)} onDoubleClick={() => void rename(t)}
               onKeyDown={(e) => e.key === "F2" && void rename(t)} title="Double-click or F2 to rename"
               className={`min-h-8 max-w-[11rem] truncate rounded-tile px-2.5 font-wm-sans text-[13px] focus-visible:outline-2 focus-visible:outline-wm-blue ${t.terminal === active ? "bg-wm-card-2 font-semibold text-wm-text" : "text-wm-muted hover:text-wm-text"}`}>
               {t.name}
@@ -76,7 +81,7 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
         {error ? <p role="alert" className="shrink-0 pl-2 font-wm-sans text-[13px] text-wm-red">{error}</p> : null}
       </div>
       <div className="min-h-0 flex-1">
-        <ConsolePane key={active} lane={lane} terminal={active} initial={active === 1 ? initial : undefined} draft={active === 1 ? draft : undefined} />
+        <ConsolePane key={active} lane={lane} terminal={active} initial={switched ? undefined : initial} draft={switched ? undefined : draft} />
       </div>
     </div>
   );
