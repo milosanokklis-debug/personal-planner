@@ -10,6 +10,7 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { InfraTable } from "./infra-table";
 import { JobChatPane } from "./job-chat-pane";
 import { repoHref } from "./shell";
 
@@ -119,6 +120,11 @@ export function JobPane({ initial }: { initial: JobView }) {
               ))}
             </ul>
           </Section>
+        ) : null}
+
+        {job.infra ? (
+          <InfraTable estimate={job.infra.estimate} review={job.infra.review} canApprove={job.infra.canApprove} busy={busy}
+            onApprove={() => void run(`/api/ops/jobs/${id}/infra-approve`)} />
         ) : null}
 
         <Actions job={job} busy={busy} run={run} {...panel(2)} />

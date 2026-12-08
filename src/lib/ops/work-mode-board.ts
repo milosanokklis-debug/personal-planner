@@ -2,6 +2,7 @@ import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Ques
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
+import type { InfraEstimate, InfraFields, InfraReview } from "./infra";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
@@ -51,7 +52,12 @@ export type JobView = {
   estimate?: Estimate | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
   startProject?: { projectId: string } | null;
+  /** Hub v3.58, work lane: the infra estimate and QA Kevin's review; null when the job has neither. */
+  infra?: { estimate: InfraEstimate | null; review: InfraReview | null; canApprove: boolean } | null;
 };
+
+/** The states in which the owner may approve a job's infra cost (hub v3.58). */
+const INFRA_APPROVE_STATES: readonly JobState[] = ["qualifying", "needs_answers", "awaiting_approval", "approved", "building", "review"];
 
 /** A job's drive and what the owner may do with it now (hub v3.25). */
 export type PlanView = {
@@ -141,6 +147,13 @@ export async function loadJobView(c: PersonClient, id: string): Promise<JobView>
   return jobView(j, project);
 }
 
+function infraView(j: Job & InfraFields): JobView["infra"] {
+  const estimate = j.infra_estimate ?? null;
+  const review = j.infra_review ?? null;
+  if (!estimate && !review) return null;
+  return { estimate, review, canApprove: !!estimate && INFRA_APPROVE_STATES.includes(j.state) };
+}
+
 export function jobView(j: Job, project: Project | null = null): JobView {
   const progress = [...(j.progress ?? [])].sort((a, b) => ms(b.at) - ms(a.at));
   const last = progress.find((p) => p.step != null && p.of != null);
@@ -168,6 +181,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     actions: { submit: j.state === "draft", approve: j.state === "awaiting_approval", reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),
     estimate: estimateOf(j),
+    infra: infraView(j as Job & InfraFields),
     startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0
       ? { projectId: project.id } : null,
   };
