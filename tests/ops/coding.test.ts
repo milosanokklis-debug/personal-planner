@@ -63,6 +63,8 @@ describe("POST /api/ops/coding", () => {
 
   it.each([
     { ...good, lane: "home" },
+    { ...good, repo: 42 },
+    { ...good, repo: `o/${"r".repeat(200)}` },
     { ...good, title: "  " },
     { ...good, description: undefined },
     { ...good, idempotency_key: undefined },

@@ -99,3 +99,10 @@ describe("v3.58 no repo: the Qualifier picks it", () => {
     expect(bodies[1].repo).toBe("c/d");
   });
 });
+
+describe("v3.58 repo suggestions", () => {
+  it("the unset-repo label is never offered as a repo", () => {
+    const { container } = render(<NewJobForm lane="work" repos={["repo: to be picked by the Qualifier", "o/r"]} />);
+    expect([...container.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toEqual(["o/r"]);
+  });
+});
