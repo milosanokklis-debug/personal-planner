@@ -10,10 +10,11 @@ import { jobHref } from "./shell";
 /**
  * A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit.
  * `restrictRepos`: the repo is picked from `repos` only (the hub lane's allowlist); null means the list did not load.
+ * No repo (the default) leaves it to the Qualifier (hub v3.51).
  */
 export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean }) {
   const router = useRouter();
-  const [repo, setRepo] = React.useState(restrictRepos ? repos?.[0] ?? "" : "");
+  const [repo, setRepo] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [drive, setDrive] = React.useState<"auto" | "plan">("auto");
@@ -39,7 +40,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
           e.preventDefault();
           setBusy(true);
           setError(null);
-          const r = await postJson<{ id: string }>("/api/ops/coding", { lane, repo: repo.trim(), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
+          const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
           setBusy(false);
           if (!r.ok) return setError(r.error);
           router.push(jobHref(r.value.id));
@@ -49,11 +50,12 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
           <label htmlFor={repoId} className={LABEL}>Repo</label>
           <div className="flex items-start gap-2">
             {restrictRepos ? (
-              <select id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required translate="no" className={`${INPUT} font-wm-mono font-stretch-[87.5%]`}>
+              <select id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" translate="no" className={`${INPUT} font-wm-mono font-stretch-[87.5%]`}>
+                <option value="">Let the Qualifier pick</option>
                 {(repos ?? []).map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             ) : (
-              <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+              <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" maxLength={200} placeholder="owner/name, or empty: the Qualifier picks…" autoComplete="off" spellCheck={false} translate="no"
                 className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
             )}
             <span aria-hidden="true" className="w-10 shrink-0" />
@@ -72,7 +74,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
         <DriveField value={drive} onChange={setDrive} />
         {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
         <div>
-          <button type="submit" disabled={busy || !repo.trim() || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
+          <button type="submit" disabled={busy || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
         </div>
       </form>
     </>

@@ -37,16 +37,16 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
       <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
       <DictationField label="Proposal" name="proposal" value={proposal} onChange={setProposal} rows={5} required maxLength={20_000} placeholder="What the project should achieve, and why…" />
       <div className="grid gap-1">
-        <label htmlFor={reposId} className={LABEL}>Repos (owner/name, comma or space separated, up to 10)</label>
+        <label htmlFor={reposId} className={LABEL}>Repos (owner/name, comma or space separated, up to 10; empty: the Qualifier picks)</label>
         <div className="flex items-start gap-2">
-          <input id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} required placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+          <input id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
             className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
           <span aria-hidden="true" className="w-10 shrink-0" />
         </div>
       </div>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
-        <button type="submit" disabled={busy || !title.trim() || !proposal.trim() || !repos.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create project"}</button>
+        <button type="submit" disabled={busy || !title.trim() || !proposal.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create project"}</button>
       </div>
     </form>
   );

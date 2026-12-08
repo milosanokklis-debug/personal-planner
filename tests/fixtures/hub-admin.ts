@@ -89,7 +89,7 @@ export function emptyHealthFixture(now = NOW): AdminHealth {
 }
 
 const auditor = (o: Partial<Auditor> & Pick<Auditor, "key">): Auditor => ({
-  enabled: true, cadence: "daily", targets: null, last_run_at: null, next_run_at: null, current_target: null, running_job_id: null,
+  enabled: true, cadence: "daily", targets: null, last_run_at: null, next_run_at: null, current_target: null, running_job_id: null, running_test: false, last_skip_reason: null, last_skip_at: null,
   selftest: { state: "passed", at: null, details: null },
   stats: { fix_jobs_started: 0, fix_jobs_merged: 0, cost_usd: 0, fix_cost_usd: 0, findings_open: 0 }, ...o,
 });
