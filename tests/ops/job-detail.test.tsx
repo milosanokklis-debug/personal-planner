@@ -109,6 +109,21 @@ describe("CodingForm", () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     expect((calls[1].body as { idempotency_key: string }).idempotency_key).toBe((calls[0].body as { idempotency_key: string }).idempotency_key);
   });
+
+  it("posts without a repo when it is left empty (the Qualifier picks it)", async () => {
+    const { CodingForm } = await import("@/components/ops/coding-form");
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      calls.push({ url: u, body: JSON.parse(String(init?.body)) });
+      return Response.json({ id: "j9" }, { status: 201 });
+    }));
+    render(<CodingForm />);
+    expect((screen.getByLabelText(/repo/i) as HTMLInputElement).required).toBe(false);
+    fireEvent.change(screen.getByLabelText(/title/i), { target: { value: "Fix it" } });
+    fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "Fix the bug" } });
+    fireEvent.click(screen.getByRole("button", { name: /create task/i }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).not.toHaveProperty("repo");
+  });
 });
 
 describe("JobDetail estimate (hub v3.32)", () => {
@@ -142,5 +157,13 @@ describe("JobDetail estimate (hub v3.32)", () => {
     cleanup();
     render(<JobDetail job={job({ state: "building" })} />);
     expect(screen.getByText("no estimate")).toBeTruthy();
+  });
+});
+
+describe("v3.58 JobDetail without a repo", () => {
+  it.each([null, ""])("repo %j shows the Qualifier label", async (repo) => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    render(<JobDetail job={job({ repo })} />);
+    expect(screen.getByText("personal · repo: to be picked by the Qualifier")).toBeTruthy();
   });
 });

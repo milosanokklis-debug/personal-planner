@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { JobState } from "@/lib/ops/job-state";
 import type { Lane } from "@/lib/ops/lane";
 import type { DashboardDay, LaneDashboard } from "@/lib/ops/work-mode-dashboard";
-import { JOB_STATE_ORDER, formatDuration } from "@/lib/ops/work-mode-stats";
+import { JOB_STATE_ORDER, NO_REPO, formatDuration } from "@/lib/ops/work-mode-stats";
 import { StatTile } from "@/components/ops/stat-tiles";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
@@ -218,10 +218,14 @@ function Repos({ lane, repos, series, enter, className }: { lane: Lane; repos: L
               <span className="col-start-1 row-start-1 flex min-h-8 items-center">
                 <StatusDot status={r.status} />
               </span>
-              <Link href={repoHref(r.repo, lane)} translate="no" title={r.repo}
-                className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${LINK} ${MONO}`}>
-                {r.repo}
-              </Link>
+              {r.repo === NO_REPO ? (
+                <span className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${MONO}`}>{r.repo}</span>
+              ) : (
+                <Link href={repoHref(r.repo, lane)} translate="no" title={r.repo}
+                  className={`col-start-2 row-start-1 max-w-full min-w-0 justify-self-start truncate text-xs leading-4 text-wm-dash-text @lg:max-w-[40cqw] ${LINK} ${MONO}`}>
+                  {r.repo}
+                </Link>
+              )}
               {series.length ? (
                 <span className="col-start-3 row-start-1 pl-2 @lg:col-start-4">
                   <Sparkline label={`${r.repo} activity`} values={series.map((d) => d.repos[r.repo] ?? 0)} width={64} height={14} animate={enter} />
