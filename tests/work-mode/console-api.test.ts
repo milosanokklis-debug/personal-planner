@@ -1,8 +1,9 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
+import { getDb, migrate } from "@/lib/db";
 
 const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string; name: string | null; picture: string | null } }));
 vi.mock("@/lib/auth/session", () => ({
@@ -22,8 +23,14 @@ const JOB: Job = {
 type Call = { method: string; path: string; search: string; body: unknown; headers: Headers };
 let calls: Call[] = [];
 let failWith: number | null = null;
+let msgs: unknown[] = [];
 
+beforeAll(() => migrate(getDb()));
 beforeEach(() => {
+  const db = getDb();
+  db.prepare("DELETE FROM users").run();
+  for (const u of ["u1", "u2"]) db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(u, `sub-${u}`, `${u}@x.test`);
+  msgs = [MSG];
   h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
   Object.assign(process.env, ENV);
   calls = [];
@@ -35,8 +42,13 @@ beforeEach(() => {
     if (failWith) return ok({ error: "boom", detail: "secret detail" }, failWith);
     const p = url.pathname;
     if (/^\/v1\/consoles\/(work|personal)$/.test(p)) return ok({ ...CONSOLE, lane: p.split("/")[3] });
+    if (/^\/v1\/consoles\/work\/terminals(\/\d+\/close)?$/.test(p)) {
+      if (init?.method === "POST" && !p.endsWith("close")) return ok({ ...CONSOLE, terminal: 2, name: "Terminal 2" }, 201);
+      return ok([{ ...CONSOLE, terminal: 1, name: "Terminal 1" }]);
+    }
+    if (/^\/v1\/consoles\/work\/terminals\/\d+$/.test(p)) return ok({ ...CONSOLE, terminal: 2, name: JSON.parse(String(init?.body)).name });
     if (/\/messages$/.test(p) && init?.method === "POST") return ok({ ...MSG, seq: 10, role: "owner", body: JSON.parse(String(init.body)) }, 201);
-    if (/\/messages$/.test(p)) return ok([MSG]);
+    if (/\/messages$/.test(p)) return ok(msgs);
     if (/\/(stop|reset)$/.test(p) && p.startsWith("/v1/consoles/")) return ok({ ...CONSOLE, state: p.endsWith("stop") ? "stopping" : "running", session_id: p.endsWith("reset") ? null : "s1" });
     if (p === "/v1/jobs") return ok([JOB, { ...JOB, id: "w1", lane: "work", repo: "o/w" }]);
     if (p === "/v1/projects") return ok([]);
@@ -59,6 +71,10 @@ const consoleRoute = () => import("@/app/api/ops/console/[lane]/route");
 const messagesRoute = () => import("@/app/api/ops/console/[lane]/messages/route");
 const stopRoute = () => import("@/app/api/ops/console/[lane]/stop/route");
 const resetRoute = () => import("@/app/api/ops/console/[lane]/reset/route");
+const clearRoute = () => import("@/app/api/ops/console/[lane]/clear/route");
+const terminalsRoute = () => import("@/app/api/ops/console/[lane]/terminals/route");
+const terminalRoute = () => import("@/app/api/ops/console/[lane]/terminals/[n]/route");
+const closeRoute = () => import("@/app/api/ops/console/[lane]/terminals/[n]/close/route");
 const boardRoute = () => import("@/app/api/ops/console/[lane]/board/route");
 const dashboardRoute = () => import("@/app/api/ops/console/[lane]/dashboard/route");
 const jobRoute = () => import("@/app/api/ops/console/jobs/[id]/route");
@@ -121,6 +137,94 @@ describe("stop and reset", () => {
     expect(reset.status).toBe(200);
     expect((await reset.json()).session_id).toBeNull();
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /v1/consoles/work/stop", "POST /v1/consoles/personal/reset"]);
+  });
+});
+
+describe("clear (a view reset per user, lane and terminal)", () => {
+  const msg = (seq: number) => ({ ...MSG, seq, terminal: 1 });
+  const seqs = async (r: Response) => ((await r.json()).messages as { seq: number }[]).map((m) => m.seq);
+  const snapshot = async () => (await consoleRoute()).GET(get("/api/ops/console/work"), ctx({ lane: "work" }));
+
+  it("hides the messages up to the clear point after a reload, shows new ones, and only for this user", async () => {
+    msgs = [1, 2, 3, 4, 5].map(msg);
+    const res = await (await clearRoute()).POST(post("/api/ops/console/work/clear", { seq: 5 }), ctx({ lane: "work" }));
+    expect(res.status).toBe(200);
+    expect(await seqs(await snapshot())).toEqual([]);
+    msgs = [...msgs, msg(6)];
+    expect(await seqs(await snapshot())).toEqual([6]);
+    h.user = { id: "u2", email: "u2@x.test", name: null, picture: null };
+    expect(await seqs(await snapshot())).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("a clear point never moves back, and a bad seq is 400", async () => {
+    msgs = [1, 2, 3, 4, 5].map(msg);
+    const { POST } = await clearRoute();
+    await POST(post("/api/ops/console/work/clear", { seq: 4 }), ctx({ lane: "work" }));
+    await POST(post("/api/ops/console/work/clear", { seq: 2 }), ctx({ lane: "work" }));
+    expect(await seqs(await snapshot())).toEqual([5]);
+    for (const seq of [-1, 1.5, "3", null]) {
+      expect((await POST(post("/api/ops/console/work/clear", { seq }), ctx({ lane: "work" }))).status).toBe(400);
+    }
+  });
+});
+
+describe("terminals (hub v3.59)", () => {
+  const l = ctx({ lane: "work" });
+  const hub = () => calls.map((c) => `${c.method} ${c.path}${c.search}`);
+
+  it("?terminal=2 reaches the hub on the snapshot, a message, stop and reset; terminal 1 sends none", async () => {
+    await (await consoleRoute()).GET(get("/api/ops/console/work?terminal=2&after=3"), l);
+    await (await messagesRoute()).POST(post("/api/ops/console/work/messages?terminal=2", { text: "quick one" }), l);
+    await (await stopRoute()).POST(post("/api/ops/console/work/stop?terminal=2"), l);
+    await (await resetRoute()).POST(post("/api/ops/console/work/reset?terminal=2"), l);
+    await (await messagesRoute()).POST(post("/api/ops/console/work/messages", { text: "on one" }), l);
+    expect(hub()).toEqual([
+      "GET /v1/consoles/work?terminal=2", "GET /v1/consoles/work/messages?after=3&terminal=2", "POST /v1/consoles/work/messages?terminal=2",
+      "POST /v1/consoles/work/stop?terminal=2", "POST /v1/consoles/work/reset?terminal=2", "POST /v1/consoles/work/messages",
+    ]);
+  });
+
+  it("a terminal's clear point is its own", async () => {
+    msgs = [{ ...MSG, seq: 3 }];
+    await (await clearRoute()).POST(post("/api/ops/console/work/clear?terminal=2", { seq: 3 }), l);
+    const seqs = async (q: string) => ((await (await (await consoleRoute()).GET(get(`/api/ops/console/work${q}`), l)).json()).messages as { seq: number }[]).map((m) => m.seq);
+    expect(await seqs("?terminal=2")).toEqual([]);
+    expect(await seqs("")).toEqual([3]);
+  });
+
+  it("lists, opens, renames and closes terminals through the hub", async () => {
+    expect((await (await terminalsRoute()).GET(get("/api/ops/console/work/terminals"), l)).status).toBe(200);
+    const opened = await (await terminalsRoute()).POST(post("/api/ops/console/work/terminals", { name: "Quick" }), l);
+    expect(opened.status).toBe(201);
+    expect((await opened.json()).terminal).toBe(2);
+    const n = ctx({ lane: "work", n: "2" });
+    expect(await (await (await terminalRoute()).POST(post("/api/ops/console/work/terminals/2", { name: "Ask" }), n)).json()).toMatchObject({ name: "Ask" });
+    expect((await (await closeRoute()).POST(post("/api/ops/console/work/terminals/2/close"), n)).status).toBe(200);
+    expect(hub()).toEqual(["GET /v1/consoles/work/terminals", "POST /v1/consoles/work/terminals", "POST /v1/consoles/work/terminals/2", "POST /v1/consoles/work/terminals/2/close"]);
+    expect(calls[1].body).toEqual({ name: "Quick" });
+    expect(calls[2].body).toEqual({ name: "Ask" });
+  });
+
+  it("a bad terminal or name is 400 with no hub call", async () => {
+    for (const t of ["x", "0", "1.5", "-2", "", "10000000"]) {
+      const q = `?terminal=${encodeURIComponent(t)}`;
+      const results = [
+        await (await consoleRoute()).GET(get(`/api/ops/console/work${q}`), l),
+        await (await messagesRoute()).POST(post(`/api/ops/console/work/messages${q}`, { text: "hi" }), l),
+        await (await stopRoute()).POST(post(`/api/ops/console/work/stop${q}`), l),
+        await (await resetRoute()).POST(post(`/api/ops/console/work/reset${q}`), l),
+        await (await clearRoute()).POST(post(`/api/ops/console/work/clear${q}`, { seq: 1 }), l),
+        await (await closeRoute()).POST(post(`/api/ops/console/work/terminals/${t}/close`), ctx({ lane: "work", n: t })),
+        await (await terminalRoute()).POST(post(`/api/ops/console/work/terminals/${t}`, { name: "A" }), ctx({ lane: "work", n: t })),
+      ];
+      expect(results.map((r) => r.status), t).toEqual([400, 400, 400, 400, 400, 400, 400]);
+    }
+    for (const name of [5, "", "x".repeat(41)]) {
+      expect((await (await terminalsRoute()).POST(post("/api/ops/console/work/terminals", { name }), l)).status).toBe(400);
+      expect((await (await terminalRoute()).POST(post("/api/ops/console/work/terminals/2", { name }), ctx({ lane: "work", n: "2" }))).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
   });
 });
 

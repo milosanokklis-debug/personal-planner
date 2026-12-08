@@ -3,7 +3,7 @@ import type { ConsoleMessage } from "@ops-hub/client";
 import { displayOf, jobRef, mergeMessages, pollDelay, resolveLane } from "@/lib/ops/console-view";
 
 const msg = (seq: number, over: Partial<ConsoleMessage> = {}): ConsoleMessage => ({
-  seq, lane: "work", role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
+  seq, lane: "work", terminal: 1, role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
 });
 
 describe("console view helpers", () => {

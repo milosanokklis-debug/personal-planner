@@ -23,8 +23,8 @@ const DASH: LaneDashboard = {
   series: [],
 };
 const SNAP: ConsoleSnapshot = {
-  console: { lane: "work", state: "idle", session_id: "s", reset_at: null, status: null, last_seq: 1, pending: { owner: false, events: 0 }, turn: null },
-  messages: [{ seq: 1, lane: "work", role: "console", kind: "text", body: { text: "hello" }, created_at: "2026-11-29T00:00:00Z" }],
+  console: { lane: "work", terminal: 1, name: "Terminal 1", state: "idle", session_id: "s", reset_at: null, status: null, last_seq: 1, pending: { owner: false, events: 0 }, turn: null },
+  messages: [{ seq: 1, lane: "work", terminal: 1, role: "console", kind: "text", body: { text: "hello" }, created_at: "2026-11-29T00:00:00Z" }],
 };
 const JOB: JobView = {
   id: "j1", lane: "work", repo: "acme/api", title: "Rate limits", state: "needs_answers", prompt: "Add limits", brief: null, note: null,

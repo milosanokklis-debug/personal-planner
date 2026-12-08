@@ -101,6 +101,37 @@ test("send a console message and watch the turn run", async ({ page }) => {
   expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/consoles/work/messages", body: { text: "What needs me?" } });
 });
 
+for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+  test(`console terminals and Clear: ${vp}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/ops/work-mode/console?lane=work");
+    const log = page.getByRole("log");
+    const tab = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(log.getByText(/per user or per IP/)).toBeVisible();
+    await expect(tab("Terminal 1")).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Open a terminal" }).click();
+    await expect(tab("Terminal 2")).toHaveAttribute("aria-pressed", "true");
+    await expect(log.getByText(/per user or per IP/)).toHaveCount(0);
+    const box = page.getByRole("textbox", { name: "Message to the work console" });
+    await box.fill("Quick one");
+    await box.press("Enter");
+    await expect(log.getByText("Done looking at: Quick one")).toBeVisible({ timeout: 15_000 });
+    await tab("Terminal 1").click();
+    await expect(log.getByText(/per user or per IP/)).toBeVisible();
+    await expect(log.getByText("Quick one")).toHaveCount(0);
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(log.getByText(/per user or per IP/)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("log").getByText(/No messages yet/)).toBeVisible();
+    await expect(page.getByRole("log").getByText(/per user or per IP/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    page.once("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Close Terminal 2" }).click();
+    await expect(tab("Terminal 2")).toHaveCount(0);
+    expect((await calls(page)).filter((c) => c.path.includes("/reset"))).toEqual([]);
+  });
+}
+
 test("Ask the console about a job pre-fills the composer", async ({ page }) => {
   await page.goto("/ops/work-mode/job/job-w2");
   await page.getByRole("link", { name: "Ask the console about this" }).click();
