@@ -81,6 +81,13 @@ describe("InfraTable (hub v3.58)", () => {
     expect(within(row("Storage")).getByText("approved")).toBeTruthy();
   });
 
+  it("AC-8 a task approval covers cost only: storage over stays over", () => {
+    const TASK = { by: "device:pc", source: "task" as const, quote: "owner approves 35", at: "2026-12-01T00:00:00Z" };
+    render(<InfraTable estimate={est()} review={rev({ cost_usd_month: 30, storage_mb_month: 40 }, { approval: TASK })} canApprove onApprove={vi.fn()} />);
+    expect(within(row("Storage")).getByText("over")).toBeTruthy();
+    expect(within(row("Cost")).getByText("approved")).toBeTruthy();
+  });
+
   it("AC-8 Grafana over the free plan with the other jobs cannot be approved", () => {
     render(<InfraTable estimate={est({ approval: OWNER })} review={rev({}, { grafana_others: { active_series: 9600, logs_gb_month: 0, traces_gb_month: 0 }, approval: OWNER })} canApprove onApprove={vi.fn()} />);
     expect(within(row("Grafana")).getByText("over free plan (cannot be approved)")).toBeTruthy();
