@@ -48,7 +48,7 @@ function seed() {
   const consoles = {};
   const messages = [];
   for (const lane of ["personal", "work"]) {
-    consoles[lane] = { lane, state: "idle", session_id: "s-" + lane, reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null };
+    consoles[lane] = { lane, terminal: 1, name: "Terminal 1", state: "idle", session_id: "s-" + lane, reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null };
   }
   // v3.18: usage windows per PC, agent runs and the PR record, in both lanes.
   const inSec = (min) => Math.floor(Date.now() / 1000) + min * 60;
@@ -125,11 +125,16 @@ function seed() {
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
     device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
-  return { jobs, projects, settings, consoles, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
+  // v3.58 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
+  const terminals = { personal: [], work: [] };
+  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
 }
 let db;
 function reset() {
+  // Seqs keep growing across resets, as the hub's do: a clear point the planner saved never hides newer messages.
+  const seq = db?.seq ?? 0;
   db = seed();
+  db.seq = seq;
   addMessage("work", "event", "event", { type: "question.asked", job_id: "job-w1", repo: "acme/api", title: "Add rate limiting", state: "needs_answers", actor: "device:pc", data: {}, text: "Per user or per IP?" });
   addMessage("work", "console", "text", { text: "The qualifier on acme/api asks whether limits are per user or per IP." });
   addChat("job-w5", "owner", "text", { text: "Plan a search page for the docs." });
@@ -143,24 +148,27 @@ function addChat(jobId, role, kind, body) {
   return m;
 }
 
-function addMessage(lane, role, kind, body) {
-  const m = { seq: ++db.seq, lane, role, kind, body, created_at: new Date().toISOString() };
+const terminalOf = (lane, n) => (n === 1 ? db.consoles[lane] : db.terminals[lane].find((t) => t.terminal === n && !t.closed_at));
+const openTerminals = (lane) => [db.consoles[lane], ...db.terminals[lane].filter((t) => !t.closed_at)];
+
+function addMessage(lane, role, kind, body, terminal = 1) {
+  const m = { seq: ++db.seq, lane, terminal, role, kind, body, created_at: new Date().toISOString() };
   db.messages.push(m);
-  db.consoles[lane].last_seq = m.seq;
+  terminalOf(lane, terminal).last_seq = m.seq;
   return m;
 }
 reset();
 
 /** A fake turn: running for about 1.5 s with a status line, one tool call and a reply. */
-function fakeTurn(lane, text) {
-  const c = db.consoles[lane];
+function fakeTurn(lane, text, terminal = 1) {
+  const c = terminalOf(lane, terminal);
   c.state = "running";
   c.status = "Reading the job board";
   c.turn = { id: "t" + db.seq, kind: "owner", device_id: "pc", claimed_at: new Date().toISOString(), expires_at: null };
-  setTimeout(() => addMessage(lane, "console", "tool", { name: "Bash", input: { command: "ops-hub jobs" }, result: "3 jobs" }), 500);
+  setTimeout(() => addMessage(lane, "console", "tool", { name: "Bash", input: { command: "ops-hub jobs" }, result: "3 jobs" }, terminal), 500);
   setTimeout(() => {
     if (c.state !== "running") return;
-    addMessage(lane, "console", "text", { text: `Done looking at: ${text}` });
+    addMessage(lane, "console", "text", { text: `Done looking at: ${text}` }, terminal);
     Object.assign(c, { state: "idle", status: null, turn: null });
   }, 1500);
 }
@@ -334,29 +342,50 @@ async function handle(req, res) {
     for (const f of j.flags) if (f.kind === "question") f.cleared_at = new Date().toISOString();
     return send(res, 200, j);
   }
+  if ((m = p.match(/^\/v1\/consoles\/(personal|work)\/terminals(?:\/(\d+)(\/close)?)?$/))) {
+    const lane = m[1];
+    if (!m[2]) {
+      if (req.method === "GET") return send(res, 200, openTerminals(lane));
+      if (openTerminals(lane).length >= 3) return err(res, 409, "terminal_cap");
+      const n = Math.max(1, ...db.terminals[lane].map((t) => t.terminal)) + 1;
+      const t = { ...db.consoles[lane], terminal: n, name: body?.name ?? `Terminal ${n}`, state: "idle", session_id: null, status: null, last_seq: 0, turn: null };
+      db.terminals[lane].push(t);
+      return send(res, 201, t);
+    }
+    const n = Number(m[2]);
+    const t = terminalOf(lane, n);
+    if (!t) return err(res, 404, "not_found");
+    if (!m[3]) return send(res, 200, Object.assign(t, { name: body.name }));
+    if (n === 1) return err(res, 422, "bad_body");
+    t.closed_at = new Date().toISOString();
+    addMessage(lane, "system", "text", { text: `Closed ${t.name}; its session was archived.` });
+    return send(res, 200, openTerminals(lane));
+  }
   if ((m = p.match(/^\/v1\/consoles\/(personal|work)(\/[a-z]+)?$/))) {
     const lane = m[1];
-    const c = db.consoles[lane];
+    const terminal = Number(url.searchParams.get("terminal") ?? 1);
+    const c = terminalOf(lane, terminal);
+    if (!c) return err(res, 404, "not_found");
     const sub = m[2];
     if (!sub && req.method === "GET") return send(res, 200, c);
     if (sub === "/messages" && req.method === "GET") {
       const after = url.searchParams.get("after");
-      const list = db.messages.filter((x) => x.lane === lane && (after === null || x.seq > Number(after)));
+      const list = db.messages.filter((x) => x.lane === lane && x.terminal === terminal && (after === null || x.seq > Number(after)));
       return send(res, 200, list.slice(-200));
     }
     if (sub === "/messages" && req.method === "POST") {
-      const msg = addMessage(lane, "owner", "text", { text: body.text });
-      fakeTurn(lane, body.text);
+      const msg = addMessage(lane, "owner", "text", { text: body.text }, terminal);
+      fakeTurn(lane, body.text, terminal);
       return send(res, 201, msg);
     }
     if (sub === "/stop") {
       if (c.state === "running") Object.assign(c, { state: "idle", status: null, turn: null });
-      addMessage(lane, "system", "text", { text: "Stopped by the owner." });
+      addMessage(lane, "system", "text", { text: "Stopped by the owner." }, terminal);
       return send(res, 200, c);
     }
     if (sub === "/reset") {
       Object.assign(c, { session_id: null, reset_at: new Date().toISOString() });
-      addMessage(lane, "system", "text", { text: "New conversation." });
+      addMessage(lane, "system", "text", { text: "New conversation." }, terminal);
       return send(res, 200, c);
     }
   }
