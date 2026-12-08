@@ -264,18 +264,19 @@ describe("console pane", () => {
 });
 
 describe("terminals and clear", () => {
+  // The terminal switch follows the repo's view switches: aria-pressed buttons in a group, so each close button may sit beside its terminal.
   const term = (terminal: number) => ({ ...snapshot("idle", []).console, terminal, name: `Terminal ${terminal}` });
   const two = [term(1), term(2)];
 
   it("a tab shows only its terminal's messages, and sending posts to that terminal", async () => {
     reply = (url) => (url.includes("terminal=2") ? { console: term(2), messages: [msg(20, { terminal: 2, body: { text: "on two" } })] } : {});
     render(<ConsoleTerminals lane="work" terminals={two} initial={snapshot("idle", [msg(1, { body: { text: "on one" } })])} />);
-    expect(screen.getByRole("tab", { name: "Terminal 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "Terminal 1", pressed: true })).toBeTruthy();
     expect(screen.getByText("on one")).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Terminal 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terminal 2", pressed: false }));
     await screen.findByText("on two");
     expect(screen.queryByText("on one")).toBeNull();
-    expect(screen.getByRole("tab", { name: "Terminal 2" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "Terminal 2", pressed: true })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message to the work console"), { target: { value: "quick one" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/console/work/messages?terminal=2")).toBe(true));
@@ -310,10 +311,10 @@ describe("terminals and clear", () => {
     };
     render(<ConsoleTerminals lane="work" terminals={two} initial={snapshot("idle", [])} />);
     fireEvent.click(screen.getByRole("button", { name: "Open a terminal" }));
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Terminal 3" }).getAttribute("aria-selected")).toBe("true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Terminal 3", pressed: true })).toBeTruthy());
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Close Terminal 2" }));
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "Terminal 2" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Terminal 2", pressed: false })).toBeNull());
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual(["/api/ops/console/work/terminals", "/api/ops/console/work/terminals/2/close"]);
   });
