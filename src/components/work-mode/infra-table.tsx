@@ -67,7 +67,7 @@ export function InfraTable({ estimate, review, canApprove, onApprove, busy = fal
         </p>
       ) : null}
       {caps ? <p className={`text-[13px] leading-5 text-wm-muted ${MONO}`}>Cost cap: ${caps.cost_usd_month}/month</p> : null}
-      {canApprove && costNeeds && !grafanaOver ? (
+      {canApprove && !grafanaOver && (costNeeds || ROWS.some((r) => status(r) === "over")) ? (
         <div>
           <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={onApprove}>Approve cost</button>
         </div>
