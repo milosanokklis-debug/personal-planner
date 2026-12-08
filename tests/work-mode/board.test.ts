@@ -189,3 +189,20 @@ describe("liveJobs", () => {
     expect(live[0].relatedRepos).toEqual([]);
   });
 });
+
+describe("v3.58 jobs without a repo", () => {
+  const LABEL = "repo: to be picked by the Qualifier";
+
+  it("the board puts null and empty repos in one group labelled for the Qualifier, not threadable", () => {
+    const jobs = [job({ id: "n1", repo: null, last_activity_at: at(1) }), job({ id: "n2", repo: "", last_activity_at: at(2) }), job({ id: "r1", repo: "o/r", last_activity_at: at(3) })];
+    const board = buildBoard(jobs, "work", []);
+    expect(board.repos.map((r) => r.repo)).toEqual([LABEL, "o/r"]);
+    expect(board.repos[0].jobs.map((j) => [j.id, j.repo])).toEqual([["n1", LABEL], ["n2", LABEL]]);
+    expect(projectRows(jobs, "work").find((r) => r.repo === LABEL)?.threadable).toBe(false);
+  });
+
+  it("the job view carries the label for an unset repo", () => {
+    expect(jobView(job({ repo: null })).repo).toBe(LABEL);
+    expect(jobView(job({ repo: "o/r" })).repo).toBe("o/r");
+  });
+});
