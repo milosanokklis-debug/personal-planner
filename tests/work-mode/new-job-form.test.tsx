@@ -60,11 +60,42 @@ describe("hub repo picker", () => {
   it("offers exactly the hub repos in a select", () => {
     render(<NewJobForm lane="hub" repos={["a/b", "c/d"]} restrictRepos />);
     const box = screen.getByRole("combobox", { name: "Repo" });
-    expect(within(box).getAllByRole("option").map((o) => o.textContent)).toEqual(["a/b", "c/d"]);
+    expect(within(box).getAllByRole("option").map((o) => o.textContent)).toEqual(["Let the Qualifier pick", "a/b", "c/d"]);
   });
 
   it("says so when the hub repos list did not load", () => {
     render(<NewJobForm lane="hub" repos={null} restrictRepos />);
     expect(screen.getByRole("alert").textContent).toBe("Could not load the hub repos list.");
+  });
+});
+
+describe("v3.58 no repo: the Qualifier picks it", () => {
+  const fillText = () => {
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "T" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "D" } });
+  };
+
+  it("an empty repo still submits, and the body has no repo", async () => {
+    render(<NewJobForm lane="work" repos={[]} />);
+    fillText();
+    const button = screen.getByRole("button", { name: /create draft/i }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("repo");
+  });
+
+  it("hub lane: Let the Qualifier pick is the default; picking a hub repo sends it", async () => {
+    render(<NewJobForm lane="hub" repos={["a/b", "c/d"]} restrictRepos />);
+    const box = screen.getByRole("combobox", { name: "Repo" }) as HTMLSelectElement;
+    expect(box.value).toBe("");
+    fillText();
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("repo");
+    fireEvent.change(box, { target: { value: "c/d" } });
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1].repo).toBe("c/d");
   });
 });
