@@ -117,7 +117,7 @@ describe("CodingForm", () => {
       return Response.json({ id: "j9" }, { status: 201 });
     }));
     render(<CodingForm />);
-    expect(screen.getByLabelText(/repo/i)).not.toBeRequired();
+    expect((screen.getByLabelText(/repo/i) as HTMLInputElement).required).toBe(false);
     fireEvent.change(screen.getByLabelText(/title/i), { target: { value: "Fix it" } });
     fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "Fix the bug" } });
     fireEvent.click(screen.getByRole("button", { name: /create task/i }));
