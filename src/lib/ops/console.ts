@@ -3,7 +3,7 @@ import { type Attachment, validateAttachmentIds } from "@/lib/attachments/shared
 import { AttachmentError, CONSOLE_WHERE, noteOf, sendable, withConsoleAttachments, withNote } from "@/lib/attachments/store";
 import { json, originOk } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import type { ConsoleEntry } from "./console-view";
 import { hubFailureResponse, withHub, type PersonClient } from "./hub";
 import { parseLane } from "./lane";
@@ -15,6 +15,27 @@ export const MAX_CONSOLE_TEXT = 20_000;
 export function parseAfter(v: string | null): { ok: true; value: number | null } | { ok: false } {
   if (v === null) return { ok: true, value: null };
   return /^\d{1,15}$/.test(v) ? { ok: true, value: Number(v) } : { ok: false };
+}
+
+/** `terminal` from the query (hub v3.58): absent is 1, else an integer from 1 to 1,000,000; anything else is null. */
+export function parseTerminal(v: string | null): number | null {
+  if (v === null) return 1;
+  return /^[1-9]\d{0,6}$/.test(v) && Number(v) <= 1_000_000 ? Number(v) : null;
+}
+
+/** This user's clear point of a terminal: the page shows only messages after it (0: never cleared). */
+export function clearedSeq(db: Db, userId: string, lane: Lane, terminal: number): number {
+  const r = db.prepare("SELECT cleared_seq FROM console_clears WHERE user_id = ? AND lane = ? AND terminal = ?").get(userId, lane, terminal) as { cleared_seq: number } | undefined;
+  return r?.cleared_seq ?? 0;
+}
+
+/** Saves a clear point; it never moves back. Returns the point now stored. */
+export function saveClear(db: Db, userId: string, lane: Lane, terminal: number, seq: number): number {
+  db.prepare(
+    `INSERT INTO console_clears (user_id, lane, terminal, cleared_seq, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (user_id, lane, terminal) DO UPDATE SET cleared_seq = MAX(cleared_seq, excluded.cleared_seq), updated_at = excluded.updated_at`,
+  ).run(userId, lane, terminal, seq, new Date().toISOString());
+  return clearedSeq(db, userId, lane, terminal);
 }
 
 /** The owner's message, trimmed: 1 to 20,000 characters. */
@@ -54,10 +75,12 @@ export async function consoleCall(
 
 export type ConsoleSnapshot = { console: Console; messages: ConsoleEntry[] };
 
-/** The lane console and its messages (after a seq, else the latest), owner messages with their files. */
+/** The lane console and its messages (after a seq, else the latest) past this user's clear point, owner messages with their files. */
 export async function loadConsoleSnapshot(c: PersonClient, lane: Lane, userId: string, after: number | null = null): Promise<ConsoleSnapshot> {
   const [console, messages] = await Promise.all([c.getConsole(lane), c.consoleMessages(lane, after === null ? undefined : { after })]);
-  return { console, messages: withConsoleAttachments(getDb(), userId, lane, messages) };
+  const db = getDb();
+  const cleared = clearedSeq(db, userId, lane, 1);
+  return { console, messages: withConsoleAttachments(db, userId, lane, messages.filter((m) => m.seq > cleared)) };
 }
 
 /**
