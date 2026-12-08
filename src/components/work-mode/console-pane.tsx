@@ -204,15 +204,15 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
   return (
     <section aria-labelledby="console-title" className={embedded ? "wm-console flex h-96 flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card" : "wm-console flex h-full flex-col"}>
       <header className={`flex shrink-0 items-center border-b border-wm-border ${embedded ? "min-h-12 flex-wrap gap-x-3 gap-y-1 px-4 py-1.5" : "min-h-12 gap-3 bg-wm-panel px-4 md:min-h-14 md:px-6"}`}>
-        <Title id="console-title" className={`font-wm-console-sans leading-6 font-semibold ${embedded ? "text-[14px]" : "text-[15px]"}`}>
+        <Title id="console-title" className={`font-wm-console-sans leading-6 font-semibold whitespace-nowrap ${embedded ? "text-[14px]" : "text-[15px]"}`}>
           <span className="text-wm-subtle">❯</span> {lane} console
         </Title>
         <span className={`text-wm-subtle ${CONSOLE_MONO}`}>{con ? state : "offline"}</span>
         <button type="button" onClick={() => void clear()} disabled={pending === "clear"} title="Hide the messages shown so far (for you only; the history stays)" className={`${BUTTON} ml-auto`}>
           <Eraser aria-hidden className="size-3" /> Clear
         </button>
-        <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} className={BUTTON}>
-          <RotateCcw aria-hidden className="size-3" /> New conversation
+        <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} aria-label="New conversation" className={BUTTON}>
+          <RotateCcw aria-hidden className="size-3" /> New<span className="max-md:sr-only"> conversation</span>
         </button>
         {embedded ? (
           <Link href={`/ops/work-mode/console?lane=${lane}`} className={BUTTON}>
