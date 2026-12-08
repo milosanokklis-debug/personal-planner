@@ -23,6 +23,20 @@ export function parseTerminal(v: string | null): number | null {
   return /^[1-9]\d{0,6}$/.test(v) && Number(v) <= 1_000_000 ? Number(v) : null;
 }
 
+export const BAD_TERMINAL = "terminal must be an integer from 1 to 1000000";
+
+/** The request's ?terminal= (1 when absent), or null when it is bad. */
+export const terminalOf = (req: Request) => parseTerminal(new URL(req.url).searchParams.get("terminal"));
+
+/** The terminal as the hub client takes it: terminal 1 sends none, so the hub routes stay as before v3.58. */
+export const hubTerminal = (terminal: number) => (terminal === 1 ? undefined : terminal);
+
+/** A terminal name: 1 to 40 characters after trimming, else null. */
+export function validateTerminalName(v: unknown): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  return t && t.length <= 40 ? t : null;
+}
+
 /** This user's clear point of a terminal: the page shows only messages after it (0: never cleared). */
 export function clearedSeq(db: Db, userId: string, lane: Lane, terminal: number): number {
   const r = db.prepare("SELECT cleared_seq FROM console_clears WHERE user_id = ? AND lane = ? AND terminal = ?").get(userId, lane, terminal) as { cleared_seq: number } | undefined;
@@ -76,10 +90,12 @@ export async function consoleCall(
 export type ConsoleSnapshot = { console: Console; messages: ConsoleEntry[] };
 
 /** The lane console and its messages (after a seq, else the latest) past this user's clear point, owner messages with their files. */
-export async function loadConsoleSnapshot(c: PersonClient, lane: Lane, userId: string, after: number | null = null): Promise<ConsoleSnapshot> {
-  const [console, messages] = await Promise.all([c.getConsole(lane), c.consoleMessages(lane, after === null ? undefined : { after })]);
+export async function loadConsoleSnapshot(c: PersonClient, lane: Lane, userId: string, after: number | null = null, terminal = 1): Promise<ConsoleSnapshot> {
+  const t = hubTerminal(terminal);
+  const q = { ...(after === null ? {} : { after }), ...(t ? { terminal: t } : {}) };
+  const [console, messages] = await Promise.all([c.getConsole(lane, t), c.consoleMessages(lane, Object.keys(q).length ? q : undefined)]);
   const db = getDb();
-  const cleared = clearedSeq(db, userId, lane, 1);
+  const cleared = clearedSeq(db, userId, lane, terminal);
   return { console, messages: withConsoleAttachments(db, userId, lane, messages.filter((m) => m.seq > cleared)) };
 }
 
