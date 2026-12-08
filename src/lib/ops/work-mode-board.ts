@@ -147,7 +147,7 @@ export async function loadJobView(c: PersonClient, id: string): Promise<JobView>
   return jobView(j, project);
 }
 
-function infraView(j: Job & InfraFields): JobView["infra"] {
+export function infraView(j: Job & InfraFields): JobView["infra"] {
   const estimate = j.infra_estimate ?? null;
   const review = j.infra_review ?? null;
   if (!estimate && !review) return null;

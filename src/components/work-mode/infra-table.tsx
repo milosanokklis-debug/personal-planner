@@ -1,17 +1,17 @@
 "use client";
 
-import type { GrafanaUsage, InfraEstimate, InfraNumbers, InfraReview } from "@/lib/ops/infra";
+import type { GrafanaUsage, InfraBasis, InfraEstimate, InfraNumbers, InfraReview } from "@/lib/ops/infra";
 import { BUTTON_PRIMARY, MONO, Section } from "./bits";
 
 type Status = "within" | "over" | "approved" | "needs approval" | "over free plan (cannot be approved)";
 const GRAFANA = ["active_series", "logs_gb_month", "traces_gb_month"] as const;
 const UNIT: Record<(typeof GRAFANA)[number], string> = { active_series: "series", logs_gb_month: "GB logs", traces_gb_month: "GB traces" };
-const ROWS: { name: string; keys: (keyof InfraNumbers)[]; show: (n: InfraNumbers) => string }[] = [
-  { name: "Cost", keys: ["cost_usd_month"], show: (n) => `$${n.cost_usd_month}/month` },
-  { name: "Grafana", keys: ["grafana_queries_day", "grafana_active_series", "grafana_logs_gb_month", "grafana_traces_gb_month"],
+const ROWS: { name: string; basis: keyof InfraBasis; keys: (keyof InfraNumbers)[]; show: (n: InfraNumbers) => string }[] = [
+  { name: "Cost", basis: "cost", keys: ["cost_usd_month"], show: (n) => `$${n.cost_usd_month}/month` },
+  { name: "Grafana", basis: "grafana", keys: ["grafana_queries_day", "grafana_active_series", "grafana_logs_gb_month", "grafana_traces_gb_month"],
     show: (n) => `${n.grafana_queries_day} q/day, ${n.grafana_active_series} series, ${n.grafana_logs_gb_month} GB logs, ${n.grafana_traces_gb_month} GB traces` },
-  { name: "Storage", keys: ["storage_mb_month"], show: (n) => `${n.storage_mb_month}` },
-  { name: "Latency", keys: ["latency_ms_p95"], show: (n) => `${n.latency_ms_p95}` },
+  { name: "Storage", basis: "storage", keys: ["storage_mb_month"], show: (n) => `${n.storage_mb_month}` },
+  { name: "Latency", basis: "latency", keys: ["latency_ms_p95"], show: (n) => `${n.latency_ms_p95}` },
 ];
 
 /**
@@ -43,7 +43,7 @@ export function InfraTable({ estimate, review, canApprove, onApprove, busy = fal
     <Section title="Infra">
       <table className={`w-full text-left text-[13px] leading-5 ${MONO}`}>
         <thead>
-          <tr className="text-wm-subtle"><th scope="col">Number</th><th scope="col">Estimate</th><th scope="col">Final</th><th scope="col">Status</th></tr>
+          <tr className="text-wm-subtle"><th scope="col">Number</th><th scope="col">Estimate</th><th scope="col">Final</th><th scope="col">Basis</th><th scope="col">Status</th></tr>
         </thead>
         <tbody>
           {ROWS.map((r) => {
@@ -54,6 +54,7 @@ export function InfraTable({ estimate, review, canApprove, onApprove, busy = fal
                 <td>{r.name}</td>
                 <td>{estimate ? r.show(estimate) : "-"}</td>
                 <td>{review ? r.show(review.final) : "-"}</td>
+                <td>{(review?.basis ?? estimate?.basis)?.[r.basis] ?? "-"}</td>
                 <td className={red ? "text-wm-red" : s === "over" ? "text-wm-amber" : "text-wm-muted"}>{s}</td>
               </tr>
             );
@@ -66,7 +67,7 @@ export function InfraTable({ estimate, review, canApprove, onApprove, busy = fal
         </p>
       ) : null}
       {caps ? <p className={`text-[13px] leading-5 text-wm-muted ${MONO}`}>Cost cap: ${caps.cost_usd_month}/month</p> : null}
-      {canApprove && costNeeds ? (
+      {canApprove && costNeeds && !grafanaOver ? (
         <div>
           <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={onApprove}>Approve cost</button>
         </div>

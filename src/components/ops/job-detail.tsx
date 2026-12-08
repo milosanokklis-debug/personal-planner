@@ -8,6 +8,9 @@ import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
 import { repoOrNone } from "@/lib/ops/work-mode-stats";
+import type { InfraFields } from "@/lib/ops/infra";
+import { infraView } from "@/lib/ops/work-mode-board";
+import { InfraTable } from "@/components/work-mode/infra-table";
 import { AnswerBox } from "./answer-box";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
@@ -76,10 +79,22 @@ function Submit({ job }: { job: Job }) {
   );
 }
 
+function Infra({ id, infra }: { id: string; infra: NonNullable<ReturnType<typeof infraView>> }) {
+  const { call, busy, error } = useOpsCall();
+  return (
+    <>
+      <InfraTable estimate={infra.estimate} review={infra.review} canApprove={infra.canApprove} busy={busy}
+        onApprove={() => void call("POST", `/api/ops/jobs/${encodeURIComponent(id)}/infra-approve`, {})} />
+      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+    </>
+  );
+}
+
 export function JobDetail({ job }: { job: Job }) {
   const questions = job.questions ?? [];
   const flags = activeFlags(job);
   const progress = job.progress ?? [];
+  const infra = infraView(job as Job & InfraFields);
   return (
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center gap-2">
@@ -102,6 +117,7 @@ export function JobDetail({ job }: { job: Job }) {
           ))}
         </ul>
       ) : null}
+      {infra ? <Infra id={job.id} infra={infra} /> : null}
       {job.state === "draft" ? <Submit job={job} /> : null}
       {job.state === "awaiting_approval" ? <Approval job={job} /> : null}
       {questions.length ? (
