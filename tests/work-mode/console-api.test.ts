@@ -1,8 +1,9 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
+import { getDb, migrate } from "@/lib/db";
 
 const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string; name: string | null; picture: string | null } }));
 vi.mock("@/lib/auth/session", () => ({
@@ -22,8 +23,14 @@ const JOB: Job = {
 type Call = { method: string; path: string; search: string; body: unknown; headers: Headers };
 let calls: Call[] = [];
 let failWith: number | null = null;
+let msgs: unknown[] = [];
 
+beforeAll(() => migrate(getDb()));
 beforeEach(() => {
+  const db = getDb();
+  db.prepare("DELETE FROM users").run();
+  for (const u of ["u1", "u2"]) db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(u, `sub-${u}`, `${u}@x.test`);
+  msgs = [MSG];
   h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
   Object.assign(process.env, ENV);
   calls = [];
@@ -36,7 +43,7 @@ beforeEach(() => {
     const p = url.pathname;
     if (/^\/v1\/consoles\/(work|personal)$/.test(p)) return ok({ ...CONSOLE, lane: p.split("/")[3] });
     if (/\/messages$/.test(p) && init?.method === "POST") return ok({ ...MSG, seq: 10, role: "owner", body: JSON.parse(String(init.body)) }, 201);
-    if (/\/messages$/.test(p)) return ok([MSG]);
+    if (/\/messages$/.test(p)) return ok(msgs);
     if (/\/(stop|reset)$/.test(p) && p.startsWith("/v1/consoles/")) return ok({ ...CONSOLE, state: p.endsWith("stop") ? "stopping" : "running", session_id: p.endsWith("reset") ? null : "s1" });
     if (p === "/v1/jobs") return ok([JOB, { ...JOB, id: "w1", lane: "work", repo: "o/w" }]);
     if (p === "/v1/projects") return ok([]);
@@ -59,6 +66,7 @@ const consoleRoute = () => import("@/app/api/ops/console/[lane]/route");
 const messagesRoute = () => import("@/app/api/ops/console/[lane]/messages/route");
 const stopRoute = () => import("@/app/api/ops/console/[lane]/stop/route");
 const resetRoute = () => import("@/app/api/ops/console/[lane]/reset/route");
+const clearRoute = () => import("@/app/api/ops/console/[lane]/clear/route");
 const boardRoute = () => import("@/app/api/ops/console/[lane]/board/route");
 const dashboardRoute = () => import("@/app/api/ops/console/[lane]/dashboard/route");
 const jobRoute = () => import("@/app/api/ops/console/jobs/[id]/route");
@@ -121,6 +129,35 @@ describe("stop and reset", () => {
     expect(reset.status).toBe(200);
     expect((await reset.json()).session_id).toBeNull();
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /v1/consoles/work/stop", "POST /v1/consoles/personal/reset"]);
+  });
+});
+
+describe("clear (a view reset per user, lane and terminal)", () => {
+  const msg = (seq: number) => ({ ...MSG, seq, terminal: 1 });
+  const seqs = async (r: Response) => ((await r.json()).messages as { seq: number }[]).map((m) => m.seq);
+  const snapshot = async () => (await consoleRoute()).GET(get("/api/ops/console/work"), ctx({ lane: "work" }));
+
+  it("hides the messages up to the clear point after a reload, shows new ones, and only for this user", async () => {
+    msgs = [1, 2, 3, 4, 5].map(msg);
+    const res = await (await clearRoute()).POST(post("/api/ops/console/work/clear", { seq: 5 }), ctx({ lane: "work" }));
+    expect(res.status).toBe(200);
+    expect(await seqs(await snapshot())).toEqual([]);
+    msgs = [...msgs, msg(6)];
+    expect(await seqs(await snapshot())).toEqual([6]);
+    h.user = { id: "u2", email: "u2@x.test", name: null, picture: null };
+    expect(await seqs(await snapshot())).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(calls.filter((c) => c.method === "POST")).toEqual([]);
+  });
+
+  it("a clear point never moves back, and a bad seq is 400", async () => {
+    msgs = [1, 2, 3, 4, 5].map(msg);
+    const { POST } = await clearRoute();
+    await POST(post("/api/ops/console/work/clear", { seq: 4 }), ctx({ lane: "work" }));
+    await POST(post("/api/ops/console/work/clear", { seq: 2 }), ctx({ lane: "work" }));
+    expect(await seqs(await snapshot())).toEqual([5]);
+    for (const seq of [-1, 1.5, "3", null]) {
+      expect((await POST(post("/api/ops/console/work/clear", { seq }), ctx({ lane: "work" }))).status).toBe(400);
+    }
   });
 });
 
