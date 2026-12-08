@@ -1,6 +1,6 @@
 import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
-import { activeFlags } from "./board";
+import { activeFlags, repoOf } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
@@ -83,7 +83,7 @@ const boardJob = (j: Job): BoardJob => {
   return {
     id: j.id,
     title: j.title,
-    repo: j.repo,
+    repo: repoOf(j),
     relatedRepos: j.related_repos ?? [],
     state: j.state,
     flags: activeFlags(j).map((f) => f.kind),
@@ -149,7 +149,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
   return {
     id: j.id,
     lane: j.lane,
-    repo: j.repo,
+    repo: repoOf(j),
     title: j.title,
     state: j.state,
     prompt: j.prompt,

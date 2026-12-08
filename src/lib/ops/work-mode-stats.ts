@@ -1,6 +1,6 @@
 import type { HubEvent, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
-import { activeFlags } from "./board";
+import { activeFlags, repoOf } from "./board";
 import { TASK_KINDS } from "./labels";
 
 /**
@@ -121,7 +121,7 @@ const WAITING: JobState[] = ["questions", "needs_answers", "awaiting_approval"];
 /** Jobs grouped by repo, newest activity first. With a lane, only that lane's jobs count (a repo can be in both). */
 export function projectRows(jobs: Job[], lane?: Lane): ProjectRow[] {
   const by = new Map<string, Job[]>();
-  for (const j of jobs) if (!lane || j.lane === lane) by.set(j.repo, [...(by.get(j.repo) ?? []), j]);
+  for (const j of jobs) if (!lane || j.lane === lane) by.set(repoOf(j), [...(by.get(repoOf(j)) ?? []), j]);
   const rows = [...by.entries()].map(([repo, list]): ProjectRow => {
     const sorted = [...list].sort((a, b) => (ms(b.last_activity_at) || 0) - (ms(a.last_activity_at) || 0));
     const byState: Partial<Record<JobState, number>> = {};

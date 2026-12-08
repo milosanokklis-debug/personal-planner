@@ -32,10 +32,10 @@ const BOARD: LaneBoard = {
   projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", done: 1, total: 2 }],
 };
 const msg = (seq: number, over: Partial<ConsoleMessage>): ConsoleMessage => ({
-  seq, lane: "work", role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
+  seq, lane: "work", terminal: 1, role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,
 });
 const snapshot = (state: ConsoleSnapshot["console"]["state"], messages: ConsoleMessage[]): ConsoleSnapshot => ({
-  console: { lane: "work", state, session_id: "s", reset_at: null, status: state === "running" ? "Reading the board" : null, last_seq: messages.at(-1)?.seq ?? 0, pending: { owner: false, events: 0 }, turn: null },
+  console: { lane: "work", terminal: 1, name: "Terminal 1", state, session_id: "s", reset_at: null, status: state === "running" ? "Reading the board" : null, last_seq: messages.at(-1)?.seq ?? 0, pending: { owner: false, events: 0 }, turn: null },
   messages,
 });
 const JOB: JobView = {
