@@ -3,7 +3,7 @@ import { consoleCall, validateTerminalName } from "@/lib/ops/console";
 
 type Ctx = { params: Promise<{ lane: string }> };
 
-/** The lane's open terminals (hub v3.58). */
+/** The lane's open terminals (hub v3.59). */
 export async function GET(req: Request, ctx: Ctx) {
   return consoleCall(req, ctx, (c, lane) => c.consoleTerminals(lane));
 }

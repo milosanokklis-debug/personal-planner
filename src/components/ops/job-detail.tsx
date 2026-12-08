@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
+import { repoOrNone } from "@/lib/ops/work-mode-stats";
 import { AnswerBox } from "./answer-box";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
@@ -84,7 +85,7 @@ export function JobDetail({ job }: { job: Job }) {
       <header className="flex flex-wrap items-center gap-2">
         <h2 className="text-xl font-semibold">{job.title}</h2>
         <span className="rounded-tile border border-border-strong bg-surface-2 px-1.5 font-mono text-xs uppercase tracking-wide text-muted">{job.state}</span>
-        <span className="text-sm text-muted">{job.lane} · {job.repo}</span>
+        <span className="text-sm text-muted">{job.lane} · {repoOrNone(job.repo)}</span>
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}

@@ -125,7 +125,7 @@ function seed() {
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
     device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
-  // v3.58 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
+  // v3.59 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
   const terminals = { personal: [], work: [] };
   return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
 }

@@ -17,7 +17,7 @@ export function parseAfter(v: string | null): { ok: true; value: number | null }
   return /^\d{1,15}$/.test(v) ? { ok: true, value: Number(v) } : { ok: false };
 }
 
-/** `terminal` from the query (hub v3.58): absent is 1, else an integer from 1 to 1,000,000; anything else is null. */
+/** `terminal` from the query (hub v3.59): absent is 1, else an integer from 1 to 1,000,000; anything else is null. */
 export function parseTerminal(v: string | null): number | null {
   if (v === null) return 1;
   return /^[1-9]\d{0,6}$/.test(v) && Number(v) <= 1_000_000 ? Number(v) : null;
@@ -28,7 +28,7 @@ export const BAD_TERMINAL = "terminal must be an integer from 1 to 1000000";
 /** The request's ?terminal= (1 when absent), or null when it is bad. */
 export const terminalOf = (req: Request) => parseTerminal(new URL(req.url).searchParams.get("terminal"));
 
-/** The terminal as the hub client takes it: terminal 1 sends none, so the hub routes stay as before v3.58. */
+/** The terminal as the hub client takes it: terminal 1 sends none, so the hub routes stay as before v3.59. */
 export const hubTerminal = (terminal: number) => (terminal === 1 ? undefined : terminal);
 
 /** A terminal name: 1 to 40 characters after trimming, else null. */

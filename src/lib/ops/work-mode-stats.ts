@@ -1,6 +1,6 @@
 import type { HubEvent, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
-import { activeFlags, repoOf } from "./board";
+import { activeFlags } from "./board";
 import { TASK_KINDS } from "./labels";
 
 /**
@@ -100,6 +100,10 @@ export const slugToRepo = (slug: string) => {
   return REPO_RE.test(r) ? r : null;
 };
 
+/** Hub v3.51: a job's repo, or this label while the Qualifier has not picked one. Never a repo name, so never linked. */
+export const NO_REPO = "repo: to be picked by the Qualifier";
+export const repoOrNone = (repo: string | null | undefined) => repo || NO_REPO;
+
 export type ProjectStatus = "needs_you" | "running" | "review" | "idle" | "done";
 export type ProjectRow = {
   repo: string;
@@ -121,7 +125,7 @@ const WAITING: JobState[] = ["questions", "needs_answers", "awaiting_approval"];
 /** Jobs grouped by repo, newest activity first. With a lane, only that lane's jobs count (a repo can be in both). */
 export function projectRows(jobs: Job[], lane?: Lane): ProjectRow[] {
   const by = new Map<string, Job[]>();
-  for (const j of jobs) if (!lane || j.lane === lane) by.set(repoOf(j), [...(by.get(repoOf(j)) ?? []), j]);
+  for (const j of jobs) if (!lane || j.lane === lane) by.set(repoOrNone(j.repo), [...(by.get(repoOrNone(j.repo)) ?? []), j]);
   const rows = [...by.entries()].map(([repo, list]): ProjectRow => {
     const sorted = [...list].sort((a, b) => (ms(b.last_activity_at) || 0) - (ms(a.last_activity_at) || 0));
     const byState: Partial<Record<JobState, number>> = {};

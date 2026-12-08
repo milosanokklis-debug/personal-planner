@@ -169,7 +169,7 @@ describe("clear (a view reset per user, lane and terminal)", () => {
   });
 });
 
-describe("terminals (hub v3.58)", () => {
+describe("terminals (hub v3.59)", () => {
   const l = ctx({ lane: "work" });
   const hub = () => calls.map((c) => `${c.method} ${c.path}${c.search}`);
 

@@ -95,7 +95,6 @@ describe("project API routes", () => {
     await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, lane: "both" })));
     await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, title: " " })));
     await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, proposal: "" })));
-    await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, repos: [] })));
     await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, repos: ["acme"] })));
     await bad(r.list.POST(req("POST", "/api/ops/projects", { ...project, repos: Array.from({ length: 11 }, (_, i) => `acme/r${i}`) })));
     await bad(r.retry.POST(req("POST", "/api/ops/projects/P1/sections/BAD KEY/retry", {}), { params: Promise.resolve({ id: "P1", key: "BAD KEY" }) }));

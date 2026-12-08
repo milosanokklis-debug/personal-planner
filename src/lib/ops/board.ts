@@ -11,9 +11,6 @@ export const BOARD_FILTERS: { key: FlagKind; label: string }[] = [
 /** Flags that are still set (the hub keeps cleared ones with cleared_at). */
 export const activeFlags = (job: Pick<Job, "flags">): Flag[] => (job.flags ?? []).filter((f) => f.cleared_at === null);
 
-/** Hub v3.51: a job can have no repo yet (its Qualifier picks one). */
-export const repoOf = (job: Pick<Job, "repo">): string => job.repo ?? "(no repo)";
-
 const hasFlag = (job: Job, kind: FlagKind) => activeFlags(job).some((f) => f.kind === kind);
 
 /** The board list: one flag filter (or none) and the lane. With no flag filter, HELPMEE jobs come first. */

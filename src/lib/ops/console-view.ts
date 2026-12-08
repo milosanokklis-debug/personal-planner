@@ -1,7 +1,7 @@
 import type { ConsoleMessage, ConsoleState } from "@ops-hub/client";
 import type { Attachment } from "@/lib/attachments/shared";
-import { repoOf } from "./board";
 import { parseLane, type Lane } from "./lane";
+import { repoOrNone } from "./work-mode-stats";
 
 /** Client-safe helpers for Work Mode's console transcript. Every body is data: shown as text, never as markup. */
 
@@ -53,7 +53,7 @@ export function displayOf(m: TranscriptMessage): Display | null {
 }
 
 /** The composer's prefix for "Ask the console about this". */
-export const jobRef = (j: { id: string; repo: string | null; title: string }) => `About job ${j.id} (${repoOf(j)}, "${j.title}"): `;
+export const jobRef = (j: { id: string; repo: string | null; title: string }) => `About job ${j.id} (${repoOrNone(j.repo)}, "${j.title}"): `;
 
 export const SIDEBAR_VIEW_COOKIE = "wm_sidebar";
 export type SidebarView = "projects" | "jobs";

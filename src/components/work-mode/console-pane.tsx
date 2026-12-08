@@ -16,7 +16,7 @@ const BUSY: Console["state"][] = ["running", "queued", "stopping"];
 const MAX_TERMINALS = 3;
 
 /**
- * The full console's terminals (hub v3.58): a switch of up to 3 terminals, each its own chat and session. "+" opens
+ * The full console's terminals (hub v3.59): a switch of up to 3 terminals, each its own chat and session. "+" opens
  * one, x closes one (not terminal 1) after a confirm, double-click or F2 renames one. Only the shown terminal polls.
  */
 export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: Lane; terminals: Console[]; initial: ConsoleSnapshot | null; draft?: string }) {

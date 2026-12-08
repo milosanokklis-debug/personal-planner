@@ -28,7 +28,7 @@ export function CodingForm({ lane: initialLane = "personal" }: { lane?: Lane }) 
         e.preventDefault();
         const k = key ?? crypto.randomUUID();
         setKey(k);
-        const r = (await call("POST", "/api/ops/coding", { lane, repo, title, description, idempotency_key: k })) as { id?: string } | null;
+        const r = (await call("POST", "/api/ops/coding", { lane, ...(repo.trim() ? { repo } : {}), title, description, idempotency_key: k })) as { id?: string } | null;
         if (r) {
           setCreated(r.id ?? "");
           setTitle("");
@@ -45,7 +45,7 @@ export function CodingForm({ lane: initialLane = "personal" }: { lane?: Lane }) 
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="coding-repo">Repo</Label>
-        <Input id="coding-repo" required placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} />
+        <Input id="coding-repo" placeholder="owner/name (empty: the Qualifier picks)" value={repo} onChange={(e) => setRepo(e.target.value)} />
       </div>
       <div className="flex flex-col gap-1 md:col-span-2">
         <Label htmlFor="coding-title">Title</Label>

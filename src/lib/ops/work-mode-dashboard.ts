@@ -1,8 +1,8 @@
 import type { Lane } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
-import { activeFlags, repoOf } from "./board";
+import { activeFlags } from "./board";
 import {
-  JOB_STATE_ORDER, RUNNING, buildTime, dayKey, isClosed, lastDays, opsStats, ownerQuestions, prOpenedAt, prUrlOf, projectRows,
+  JOB_STATE_ORDER, RUNNING, buildTime, dayKey, isClosed, lastDays, opsStats, ownerQuestions, prOpenedAt, prUrlOf, projectRows, repoOrNone,
   type OpsStats, type ProjectStatus,
 } from "./work-mode-stats";
 
@@ -79,7 +79,7 @@ function needsYou(j: Job): { job: NeedsYouJob; rank: number } | null {
   if (!reasons.length) return null;
   const rank = helpmee ? 0 : j.state === "awaiting_approval" ? 1 : 2;
   const action: NeedsYouAction = helpmee ? "Help" : j.state === "awaiting_approval" ? "Approve or reject" : "Answer";
-  return { job: { id: j.id, title: j.title, repo: repoOf(j), state: j.state, reasons, action, lastActivity: j.last_activity_at ?? null }, rank };
+  return { job: { id: j.id, title: j.title, repo: repoOrNone(j.repo), state: j.state, reasons, action, lastActivity: j.last_activity_at ?? null }, rank };
 }
 
 const asking = (s: JobState) => s === "awaiting_approval" || ASKING.includes(s);
@@ -121,7 +121,7 @@ function series(jobs: Job[], now: number): DashboardDay[] {
     for (const f of [...knownState, ...closedToday]) byState[f.j.state] = (byState[f.j.state] ?? 0) + 1;
     const prClosed = facts.filter((f) => f.closed !== null && f.closed <= day && f.j.state !== "cancelled" && prUrlOf(f.j));
     const repos: Record<string, number> = {};
-    for (const f of facts) for (const d of f.days) if (d === day) repos[repoOf(f.j)] = (repos[repoOf(f.j)] ?? 0) + 1;
+    for (const f of facts) for (const d of f.days) if (d === day) repos[repoOrNone(f.j.repo)] = (repos[repoOrNone(f.j.repo)] ?? 0) + 1;
     return {
       day,
       open: alive.length,
