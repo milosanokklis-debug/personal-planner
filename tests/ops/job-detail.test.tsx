@@ -144,3 +144,11 @@ describe("JobDetail estimate (hub v3.32)", () => {
     expect(screen.getByText("no estimate")).toBeTruthy();
   });
 });
+
+describe("v3.58 JobDetail without a repo", () => {
+  it.each([null, ""])("repo %j shows the Qualifier label", async (repo) => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    render(<JobDetail job={job({ repo })} />);
+    expect(screen.getByText("personal · repo: to be picked by the Qualifier")).toBeTruthy();
+  });
+});

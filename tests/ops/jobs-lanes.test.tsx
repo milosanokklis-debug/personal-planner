@@ -136,3 +136,11 @@ describe("no v1 job form", () => {
     expect(screen.getAllByLabelText("Lane")).toHaveLength(1);
   });
 });
+
+describe("v3.58 JobsPanel without a repo", () => {
+  it("a job without a repo shows the Qualifier label", async () => {
+    const { JobsPanel } = await import("@/components/ops/jobs-panel");
+    render(<JobsPanel initial={[job("n", { repo: null })]} />);
+    expect(screen.getByText("repo: to be picked by the Qualifier")).toBeTruthy();
+  });
+});
