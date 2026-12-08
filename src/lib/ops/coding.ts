@@ -8,7 +8,9 @@ const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() && 
 /** A coding task from the website form: a v3 draft. The repo's path is always the repo root; no repo leaves it to the Qualifier (hub v3.51). */
 export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
   if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
-  const repo = text(b.repo, 200);
+  const unset = b.repo === undefined || (typeof b.repo === "string" && !b.repo.trim());
+  const repo = unset ? null : text(b.repo, 200);
+  if (!unset && !repo) return { ok: false, error: "repo must be owner/name of at most 200 characters" };
   const title = text(b.title, 300);
   const prompt = text(b.description, 20_000);
   const key = text(b.idempotency_key, 200);

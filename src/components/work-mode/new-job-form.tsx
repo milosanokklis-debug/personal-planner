@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
 import { BUTTON_PRIMARY, DictationField, DriveField, H1, INPUT, LABEL, postJson } from "./bits";
 import { enterCls, useEnter } from "./motion-toggle";
+import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
 
 /**
@@ -65,7 +66,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
             : repos.length === 0 ? <p className="text-[13px] text-wm-subtle">No hub repos yet. The owner can add them under Hub repos.</p> : null
           ) : (
             <datalist id={listId}>
-              {(repos ?? []).map((r) => <option key={r} value={r} />)}
+              {(repos ?? []).filter((r) => r !== NO_REPO).map((r) => <option key={r} value={r} />)}
             </datalist>
           )}
         </div>
