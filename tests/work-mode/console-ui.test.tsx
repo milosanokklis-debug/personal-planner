@@ -294,6 +294,23 @@ describe("terminals and clear", () => {
     expect(calls[0].body).toEqual({ seq: 3 });
   });
 
+  it("a Clear on terminal 1 stays after switching to terminal 2 and back", async () => {
+    reply = (url) => {
+      if (url.includes("/clear")) return { cleared_seq: 2 };
+      if (url.includes("terminal=2")) return { console: term(2), messages: [] };
+      return { console: term(1), messages: [] }; // terminal 1's route, past the clear point
+    };
+    render(<ConsoleTerminals lane="work" terminals={two} initial={snapshot("idle", [1, 2].map((n) => msg(n, { body: { text: `old ${n}` } })))} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByText("old 2")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Terminal 2", pressed: false }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Terminal 2", pressed: true })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Terminal 1", pressed: false }));
+    await waitFor(() => expect(calls.some((c) => c.method === "GET" && c.url === "/api/ops/console/work")).toBe(true));
+    expect(screen.queryByText("old 1")).toBeNull();
+    expect(screen.queryByText("old 2")).toBeNull();
+  });
+
   it("+ is disabled at 3 terminals and terminal 1 has no close control", () => {
     render(<ConsoleTerminals lane="work" terminals={[...two, term(4)]} initial={snapshot("idle", [])} />);
     expect((screen.getByRole("button", { name: "Open a terminal" }) as HTMLButtonElement).disabled).toBe(true);
