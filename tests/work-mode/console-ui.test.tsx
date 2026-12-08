@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { ConsolePane } from "@/components/work-mode/console-pane";
+import { ConsolePane, ConsoleTerminals } from "@/components/work-mode/console-pane";
 import { JobPane } from "@/components/work-mode/job-pane";
 import { NewJobForm } from "@/components/work-mode/new-job-form";
 import { WorkShell } from "@/components/work-mode/shell";
@@ -260,6 +260,62 @@ describe("console pane", () => {
     expect(box.value).toBe("About job j1 (acme/api): ");
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+});
+
+describe("terminals and clear", () => {
+  const term = (terminal: number) => ({ ...snapshot("idle", []).console, terminal, name: `Terminal ${terminal}` });
+  const two = [term(1), term(2)];
+
+  it("a tab shows only its terminal's messages, and sending posts to that terminal", async () => {
+    reply = (url) => (url.includes("terminal=2") ? { console: term(2), messages: [msg(20, { terminal: 2, body: { text: "on two" } })] } : {});
+    render(<ConsoleTerminals lane="work" terminals={two} initial={snapshot("idle", [msg(1, { body: { text: "on one" } })])} />);
+    expect(screen.getByRole("tab", { name: "Terminal 1" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("on one")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Terminal 2" }));
+    await screen.findByText("on two");
+    expect(screen.queryByText("on one")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Terminal 2" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.change(screen.getByLabelText("Message to the work console"), { target: { value: "quick one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/ops/console/work/messages?terminal=2")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ text: "quick one" });
+  });
+
+  it("Clear empties the transcript and saves the clear point, without a reset", async () => {
+    reply = (url) => (url.includes("/clear") ? { cleared_seq: 3 } : {});
+    render(<ConsolePane lane="work" terminal={2} initial={snapshot("idle", [1, 2, 3].map((n) => msg(n, { body: { text: `line ${n}` } })))} />);
+    expect(screen.getByText("line 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByText("line 3")).toBeNull());
+    expect(screen.queryByText("line 1")).toBeNull();
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(["POST /api/ops/console/work/clear?terminal=2"]);
+    expect(calls[0].body).toEqual({ seq: 3 });
+  });
+
+  it("+ is disabled at 3 terminals and terminal 1 has no close control", () => {
+    render(<ConsoleTerminals lane="work" terminals={[...two, term(4)]} initial={snapshot("idle", [])} />);
+    expect((screen.getByRole("button", { name: "Open a terminal" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Close Terminal 1" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close Terminal 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close Terminal 4" })).toBeTruthy();
+  });
+
+  it("+ opens a terminal and selects it; x closes one after a confirm", async () => {
+    reply = (url, method) => {
+      if (method === "POST" && url.endsWith("/terminals")) return term(3);
+      if (url.endsWith("/terminals/2/close")) return [term(1), term(3)];
+      if (url.includes("terminal=3")) return { console: term(3), messages: [] };
+      return {};
+    };
+    render(<ConsoleTerminals lane="work" terminals={two} initial={snapshot("idle", [])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open a terminal" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Terminal 3" }).getAttribute("aria-selected")).toBe("true"));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close Terminal 2" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Terminal 2" })).toBeNull());
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url)).toEqual(["/api/ops/console/work/terminals", "/api/ops/console/work/terminals/2/close"]);
   });
 });
 
