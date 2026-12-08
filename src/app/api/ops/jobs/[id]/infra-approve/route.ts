@@ -4,7 +4,7 @@ import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Hub v3.58: the owner approves a work-lane job's infra cost over the cap (never Grafana over the free plan). */
+/** Hub v3.59: the owner approves a work-lane job's infra cost over the cap (never Grafana over the free plan). */
 export async function POST(req: Request, { params }: Ctx) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
   const user = await requireApiUser();

@@ -15,7 +15,7 @@ const ROWS: { name: string; keys: (keyof InfraNumbers)[]; show: (n: InfraNumbers
 ];
 
 /**
- * Hub v3.58, work lane: the Qualifier's infra estimate against QA Kevin's final numbers, as opsctl/infra.py judges
+ * Hub v3.59, work lane: the Qualifier's infra estimate against QA Kevin's final numbers, as opsctl/infra.py judges
  * them: cost over the cap needs the owner's approval, Grafana is a hard limit on all work-lane jobs combined.
  */
 export function InfraTable({ estimate, review, canApprove, onApprove, busy = false }: {
