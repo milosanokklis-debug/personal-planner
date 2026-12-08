@@ -95,6 +95,20 @@ describe("InfraTable (hub v3.59)", () => {
     expect(screen.getByText(/10100 \/ 10000 series/)).toBeTruthy();
   });
 
+  it("AC-8 an overrun of the estimate under the 25 cap (cost 20 against 10, or storage) offers Approve cost too", () => {
+    const onApprove = vi.fn();
+    render(<InfraTable estimate={est()} review={rev({ cost_usd_month: 20 })} canApprove onApprove={onApprove} />);
+    expect(within(row("Cost")).getByText("over")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve cost" }));
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    cleanup();
+    render(<InfraTable estimate={est()} review={rev({ storage_mb_month: 40 })} canApprove onApprove={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Approve cost" })).toBeTruthy();
+    cleanup();
+    render(<InfraTable estimate={est()} review={rev({ storage_mb_month: 40 }, { approval: OWNER })} canApprove onApprove={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Approve cost" })).toBeNull();
+  });
+
   it("AC-8 a Grafana block never shows Approve cost, even with cost over 25 unapproved", () => {
     render(<InfraTable estimate={est({ cost_usd_month: 30, grafana_others: { active_series: 9600, logs_gb_month: 0, traces_gb_month: 0 } })} review={null} canApprove onApprove={vi.fn()} />);
     expect(within(row("Grafana")).getByText("over free plan (cannot be approved)")).toBeTruthy();
