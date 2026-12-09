@@ -96,10 +96,13 @@ test("v3.39: tick two ready sections, Start selected, see them as subjobs; a fol
   const box = await side.boundingBox();
   const main = await page.getByRole("button", { name: "Proposal" }).boundingBox();
   expect(box!.x).toBeGreaterThan(main!.x + main!.width);
+  await side.getByRole("button", { name: /Details Payments API/ }).click();
   await expect(side.getByRole("link", { name: /Payments: Payments API/ })).toContainText("building");
   await side.getByRole("checkbox", { name: /Ledger export/ }).check();
   await side.getByRole("checkbox", { name: /Receipt emails/ }).check();
   await side.getByRole("button", { name: "Start selected (2)" }).click();
+  await side.getByRole("button", { name: /Details Ledger export/ }).click();
+  await side.getByRole("button", { name: /Details Receipt emails/ }).click();
   await expect(side.getByRole("link", { name: /Payments: Ledger export/ })).toContainText("qualifying");
   await expect(side.getByRole("link", { name: /Payments: Receipt emails/ })).toContainText("qualifying");
   const made = (await calls(page)).filter((c) => c.method === "POST" && c.path.startsWith("/v1/projects/proj-3"));
