@@ -10,6 +10,7 @@ import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
+import { KitUpdated } from "./kit-updated";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
 import { ResizeHandle, useSidebarLayout } from "./sidebar-layout";
 
@@ -99,6 +100,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
           </button>
           <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
+        <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" />
         <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}

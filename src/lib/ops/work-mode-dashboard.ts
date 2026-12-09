@@ -2,7 +2,7 @@ import type { Lane } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import {
-  JOB_STATE_ORDER, RUNNING, buildTime, dayKey, isClosed, lastDays, opsStats, ownerQuestions, prOpenedAt, prUrlOf, projectRows, repoOrNone,
+  JOB_STATE_ORDER, RUNNING, buildTime, dayKey, isClosed, isUpdateNotice, lastDays, opsStats, ownerQuestions, prOpenedAt, prUrlOf, projectRows, repoOrNone,
   type OpsStats, type ProjectStatus,
 } from "./work-mode-stats";
 
@@ -143,7 +143,7 @@ function series(jobs: Job[], now: number): DashboardDay[] {
 
 /** Everything is filtered to `lane` first: a repo in both lanes shows only this lane's jobs and questions. */
 export function buildDashboard(jobs: Job[], lane: Lane, now: number): LaneDashboard {
-  const inLane = jobs.filter((j) => j.lane === lane);
+  const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j));
   const open = inLane.filter((j) => !isClosed(j));
   const waiting = open
     .map(needsYou)
