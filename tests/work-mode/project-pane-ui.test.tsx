@@ -60,7 +60,7 @@ describe("project page", () => {
     ];
     const sections = [section("schema", 0, "done", { job: { id: "job-b1", state: "done", title: "Schema", pr_url: null, pr_urls: [] } }), section("webhooks", 1, "active", { job: { id: "job-b2", state: "building", title: "Webhooks", pr_url: null, pr_urls: [] } })];
     render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections, jobs } }} />);
-    const eta = within(screen.getByRole("banner")).getByTestId("project-eta-proj-2");
+    const eta = within(screen.getByRole("heading", { level: 1 }).parentElement!).getByTestId("project-eta-proj-2");
     expect(eta.textContent).toMatch(/^Est\. ~45-90 min left/);
     expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
   });
@@ -86,10 +86,11 @@ describe("project page", () => {
 
   it("step 6: sections in position order with state, depends-on and job link", () => {
     render(<ProjectPane initial={PAGE} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show finished" }));
     const items = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
     expect(items.map((i) => within(i).getByRole("heading").textContent)).toEqual(["Section schema", "Section webhooks", "Section usage-page"]);
     expect(items[1].textContent).toMatch(/failed/);
+    fireEvent.click(within(items[1]).getByRole("button", { name: /Details/ }));
     expect(items[1].textContent).toMatch(/depends on schema/);
     expect(within(items[1]).getByRole("link", { name: /Webhooks/ }).getAttribute("href")).toBe("/ops/work-mode/job/job-b2");
     expect(items[2].textContent).toMatch(/blocked/);
@@ -97,7 +98,7 @@ describe("project page", () => {
 
   it("step 6: Retry and Skip POST the section routes", async () => {
     render(<ProjectPane initial={PAGE} />);
-    const webhooks = within(within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[1]);
+    const webhooks = within(within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[0]);
     fireEvent.click(webhooks.getByRole("button", { name: /Retry/ }));
     await waitFor(() => expect(posted("/api/ops/projects/proj-2/sections/webhooks/retry")).toBeTruthy());
     fireEvent.click(webhooks.getByRole("button", { name: /Skip/ }));
@@ -190,17 +191,13 @@ describe("project page", () => {
     expect(screen.getByText("No changes yet.")).toBeTruthy();
   });
 
-  it("step 3: closed own jobs and closed section job links stay hidden until Show closed jobs is checked", () => {
+  it("step 3: closed own jobs stay hidden until Show closed jobs is checked", () => {
     const jobs = [{ ...job("j1", "Running one", "change"), state: "running" as const }, { ...job("j2", "Cancelled one", "change"), state: "cancelled" as const }, job("job-b2", "Webhooks", "section")];
     render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, jobs } }} />);
     const own = () => within(screen.getByRole("list", { name: "Project jobs" })).queryAllByRole("link").map((l) => l.textContent);
     expect(own()).toEqual([expect.stringMatching(/Running one/)]);
-    const webhooks = () => within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[1];
-    expect(within(webhooks()).queryByRole("link")).toBeNull();
-    expect(webhooks().textContent).toMatch(/failed/);
     fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     expect(own()).toEqual([expect.stringMatching(/Running one/), expect.stringMatching(/Cancelled one/)]);
-    expect(within(webhooks()).getByRole("link", { name: /Webhooks/ })).toBeTruthy();
   });
 
   it("step 3: when every project job is closed it says No open jobs. and keeps the toggle", () => {
@@ -242,6 +239,7 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
   it("a section's job is a subjob link in its item with state and size, and not listed again under Project jobs", () => {
     render(<ProjectPane initial={{ ...PAGE, project: RUNNING }} />);
     const c = items().find((i) => within(i).queryByRole("heading", { name: "Section c" }))!;
+    fireEvent.click(within(c).getByRole("button", { name: /Details/ }));
     const link = within(c).getByRole("link", { name: /Billing: Section c/ });
     expect(link.getAttribute("href")).toBe("/ops/work-mode/job/j1");
     expect(link.textContent).toMatch(/building/i);
@@ -283,5 +281,65 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
     render(<ProjectPane initial={{ ...PAGE, project: { ...RUNNING, state: "done" } }} />);
     expect(screen.queryByRole("button", { name: /Start selected/ })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /^Select / })).toBeNull();
+  });
+});
+
+describe("project page: running jobs, count and compact steps", () => {
+  const withJobs = (jobs: Project["jobs"], sections = PROJECT.sections): { project: Project; cap: number; share: null } => ({ project: { ...PROJECT, sections, jobs }, cap: 50, share: null });
+  const run = (id: string, title: string, state: "running" | "done" | "building", role: "plan" | "section" | "change" = "change") => ({ ...job(id, title, role), state });
+
+  it("a Running jobs list right after the header shows exactly the running jobs, with state and link", () => {
+    render(<ProjectPane initial={withJobs([run("r1", "Fix login", "running"), run("r2", "Add tests", "running", "section"), run("d1", "Old", "done")])} />);
+    const list = screen.getByRole("list", { name: "Running jobs" });
+    const links = within(list).getAllByRole("link");
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/ops/work-mode/job/r1", "/ops/work-mode/job/r2"]);
+    expect(list.textContent).toMatch(/Fix login.*running/);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.nextElementSibling?.contains(list)).toBe(true);
+  });
+
+  it("no Running jobs list when nothing runs", () => {
+    render(<ProjectPane initial={PAGE} />);
+    expect(screen.queryByRole("list", { name: "Running jobs" })).toBeNull();
+  });
+
+  it("the header total counts spawned jobs: 3 sections and 1 spawned job read x/4", () => {
+    render(<ProjectPane initial={withJobs([run("c1", "Rename", "running")])} />);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).toMatch(/\b1\/4 done/);
+    cleanup();
+    render(<ProjectPane initial={PAGE} />);
+    expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).toMatch(/\b2\/4 done/);
+  });
+
+  it("a row shows number, title and state; summary, repos and depends-on only after Details opens", () => {
+    render(<ProjectPane initial={PAGE} />);
+    const row = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem")[0];
+    expect(row.textContent).toMatch(/^2\.Section webhooks/);
+    expect(row.textContent).not.toMatch(/webhooks summary|acme\/api|depends on/);
+    const btn = within(row).getByRole("button", { name: /Details/ });
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(row.textContent).toMatch(/webhooks summary/);
+    expect(row.textContent).toMatch(/acme\/api/);
+    expect(row.textContent).toMatch(/depends on schema/);
+  });
+
+  it("finished steps are hidden by default and come back with the Show finished switch", () => {
+    render(<ProjectPane initial={PAGE} />);
+    const titles = () => within(screen.getByRole("list", { name: "Sections" })).getAllByRole("heading").map((h) => h.textContent);
+    expect(titles()).toEqual(["Section webhooks", "Section usage-page"]);
+    const toggle = screen.getByRole("checkbox", { name: "Show finished" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    expect(titles()).toEqual(["Section schema", "Section webhooks", "Section usage-page"]);
+  });
+
+  it("spawned jobs sit in the same list in order with state and link", () => {
+    const jobs = [run("j1", "Schema", "done", "section"), run("sp", "Hotfix", "building"), run("j2", "Webhooks", "done", "section")];
+    render(<ProjectPane initial={withJobs(jobs)} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show finished" }));
+    const rows = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/Section schema/), expect.stringMatching(/Hotfix.*building/), expect.stringMatching(/Section webhooks/), expect.stringMatching(/Section usage-page/)]);
+    expect(within(rows[1]).getByRole("link", { name: /Hotfix/ }).getAttribute("href")).toBe("/ops/work-mode/job/sp");
   });
 });
