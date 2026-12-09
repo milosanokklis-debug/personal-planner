@@ -6,7 +6,7 @@ import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
 import { sectionProgress } from "./projects-shape";
-import { isClosed, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
+import { isClosed, isUpdateNotice, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
 
 /** Work Mode's sidebar and views: one lane's repos and jobs, and one job in detail. Client-safe types. */
 export type BoardJob = {
@@ -100,7 +100,7 @@ const boardJob = (j: Job): BoardJob => {
  * the lane's projects, newest change first.
  */
 export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[]): LaneBoard {
-  const inLane = jobs.filter((j) => j.lane === lane).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
+  const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j)).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
   return {
     lane,
     repos: projectRows(inLane, lane).map((r) => ({
