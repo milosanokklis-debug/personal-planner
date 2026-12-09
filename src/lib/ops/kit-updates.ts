@@ -32,7 +32,7 @@ export async function latestKitUpdates(lane: Lane, now = Date.now()): Promise<Hu
   const last = new Map<string, UpdateResult>();
   for (const { device, result } of r.value) {
     const seen = last.get(device);
-    if (!seen || result.finished_at > seen.finished_at) last.set(device, result);
+    if (!seen || Date.parse(result.finished_at) > Date.parse(seen.finished_at)) last.set(device, result);
   }
   const value = [...last].sort(([a], [b]) => a.localeCompare(b)).map(([device, x]) => ({ device, at: x.finished_at, status: x.status, failure: failure(x) }));
   cache.set(lane, { at: now, value });

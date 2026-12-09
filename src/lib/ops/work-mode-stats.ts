@@ -33,7 +33,7 @@ const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.N
 export const CLOSED_STATES: JobState[] = ["done", "failed", "dead", "cancelled"];
 export const isClosed = (j: Pick<Job, "state">) => CLOSED_STATES.includes(j.state);
 
-/** A status job older kit update passes posted (ops-controller 514dc962 stopped them): never shown. */
+/** A status job older kit update passes posted (they post none now): never shown. */
 export const isUpdateNotice = (j: Pick<Job, "title">) => j.title.startsWith("update notices: ");
 
 const firstPrEntry = (j: Job) =>
