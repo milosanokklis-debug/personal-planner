@@ -87,7 +87,7 @@ describe("project page", () => {
   it("step 6: sections in position order with state, depends-on and job link", () => {
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Show finished" }));
-    const items = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");
+    const items = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem").filter((i) => within(i).queryByRole("heading"));
     expect(items.map((i) => within(i).getByRole("heading").textContent)).toEqual(["Section schema", "Section webhooks", "Section usage-page"]);
     expect(items[1].textContent).toMatch(/failed/);
     fireEvent.click(within(items[1]).getByRole("button", { name: /Details/ }));
@@ -335,7 +335,7 @@ describe("project page: running jobs, count and compact steps", () => {
   });
 
   it("spawned jobs sit in the same list in order with state and link", () => {
-    const jobs = [run("j1", "Schema", "done", "section"), run("sp", "Hotfix", "building"), run("j2", "Webhooks", "done", "section")];
+    const jobs = [run("job-b1", "Schema", "done", "section"), run("sp", "Hotfix", "building"), run("job-b2", "Webhooks", "done", "section")];
     render(<ProjectPane initial={withJobs(jobs)} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Show finished" }));
     const rows = within(screen.getByRole("list", { name: "Sections" })).getAllByRole("listitem");

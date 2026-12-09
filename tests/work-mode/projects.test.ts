@@ -173,7 +173,7 @@ describe("project page helpers: running jobs, progress, step entries", () => {
   const pj = (id: string, role: "plan" | "section" | "change", state: string) =>
     ({ id, title: id, state, project_role: role, lane: "work", repo: null, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0 }) as never;
   const sec = (key: string, position: number, state: ProjectSection["state"], jobId?: string) =>
-    ({ ...section(key, state), position, job: jobId ? { id: jobId, state: "done", title: key, pr_url: null, pr_urls: [] } : null });
+    ({ ...section(key, state), position, job: jobId ? { id: jobId, state: "done" as const, title: key, pr_url: null, pr_urls: [] } : null });
   const proj = (sections: ProjectSection[], jobs: unknown[]) => ({ sections, jobs }) as never;
 
   it("runningJobs returns every running job of any role", () => {
