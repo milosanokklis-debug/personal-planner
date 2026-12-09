@@ -7,7 +7,7 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, sectionProgress, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, INPUT, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
@@ -45,12 +45,15 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
     return true;
   };
 
-  const { done, total } = sectionProgress(p.sections);
+  const { done, total } = projectProgress(p);
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
   const sections = [...p.sections].sort((a, b) => a.position - b.position);
   const [showClosed, setShowClosed] = React.useState(false);
+  const [showFinished, setShowFinished] = React.useState(false);
+  const steps = stepEntries(p, showFinished);
+  const running = runningJobs(p);
   const allOwnJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
   const ownJobs = showClosed ? allOwnJobs : allOwnJobs.filter((j) => !isClosed(j));
   const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
@@ -67,8 +70,21 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <span className={CHIP}>{p.drive.toUpperCase()}</span>
         <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         <ProjectEta id={p.id} input={etaInputFromProject(p)} />
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {done}/{total} sections done</span>
+        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {done}/{total} done</span>
       </header>
+      {running.length ? (
+        <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border border-b border-wm-border bg-wm-panel px-4 md:px-6">
+          {running.map((j) => (
+            <li key={j.id}>
+              <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                <StatusDot state={j.state} decorative />
+                <span className="min-w-0 break-words font-medium">{j.title}</span>
+                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
         <div className="grid min-w-0 gap-6">
@@ -123,10 +139,11 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                 <span className="text-[13px] text-wm-subtle">Build limits queue the extra jobs.</span>
               </div>
             ) : null}
+            <ShowClosedToggle label="Show finished" checked={showFinished} onChange={setShowFinished} />
             <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
-              {sections.map((s) => (
-                <SectionItem key={s.key} section={s} showJob={showClosed || !s.job || !isClosed(s.job)} estimate={s.job ? estimates.get(s.job.id) : undefined} busy={busy} run={run}
-                  picked={pickable(s) ? picked.includes(s.key) : undefined} onPick={(on) => pick(s.key, on)} />
+              {steps.map((e) => e.kind === "job" ? <StepJob key={e.key} job={e.job} /> : (
+                <SectionItem key={e.key} section={e.section} estimate={e.section.job ? estimates.get(e.section.job.id) : undefined} busy={busy} run={run}
+                  picked={pickable(e.section) ? picked.includes(e.section.key) : undefined} onPick={(on) => pick(e.section.key, on)} />
               ))}
             </ol>
           </CollapsiblePanel>
@@ -157,13 +174,15 @@ function Controls({ project: p, busy, run, className, style }: { project: Projec
   );
 }
 
-function SectionItem({ section: s, showJob, estimate, busy, run, picked, onPick }: {
-  section: ProjectSection; showJob: boolean; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
+function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
+  section: ProjectSection; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
 }) {
   const key = encodeURIComponent(s.key);
   const skippable = s.state === "failed" || s.state === "blocked" || s.state === "ready";
+  const [open, setOpen] = React.useState(false);
+  const detailsId = React.useId();
   return (
-    <li className="grid gap-1.5 bg-wm-panel px-3 py-3">
+    <li className="grid gap-1.5 bg-wm-panel px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {picked === undefined ? null : (
           <input type="checkbox" checked={picked} disabled={busy} aria-label={`Select ${s.title}`} onChange={(e) => onPick(e.target.checked)}
@@ -174,18 +193,25 @@ function SectionItem({ section: s, showJob, estimate, busy, run, picked, onPick 
         <span className={CHIP}>{stateLabel(s.state)}</span>
         {s.start_requested_at ? <span className={CHIP}>starts together</span> : null}
         {s.tries > 0 ? <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{s.tries} tr{s.tries === 1 ? "y" : "ies"}</span> : null}
+        <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className={`${BUTTON} ml-auto`}>
+          {open ? "Hide" : "Details"}<span className="sr-only"> {s.title}</span>
+        </button>
       </div>
-      {s.summary ? <p className="break-words text-wm-muted">{s.summary}</p> : null}
-      <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">
-        {[s.repo, ...s.related_repos].join(" · ")}{s.depends_on.length ? ` · depends on ${s.depends_on.join(", ")}` : ""}
-      </p>
-      {s.job && showJob ? (
-        <Link href={jobHref(s.job.id)} className="wm-hover ml-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile border-l-2 border-wm-border-strong py-1.5 pr-1 pl-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
-          <StatusDot state={s.job.state} decorative />
-          <span className="min-w-0 break-words font-medium">{s.job.title}</span>
-          <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
-          <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
-        </Link>
+      {open ? (
+        <div id={detailsId} className="grid gap-1.5">
+          {s.summary ? <p className="break-words text-wm-muted">{s.summary}</p> : null}
+          <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">
+            {[s.repo, ...s.related_repos].join(" · ")}{s.depends_on.length ? ` · depends on ${s.depends_on.join(", ")}` : ""}
+          </p>
+          {s.job ? (
+            <Link href={jobHref(s.job.id)} className="wm-hover ml-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile border-l-2 border-wm-border-strong py-1.5 pr-1 pl-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+              <StatusDot state={s.job.state} decorative />
+              <span className="min-w-0 break-words font-medium">{s.job.title}</span>
+              <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
+              <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+            </Link>
+          ) : null}
+        </div>
       ) : null}
       {skippable ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -193,6 +219,18 @@ function SectionItem({ section: s, showJob, estimate, busy, run, picked, onPick 
           <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></button>
         </div>
       ) : null}
+    </li>
+  );
+}
+
+function StepJob({ job: j }: { job: Project["jobs"][number] }) {
+  return (
+    <li className="bg-wm-panel px-3">
+      <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+        <StatusDot state={j.state} decorative />
+        <span className="min-w-0 break-words font-medium">{j.title}</span>
+        <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+      </Link>
     </li>
   );
 }

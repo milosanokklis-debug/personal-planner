@@ -1,5 +1,5 @@
 import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
-import type { ProjectStatus } from "./work-mode-stats";
+import { isClosed, type ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
 
@@ -7,6 +7,37 @@ import type { ProjectStatus } from "./work-mode-stats";
 export function sectionProgress(s: Pick<ProjectSection, "state">[] | ProjectSummary["sections"]): { done: number; total: number } {
   if (Array.isArray(s)) return { done: s.filter((x) => x.state === "done").length, total: s.length };
   return { done: s.done, total: s.total };
+}
+
+type ProjectJob = Project["jobs"][number];
+type StepEntry = { kind: "section"; key: string; section: ProjectSection } | { kind: "job"; key: string; job: ProjectJob };
+
+/** Every running job of the project, whatever its role. */
+export const runningJobs = (p: Pick<Project, "jobs">): ProjectJob[] => p.jobs.filter((j) => j.state === "running");
+
+/** Jobs spawned in the project: change jobs not attached to a section (plan and earlier section tries are not steps). */
+const spawnedJobs = (p: Pick<Project, "sections" | "jobs">) => p.jobs.filter((j) => j.project_role === "change" && !p.sections.some((s) => s.job?.id === j.id));
+
+/** Sections plus spawned jobs; a spawned job counts toward the total, and is done once closed. */
+export function projectProgress(p: Pick<Project, "sections" | "jobs">): { done: number; total: number } {
+  const s = sectionProgress(p.sections);
+  const spawned = spawnedJobs(p);
+  return { done: s.done + spawned.filter(isClosed).length, total: s.total + spawned.length };
+}
+
+/**
+ * The step list: sections by position, each spawned job right after the last section whose job came before it in the
+ * project's job list (the hub lists jobs oldest first; jobs carry no timestamp). Finished entries only when asked for.
+ */
+export function stepEntries(p: Pick<Project, "sections" | "jobs">, showFinished: boolean): StepEntry[] {
+  const order = new Map(p.jobs.map((j, i) => [j.id, i]));
+  const sections = [...p.sections].sort((a, b) => a.position - b.position);
+  const after = (j: ProjectJob) => sections.filter((s) => s.job && (order.get(s.job.id) ?? Infinity) < (order.get(j.id) ?? 0)).at(-1)?.key;
+  const spawned = spawnedJobs(p).map((job) => ({ job, anchor: after(job) }));
+  const jobsAfter = (anchor?: string): StepEntry[] => spawned.filter((x) => x.anchor === anchor).map(({ job }) => ({ kind: "job", key: job.id, job }));
+  const all: StepEntry[] = [...jobsAfter(undefined), ...sections.flatMap((section): StepEntry[] => [{ kind: "section", key: section.key, section }, ...jobsAfter(section.key)])];
+  const finished = (e: StepEntry) => (e.kind === "section" ? e.section.state === "done" : isClosed(e.job));
+  return showFinished ? all : all.filter((e) => !finished(e));
 }
 
 /** Plan and section jobs count toward the cap; the owner's own change jobs are shown but never counted. */
