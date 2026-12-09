@@ -1,9 +1,7 @@
 import type { Command, UpdateResult } from "@ops-hub/client";
 import { withHub, type HubResult } from "./hub";
+import type { KitUpdate } from "./kit-updates-shape";
 import type { Lane } from "./lane";
-
-/** The last kit update pass of one device. `failure`: the first failing line, as text (hub output, never markup). */
-export type KitUpdate = { device: string; at: string; status: UpdateResult["status"]; failure: string | null };
 
 // Budget: 2 hub reads (GET /updates and GET /commands, each capped at 100 rows by the hub) per lane per minute at most.
 const CACHE_MS = 60_000;
@@ -40,8 +38,3 @@ export async function latestKitUpdates(lane: Lane, now = Date.now()): Promise<Hu
   cache.set(lane, { at: now, value });
   return { ok: true, value };
 }
-
-const EASTERN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-
-/** "Dec 9, 4:56 PM EST" (EDT in summer). */
-export const formatEastern = (iso: string) => EASTERN.format(new Date(iso)).replace(" at ", ", ");

@@ -389,11 +389,19 @@ async function handle(req, res) {
       return send(res, 200, c);
     }
   }
+  // 514dc962: the work-mode kit-updated badge (one device ok, one failed).
+  if (p === "/v1/updates") return send(res, 200, [{ id: 1, device_id: "d1", device_name: "agent@zeepo", received_at: "2026-12-09T21:56:00Z", result: kitUpdate("agent@zeepo", "2026-12-09T21:56:00Z", "ok") }]);
+  if (p === "/v1/commands") return send(res, 200, [{ id: "c1", kind: "update", device_id: "d2", device_name: "everydev@zeepo", state: "done", created_at: "", created_by: "", started_at: null, finished_at: "2026-12-09T22:10:00Z", result: kitUpdate("everydev@zeepo", "2026-12-09T22:10:00Z", "failed") }]);
   // The old Work Mode dashboards (before screenshots) also read these.
   if (p === "/v1/tasks") return send(res, 200, []);
   if (p === "/v1/events") return send(res, 200, []);
   if (p === "/v1/usage") return send(res, 200, []);
   return err(res, 404, "not_found");
+}
+
+function kitUpdate(device, at, status) {
+  const steps = status === "failed" ? [{ name: "install ops-qol-agents", result: "failed", detail: "./install.sh exit 1" }] : [];
+  return { command_id: null, trigger: "timer", device, status, started_at: at, finished_at: at, repos: [], steps, summary: `${status}: 4 current` };
 }
 
 createServer((req, res) => {
