@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentRows, healthParts, sample, windowDays } from "@/lib/ops/hub-admin-stats";
+import type { AuditorKey } from "@ops-hub/client";
+import { AUDITOR_KEYS, TEST_RUN_KEYS, agentRows, healthParts, sample, windowDays } from "@/lib/ops/hub-admin-stats";
 import { NOW, emptyHealthFixture, emptyUsageFixture, healthFixture, usageFixture } from "../fixtures/hub-admin";
 
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -113,5 +114,13 @@ describe("sample", () => {
     expect(s[0]).toBeLessThan(s[1]);
     expect(s.at(-1)).toBe(1999);
     expect(sample([1, 2, 3])).toEqual([1, 2, 3]);
+  });
+});
+
+describe("auditor keys", () => {
+  it("know agent-improver, which takes a test run", () => {
+    const k: AuditorKey = "agent-improver";
+    expect(AUDITOR_KEYS).toContain(k);
+    expect(TEST_RUN_KEYS).toContain(k);
   });
 });

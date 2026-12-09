@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS } from "@/lib/ops/agents";
 
-const IDS = ["qualifier", "builder", "ui-builder", "ui-forge", "local-builder", "bigbosssteven", "lane-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "hub-audit", "qa-kevin", "devops", "canvas", "email", "scholarships", "speech", "concierge"];
+const IDS = ["qualifier", "builder", "ui-builder", "ui-forge", "local-builder", "bigbosssteven", "lane-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "agent-improver", "hub-audit", "qa-kevin", "devops", "canvas", "email", "scholarships", "speech", "concierge"];
 
 describe("agent catalog", () => {
   it("lists every known agent once", () => {
