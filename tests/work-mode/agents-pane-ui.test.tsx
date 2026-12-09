@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { AgentsPane } from "@/components/work-mode/agents-pane";
+import { AGENTS } from "@/lib/ops/agents";
+
+afterEach(cleanup);
+
+describe("AgentsPane", () => {
+  it("has one heading per group", () => {
+    render(<AgentsPane />);
+    for (const name of ["Coding agents", "Life agents", "Chat agents"]) expect(screen.getByRole("heading", { name })).toBeTruthy();
+  });
+
+  it("the concierge card has a Start chat link to /ops/chat", () => {
+    render(<AgentsPane />);
+    const card = screen.getByRole("article", { name: "concierge" });
+    expect(within(card).getByRole("link", { name: /Start chat/ }).getAttribute("href")).toBe("/ops/chat");
+  });
+
+  it("the builder card says it runs on jobs and has no Start chat link", () => {
+    render(<AgentsPane />);
+    const card = screen.getByRole("article", { name: "builder" });
+    expect(within(card).getByText("Runs on jobs, not chat")).toBeTruthy();
+    expect(within(card).queryByRole("link", { name: /Start chat/ })).toBeNull();
+  });
+
+  it("opening a card shows its how points", () => {
+    render(<AgentsPane />);
+    const card = screen.getByRole("article", { name: "builder" });
+    const first = AGENTS.find((a) => a.id === "builder")!.how[0];
+    expect(within(card).queryByText(first)).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: /How it works/ }));
+    expect(within(card).getByText(first)).toBeTruthy();
+  });
+});
