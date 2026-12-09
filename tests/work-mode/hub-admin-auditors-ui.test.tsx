@@ -200,6 +200,12 @@ describe("Auditors panel", () => {
       expect(within(item("lane-sweep")).queryByRole("textbox")).toBeNull();
     });
 
+    it("agent-improver has a target field and Test run too", () => {
+      render(<AuditorsPanel initial={{ value: fixture }} />);
+      fireEvent.change(targetField("agent-improver"), { target: { value: "agents/a.md" } });
+      expect(testButton("agent-improver").disabled).toBe(false);
+    });
+
     it("posts {target} to the test route and links the started job", async () => {
       answer = () => Response.json({ id: "job-t1", auditor: "agent-audit", test_target: "agents/a.md" }, { status: 201 });
       render(<AuditorsPanel initial={{ value: fixture }} />);
