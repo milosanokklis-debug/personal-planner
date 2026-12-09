@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HubError, type DeviceUsage, type Project, type ProjectSection, type ProjectSummary, type RunTotals } from "@ops-hub/client";
-import { capKey, laneWeekly, sectionProgress, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
+import { capKey, laneWeekly, projectProgress, runningJobs, sectionProgress, stepEntries, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
 import { fetchLaneProjects, fetchProjectPage } from "@/lib/ops/projects";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import type { PersonClient } from "@/lib/ops/hub";
@@ -166,5 +166,33 @@ describe("the lane's weekly reading (step 2)", () => {
   it("step 2: an older hub without the usage route shows unknown, not over", async () => {
     const r = await fetchProjectPage(pageClient(() => Promise.reject(new HubError(404, "not_found", ""))), "p1");
     expect(r.share).toMatchObject({ over: false, text: "unknown share of the week, cap 35%" });
+  });
+});
+
+describe("project page helpers: running jobs, progress, step entries", () => {
+  const pj = (id: string, role: "plan" | "section" | "change", state: string) =>
+    ({ id, title: id, state, project_role: role, lane: "work", repo: null, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0 }) as never;
+  const sec = (key: string, position: number, state: ProjectSection["state"], jobId?: string) =>
+    ({ ...section(key, state), position, job: jobId ? { id: jobId, state: "done", title: key, pr_url: null, pr_urls: [] } : null });
+  const proj = (sections: ProjectSection[], jobs: unknown[]) => ({ sections, jobs }) as never;
+
+  it("runningJobs returns every running job of any role", () => {
+    const p = proj([sec("a", 0, "active", "j1")], [pj("j1", "section", "running"), pj("j2", "change", "running"), pj("j3", "change", "done"), pj("j4", "plan", "building")]);
+    expect(runningJobs(p).map((j: { id: string }) => j.id)).toEqual(["j1", "j2"]);
+  });
+
+  it("projectProgress counts spawned jobs in the total, and done or closed ones as done", () => {
+    const secs = [sec("a", 0, "done", "j1"), sec("b", 1, "ready"), sec("c", 2, "ready")];
+    const jobs = [pj("plan", "plan", "done"), pj("j1", "section", "done"), pj("j2", "change", "running")];
+    expect(projectProgress(proj(secs, jobs))).toEqual({ done: 1, total: 4 });
+    expect(projectProgress(proj(secs, [...jobs, pj("j3", "change", "cancelled")]))).toEqual({ done: 2, total: 5 });
+  });
+
+  it("stepEntries orders sections and spawned jobs, hides finished ones unless shown", () => {
+    const secs = [sec("b", 1, "active", "j2"), sec("a", 0, "done", "j1"), sec("c", 2, "ready")];
+    const jobs = [pj("j1", "section", "done"), pj("x", "change", "running"), pj("j2", "section", "building"), pj("y", "change", "done"), pj("z", "change", "queued")];
+    const ids = (show: boolean) => stepEntries(proj(secs, jobs), show).map((e: { kind: string; key: string }) => `${e.kind}:${e.key}`);
+    expect(ids(true)).toEqual(["section:a", "job:x", "section:b", "job:y", "job:z", "section:c"]);
+    expect(ids(false)).toEqual(["job:x", "section:b", "job:z", "section:c"]);
   });
 });
