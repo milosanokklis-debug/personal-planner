@@ -111,6 +111,7 @@ export function auditorsFixture(now = NOW): AuditorsResponse {
     auditors: [
       auditor({ key: "agent-audit", enabled: false, cadence: "weekly", last_run_at: ago(now, 3 * 1440), selftest: { state: "passed", at: ago(now, 3 * 1440), details: null },
         stats: { fix_jobs_started: 1, fix_jobs_merged: 1, cost_usd: 1.2, fix_cost_usd: 0.8, findings_open: 1 } }),
+      auditor({ key: "agent-improver", cadence: "weekly", selftest: { state: "passed", at: ago(now, 1440), details: null } }),
       auditor({ key: "hub-audit", last_run_at: ago(now, 300), next_run_at: ago(now, -19 * 60), current_target: "agent:ops-builder", running_job_id: "job-w2",
         selftest: { state: "failed", at: ago(now, 300), details: { error: "baseline query timed out" } },
         stats: { fix_jobs_started: 3, fix_jobs_merged: 2, cost_usd: 14.75, fix_cost_usd: 9.5, findings_open: 2 } }),
@@ -133,6 +134,7 @@ export function findingsFixture(now = NOW): FindingsResponse {
   return {
     findings: [
       finding(now, { id: "fd-6", auditor: "lane-sweep", target: "device:d-zeepo", summary: "Swap stays above 60% after sweeps", state: "open", created_at: ago(now, 30) }),
+      finding(now, { id: "fd-7", auditor: "agent-improver", target: "agent:ops-builder", kind: "enhance", summary: "Builder could reuse the repo graph before grepping", state: "open", created_at: ago(now, 10) }),
       finding(now, { id: "fd-5", auditor: "hub-audit", target: "agent:ops-qualifier", summary: "Qualifier turns grew 40% in a week", after_fix_note: "insufficient_runs",
         fix_job: fixJob("job-w4", "done", ["https://github.com/acme/api/pull/31"]) }),
       finding(now, { id: "fd-4", auditor: "agent-audit", target: "repo:acme/web", summary: "Builder reruns the full e2e suite each step", state: "fixing",

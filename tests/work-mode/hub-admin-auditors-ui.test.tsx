@@ -128,6 +128,12 @@ describe("Auditors panel", () => {
     await waitFor(() => expect(within(item("lane-sweep")).getByRole("status").textContent).toBe("Run requested."));
   });
 
+  it("lists agent-improver with a filter and Run now sends {run_now:true}", async () => {
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    fireEvent.click(within(item("agent-improver")).getByRole("button", { name: "Run now" }));
+    await waitFor(() => expect(sent).toEqual([{ url: "/api/ops/hub-admin/auditors/agent-improver", method: "PATCH", body: { run_now: true } }]));
+  });
+
   it("Run now refused by the hub shows why next to the button, and no run requested", async () => {
     answer = () => Response.json({ error: "job_open: one of its jobs is still open" }, { status: 409 });
     render(<AuditorsPanel initial={{ value: fixture }} />);
@@ -243,6 +249,12 @@ describe("Findings list", () => {
     expect(finding("Builder reruns the full e2e suite each step").textContent).toContain("fixing");
     expect(finding("Swap stays above 60% after sweeps").textContent).toContain("open");
     expect(finding("Swap stays above 60% after sweeps").textContent).toContain("no fix job");
+  });
+
+  it("renders an agent-improver enhance finding and a filter button for it", () => {
+    render(<FindingsList initial={{ value: findingsFixture(NOW) }} />);
+    expect(screen.getByText("Builder could reuse the repo graph before grepping")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "agent-improver" })).toBeTruthy();
   });
 
   it("links a finding's fix job and its PRs", () => {
