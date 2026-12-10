@@ -53,6 +53,7 @@ let reply: (url: string, method: string) => unknown = () => ({});
 const w = window as unknown as Record<string, unknown>;
 
 beforeEach(() => {
+  localStorage.clear();
   calls = [];
   reply = () => ({});
   vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
@@ -496,5 +497,75 @@ describe("console attachments", () => {
     expect(screen.getByRole("alert").textContent).toBe('"big.iso" is too large (max 5 MB).');
     expect(FakeXHR.all).toHaveLength(0);
     expect(sendButton().disabled).toBe(true);
+  });
+});
+
+describe("console timestamps", () => {
+  it("every owner message, console reply and event report shows date and time, with the full timestamp as title", () => {
+    const at = "2026-11-29T15:40:12Z";
+    render(<ConsolePane lane="work" initial={snapshot("idle", [
+      msg(1, { role: "owner", body: { text: "hello" }, created_at: at }),
+      msg(2, { body: { text: "hi there" }, created_at: at }),
+      msg(3, { role: "event", kind: "event", body: { type: "job.done", text: "merged" }, created_at: at }),
+    ])} />);
+    const log = screen.getByRole("log");
+    for (const role of ["owner", "text", "event"]) {
+      const time = log.querySelector(`[data-role="${role}"] time`)!;
+      expect(time.textContent).toMatch(/^Nov 29, \d{1,2}:\d{2} [AP]M$/);
+      expect(time.getAttribute("datetime")).toBe(at);
+      expect(time.getAttribute("title")).toMatch(/Nov 29, 2026.*\d{1,2}:\d{2}:12 [AP]M/);
+    }
+  });
+});
+
+describe("console drafts", () => {
+  const typeIn = (text: string) => fireEvent.change(screen.getByRole("textbox", { name: /Message to the/ }), { target: { value: text } });
+  const box = () => (screen.getByRole("textbox", { name: /Message to the/ }) as HTMLTextAreaElement).value;
+
+  it("keeps unsent text per lane and terminal across a remount; the prefill wins", () => {
+    const first = render(<ConsolePane lane="hub" initial={snapshot("idle", [])} />);
+    typeIn("half a thought");
+    first.unmount();
+    expect(localStorage.getItem("wm-draft:console:hub:1")).toBe('"half a thought"');
+    const again = render(<ConsolePane lane="hub" initial={snapshot("idle", [])} />);
+    expect(box()).toBe("half a thought");
+    again.unmount();
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    expect(box()).toBe("");
+    cleanup();
+    render(<ConsolePane lane="hub" terminal={2} initial={snapshot("idle", [])} />);
+    expect(box()).toBe("");
+    cleanup();
+    render(<ConsolePane lane="hub" initial={snapshot("idle", [])} draft="About job j1: " />);
+    expect(box()).toBe("About job j1: ");
+  });
+
+  it("follows another window's change and clear", () => {
+    render(<ConsolePane lane="hub" initial={snapshot("idle", [])} />);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:console:hub:1", newValue: '"from tab 2"' })));
+    expect(box()).toBe("from tab 2");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:console:hub:1", newValue: null })));
+    expect(box()).toBe("");
+  });
+
+  it("removes the draft after a successful send and keeps it after a failed one", async () => {
+    localStorage.setItem("wm-draft:console:hub:1", '"ask"');
+    reply = () => ({ error: "boom" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "boom" }), { status: 500 })));
+    render(<ConsolePane lane="hub" initial={snapshot("idle", [])} />);
+    expect(box()).toBe("ask");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText(/Your text is still in the box/);
+    expect(box()).toBe("ask");
+    cleanup();
+    expect(localStorage.getItem("wm-draft:console:hub:1")).toBe('"ask"');
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(msg(9, { role: "owner", body: { text: "ask" } })), { status: 201 })));
+    render(<ConsolePane lane="hub" initial={snapshot("idle", [])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(box()).toBe(""));
+    expect(localStorage.getItem("wm-draft:console:hub:1")).toBeNull();
+    cleanup();
+    expect(localStorage.getItem("wm-draft:console:hub:1")).toBeNull();
   });
 });

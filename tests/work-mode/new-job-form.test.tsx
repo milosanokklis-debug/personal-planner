@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -9,6 +9,7 @@ import { NewJobForm } from "@/components/work-mode/new-job-form";
 
 let bodies: Record<string, unknown>[] = [];
 beforeEach(() => {
+  localStorage.clear();
   bodies = [];
   vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
@@ -93,6 +94,7 @@ describe("v3.58 no repo: the Qualifier picks it", () => {
     fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).not.toHaveProperty("repo");
+    fillText();
     fireEvent.change(box, { target: { value: "c/d" } });
     fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
     await waitFor(() => expect(bodies).toHaveLength(2));
@@ -104,5 +106,44 @@ describe("v3.58 repo suggestions", () => {
   it("the unset-repo label is never offered as a repo", () => {
     const { container } = render(<NewJobForm lane="work" repos={["repo: to be picked by the Qualifier", "o/r"]} />);
     expect([...container.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toEqual(["o/r"]);
+  });
+});
+
+describe("new job draft", () => {
+  const stored = () => localStorage.getItem("wm-draft:new-job:hub");
+  const NEW = { repo: "o/r", title: "T", description: "D", drive: "plan" };
+
+  it("restores every field after a remount, follows another window, and is per lane", () => {
+    const first = render(<NewJobForm lane="hub" repos={[]} />);
+    fill();
+    fireEvent.click(screen.getByRole("radio", { name: /plan/i }));
+    first.unmount();
+    expect(JSON.parse(stored()!)).toEqual(NEW);
+    const again = render(<NewJobForm lane="hub" repos={[]} />);
+    expect((screen.getByLabelText("Repo") as HTMLInputElement).value).toBe("o/r");
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("T");
+    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("D");
+    expect((screen.getByRole("radio", { name: /plan/i }) as HTMLInputElement).checked).toBe(true);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:new-job:hub", newValue: JSON.stringify({ ...NEW, title: "From tab 2" }) })));
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("From tab 2");
+    again.unmount();
+    render(<NewJobForm lane="work" repos={[]} />);
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
+  });
+
+  it("is removed after a successful create and kept after a failed one", async () => {
+    localStorage.setItem("wm-draft:new-job:hub", JSON.stringify(NEW));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "nope" }), { status: 500 })));
+    const first = render(<NewJobForm lane="hub" repos={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await screen.findByRole("alert");
+    first.unmount();
+    expect(JSON.parse(stored()!)).toEqual(NEW);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "j9" }), { status: 201 })));
+    const second = render(<NewJobForm lane="hub" repos={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    second.unmount();
+    expect(stored()).toBeNull();
   });
 });

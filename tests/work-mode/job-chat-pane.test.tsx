@@ -27,6 +27,7 @@ let calls: Call[] = [];
 let reply: (url: string, method: string) => unknown;
 
 beforeEach(() => {
+  localStorage.clear();
   calls = [];
   reply = (u, m) => (m === "GET" && u.includes("/chat") ? (u.includes("after=") ? [] : TWO) : {});
   vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
@@ -124,5 +125,27 @@ describe("JobPane drive", () => {
     expect(screen.queryByRole("log", { name: "Qualifier chat" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Drive" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Allow merge" })).toBeNull();
+  });
+});
+
+describe("JobChatPane draft", () => {
+  const box = () => (screen.getByRole("textbox", { name: "Message to the Qualifier" }) as HTMLTextAreaElement);
+
+  it("restores text per job and removes it after a send", async () => {
+    const a = render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+    fireEvent.change(box(), { target: { value: "for job a" } });
+    a.unmount();
+    const again = render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+    expect(box().value).toBe("for job a");
+    again.unmount();
+    const b = render(<JobChatPane jobId="j2" state="needs_answers" canChat />);
+    expect(box().value).toBe("");
+    b.unmount();
+    render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+    reply = (u, m) => (m === "POST" ? chat(3, { role: "owner", body: { text: "for job a" } }) : []);
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(box().value).toBe(""));
+    cleanup();
+    expect(localStorage.getItem("wm-draft:job-chat:j1")).toBeNull();
   });
 });

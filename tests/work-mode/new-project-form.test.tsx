@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
@@ -9,6 +9,7 @@ import { NewProjectForm } from "@/components/work-mode/new-project-form";
 
 let bodies: Record<string, unknown>[] = [];
 beforeEach(() => {
+  localStorage.clear();
   bodies = [];
   vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
@@ -30,5 +31,43 @@ describe("v3.58 new project without repos", () => {
     fireEvent.click(button);
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].repos).toEqual([]);
+  });
+});
+
+describe("new project draft", () => {
+  const stored = () => localStorage.getItem("wm-draft:new-project:hub");
+  const FIELDS = { title: "T", proposal: "P", repos: "o/r" };
+  const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+
+  it("restores every field after a remount, follows another window, and is per lane", () => {
+    const first = render(<NewProjectForm lane="hub" />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "T" } });
+    fireEvent.change(screen.getByLabelText("Proposal"), { target: { value: "P" } });
+    fireEvent.change(screen.getByLabelText(/^Repos/), { target: { value: "o/r" } });
+    first.unmount();
+    expect(JSON.parse(stored()!)).toEqual(FIELDS);
+    const again = render(<NewProjectForm lane="hub" />);
+    expect([value("Title"), value("Proposal"), (screen.getByLabelText(/^Repos/) as HTMLInputElement).value]).toEqual(["T", "P", "o/r"]);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:new-project:hub", newValue: JSON.stringify({ ...FIELDS, proposal: "From tab 2" }) })));
+    expect(value("Proposal")).toBe("From tab 2");
+    again.unmount();
+    render(<NewProjectForm lane="work" />);
+    expect(value("Title")).toBe("");
+  });
+
+  it("is removed after a successful create and kept after a failed one", async () => {
+    localStorage.setItem("wm-draft:new-project:hub", JSON.stringify(FIELDS));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "nope" }), { status: 500 })));
+    const first = render(<NewProjectForm lane="hub" />);
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+    await screen.findByRole("alert");
+    first.unmount();
+    expect(JSON.parse(stored()!)).toEqual(FIELDS);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ id: "p9" }), { status: 201 })));
+    const second = render(<NewProjectForm lane="hub" />);
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    second.unmount();
+    expect(stored()).toBeNull();
   });
 });

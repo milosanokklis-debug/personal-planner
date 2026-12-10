@@ -75,6 +75,9 @@ export const shortTime = (iso: string) => new Date(iso).toLocaleTimeString("en-U
 export const shortDateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
+export const fullDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "long" });
+
 /** Appends a dictated phrase to a text value. */
 export const appendPhrase = (v: string, t: string) => (v.trim() ? `${v.trimEnd()} ${t}` : t);
 

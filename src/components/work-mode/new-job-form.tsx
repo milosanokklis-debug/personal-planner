@@ -7,6 +7,11 @@ import { BUTTON_PRIMARY, DictationField, DriveField, H1, INPUT, LABEL, postJson 
 import { enterCls, useEnter } from "./motion-toggle";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
+import { useDraft } from "./use-draft";
+
+type Fields = { repo: string; title: string; description: string; drive: "auto" | "plan" };
+const EMPTY: Fields = { repo: "", title: "", description: "", drive: "auto" };
+const blank = (f: Fields) => !f.repo.trim() && !f.title.trim() && !f.description.trim();
 
 /**
  * A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit.
@@ -15,10 +20,14 @@ import { jobHref } from "./shell";
  */
 export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean }) {
   const router = useRouter();
-  const [repo, setRepo] = React.useState("");
-  const [title, setTitle] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [drive, setDrive] = React.useState<"auto" | "plan">("auto");
+  const [fields, setFields, clearFields] = useDraft<Fields>(`new-job:${lane}`, EMPTY, blank);
+  const { repo, title, description, drive } = fields;
+  const setField = <K extends keyof Fields>(k: K): React.Dispatch<React.SetStateAction<Fields[K]>> => (v) =>
+    setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
+  const setRepo = setField("repo");
+  const setTitle = setField("title");
+  const setDescription = setField("description");
+  const setDrive = setField("drive");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // One key per filled-in form, so a double submit makes one job.
@@ -44,6 +53,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
           const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
           setBusy(false);
           if (!r.ok) return setError(r.error);
+          clearFields();
           router.push(jobHref(r.value.id));
         }}
       >
