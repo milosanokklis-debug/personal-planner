@@ -115,6 +115,7 @@ export function auditorsFixture(now = NOW): AuditorsResponse {
       auditor({ key: "hub-audit", last_run_at: ago(now, 300), next_run_at: ago(now, -19 * 60), current_target: "agent:ops-builder", running_job_id: "job-w2",
         selftest: { state: "failed", at: ago(now, 300), details: { error: "baseline query timed out" } },
         stats: { fix_jobs_started: 3, fix_jobs_merged: 2, cost_usd: 14.75, fix_cost_usd: 9.5, findings_open: 2 } }),
+      auditor({ key: "hub-improver", enabled: false, cadence: "monthly", selftest: { state: null, at: null, details: null } }),
       auditor({ key: "lane-sweep", cadence: "hourly", last_run_at: ago(now, 20), next_run_at: ago(now, -40), selftest: { state: null, at: null, details: null },
         stats: laneSweepStats(now) }),
     ],

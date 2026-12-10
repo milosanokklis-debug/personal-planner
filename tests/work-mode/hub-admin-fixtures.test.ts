@@ -8,8 +8,8 @@ const findings: FindingsResponse = findingsFixture(NOW);
 const sweeps: { sweeps: SweepReport[] } = sweepsFixture(NOW);
 
 describe("auditor fixtures", () => {
-  it("has the four auditors, one with a failed self-test and a running target", () => {
-    expect(auditors.auditors.map((a) => a.key)).toEqual(["agent-audit", "agent-improver", "hub-audit", "lane-sweep"]);
+  it("has the five auditors, one with a failed self-test and a running target", () => {
+    expect(auditors.auditors.map((a) => a.key)).toEqual(["agent-audit", "agent-improver", "hub-audit", "hub-improver", "lane-sweep"]);
     expect(auditors.kill_switch).toBe(false);
     const failed = auditors.auditors.find((a) => a.selftest.state === "failed");
     expect(failed?.current_target).toBeTruthy();

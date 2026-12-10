@@ -59,6 +59,8 @@ beforeEach(() => {
     if (url.pathname === "/v1/admin/auditors/agent-audit") return keyReply();
     if (url.pathname === "/v1/admin/auditors/agent-improver/test") return testReply();
     if (url.pathname === "/v1/admin/auditors/agent-improver") return Response.json({ ...AUDITOR, key: "agent-improver" });
+    if (url.pathname === "/v1/admin/auditors/hub-improver/test") return testReply();
+    if (url.pathname === "/v1/admin/auditors/hub-improver") return Response.json({ ...AUDITOR, key: "hub-improver" });
     if (url.pathname === "/v1/admin/findings") return Response.json(FINDINGS);
     if (url.pathname === "/v1/admin/sweeps") return Response.json(SWEEPS);
     if (url.pathname === "/v1/admin/usage") return Response.json(usageFixture(url.searchParams.get("by") as "agent", url.searchParams.get("range") as "7d", clock));
@@ -238,6 +240,12 @@ describe("/api/ops/hub-admin/auditors", () => {
     expect(sent).toEqual([{ method: "PATCH", path: "/v1/admin/auditors/agent-improver", body: { run_now: true } }]);
   });
 
+  it("PATCH {run_now} for hub-improver is accepted and forwarded with the same key", async () => {
+    const res = await patchKey("hub-improver", { run_now: true });
+    expect(res.status).toBe(200);
+    expect(sent).toEqual([{ method: "PATCH", path: "/v1/admin/auditors/hub-improver", body: { run_now: true } }]);
+  });
+
   it("PATCH {cadence, run_now} passes both through", async () => {
     await patchKey("agent-audit", { cadence: "daily", run_now: true });
     expect(sent[0].body).toEqual({ cadence: "daily", run_now: true });
@@ -278,6 +286,12 @@ describe("/api/ops/hub-admin/auditors/[key]/test", () => {
     const res = await postTest("agent-improver", { target: "agents/a.md" });
     expect(res.status).toBe(201);
     expect(sent[0]).toEqual({ method: "POST", path: "/v1/admin/auditors/agent-improver/test", body: { target: "agents/a.md" } });
+  });
+
+  it("a test run for hub-improver is forwarded with the same key", async () => {
+    const res = await postTest("hub-improver", { target: "system" });
+    expect(res.status).toBe(201);
+    expect(sent[0]).toEqual({ method: "POST", path: "/v1/admin/auditors/hub-improver/test", body: { target: "system" } });
   });
 
   it("a non-owner gets 403 owner_only and another origin 403 forbidden, with no hub call", async () => {

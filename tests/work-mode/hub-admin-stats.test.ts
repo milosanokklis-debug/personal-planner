@@ -123,4 +123,10 @@ describe("auditor keys", () => {
     expect(AUDITOR_KEYS).toContain(k);
     expect(TEST_RUN_KEYS).toContain(k);
   });
+
+  it("know hub-improver, which takes a test run", () => {
+    const k: AuditorKey = "hub-improver";
+    expect(AUDITOR_KEYS).toContain(k);
+    expect(TEST_RUN_KEYS).toContain(k);
+  });
 });

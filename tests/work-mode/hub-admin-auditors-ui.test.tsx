@@ -134,6 +134,16 @@ describe("Auditors panel", () => {
     await waitFor(() => expect(sent).toEqual([{ url: "/api/ops/hub-admin/auditors/agent-improver", method: "PATCH", body: { run_now: true } }]));
   });
 
+  it("lists hub-improver off and monthly, with Run now and a Test run on its system target", async () => {
+    render(<AuditorsPanel initial={{ value: fixture }} />);
+    expect(toggle("hub-improver").getAttribute("aria-checked")).toBe("false");
+    expect(within(item("hub-improver")).getByRole("button", { name: "monthly" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(within(item("hub-improver")).getByRole("textbox", { name: "hub-improver test target" }), { target: { value: "system" } });
+    expect((within(item("hub-improver")).getByRole("button", { name: "Test run" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(item("hub-improver")).getByRole("button", { name: "Run now" }));
+    await waitFor(() => expect(sent).toEqual([{ url: "/api/ops/hub-admin/auditors/hub-improver", method: "PATCH", body: { run_now: true } }]));
+  });
+
   it("Run now refused by the hub shows why next to the button, and no run requested", async () => {
     answer = () => Response.json({ error: "job_open: one of its jobs is still open" }, { status: 409 });
     render(<AuditorsPanel initial={{ value: fixture }} />);
