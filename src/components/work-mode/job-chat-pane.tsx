@@ -7,6 +7,7 @@ import { mergeMessages } from "@/lib/ops/console-view";
 import { H2, postJson } from "./bits";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
+import { useDraft } from "./use-draft";
 
 const FAST_POLL_MS = 2_000;
 const SLOW_POLL_MS = 10_000;
@@ -27,7 +28,7 @@ const STATUS: Partial<Record<JobState, string>> = {
 export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: JobState; canChat: boolean }) {
   const [messages, setMessages] = React.useState<JobChatMessage[]>([]);
   const [loaded, setLoaded] = React.useState<boolean | null>(null);
-  const [text, setText] = React.useState("");
+  const [text, setText, clearText] = useDraft<string>(`job-chat:${jobId}`, "");
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // The cursor moves only with what a poll returned (an owner message just posted can outrun the Qualifier's).
@@ -83,7 +84,7 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
     const r = await postJson<JobChatMessage>(url, { text: t });
     setSending(false);
     if (!r.ok) return setError(`${r.error} Your text is still in the box.`);
-    setText("");
+    clearText();
     setMessages((m) => mergeMessages(m, [r.value]));
     wake.current();
   }

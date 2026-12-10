@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BODY, BUTTON, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, MicButton, appendPhrase, shortTime, stateLabel } from "./bits";
+import { BODY, BUTTON, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, MicButton, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
 import { jobHref } from "./shell";
 
 type Variant = "default" | "console";
@@ -70,6 +70,10 @@ export function Transcript({ messages, label, empty, unavailable, className = ""
 }
 
 
+function Stamp({ at, className }: { at: string; className: string }) {
+  return <time dateTime={at} title={fullDateTime(at)} className={className}>{shortDateTime(at)}</time>;
+}
+
 function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Attachment[]; variant: Variant }) {
   const c = variant === "console";
   const body = c ? CONSOLE_BODY : BODY;
@@ -83,7 +87,7 @@ function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Atta
             <p className={`break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
             <AttachmentLinks items={files} tone="wm" className="mt-1.5 justify-start" />
           </div>
-          <time dateTime={at} className={`shrink-0 text-xs ${c ? "" : "leading-[22px] "}text-wm-subtle ${mono}`}>{shortTime(at)}</time>
+          <Stamp at={at} className={`shrink-0 text-xs ${c ? "" : "leading-[22px] "}text-wm-subtle ${mono}`} />
         </div>
       );
     case "text":
@@ -91,6 +95,7 @@ function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Atta
         <div data-role="text" className="flex gap-2 pl-1">
           <span aria-hidden className={`text-wm-text ${body}`}>⏺</span>
           <p className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
+          <Stamp at={at} className={`shrink-0 text-xs ${c ? "" : "leading-[22px] "}text-wm-subtle ${mono}`} />
         </div>
       );
     case "status":
@@ -126,7 +131,7 @@ function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Atta
           ) : null}
           {d.state ? <span className="text-wm-subtle">{stateLabel(d.state)}</span> : null}
           {d.text ? <span className="basis-full whitespace-pre-wrap text-wm-muted">{d.text}</span> : null}
-          <time dateTime={at} className="ml-auto text-xs text-wm-subtle">{shortTime(at)}</time>
+          <Stamp at={at} className="ml-auto text-xs text-wm-subtle" />
         </div>
       );
   }

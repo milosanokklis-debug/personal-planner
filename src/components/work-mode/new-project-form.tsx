@@ -5,15 +5,22 @@ import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
 import { BUTTON_PRIMARY, DictationField, H2, INPUT, LABEL, postJson } from "./bits";
 import { projectHref } from "./shell";
+import { useDraft } from "./use-draft";
+
+const EMPTY = { title: "", proposal: "", repos: "" };
 
 const splitRepos = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 /** A new project in the lane (POST /api/ops/projects); the hub's planner writes its doc and sections. */
 export function NewProjectForm({ lane }: { lane: Lane }) {
   const router = useRouter();
-  const [title, setTitle] = React.useState("");
-  const [proposal, setProposal] = React.useState("");
-  const [repos, setRepos] = React.useState("");
+  const [fields, setFields, clearFields] = useDraft(`new-project:${lane}`, EMPTY);
+  const { title, proposal, repos } = fields;
+  const setField = (k: keyof typeof EMPTY): React.Dispatch<React.SetStateAction<string>> => (v) =>
+    setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
+  const setTitle = setField("title");
+  const setProposal = setField("proposal");
+  const setRepos = setField("repos");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // One key per filled-in form, so a double submit makes one project.
@@ -30,6 +37,7 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
         const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), idempotency_key: key });
         setBusy(false);
         if (!r.ok) return setError(r.error);
+        clearFields();
         router.push(projectHref(r.value.id));
       }}
     >

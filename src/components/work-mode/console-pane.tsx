@@ -11,6 +11,7 @@ import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-v
 import { BUTTON, CONSOLE_MONO, postJson } from "./bits";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
+import { useDraft } from "./use-draft";
 
 const BUSY: Console["state"][] = ["running", "queued", "stopping"];
 const MAX_TERMINALS = 3;
@@ -99,7 +100,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
 }) {
   const [con, setCon] = React.useState<Console | null>(initial?.console ?? null);
   const [messages, setMessages] = React.useState<ConsoleEntry[]>(initial?.messages ?? []);
-  const [text, setText] = React.useState(draft ?? "");
+  const [text, setText, clearText] = useDraft(`console:${lane}:${terminal}`, draft ?? "");
   const [sending, setSending] = React.useState(false);
   const files = useAttachments({ scope: "console" });
   const [error, setError] = React.useState<string | null>(null);
@@ -168,7 +169,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
     setSending(false);
     if (!r.ok) return setError(`${r.error} Your text is still in the box.`);
     actionGen.current++;
-    setText("");
+    clearText();
     files.clear();
     setMessages((m) => mergeMessages(m, [r.value]));
     setCon((c) => (c && c.state === "idle" ? { ...c, state: "queued" } : c));
