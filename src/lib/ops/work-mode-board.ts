@@ -1,6 +1,6 @@
 import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
 import type { Job, JobState } from "./job-state";
-import { activeFlags } from "./board";
+import { activeFlags, canApprove } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
@@ -165,7 +165,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     questions: questions.map((q) => ({
       id: q.id, text: q.text, asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",
     })),
-    actions: { submit: j.state === "draft", approve: j.state === "awaiting_approval", reject: j.state === "awaiting_approval", cancel: open },
+    actions: { submit: j.state === "draft", approve: canApprove(j), reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),
     estimate: estimateOf(j),
     startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0

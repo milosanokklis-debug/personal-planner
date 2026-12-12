@@ -11,6 +11,10 @@ export const BOARD_FILTERS: { key: FlagKind; label: string }[] = [
 /** Flags that are still set (the hub keeps cleared ones with cleared_at). */
 export const activeFlags = (job: Pick<Job, "flags">): Flag[] => (job.flags ?? []).filter((f) => f.cleared_at === null);
 
+/** v3.62: the owner approves the latest stored handoff from qualifying or needs_answers too, not only awaiting_approval. */
+export const canApprove = (job: Pick<Job, "state" | "handoff">): boolean =>
+  job.state === "awaiting_approval" || ((job.state === "qualifying" || job.state === "needs_answers") && !!job.handoff);
+
 const hasFlag = (job: Job, kind: FlagKind) => activeFlags(job).some((f) => f.kind === kind);
 
 /** The board list: one flag filter (or none) and the lane. With no flag filter, HELPMEE jobs come first. */
