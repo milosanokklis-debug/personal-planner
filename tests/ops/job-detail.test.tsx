@@ -71,6 +71,21 @@ describe("JobDetail", () => {
     await waitFor(() => expect(calls[1]).toEqual({ url: "/api/ops/jobs/j1/reject", body: { note: "too big" } }));
   });
 
+  it.each(["building", "done"])("a %s job shows its handoff as markdown with the Updated line", async (state) => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    render(<JobDetail job={job({ state, handoff: "# H1\n\nbody", handoff_at: "2026-12-12T15:00:00.000Z" })} />);
+    const section = screen.getByRole("region", { name: "Handoff" });
+    expect(within(section).getByRole("heading", { name: "H1" })).toBeTruthy();
+    expect(within(section).queryByText(/^# H1/)).toBeNull();
+    expect(within(section).getByText(/^Updated /)).toBeTruthy();
+  });
+
+  it("a draft job shows no handoff", async () => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    render(<JobDetail job={job({ state: "draft", handoff: null })} />);
+    expect(screen.queryByRole("region", { name: "Handoff" })).toBeNull();
+  });
+
   it("AC-4.3 Reject without a note sends nothing", async () => {
     const { JobDetail } = await import("@/components/ops/job-detail");
     render(<JobDetail job={job({ state: "awaiting_approval", brief: "B", handoff: "H", agent: "builder", tier: "opus", reasoning: "R" })} />);
