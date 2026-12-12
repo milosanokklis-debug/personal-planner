@@ -252,6 +252,7 @@ function Actions({ job, busy, run, className, style }: {
             Reject
           </button>
         ) : null}
+        {approve && !reject ? <p className="text-[13px] text-wm-muted">Approves the latest handoff and ends the Qualifier&apos;s run</p> : null}
         {cancel ? (
           <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/80 text-wm-red`}
             onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(`/api/ops/console/jobs/${id}/cancel`, note.trim() ? { note: note.trim() } : {})}>

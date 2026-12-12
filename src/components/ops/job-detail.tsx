@@ -5,7 +5,7 @@ import type { Job } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { formatDue, safeHref } from "@/lib/ops/labels";
-import { activeFlags } from "@/lib/ops/board";
+import { activeFlags, canApprove } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
 import { repoOrNone } from "@/lib/ops/work-mode-stats";
 import { ProjectDoc } from "@/components/work-mode/project-doc";
@@ -52,11 +52,13 @@ function Approval({ job }: { job: Job }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={busy} onClick={() => { setLocal(null); void call("POST", `/api/ops/jobs/${encodeURIComponent(job.id)}/approve`, trimmed ? { note: trimmed } : {}); }}>Approve</Button>
-        <Button variant="outline" disabled={busy} onClick={() => {
-          if (!trimmed) return setLocal("Add a note to say why you reject it.");
-          setLocal(null);
-          void call("POST", `/api/ops/jobs/${encodeURIComponent(job.id)}/reject`, { note: trimmed });
-        }}>Reject</Button>
+        {job.state === "awaiting_approval" ? (
+          <Button variant="outline" disabled={busy} onClick={() => {
+            if (!trimmed) return setLocal("Add a note to say why you reject it.");
+            setLocal(null);
+            void call("POST", `/api/ops/jobs/${encodeURIComponent(job.id)}/reject`, { note: trimmed });
+          }}>Reject</Button>
+        ) : <p className="text-sm text-muted">Approves the latest handoff and ends the Qualifier&apos;s run</p>}
         {local ?? error ? <p role="alert" className="text-sm text-danger">{local ?? error}</p> : null}
       </div>
     </section>
@@ -96,7 +98,7 @@ export function JobDetail({ job }: { job: Job }) {
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
-      {job.state !== "awaiting_approval" && (estimateOf(job) || !["done", "dead", "cancelled"].includes(job.state)) ? (
+      {!canApprove(job) && (estimateOf(job) || !["done", "dead", "cancelled"].includes(job.state)) ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><EstimateRow job={job} /></dl>
       ) : null}
       {flags.length ? (
@@ -111,7 +113,7 @@ export function JobDetail({ job }: { job: Job }) {
       ) : null}
       {job.state === "draft" ? <Submit job={job} /> : null}
       {job.handoff ? <Handoff handoff={job.handoff} at={job.handoff_at ?? null} /> : null}
-      {job.state === "awaiting_approval" ? <Approval job={job} /> : null}
+      {canApprove(job) ? <Approval job={job} /> : null}
       {questions.length ? (
         <section aria-label="Questions" className="flex flex-col gap-2">
           <h3 className="font-semibold">Questions</h3>
