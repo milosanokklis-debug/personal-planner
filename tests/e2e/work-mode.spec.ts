@@ -87,6 +87,20 @@ test("open a job from the sidebar and answer its question", async ({ page }) => 
   expect(await calls(page)).toContainEqual({ method: "POST", path: "/v1/questions/q-w1/answer", body: { answer: "Per user" } });
 });
 
+test("the job page shows the handoff above Approve, and the re-qualified one after a reload", async ({ page }) => {
+  await page.goto("/ops/work-mode/job/job-w3");
+  const handoff = page.locator("section", { has: page.getByRole("heading", { name: "Handoff", exact: true }) });
+  await expect(handoff.getByRole("heading", { name: "Dark mode" })).toBeVisible();
+  await expect(handoff.getByText("Add the theme file")).toBeVisible();
+  await expect(handoff.getByText(/^Updated /)).toBeVisible();
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  expect(await handoff.evaluate((h, a) => Boolean(h.compareDocumentPosition(a!) & Node.DOCUMENT_POSITION_FOLLOWING), await approve.elementHandle())).toBe(true);
+  await page.request.post(`${HUB}/__mock/handoff`, { data: { id: "job-w3", handoff: "# Revised plan\n\n- Two themes" } });
+  await page.reload();
+  await expect(handoff.getByRole("heading", { name: "Revised plan" })).toBeVisible();
+  await expect(handoff.getByText("Add the theme file")).toHaveCount(0);
+});
+
 test("send a console message and watch the turn run", async ({ page }) => {
   await page.goto("/ops/work-mode/console?lane=work");
   await expect(page.getByRole("log").getByText(/per user or per IP/)).toBeVisible();

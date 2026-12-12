@@ -12,6 +12,7 @@ import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobChatPane } from "./job-chat-pane";
+import { ProjectDoc } from "./project-doc";
 import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
@@ -124,7 +125,11 @@ export function JobPane({ initial }: { initial: JobView }) {
           </Section>
         ) : null}
 
+        {job.state === "awaiting_approval" ? <Handoff job={job} {...panel(2)} /> : null}
+
         <Actions job={job} busy={busy} run={run} {...panel(2)} />
+
+        {job.state !== "awaiting_approval" ? <Handoff job={job} {...panel(2)} /> : null}
 
         <Section title="Progress" {...panel(3)}>
           {job.progress.length ? (
@@ -205,6 +210,19 @@ function PlanControls({ job, plan, busy, run }: { job: JobView; plan: NonNullabl
   const id = encodeURIComponent(job.id);
   if (!plan.canChangeDrive) return null;
   return <DriveField value={plan.drive} disabled={busy} onChange={(drive) => void run(`/api/ops/jobs/${id}/drive`, { drive })} />;
+}
+
+const REVISING = new Set<JobView["state"]>(["qualifying", "needs_answers"]);
+
+/** The Qualifier's handoff, the latest stored version; while it is re-qualifying the page says this copy may change. */
+function Handoff({ job, className, style }: { job: JobView; className: string; style: React.CSSProperties }) {
+  return (
+    <Section title="Handoff" className={className} style={style}>
+      {job.handoff && REVISING.has(job.state) ? <p className="text-[13px] text-wm-amber">The Qualifier is revising this handoff; this is the last stored version.</p> : null}
+      {job.handoff && job.handoffAt ? <p className={`text-sm leading-5 text-wm-subtle ${MONO}`}><time dateTime={job.handoffAt}>Updated {shortDateTime(job.handoffAt)}</time></p> : null}
+      <ProjectDoc doc={job.handoff ?? ""} empty="No handoff yet." />
+    </Section>
+  );
 }
 
 function Actions({ job, busy, run, className, style }: {

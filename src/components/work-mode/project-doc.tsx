@@ -17,7 +17,7 @@ const DOC = [
   "[&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-wm-border [&_td]:px-2 [&_th]:border [&_th]:border-wm-border [&_th]:px-2",
 ].join(" ");
 
-/** The agent-written project doc, read-only. Untrusted: react-markdown without rehype-raw shows raw HTML as text. */
-export function ProjectDoc({ doc }: { doc: string }) {
-  return doc.trim() ? <div className={DOC}><Markdown components={COMPONENTS}>{doc}</Markdown></div> : <p className="text-wm-subtle">No doc yet: the planner writes it.</p>;
+/** An agent-written doc (project doc, job handoff), read-only. Untrusted: react-markdown without rehype-raw shows raw HTML as text. */
+export function ProjectDoc({ doc, empty = "No doc yet: the planner writes it." }: { doc: string; empty?: string }) {
+  return doc.trim() ? <div className={DOC}><Markdown components={COMPONENTS}>{doc}</Markdown></div> : <p className="text-wm-subtle">{empty}</p>;
 }
