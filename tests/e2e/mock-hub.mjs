@@ -1,6 +1,6 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
@@ -26,12 +26,13 @@ function seed() {
       id: "job-w2", lane: "work", repo: "acme/api", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
       estimate: { bucket: "M", reason: "Like the session cookie fix: one route and its tests", basis_job_ids: ["job-w4", "a1", "a2", "a3"], low_confidence: false },
       progress: [{ id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 }],
-      pr_url: "https://github.com/acme/api/pull/12",
+      pr_url: "https://github.com/acme/api/pull/12", handoff: "# Login redirect\n\n- Keep the return path", handoff_at: ago(60),
     }),
     job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60),
       estimate: { bucket: "S", reason: "A few deleted files", basis_job_ids: [], low_confidence: true } }),
     job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme.",
       agent: "ui-builder", tier: "sonnet", reasoning: "One theme file and a toggle",
+      handoff: "# Dark mode\n\n- Add the theme file", handoff_at: ago(95),
       estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true } }),
     // v3.25 PLAN jobs: one the Qualifier asked about (with a chat), one in review waiting for the merge permission.
     job({
@@ -198,6 +199,10 @@ async function handle(req, res) {
   if (p === "/__mock/calls") return send(res, 200, db.calls);
   if (p === "/__mock/reset") {
     reset();
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/handoff") {
+    Object.assign(findJob(body.id), { handoff: body.handoff, handoff_at: new Date().toISOString() });
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/old-hub") {
