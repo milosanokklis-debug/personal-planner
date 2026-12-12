@@ -173,6 +173,13 @@ describe("job view", () => {
       expect(jobView(job({ state })).actions).toEqual({ submit: false, approve: false, reject: false, cancel: false });
     }
   });
+
+  it("v3.62 approve shows in qualifying and needs_answers once a handoff is stored; reject stays awaiting_approval only", () => {
+    for (const state of ["qualifying", "needs_answers"] as const) {
+      expect(jobView(job({ state, handoff: "# H" })).actions, state).toEqual({ submit: false, approve: true, reject: false, cancel: true });
+      expect(jobView(job({ state, handoff: null })).actions.approve, state).toBe(false);
+    }
+  });
 });
 
 describe("liveJobs", () => {

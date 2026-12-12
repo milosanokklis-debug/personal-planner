@@ -53,6 +53,28 @@ describe("JobDetail", () => {
     expect(screen.getByText(/answered by steven/i)).toBeTruthy();
   });
 
+  it("v3.62 a qualifying or needs_answers job with a stored handoff shows Approve, no Reject, and the run note", async () => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    for (const state of ["qualifying", "needs_answers"] as const) {
+      render(<JobDetail job={job({ state, brief: "B", handoff: "H", agent: "ops-builder", tier: "opus", reasoning: "R" })} />);
+      expect(screen.queryByRole("button", { name: /^reject$/i }), state).toBeNull();
+      expect(screen.getByText("Approves the latest handoff and ends the Qualifier's run")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /^approve$/i }));
+      await waitFor(() => expect(calls).toEqual([{ url: "/api/ops/jobs/j1/approve", body: {} }]));
+      calls = [];
+      cleanup();
+    }
+  });
+
+  it("v3.62 a qualifying job with no handoff has no Approve; awaiting approval has no run note", async () => {
+    const { JobDetail } = await import("@/components/ops/job-detail");
+    render(<JobDetail job={job({ state: "qualifying", handoff: null })} />);
+    expect(screen.queryByRole("button", { name: /^approve$/i })).toBeNull();
+    cleanup();
+    render(<JobDetail job={job({ state: "awaiting_approval", brief: "B", handoff: "H", agent: "ops-builder", tier: "opus", reasoning: "R" })} />);
+    expect(screen.queryByText("Approves the latest handoff and ends the Qualifier's run")).toBeNull();
+  });
+
   it("AC-4.3 awaiting approval shows brief, handoff, agent, tier, reasoning, and Approve and Reject with a note", async () => {
     const { JobDetail } = await import("@/components/ops/job-detail");
     render(<JobDetail job={job({
