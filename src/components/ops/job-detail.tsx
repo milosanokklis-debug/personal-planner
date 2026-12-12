@@ -8,6 +8,7 @@ import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags, canApprove } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
 import { repoOrNone } from "@/lib/ops/work-mode-stats";
+import { ProjectDoc } from "@/components/work-mode/project-doc";
 import { AnswerBox } from "./answer-box";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
@@ -45,10 +46,6 @@ function Approval({ job }: { job: Job }) {
         <EstimateRow job={job} />
         <dt className="text-muted">Why</dt><dd>{job.reasoning}</dd>
       </dl>
-      <details>
-        <summary className="cursor-pointer font-medium">Full handoff</summary>
-        <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-tile bg-surface-2 p-3 text-sm">{job.handoff}</pre>
-      </details>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`note-${job.id}`}>Note</Label>
         <textarea id={`note-${job.id}`} rows={2} className={field} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -64,6 +61,16 @@ function Approval({ job }: { job: Job }) {
         ) : <p className="text-sm text-muted">Approves the latest handoff and ends the Qualifier&apos;s run</p>}
         {local ?? error ? <p role="alert" className="text-sm text-danger">{local ?? error}</p> : null}
       </div>
+    </section>
+  );
+}
+
+function Handoff({ handoff, at }: { handoff: string; at: string | null }) {
+  return (
+    <section aria-label="Handoff" className="flex flex-col gap-2">
+      <h3 className="font-semibold">Handoff</h3>
+      {at ? <p className="text-sm text-muted"><time dateTime={at}>Updated {formatDue(at)}</time></p> : null}
+      <ProjectDoc doc={handoff} />
     </section>
   );
 }
@@ -105,6 +112,7 @@ export function JobDetail({ job }: { job: Job }) {
         </ul>
       ) : null}
       {job.state === "draft" ? <Submit job={job} /> : null}
+      {job.handoff ? <Handoff handoff={job.handoff} at={job.handoff_at ?? null} /> : null}
       {canApprove(job) ? <Approval job={job} /> : null}
       {questions.length ? (
         <section aria-label="Questions" className="flex flex-col gap-2">

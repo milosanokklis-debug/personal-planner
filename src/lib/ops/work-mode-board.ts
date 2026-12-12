@@ -37,6 +37,10 @@ export type JobView = {
   state: JobState;
   prompt: string;
   brief: string | null;
+  /** The Qualifier's handoff markdown; null before the first one. */
+  handoff?: string | null;
+  /** Hub v3.63: when the handoff was last stored; null on an older hub. */
+  handoffAt?: string | null;
   note: string | null;
   prUrl: string | null;
   lastActivity: string | null;
@@ -154,6 +158,8 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     state: j.state,
     prompt: j.prompt,
     brief: j.brief ?? null,
+    handoff: j.handoff || null,
+    handoffAt: j.handoff_at ?? null,
     note: j.decision_note ?? j.note ?? null,
     prUrl: safeHref(prUrlOf(j)),
     lastActivity: j.last_activity_at ?? null,
