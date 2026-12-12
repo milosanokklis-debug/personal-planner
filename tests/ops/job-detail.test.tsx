@@ -71,7 +71,7 @@ describe("JobDetail", () => {
     await waitFor(() => expect(calls[1]).toEqual({ url: "/api/ops/jobs/j1/reject", body: { note: "too big" } }));
   });
 
-  it.each(["building", "done"])("a %s job shows its handoff as markdown with the Updated line", async (state) => {
+  it.each(["building", "done"] as const)("a %s job shows its handoff as markdown with the Updated line", async (state) => {
     const { JobDetail } = await import("@/components/ops/job-detail");
     render(<JobDetail job={job({ state, handoff: "# H1\n\nbody", handoff_at: "2026-12-12T15:00:00.000Z" })} />);
     const section = screen.getByRole("region", { name: "Handoff" });
