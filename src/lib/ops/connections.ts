@@ -1,0 +1,22 @@
+import type { Lane } from "@ops-hub/client";
+import { withHub } from "./hub";
+import { LANES } from "./labels";
+
+/** Every device's logins and OAuth connections with their owner fix steps (hub contract v3.66, person only). */
+export const loadConnections = () => withHub((c) => c.connections());
+
+export const testConnections = (t: { lane: Lane; device?: string }) => withHub((c) => c.testConnections(t));
+
+export const askAboutConnection = (device: string, name: string) => withHub((c) => c.connectionHelpmee(device, name));
+
+const ref = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.length <= 200;
+
+/** A re-test body: {lane, device?}, or an error. */
+export function testBody(b: Record<string, unknown>): { ok: true; value: { lane: Lane; device?: string } } | { ok: false; error: string } {
+  if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
+  if (b.device !== undefined && !ref(b.device)) return { ok: false, error: "device must be a device id or name" };
+  return { ok: true, value: b.device === undefined ? { lane: b.lane as Lane } : { lane: b.lane as Lane, device: b.device as string } };
+}
+
+/** An Ask me body: {device, name}. */
+export const helpmeeBody = (b: Record<string, unknown>) => ref(b.device) && ref(b.name);
