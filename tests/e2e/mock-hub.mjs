@@ -36,7 +36,7 @@ function seed() {
       estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true } }),
     // v3.25 PLAN jobs: one the Qualifier asked about (with a chat), one in review waiting for the merge permission.
     job({
-      id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),
+      id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", requested_agent: "ui-tokens", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),
       questions: [{ id: "q-w5", job_id: "job-w5", text: "Search titles only, or bodies too?", answer: null, asked_at: ago(8), answered_at: null, audience: "owner" }],
     }),
     job({ id: "job-w6", lane: "work", repo: "acme/web", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
