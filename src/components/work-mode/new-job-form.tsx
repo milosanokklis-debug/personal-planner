@@ -16,11 +16,12 @@ const blank = (f: Fields) => !f.repo.trim() && !f.title.trim() && !f.description
 /**
  * A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit.
  * `restrictRepos`: the repo is picked from `repos` only (the hub lane's allowlist); null means the list did not load.
+ * `agent`: a stage agent the owner is talking to: it is requested, the drive is plan, and the job chat opens after Submit.
  * No repo (the default) leaves it to the Qualifier (hub v3.51).
  */
-export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean }) {
+export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean; agent?: string }) {
   const router = useRouter();
-  const [fields, setFields, clearFields] = useDraft<Fields>(`new-job:${lane}`, EMPTY, blank);
+  const [fields, setFields, clearFields] = useDraft<Fields>(agent ? `new-job:${lane}:${agent}` : `new-job:${lane}`, EMPTY, blank);
   const { repo, title, description, drive } = fields;
   const setField = <K extends keyof Fields>(k: K): React.Dispatch<React.SetStateAction<Fields[K]>> => (v) =>
     setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
@@ -50,11 +51,11 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
           e.preventDefault();
           setBusy(true);
           setError(null);
-          const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(drive === "plan" ? { drive } : {}) });
+          const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(agent ? { requested_agent: agent, drive: "plan" } : drive === "plan" ? { drive } : {}) });
           setBusy(false);
           if (!r.ok) return setError(r.error);
           clearFields();
-          router.push(jobHref(r.value.id));
+          router.push(agent ? `${jobHref(r.value.id)}#chat-title` : jobHref(r.value.id));
         }}
       >
         <div className="grid gap-1">
@@ -82,7 +83,11 @@ export function NewJobForm({ lane, repos, restrictRepos = false }: { lane: Lane;
         </div>
         <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
         <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
-        <DriveField value={drive} onChange={setDrive} />
+        {agent ? (
+          <p className={LABEL}>Requested agent: <span className="font-wm-mono" translate="no">{agent}</span>. PLAN drive: you talk it through in the job chat.</p>
+        ) : (
+          <DriveField value={drive} onChange={setDrive} />
+        )}
         {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
         <div>
           <button type="submit" disabled={busy || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>

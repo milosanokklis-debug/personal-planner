@@ -47,6 +47,28 @@ describe("v3.25 new job drive", () => {
   });
 });
 
+describe("talk to a stage agent", () => {
+  it("shows the requested agent, posts it with plan drive and opens the job chat", async () => {
+    render(<NewJobForm lane="hub" repos={[]} agent="ui-tokens" />);
+    expect(screen.getByText(/Requested agent:/).textContent).toContain("ui-tokens");
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "T" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "D" } });
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ requested_agent: "ui-tokens", drive: "plan" });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/job/j9#chat-title"));
+  });
+
+  it("a plain form posts no requested_agent", async () => {
+    render(<NewJobForm lane="hub" repos={[]} />);
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).not.toHaveProperty("requested_agent");
+  });
+});
+
 describe("hub lane", () => {
   it("a hub 403 not_hub_repo shows the fixed message", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "not_hub_repo" }, { status: 403 })));
