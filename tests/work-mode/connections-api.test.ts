@@ -85,7 +85,7 @@ describe("/api/ops/connections", () => {
   it("the owner's Ask me posts the connection's helpmee", async () => {
     const res = await (await helpmee()).POST(post("/helpmee", { device: "d-1", name: "claude.ai Figma" }));
     expect(res.status).toBe(200);
-    expect(calls).toEqual([{ method: "POST", path: "/v1/connections/d-1/claude.ai%20Figma/helpmee", body: undefined }]);
+    expect(calls).toEqual([{ method: "POST", path: "/v1/connections/d-1/claude.ai%20Figma/helpmee", body: {} }]);
   });
 
   it("a non-owner's POST is 403 owner_only with no hub call", async () => {
