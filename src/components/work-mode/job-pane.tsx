@@ -76,6 +76,7 @@ export function JobPane({ initial }: { initial: JobView }) {
         <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         {eta ? <span data-testid={`eta-${job.id}`} className={`text-sm leading-4 text-wm-muted ${MONO}`}>{eta}</span> : null}
         {job.step ? <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>step {job.step.step} of {job.step.of}</span> : null}
+        {job.requestedAgent ? <span className={`text-sm leading-4 text-wm-muted ${MONO}`}>Requested agent: <span translate="no">{job.requestedAgent}</span></span> : null}
         <Link href={`/ops/work-mode/console?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
           <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
         </Link>
