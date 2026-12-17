@@ -72,6 +72,24 @@ describe("Connections pane", () => {
     await waitFor(() => expect(reqs.filter((r) => r.url === "/api/ops/connections/test").map((r) => r.body)).toEqual([{ lane: "personal" }, { lane: "work" }]));
   });
 
+  it("two devices that share a name stay apart", () => {
+    render(<ConnectionsPane initial={[FIGMA, row({ device_id: "d-9" })]} isOwner />);
+    expect(within(screen.getByRole("region", { name: "personal" })).getAllByRole("heading", { name: "zeepo" })).toHaveLength(2);
+  });
+
+  it("Re-test all goes on to the next lane after a refusal and shows both", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      reqs.push({ url: u, method: init?.method ?? "GET", body });
+      if (body?.lane === "personal") return Response.json({ error: "unavailable" }, { status: 503 });
+      return Response.json({ queued: ["work-pc"], skipped: [] });
+    }));
+    render(<ConnectionsPane initial={[FIGMA, GH]} isOwner />);
+    fireEvent.click(screen.getByRole("button", { name: "Re-test all" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("work-pc");
+    expect(reqs.filter((r) => r.url === "/api/ops/connections/test")).toHaveLength(2);
+  });
+
   it("a non-owner gets no buttons", () => {
     render(<ConnectionsPane initial={[FIGMA]} isOwner={false} />);
     expect(screen.queryByRole("button")).toBeNull();
