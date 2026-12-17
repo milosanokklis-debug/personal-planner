@@ -398,6 +398,9 @@ async function handle(req, res) {
   if (p === "/v1/updates") return send(res, 200, [{ id: 1, device_id: "d1", device_name: "agent@zeepo", received_at: "2026-12-09T21:56:00Z", result: kitUpdate("agent@zeepo", "2026-12-09T21:56:00Z", "ok") }]);
   if (p === "/v1/commands") return send(res, 200, [{ id: "c1", kind: "update", device_id: "d2", device_name: "everydev@zeepo", state: "done", created_at: "", created_by: "", started_at: null, finished_at: "2026-12-09T22:10:00Z", result: kitUpdate("everydev@zeepo", "2026-12-09T22:10:00Z", "failed") }]);
   // The old Work Mode dashboards (before screenshots) also read these.
+  if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
+  if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
+  if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
   if (p === "/v1/tasks") return send(res, 200, []);
   if (p === "/v1/events") return send(res, 200, []);
   if (p === "/v1/usage") return send(res, 200, []);
@@ -412,3 +415,24 @@ function kitUpdate(device, at, status) {
 createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
 }).listen(PORT, "127.0.0.1", () => console.log(`mock hub on ${PORT}`));
+
+/** Hub v3.66 connections: one device per lane, a mix of states, fix steps as the hub words them. */
+function connectionsFixture() {
+  const at = "2026-12-16T14:05:00Z";
+  const row = (device_id, device_name, lane, name, kind, state, fix, extra = {}) =>
+    ({ device_id, device_name, lane, name, kind, state, detail: null, last_error: null, checked_at: at, changed_at: at, fix: { owner_only: true, ...fix }, ...extra });
+  const login = (d, n, l, state, extra) => row(d, n, l, "claude-login", "claude_login", state, { text: `On ${n}, run \`claude auth login\` as the agent user and sign in.` }, extra);
+  const gh = (d, n, l, who, state, extra) => row(d, n, l, `github:${who}`, "github", state, { text: `On ${n}, run \`gh auth login -h github.com\` and sign in as ${who}.` }, { detail: who, ...extra });
+  const ai = (d, n, l, app, state, extra) => row(d, n, l, `claude.ai ${app}`, "claude_ai_connector", state, { text: `Open claude.ai connectors and reconnect ${app}.`, url: "https://claude.ai/settings/connectors" }, extra);
+  return [
+    login("d3", "agent@hubbox", "hub", "connected"),
+    gh("d3", "agent@hubbox", "hub", "milosanokklis-debug", "connected"),
+    ai("d1", "agent@zeepo", "personal", "Figma", "expired", { last_error: "needs authentication" }),
+    ai("d1", "agent@zeepo", "personal", "Gmail", "connected"),
+    login("d1", "agent@zeepo", "personal", "connected", { detail: "owner@example.test" }),
+    gh("d1", "agent@zeepo", "personal", "milosanokklis-debug", "connected"),
+    login("d2", "agent@work-pc", "work", "expiring", { detail: "work@example.test", last_error: "the login expires at 2026-12-18T09:00:00Z" }),
+    gh("d2", "agent@work-pc", "work", "milo-work", "failing", { last_error: "gh auth token: no oauth token found for github.com account milo-work" }),
+    row("d2", "agent@work-pc", "work", "linear", "mcp_server", "connected", { text: "On agent@work-pc, run `claude`, open /mcp, pick linear and choose Authenticate." }),
+  ];
+}
