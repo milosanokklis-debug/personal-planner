@@ -20,7 +20,7 @@ function grouped(rows: Connection[]) {
   const lanes = new Map<Lane, Map<string, Connection[]>>();
   for (const r of rows) {
     const devices = lanes.get(r.lane) ?? lanes.set(r.lane, new Map()).get(r.lane)!;
-    (devices.get(r.device_name) ?? devices.set(r.device_name, []).get(r.device_name)!).push(r);
+    (devices.get(r.device_id) ?? devices.set(r.device_id, []).get(r.device_id)!).push(r);
   }
   return lanes;
 }
@@ -41,26 +41,21 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
     return true;
   }, REFRESH_MS);
 
-  const act = async (fn: () => Promise<string | null>) => {
+  const act = async (fn: () => Promise<{ ok: boolean; text: string }>) => {
     setBusy(true);
     setNote(null);
-    const error = await fn();
+    setNote(await fn());
     setBusy(false);
-    setNote(error === null ? null : { ok: !error.startsWith("!"), text: error.replace(/^!/, "") });
   };
   const retest = (lanes: Lane[], device?: string) => act(async () => {
-    const out: string[] = [];
-    for (const lane of lanes) {
-      const r = await postJson<ConnectionTestResult>("/api/ops/connections/test", device ? { lane, device } : { lane });
-      if (!r.ok) return `!${r.error}`;
-      out.push(said(r.value));
-    }
-    return out.join(" ");
+    const out = [];
+    for (const lane of lanes) out.push(await postJson<ConnectionTestResult>("/api/ops/connections/test", device ? { lane, device } : { lane }));
+    return { ok: out.every((r) => r.ok), text: out.map((r, i) => (r.ok ? said(r.value) : `${lanes[i]}: ${r.error}`)).join(" ") };
   });
   const ask = (r: Connection) => act(async () => {
     const res = await postJson<{ queued: boolean }>("/api/ops/connections/helpmee", { device: r.device_id, name: r.name });
-    if (!res.ok) return `!${res.error}`;
-    return res.value.queued ? `Sent you a notification about ${r.name} on ${r.device_name}.` : "You already have that notification.";
+    if (!res.ok) return { ok: false, text: res.error };
+    return { ok: true, text: res.value.queued ? `Sent you a notification about ${r.name} on ${r.device_name}.` : "You already have that notification." };
   });
 
   const lanes = grouped(rows);
@@ -78,9 +73,9 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
       {[...lanes].map(([lane, devices], i) => (
         <section key={lane} aria-label={lane} style={stagger(i)} className={`grid gap-3 border-b border-wm-border px-4 py-4 md:px-6 ${enter}`}>
           <h2 className={`capitalize ${H2}`}>{lane}</h2>
-          {[...devices].map(([device, list]) => (
-            <div key={device} className="grid gap-1">
-              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{device}</h3>
+          {[...devices].map(([id, list]) => (
+            <div key={id} className="grid gap-1">
+              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{list[0].device_name}</h3>
               <ul className="divide-y divide-wm-border rounded-tile border border-wm-border">
                 {list.map((r) => (
                   <li key={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
