@@ -1,9 +1,12 @@
 export type AgentGroup = "coding" | "life" | "chat";
 export type AgentChat = { kind: "none"; note: string } | { kind: "link"; href: string };
-export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat };
+export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat; deprecated?: true; talk?: true };
 
 const JOBS: AgentChat = { kind: "none", note: "Runs on jobs, not chat" };
 const TIMER: AgentChat = { kind: "none", note: "Runs on a timer, not chat" };
+
+/** The new-job form with a stage agent requested (PLAN drive); only `talk` agents. */
+export const talkHref = (id: string, lane: string) => `/ops/work-mode/new?lane=${lane}&agent=${id}`;
 
 /** Written from ops-controller agents/*.md and ops-qol-agents; update it when an agent is added or changes. A new chat agent: one entry with chat { kind: "link", href }. */
 export const AGENTS: Agent[] = [
@@ -13,12 +16,33 @@ export const AGENTS: Agent[] = [
   { id: "builder", group: "coding", chat: JOBS, startedBy: "An approved coding job",
     does: "Builds one approved coding job end to end and opens the PR.",
     how: ["Works in its own git worktree, test first.", "Opens a GitHub issue and posts progress to the hub.", "Opens the PR and watches CI.", "Never asks you; questions go to BigBossSteven."] },
-  { id: "ui-builder", group: "coding", chat: JOBS, startedBy: "An approved job that changes part of an existing UI",
+  { id: "ui-builder", group: "coding", chat: JOBS, deprecated: true, startedBy: "An approved job that changes part of an existing UI",
     does: "Makes small UI changes that fit the existing screens.",
     how: ["Reuses the project's tokens and components.", "Shoots before and after screens on desktop and phone.", "Checks console errors, overflow and accessibility.", "Puts the screenshots in the PR."] },
-  { id: "ui-forge", group: "coding", chat: JOBS, startedBy: "An approved job for a new site, a new page or a redesign",
+  { id: "ui-forge", group: "coding", chat: JOBS, deprecated: true, startedBy: "An approved job for a new site, a new page or a redesign",
     does: "Builds new pages or redesigns with a new visual direction.",
     how: ["Runs five helpers in turn: director, assets, builder, critic and fx.", "Each helper works in a fresh context.", "Stops once for you to pick an art direction.", "Generated art needs Figma."] },
+  { id: "agent-researcher", group: "coding", chat: JOBS, startedBy: "A job that needs research before it is built",
+    does: "Researches a question for a job and writes down what it found.",
+    how: ["Reads the job, its repos and the web.", "Writes findings with their sources.", "Never changes code.", "Hands the findings back to the job."] },
+  { id: "agent-maker", group: "coding", chat: JOBS, startedBy: "A job that adds or changes an agent",
+    does: "Writes or edits an agent definition in the setup.",
+    how: ["Reads the existing agents first.", "Writes one agent file with its skills and rules.", "Adds a test or check for it.", "Opens the PR in ops-controller."] },
+  { id: "ui-tokens", group: "coding", chat: JOBS, talk: true, startedBy: "A UI job's token stage, or you talking to it",
+    does: "Sets the design tokens of a UI: colours, type, spacing, radii and shadows.",
+    how: ["Reads the project's existing tokens and theme.", "Adds or adjusts tokens and nothing else.", "Checks contrast in every theme.", "Hands the tokens to the next stage."] },
+  { id: "ui-components", group: "coding", chat: JOBS, talk: true, startedBy: "A UI job's component stage, or you talking to it",
+    does: "Builds or changes UI components from the tokens.",
+    how: ["Reuses the project's components first.", "Gives every control all its states.", "Labels and focus checked as it goes.", "Tests each component."] },
+  { id: "ui-layout", group: "coding", chat: JOBS, talk: true, startedBy: "A UI job's layout stage, or you talking to it",
+    does: "Lays out screens from the components: grid, spacing and responsive rules.",
+    how: ["Keeps the screen's existing grid and rhythm.", "Checks desktop and phone widths.", "Fixes overflow and wrapping.", "Uses the tokens only."] },
+  { id: "ui-state", group: "coding", chat: JOBS, talk: true, startedBy: "A UI job's state stage, or you talking to it",
+    does: "Wires the UI's data and states: loading, empty, error and success.",
+    how: ["Picks the simplest state home for each piece.", "Handles every state a screen can be in.", "Validates input at the edge.", "Tests the behaviour a user sees."] },
+  { id: "ui-qa", group: "coding", chat: JOBS, talk: true, startedBy: "A UI job's final stage, or you talking to it",
+    does: "Checks a finished UI: screenshots, console, accessibility and overflow.",
+    how: ["Shoots before and after at desktop and phone.", "Reads console errors and external requests.", "Tabs through the changed controls.", "Reports pass or fail per screen."] },
   { id: "local-builder", group: "coding", chat: JOBS, startedBy: "An approved job that changes no GitHub repo",
     does: "Does work on this PC (files, setup, research, one-off scripts) and writes a report.",
     how: ["Works in the job's own folder, with no PR.", "Asks before deleting or overwriting your files.", "Finishes with a written report.", "Never asks you directly."] },
@@ -68,3 +92,6 @@ export const AGENTS: Agent[] = [
     does: "Answers your messages and runs allowlisted hub actions.",
     how: ["Runs on your PC through claude -p.", "Served on loopback for the Cloudflare tunnel.", "Requires an Access JWT.", "Can only run actions on its allowlist."] },
 ];
+
+/** Whether `id` is a stage agent the owner can talk to. */
+export const isTalkAgent = (id: unknown): id is string => typeof id === "string" && AGENTS.some((a) => a.id === id && a.talk);
