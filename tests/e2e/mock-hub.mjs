@@ -242,7 +242,7 @@ async function handle(req, res) {
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, db.jobs);
   if (p === "/v1/jobs" && req.method === "POST") {
-    const j = { ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
+    const j = { requested_agent: null, ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
     db.jobs.push(j);
     return send(res, 201, j);
   }
