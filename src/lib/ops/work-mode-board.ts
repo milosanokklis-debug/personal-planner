@@ -53,6 +53,8 @@ export type JobView = {
   plan?: PlanView | null;
   /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
   estimate?: Estimate | null;
+  /** Hub v3.67: the stage agent the owner asked for; null when none. */
+  requestedAgent?: string | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
   startProject?: { projectId: string } | null;
 };
@@ -173,6 +175,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     })),
     actions: { submit: j.state === "draft", approve: canApprove(j), reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),
+    requestedAgent: j.requested_agent ?? null,
     estimate: estimateOf(j),
     startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0
       ? { projectId: project.id } : null,

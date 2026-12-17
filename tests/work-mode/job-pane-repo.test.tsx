@@ -33,3 +33,17 @@ describe("v3.58 job pane repo", () => {
     expect(screen.getByRole("link", { name: "o/r" }).getAttribute("href")).toBe("/ops/work-mode/repo/o~r?lane=personal");
   });
 });
+
+describe("v3.67 requested agent", () => {
+  it("shows the requested agent and puts it in the view", async () => {
+    const { jobView } = await import("@/lib/ops/work-mode-board");
+    expect(jobView(job({ requested_agent: "ui-tokens" })).requestedAgent).toBe("ui-tokens");
+    await pane(job({ requested_agent: "ui-tokens" }));
+    expect(screen.getByText(/Requested agent:/).textContent).toBe("Requested agent: ui-tokens");
+  });
+
+  it("a job without one shows no such line", async () => {
+    await pane(job({ requested_agent: null }));
+    expect(screen.queryByText(/Requested agent:/)).toBeNull();
+  });
+});

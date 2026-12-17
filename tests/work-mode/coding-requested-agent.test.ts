@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import type { Job, JobInput } from "@ops-hub/client";
+import { validateCoding } from "@/lib/ops/coding";
+
+const valid = { lane: "hub", repo: "acme/api", title: "T", description: "D", idempotency_key: "k1" };
+
+describe("client 0.28.0 types", () => {
+  it("JobInput and Job carry requested_agent", () => {
+    const input: JobInput = { lane: "hub", path: ".", title: "T", prompt: "P", idempotency_key: "k", requested_agent: "ui-tokens" };
+    const field: Job["requested_agent"] = "ui-tokens";
+    expect(input.requested_agent).toBe(field);
+  });
+});
+
+describe("validateCoding requested_agent", () => {
+  it("a stage agent is kept and forces plan drive", () => {
+    const r = validateCoding({ ...valid, requested_agent: "ui-tokens" });
+    expect(r.ok && r.value.requested_agent).toBe("ui-tokens");
+    expect(r.ok && r.value.drive).toBe("plan");
+  });
+  it("auto drive is overridden by a requested agent", () => {
+    const r = validateCoding({ ...valid, requested_agent: "ui-qa", drive: "auto" });
+    expect(r.ok && r.value.drive).toBe("plan");
+  });
+  it("a non-stage agent is a 400 error", () => {
+    expect(validateCoding({ ...valid, requested_agent: "ops-builder" })).toEqual({ ok: false, error: "requested_agent must be a stage agent" });
+    expect(validateCoding({ ...valid, requested_agent: "agent-maker" }).ok).toBe(false);
+  });
+  it("a body without it has no requested_agent key", () => {
+    const r = validateCoding(valid);
+    expect(r.ok && "requested_agent" in r.value).toBe(false);
+    expect(r.ok && "drive" in r.value).toBe(false);
+  });
+});

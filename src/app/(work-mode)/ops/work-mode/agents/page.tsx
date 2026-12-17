@@ -11,7 +11,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Searc
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="agents">
-      <AgentsPane />
+      <AgentsPane lane={lane} />
     </WorkShell>
   );
 }
