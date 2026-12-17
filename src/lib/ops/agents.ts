@@ -1,3 +1,4 @@
+import type { Agent as HubAgent } from "@ops-hub/client";
 export type AgentGroup = "coding" | "life" | "chat";
 export type AgentChat = { kind: "none"; note: string } | { kind: "link"; href: string };
 export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat; deprecated?: true; talk?: true };
@@ -94,4 +95,4 @@ export const AGENTS: Agent[] = [
 ];
 
 /** Whether `id` is a stage agent the owner can talk to. */
-export const isTalkAgent = (id: unknown): id is string => typeof id === "string" && AGENTS.some((a) => a.id === id && a.talk);
+export const isTalkAgent = (id: unknown): id is HubAgent => typeof id === "string" && AGENTS.some((a) => a.id === id && a.talk);
