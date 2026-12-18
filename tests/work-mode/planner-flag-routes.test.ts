@@ -67,7 +67,9 @@ describe("planner flag in the proxy", () => {
     vi.stubEnv("PLANNER_ENABLED", "");
     vi.stubEnv("ACCESS_TEAM_DOMAIN", "team.cloudflareaccess.com");
     vi.stubEnv("ACCESS_AUD", "aud");
-    const res = await proxy(new NextRequest(`https://planner.example.com/calendar`, { headers: { "cf-ray": "1" } }));
-    expect(res.status).toBe(403);
+    for (const p of ["/calendar", "/api/todos"]) {
+      const res = await proxy(new NextRequest(`https://planner.example.com${p}`, { headers: { "cf-ray": "1" } }));
+      expect(res.status, p).toBe(403);
+    }
   });
 });

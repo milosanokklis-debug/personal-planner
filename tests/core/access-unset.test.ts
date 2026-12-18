@@ -16,6 +16,7 @@ const req = (path: string, headers: Record<string, string> = {}, host = "golem.e
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("ACCESS_TEAM_DOMAIN", "");
   vi.stubEnv("ACCESS_AUD", "");
