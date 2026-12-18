@@ -133,7 +133,7 @@ function seed() {
   // The work-mode Tasks view: one feed-health, one homework and one email task in the personal lane, one work-lane task it must not show.
   const tasks = [
     task({ id: "fh-1", source: "canvas", source_id: "feed-health:canvas", title: "Canvas feed is failing", important: true,
-      meta: { feed_health: true, error: "Canvas token expired", next_step: "Make a new Canvas token and save it on zeepo." } }),
+      meta: { feed_health: true, error_class: "auth_expired", error: "Canvas token expired", next_step: "Make a new Canvas token and save it on zeepo." } }),
     task({ id: "hw-1", source: "canvas", kind: "homework", title: "Lab report", url: "https://canvas.example.test/a/1", due_at: ahead(30) }),
     task({ id: "em-1", source: "gmail", kind: "email", title: "Reply to the advisor", due_at: ahead(6) }),
     task({ id: "wk-1", source: "manual", lane: "work", title: "Work-lane task" }),
@@ -232,7 +232,14 @@ async function handle(req, res) {
   // v3.41 admin reads (person only on the real hub), from the shared vitest fixtures.
   if (p.startsWith("/v1/admin/") && db.oldHub) return err(res, 404, "not_found");
   if (p === "/v1/admin/usage") return send(res, 200, usageFixture(url.searchParams.get("by"), url.searchParams.get("range"), Date.now()));
-  if (p === "/v1/admin/health") return send(res, 200, healthFixture(Date.now()));
+  if (p === "/v1/admin/health") {
+    // The work-mode "Canvas and email" card: canvas and one mailbox feed; the open canvas task (fh-1) makes it red.
+    const now = Date.now();
+    const h = healthFixture(now);
+    const feed = (name, hoursAgo) => ({ device_id: "d-zeepo", device_name: "zeepo", feed: name, last_success_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
+      last_error_at: null, last_error: null, items: 4, updated_at: new Date(now - hoursAgo * 3_600_000).toISOString() });
+    return send(res, 200, { ...h, feeds: [...h.feeds, feed("canvas", 30), feed("email.school", 2)] });
+  }
   // v3.42 auditors: the PATCHes change the mock's state, so a reload shows them.
   if (p === "/v1/admin/auditors" && req.method === "GET") return send(res, 200, db.auditors);
   if (p === "/v1/admin/auditors" && req.method === "PATCH") {

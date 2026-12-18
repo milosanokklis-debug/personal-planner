@@ -2,10 +2,14 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { ConsolePane } from "@/components/work-mode/console-pane";
 import { DashboardPane } from "@/components/work-mode/dashboard-pane";
+import { FeedHealthCard } from "@/components/work-mode/feed-health-card";
 import { UsagePanels } from "@/components/work-mode/usage-panels";
 import { WorkShell } from "@/components/work-mode/shell";
 import { loadConsoleSnapshot } from "@/lib/ops/console";
+import { deriveFeedHealth } from "@/lib/ops/feed-health";
+import { loadAdminHealth } from "@/lib/ops/hub-admin";
 import { withHub } from "@/lib/ops/hub";
+import { loadPersonalTasks } from "@/lib/ops/tasks";
 import { buildBoard } from "@/lib/ops/work-mode-board";
 import { buildDashboard } from "@/lib/ops/work-mode-dashboard";
 import { loadLaneUsage } from "@/lib/ops/work-mode-usage";
@@ -27,18 +31,22 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   if (typeof about === "string" && about) redirect(`/ops/work-mode/console?lane=${lane}&about=${encodeURIComponent(about)}`);
   // One job list feeds both the sidebar and the dashboard.
   const now = requestTime();
-  const [views, snap, usage] = await Promise.all([
+  const [views, snap, usage, adminHealth, tasks] = await Promise.all([
     withHub(async (c) => {
       const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
       return { board: buildBoard(jobs, lane, projects), dash: buildDashboard(jobs, lane, now) };
     }),
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),
+    loadAdminHealth(now),
+    loadPersonalTasks(),
   ]);
+  const health = adminHealth.ok && adminHealth.value && tasks.ok ? deriveFeedHealth(adminHealth.value.feeds, tasks.value, now) : null;
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
       <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}
+        health={<FeedHealthCard health={health} />}
         usage={<UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />}>
         <ConsolePane key={lane} lane={lane} initial={snap.ok ? snap.value : null} embedded />
       </DashboardPane>
