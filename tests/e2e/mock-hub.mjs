@@ -128,7 +128,19 @@ function seed() {
     device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
   // v3.59 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
   const terminals = { personal: [], work: [] };
-  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
+  const ahead = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
+  const task = (o) => ({ source_id: o.id, lane: "personal", kind: "personal", url: null, due_at: null, estimate_min: null, status: "open", important: false, meta: {}, ...o });
+  // The work-mode Tasks view: one feed-health, one homework and one email task in the personal lane, one work-lane task it must not show.
+  const tasks = [
+    task({ id: "fh-1", source: "canvas", source_id: "feed-health:canvas", title: "Canvas feed is failing", important: true,
+      meta: { feed_health: true, error: "Canvas token expired", next_step: "Make a new Canvas token and save it on zeepo." } }),
+    task({ id: "hw-1", source: "canvas", kind: "homework", title: "Lab report", url: "https://canvas.example.test/a/1", due_at: ahead(30) }),
+    task({ id: "em-1", source: "gmail", kind: "email", title: "Reply to the advisor", due_at: ahead(6) }),
+    task({ id: "wk-1", source: "manual", lane: "work", title: "Work-lane task" }),
+  ];
+  const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
+    detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
+  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false };
 }
 let db;
 function reset() {
@@ -401,7 +413,18 @@ async function handle(req, res) {
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
-  if (p === "/v1/tasks") return send(res, 200, []);
+  if (p === "/v1/tasks") return send(res, 200, inLane(db.tasks).filter((t) => !url.searchParams.get("status") || t.status === url.searchParams.get("status")));
+  if ((m = p.match(/^\/v1\/tasks\/([^/]+)$/)) && req.method === "PATCH") {
+    const t = db.tasks.find((x) => x.id === decodeURIComponent(m[1]));
+    return t ? send(res, 200, Object.assign(t, body)) : err(res, 404, "not_found");
+  }
+  if (p === "/v1/proposals") return send(res, 200, db.proposals.filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")));
+  if ((m = p.match(/^\/v1\/proposals\/([^/]+)\/decide$/))) {
+    const x = db.proposals.find((y) => y.id === decodeURIComponent(m[1]));
+    if (!x) return err(res, 404, "not_found");
+    if (x.state !== "pending") return err(res, 409, "already_decided");
+    return send(res, 200, Object.assign(x, { state: body.decision === "approve" ? "approved" : "rejected", decided_at: new Date().toISOString(), decided_by: "person:owner" }));
+  }
   if (p === "/v1/events") return send(res, 200, []);
   if (p === "/v1/usage") return send(res, 200, []);
   return err(res, 404, "not_found");

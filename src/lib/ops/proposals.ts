@@ -13,7 +13,7 @@ import { opsOwnerId } from "./owner";
  */
 export type ProposalView = {
   id: string; kind: string; title: string; state: string; created_at: string; created_by: string;
-  start_at: string | null; end_at: string | null; location: string | null; applicable: boolean;
+  start_at: string | null; end_at: string | null; location: string | null; mailbox: string | null; applicable: boolean;
 };
 export type Applied = "created" | "manual" | "none";
 
@@ -40,6 +40,7 @@ export function viewOf(p: Proposal): ProposalView {
     id: p.id, kind: p.kind, title: p.title, state: p.state, created_at: p.created_at, created_by: p.created_by,
     start_at: timed ? start : null, end_at: timed ? end : null,
     location: str(d.location ?? ev.location)?.slice(0, 300) ?? null,
+    mailbox: str(d.mailbox)?.slice(0, 300) ?? null,
     applicable: p.kind === "add" && timed,
   };
 }

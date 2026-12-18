@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Bot, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Bot, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
@@ -33,7 +33,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "console" | "new" | "projects" | "agents" | "connections" | "hub-repos" | "hub-admin";
+  activeView?: "dashboard" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -158,6 +158,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView
       <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />
       <RailLink href={`/ops/work-mode/agents?lane=${lane}`} icon={Bot} label="Agents" current={activeView === "agents"} />
       <RailLink href={`/ops/work-mode/connections?lane=${lane}`} icon={PlugZap} label="Connections" current={activeView === "connections"} narrow />
+      <RailLink href={`/ops/work-mode/tasks?lane=${lane}`} icon={ListTodo} label="Tasks" current={activeView === "tasks"} />
       {lane === "hub" ? (
         <>
           <RailLink href="/ops/work-mode/hub-repos?lane=hub" icon={ListChecks} label="Hub repos" current={activeView === "hub-repos"} narrow />

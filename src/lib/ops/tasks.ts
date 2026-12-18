@@ -29,6 +29,37 @@ export function loadOpenTasks(): Promise<HubResult<Task[]>> {
   });
 }
 
+/** Open and in-progress tasks of the personal lane (the work-mode Tasks view). */
+export function loadPersonalTasks(): Promise<HubResult<Task[]>> {
+  return withHub(async (c) => {
+    const [open, doing] = await Promise.all([
+      c.listTasks({ status: "open", lane: "personal" }),
+      c.listTasks({ status: "in_progress", lane: "personal" }),
+    ]);
+    return [...open, ...doing];
+  });
+}
+
+const isFeedHealth = (t: Task) => t.meta?.feed_health === true || t.source_id.startsWith("feed-health:");
+
+const WORK_GROUPS: { title: string; has: (t: Task) => boolean }[] = [
+  { title: "Needs attention", has: isFeedHealth },
+  { title: "Homework", has: (t) => t.source === "canvas" },
+  { title: "Email", has: (t) => t.source === "gmail" },
+  { title: "Other", has: () => true },
+];
+
+export type WorkTaskGroup = { title: string; tasks: Task[] };
+
+/** The work-mode groups in order, empty ones left out; each sorted important first, then by due_at (undated last), then title. */
+export function groupWorkTasks(tasks: Task[]): WorkTaskGroup[] {
+  const due = (t: Task) => (t.due_at ? Date.parse(t.due_at) : Number.POSITIVE_INFINITY);
+  const lists = WORK_GROUPS.map((g) => ({ title: g.title, tasks: [] as Task[] }));
+  for (const t of tasks) lists[WORK_GROUPS.findIndex((g) => g.has(t))].tasks.push(t);
+  for (const g of lists) g.tasks.sort((a, b) => Number(b.important) - Number(a.important) || due(a) - due(b) || a.title.localeCompare(b.title));
+  return lists.filter((g) => g.tasks.length);
+}
+
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const isIso = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) && !Number.isNaN(Date.parse(v));
