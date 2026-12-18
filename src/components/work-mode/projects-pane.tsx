@@ -56,6 +56,7 @@ export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } 
 export function ShowClosedToggle({ checked, onChange, className = "", label = "Show closed jobs" }: { checked: boolean; onChange: (on: boolean) => void; className?: string; label?: string }) {
   return (
     <label className={`flex min-h-11 cursor-pointer items-center gap-2 text-[13px] leading-4 text-wm-muted ${className}`}>
+      {/* raw: a native checkbox; WmInput is for text entry */}
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-wm-blue focus-visible:outline-2 focus-visible:outline-wm-blue" />
       {label}
     </label>

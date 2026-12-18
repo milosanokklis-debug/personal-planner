@@ -1,0 +1,188 @@
+{
+  "component": "WmButton",
+  "variants": [
+    "primary",
+    "secondary",
+    "ghost",
+    "danger"
+  ],
+  "states": [
+    "default",
+    "hover",
+    "focus-visible",
+    "active",
+    "disabled",
+    "loading"
+  ],
+  "cells": {
+    "primary/default": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile"
+      ]
+    },
+    "primary/hover": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile",
+        "color.wm.muted"
+      ]
+    },
+    "primary/focus-visible": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "primary/active": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile",
+        "color.wm.subtle"
+      ]
+    },
+    "primary/disabled": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile"
+      ]
+    },
+    "primary/loading": {
+      "tokens": [
+        "color.wm.text",
+        "color.wm.backdrop",
+        "radius.tile"
+      ]
+    },
+    "secondary/default": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile"
+      ]
+    },
+    "secondary/hover": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.card-2"
+      ]
+    },
+    "secondary/focus-visible": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "secondary/active": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.border"
+      ]
+    },
+    "secondary/disabled": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile"
+      ]
+    },
+    "secondary/loading": {
+      "tokens": [
+        "color.wm.border-strong",
+        "color.wm.text",
+        "radius.tile"
+      ]
+    },
+    "ghost/default": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile"
+      ]
+    },
+    "ghost/hover": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile",
+        "color.wm.card",
+        "color.wm.text"
+      ]
+    },
+    "ghost/focus-visible": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "ghost/active": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile",
+        "color.wm.card-2"
+      ]
+    },
+    "ghost/disabled": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile"
+      ]
+    },
+    "ghost/loading": {
+      "tokens": [
+        "color.wm.muted",
+        "radius.tile"
+      ]
+    },
+    "danger/default": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile"
+      ]
+    },
+    "danger/hover": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile",
+        "color.wm.red-dim"
+      ]
+    },
+    "danger/focus-visible": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "danger/active": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile",
+        "color.wm.red-dim"
+      ]
+    },
+    "danger/disabled": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile"
+      ]
+    },
+    "danger/loading": {
+      "tokens": [
+        "color.wm.red",
+        "radius.tile"
+      ]
+    }
+  }
+}

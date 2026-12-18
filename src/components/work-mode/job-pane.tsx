@@ -9,7 +9,8 @@ import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
-import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, DriveField, H1, MONO, Section, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { DictationField, StatusChip, WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobChatPane } from "./job-chat-pane";
 import { ProjectDoc } from "./project-doc";
@@ -25,7 +26,8 @@ export function JobPane({ initial }: { initial: JobView }) {
   const router = useRouter();
   const [job, setJob] = React.useState(initial);
   const [error, setError] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const [pending, setPending] = React.useState<string | null>(null);
+  const busy = pending !== null;
   // A new server render (router.refresh) brings a new job: show it.
   const [prev, setPrev] = React.useState(initial);
   if (initial !== prev) {
@@ -41,10 +43,10 @@ export function JobPane({ initial }: { initial: JobView }) {
 
   /** Runs one action, then refreshes this job and the sidebar. */
   async function run(url: string, body: unknown = {}): Promise<boolean> {
-    setBusy(true);
+    setPending(url);
     setError(null);
     const r = await postJson(url, body);
-    setBusy(false);
+    setPending(null);
     if (!r.ok) {
       setError(r.error);
       return false;
@@ -55,6 +57,7 @@ export function JobPane({ initial }: { initial: JobView }) {
   }
 
   const id = encodeURIComponent(job.id);
+  const startUrl = job.startProject ? `/api/ops/projects/${encodeURIComponent(job.startProject.projectId)}/start` : null;
   const open = job.questions.filter((q) => q.answer === null);
   const answered = job.questions.filter((q) => q.answer !== null);
   const enter = useEnter();
@@ -69,17 +72,16 @@ export function JobPane({ initial }: { initial: JobView }) {
         )}
         <span aria-hidden className="text-wm-subtle">/</span>
         <h1 id="job-title" className={`min-w-0 break-words text-pretty ${H1}`}>{job.title}</h1>
-        <span className={`inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 ${MONO}`}>
-          <StatusDot state={job.state} decorative />
-          <span>{stateLabel(job.state)}</span>
-        </span>
+        <StatusChip state={job.state} />
         <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         {eta ? <span data-testid={`eta-${job.id}`} className={`text-sm leading-4 text-wm-muted ${MONO}`}>{eta}</span> : null}
         {job.step ? <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>step {job.step.step} of {job.step.of}</span> : null}
         {job.requestedAgent ? <span className={`text-sm leading-4 text-wm-muted ${MONO}`}>Requested agent: <span translate="no">{job.requestedAgent}</span></span> : null}
-        <Link href={`/ops/work-mode/console?lane=${job.lane}&about=${id}`} className={`${BUTTON} ml-auto`}>
-          <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
-        </Link>
+        <WmButton asChild className="ml-auto">
+          <Link href={`/ops/work-mode/console?lane=${job.lane}&about=${id}`}>
+            <MessageSquareText aria-hidden className="size-3" /> Ask the console about this
+          </Link>
+        </WmButton>
       </header>
 
       <div className={`grid max-w-3xl min-w-0 gap-6 px-4 py-6 md:px-6 ${BODY}`}>
@@ -88,9 +90,11 @@ export function JobPane({ initial }: { initial: JobView }) {
         {job.flags.length || job.prUrl ? (
           <div style={stagger(0)} className={`flex flex-wrap items-center gap-2 ${enterCls(enter)}`}>
             {job.prUrl ? (
-              <a href={job.prUrl} target="_blank" rel="noreferrer" className={BUTTON}>
-                <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}<span className="sr-only"> (opens in a new tab)</span>
-              </a>
+              <WmButton asChild>
+                <a href={job.prUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </WmButton>
             ) : null}
             {job.flags.map((f) => (
               <span key={f.kind} className={`rounded-tile px-2 py-0.5 text-xs leading-4 ${MONO} ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
@@ -108,8 +112,8 @@ export function JobPane({ initial }: { initial: JobView }) {
           <Section title="Project plan" {...panel(1)}>
             <p className="text-wm-muted">The plan is stored. Starting the project begins its first section and closes this planning job.</p>
             <div>
-              <button type="button" disabled={busy} className={BUTTON_PRIMARY}
-                onClick={() => void run(`/api/ops/projects/${encodeURIComponent(job.startProject!.projectId)}/start`)}>Start project</button>
+              <WmButton variant="primary" disabled={busy} busy={pending === startUrl}
+                onClick={() => void run(startUrl!)}>Start project</WmButton>
             </div>
           </Section>
         ) : null}
@@ -128,7 +132,7 @@ export function JobPane({ initial }: { initial: JobView }) {
 
         {job.state === "awaiting_approval" ? <Handoff job={job} {...panel(2)} /> : null}
 
-        <Actions job={job} busy={busy} run={run} {...panel(2)} />
+        <Actions job={job} pending={pending} run={run} {...panel(2)} />
 
         {job.state !== "awaiting_approval" ? <Handoff job={job} {...panel(2)} /> : null}
 
@@ -200,7 +204,7 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
       </p>
       <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder="Type or dictate the answer…" />
       <div>
-        <button type="submit" disabled={disabled || !text.trim()} aria-busy={sending} className={BUTTON_PRIMARY}>{sending ? "Sending…" : "Send answer"}</button>
+        <WmButton type="submit" variant="primary" disabled={disabled || !text.trim()} busy={sending}>{sending ? "Sending…" : "Send answer"}</WmButton>
       </div>
     </form>
   );
@@ -226,39 +230,40 @@ function Handoff({ job, className, style }: { job: JobView; className: string; s
   );
 }
 
-function Actions({ job, busy, run, className, style }: {
-  job: JobView; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean>; className: string; style: React.CSSProperties;
+function Actions({ job, pending, run, className, style }: {
+  job: JobView; pending: string | null; run: (url: string, body?: unknown) => Promise<boolean>; className: string; style: React.CSSProperties;
 }) {
   const [note, setNote] = React.useState("");
   const [noteError, setNoteError] = React.useState<string | null>(null);
   const id = encodeURIComponent(job.id);
   const { submit, approve, reject, cancel } = job.actions;
+  const busy = pending !== null;
+  const url = { submit: `/api/ops/jobs/${id}/submit`, approve: `/api/ops/jobs/${id}/approve`, reject: `/api/ops/jobs/${id}/reject`, cancel: `/api/ops/console/jobs/${id}/cancel` };
   if (!submit && !approve && !reject && !cancel) return null;
   return (
     <Section title="Actions" className={className} style={style}>
-      {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" /> : null}
-      {noteError ? <p role="alert" className="text-[13px] text-wm-red">{noteError}</p> : null}
+      {approve || reject ? <DictationField label="Decision note" value={note} onChange={(v) => { setNoteError(null); setNote(v); }} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" error={noteError} /> : null}
       <div className="flex flex-wrap gap-2">
-        {submit ? <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/submit`)}>Submit to Qualifier</button> : null}
+        {submit ? <WmButton variant="primary" disabled={busy} busy={pending === url.submit} onClick={() => run(url.submit)}>Submit to Qualifier</WmButton> : null}
         {approve ? (
-          <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => run(`/api/ops/jobs/${id}/approve`, note.trim() ? { note: note.trim() } : {})}>Approve</button>
+          <WmButton variant="primary" disabled={busy} busy={pending === url.approve} onClick={() => run(url.approve, note.trim() ? { note: note.trim() } : {})}>Approve</WmButton>
         ) : null}
         {reject ? (
-          <button type="button" disabled={busy} className={BUTTON}
+          <WmButton disabled={busy} busy={pending === url.reject}
             onClick={() => {
               if (!note.trim()) return setNoteError("Rejecting needs a note.");
               setNoteError(null);
-              void run(`/api/ops/jobs/${id}/reject`, { note: note.trim() });
+              void run(url.reject, { note: note.trim() });
             }}>
             Reject
-          </button>
+          </WmButton>
         ) : null}
         {approve && !reject ? <p className="text-[13px] text-wm-muted">Approves the latest handoff and ends the Qualifier&apos;s run</p> : null}
         {cancel ? (
-          <button type="button" disabled={busy} className={`${BUTTON} border-wm-red/80 text-wm-red`}
-            onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(`/api/ops/console/jobs/${id}/cancel`, note.trim() ? { note: note.trim() } : {})}>
+          <WmButton variant="danger" disabled={busy} busy={pending === url.cancel}
+            onClick={() => window.confirm(`Cancel "${job.title}"? It stops for good.`) && void run(url.cancel, note.trim() ? { note: note.trim() } : {})}>
             Cancel job
-          </button>
+          </WmButton>
         ) : null}
       </div>
     </Section>

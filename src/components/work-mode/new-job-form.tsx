@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { BUTTON_PRIMARY, DictationField, DriveField, H1, INPUT, LABEL, postJson } from "./bits";
+import { DriveField, H1, LABEL, hubError, postJson } from "./bits";
+import { DictationField, WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
@@ -11,6 +12,7 @@ import { useDraft } from "./use-draft";
 
 type Fields = { repo: string; title: string; description: string; drive: "auto" | "plan" };
 const EMPTY: Fields = { repo: "", title: "", description: "", drive: "auto" };
+const REPO_REFUSED = hubError("not_hub_repo", 422);
 const blank = (f: Fields) => !f.repo.trim() && !f.title.trim() && !f.description.trim();
 
 /**
@@ -35,6 +37,10 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
   const [key] = React.useState(() => crypto.randomUUID());
   const repoId = React.useId();
   const listId = React.useId();
+  const repoNoteId = React.useId();
+  const errorId = React.useId();
+  const repoInvalid = (restrictRepos && repos === null) || error === REPO_REFUSED;
+  const repoNote = repoInvalid ? (error === REPO_REFUSED ? errorId : repoNoteId) : undefined;
   const enter = useEnter();
 
   return (
@@ -62,18 +68,18 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
           <label htmlFor={repoId} className={LABEL}>Repo</label>
           <div className="flex items-start gap-2">
             {restrictRepos ? (
-              <select id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" translate="no" className={`${INPUT} font-wm-mono font-stretch-[87.5%]`}>
+              <WmSelect id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" translate="no" invalid={repoInvalid} aria-describedby={repoNote} className="font-wm-mono font-stretch-[87.5%]">
                 <option value="">Let the Qualifier pick</option>
                 {(repos ?? []).map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+              </WmSelect>
             ) : (
-              <input id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" maxLength={200} placeholder="owner/name, or empty: the Qualifier picks…" autoComplete="off" spellCheck={false} translate="no"
-                className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+              <WmInput id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" maxLength={200} placeholder="owner/name, or empty: the Qualifier picks…" autoComplete="off" spellCheck={false} translate="no"
+                invalid={repoInvalid} aria-describedby={repoNote} className="font-wm-mono font-stretch-[87.5%]" />
             )}
-            <span aria-hidden="true" className="w-10 shrink-0" />
+            <span aria-hidden="true" className="w-13 shrink-0 md:w-10" />
           </div>
           {restrictRepos ? (
-            repos === null ? <p role="alert" className="text-[13px] text-wm-red">Could not load the hub repos list.</p>
+            repos === null ? <p id={repoNoteId} role="alert" className="text-[13px] text-wm-red">Could not load the hub repos list.</p>
             : repos.length === 0 ? <p className="text-[13px] text-wm-subtle">No hub repos yet. The owner can add them under Hub repos.</p> : null
           ) : (
             <datalist id={listId}>
@@ -88,9 +94,9 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
         ) : (
           <DriveField value={drive} onChange={setDrive} />
         )}
-        {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
+        {error ? <p id={errorId} role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
         <div>
-          <button type="submit" disabled={busy || !title.trim() || !description.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create draft"}</button>
+          <WmButton type="submit" variant="primary" disabled={!title.trim() || !description.trim()} busy={busy}>{busy ? "Creating…" : "Create draft"}</WmButton>
         </div>
       </form>
     </>

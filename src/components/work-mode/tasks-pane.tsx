@@ -6,7 +6,8 @@ import { useOpsCall } from "@/components/ops/use-ops-call";
 import { formatDue } from "@/lib/ops/labels";
 import type { ProposalView } from "@/lib/ops/proposals";
 import type { WorkTaskGroup } from "@/lib/ops/tasks";
-import { BODY, BUTTON, H1, H2 } from "./bits";
+import { BODY, H1, H2 } from "./bits";
+import { WmButton } from "./controls";
 
 const APPLIED: Record<string, string> = {
   created: "Approved. The event is on the Planner calendar.",
@@ -40,8 +41,12 @@ export function TasksPane({ groups, tasksError, proposals, proposalsError }: {
 function TaskPanel({ groups, error }: { groups: WorkTaskGroup[]; error?: string }) {
   const { call, busy, error: actionError } = useOpsCall();
   const [gone, setGone] = React.useState<Set<string>>(new Set());
+  const [pending, setPending] = React.useState<string | null>(null);
   const set = async (t: Task, status: "done" | "dropped") => {
-    if (await call("PATCH", `/api/ops/tasks/${encodeURIComponent(t.id)}`, { status })) setGone((g) => new Set(g).add(t.id));
+    setPending(`${status}:${t.id}`);
+    const ok = await call("PATCH", `/api/ops/tasks/${encodeURIComponent(t.id)}`, { status });
+    setPending(null);
+    if (ok) setGone((g) => new Set(g).add(t.id));
   };
   const shown = groups.map((g) => ({ ...g, tasks: g.tasks.filter((t) => !gone.has(t.id)) })).filter((g) => g.tasks.length);
   return (
@@ -65,8 +70,8 @@ function TaskPanel({ groups, error }: { groups: WorkTaskGroup[]; error?: string 
                   {text(t.meta?.next_step) ? <p className="text-[13px] text-wm-text">{text(t.meta.next_step)}</p> : null}
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" disabled={busy} onClick={() => void set(t, "done")} aria-label={`Done: ${t.title}`} className={BUTTON}>Done</button>
-                  <button type="button" disabled={busy} onClick={() => void set(t, "dropped")} aria-label={`Dismiss: ${t.title}`} className={BUTTON}>Dismiss</button>
+                  <WmButton disabled={busy} busy={pending === `done:${t.id}`} onClick={() => void set(t, "done")} aria-label={`Done: ${t.title}`}>Done</WmButton>
+                  <WmButton disabled={busy} busy={pending === `dropped:${t.id}`} onClick={() => void set(t, "dropped")} aria-label={`Dismiss: ${t.title}`}>Dismiss</WmButton>
                 </div>
               </li>
             ))}
@@ -81,9 +86,12 @@ function InvitePanel({ proposals, error }: { proposals: ProposalView[]; error?: 
   const { call, busy, error: actionError } = useOpsCall();
   const [gone, setGone] = React.useState<Set<string>>(new Set());
   const [said, setSaid] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<string | null>(null);
   const go = async (p: ProposalView, decision: "approve" | "reject") => {
     setSaid(null);
+    setPending(`${decision}:${p.id}`);
     const r = (await call("POST", `/api/ops/proposals/${encodeURIComponent(p.id)}/decide`, { decision })) as { applied?: string } | null;
+    setPending(null);
     if (!r) return;
     setGone((g) => new Set(g).add(p.id));
     setSaid(APPLIED[r.applied ?? ""] ?? "Done.");
@@ -107,8 +115,8 @@ function InvitePanel({ proposals, error }: { proposals: ProposalView[]; error?: 
                 </span>
               </div>
               <div className="flex gap-2">
-                <button type="button" disabled={busy} onClick={() => void go(p, "approve")} aria-label={`Approve: ${p.title}`} className={BUTTON}>Approve</button>
-                <button type="button" disabled={busy} onClick={() => void go(p, "reject")} aria-label={`Reject: ${p.title}`} className={BUTTON}>Reject</button>
+                <WmButton disabled={busy} busy={pending === `approve:${p.id}`} onClick={() => void go(p, "approve")} aria-label={`Approve: ${p.title}`}>Approve</WmButton>
+                <WmButton disabled={busy} busy={pending === `reject:${p.id}`} onClick={() => void go(p, "reject")} aria-label={`Reject: ${p.title}`}>Reject</WmButton>
               </div>
             </li>
           ))}

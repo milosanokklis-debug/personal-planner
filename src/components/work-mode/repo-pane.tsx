@@ -6,13 +6,13 @@ import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
 import { DEFAULT_FILTER, STATE_GROUPS, agentsOf, filterJobs, type JobFilter, type StateGroup } from "@/lib/ops/work-mode-filters";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, BUTTON, FIELD_BORDER, INPUT, LABEL, MONO, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { BODY, FIELD_BORDER, LABEL, MONO, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
 
 const RANGES: [JobFilter["range"], string][] = [["any", "Any time"], ["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["custom", "Custom"]];
 const SEG = "wm-hover inline-flex min-h-8 items-center px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue";
-const FIELD = `${INPUT} min-h-8 !w-auto`;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -31,6 +31,7 @@ function FilterBar({ filter, set, agents, shown, total, className }: { filter: J
     <div style={stagger(0)} className={`grid gap-3 border-b border-wm-border px-4 py-3 md:px-6 ${className}`}>
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="Show jobs" className={`inline-flex overflow-hidden rounded-tile border ${FIELD_BORDER}`}>
+          {/* raw buttons: segments of the Live/All toggle group, joined edges and aria-pressed; not standalone buttons */}
           {(["live", "all"] as const).map((v) => (
             <button key={v} type="button" aria-pressed={filter.show === v} onClick={() => patch({ show: v })}
               className={`${SEG} ${filter.show === v ? "bg-wm-lane-dim font-semibold text-wm-lane" : "text-wm-text hover:bg-wm-card"}`}>
@@ -38,35 +39,35 @@ function FilterBar({ filter, set, agents, shown, total, className }: { filter: J
             </button>
           ))}
         </div>
-        <button type="button" aria-expanded={open} aria-controls="repo-filters" onClick={() => setOpen(!open)} className={`${BUTTON} md:hidden`}>
+        <WmButton aria-expanded={open} aria-controls="repo-filters" onClick={() => setOpen(!open)} className="md:hidden">
           Filters{active ? ` (${active})` : ""}
-        </button>
+        </WmButton>
         <p role="status" aria-live="polite" className="text-xs leading-4 text-wm-muted">Showing {shown} of {total} jobs</p>
       </div>
       <div id="repo-filters" className={`${open ? "flex" : "hidden"} flex-wrap items-end gap-3 md:flex`}>
         <Field label="Activity">
-          <select value={filter.range} onChange={(e) => patch({ range: e.target.value as JobFilter["range"] })} className={FIELD}>
+          <WmSelect value={filter.range} onChange={(e) => patch({ range: e.target.value as JobFilter["range"] })} className="w-auto">
             {RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          </WmSelect>
         </Field>
         {filter.range === "custom" ? (
           <>
-            <Field label="From"><input type="date" value={filter.from ?? ""} max={filter.to || undefined} onChange={(e) => patch({ from: e.target.value })} className={FIELD} /></Field>
-            <Field label="To"><input type="date" value={filter.to ?? ""} min={filter.from || undefined} onChange={(e) => patch({ to: e.target.value })} className={FIELD} /></Field>
+            <Field label="From"><WmInput type="date" value={filter.from ?? ""} max={filter.to || undefined} onChange={(e) => patch({ from: e.target.value })} className="w-auto" /></Field>
+            <Field label="To"><WmInput type="date" value={filter.to ?? ""} min={filter.from || undefined} onChange={(e) => patch({ to: e.target.value })} className="w-auto" /></Field>
           </>
         ) : null}
         <Field label="State">
-          <select value={filter.group} onChange={(e) => patch({ group: e.target.value as StateGroup | "any" })} className={FIELD}>
+          <WmSelect value={filter.group} onChange={(e) => patch({ group: e.target.value as StateGroup | "any" })} className="w-auto">
             <option value="any">Any</option>
             {(Object.keys(STATE_GROUPS) as StateGroup[]).map((g) => <option key={g} value={g}>{STATE_GROUPS[g].label}</option>)}
-          </select>
+          </WmSelect>
         </Field>
         <Field label="Builder">
-          <select value={filter.agent} onChange={(e) => patch({ agent: e.target.value })} className={FIELD}>
+          <WmSelect value={filter.agent} onChange={(e) => patch({ agent: e.target.value })} className="w-auto">
             <option value="any">Any</option>
             {agents.map((a) => <option key={a} value={a}>{a}</option>)}
             <option value="none">None</option>
-          </select>
+          </WmSelect>
         </Field>
       </div>
     </div>
@@ -91,8 +92,8 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
       {repo.jobs.length > 0 && jobs.length === 0 ? (
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-[13px] text-wm-subtle md:px-6">
           <p>No jobs match these filters.</p>
-          <button type="button" onClick={() => setFilter(DEFAULT_FILTER)} className={BUTTON}>Reset filters</button>
-          {filter.show === "live" ? <button type="button" onClick={() => setFilter({ ...filter, show: "all" })} className={BUTTON}>Show all</button> : null}
+          <WmButton onClick={() => setFilter(DEFAULT_FILTER)}>Reset filters</WmButton>
+          {filter.show === "live" ? <WmButton onClick={() => setFilter({ ...filter, show: "all" })}>Show all</WmButton> : null}
         </div>
       ) : null}
       <ul style={stagger(1)} className={`divide-y divide-wm-border ${enter}`}>

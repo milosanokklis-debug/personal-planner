@@ -79,6 +79,7 @@ export function Choice<T extends string | number>({ label, options, value, onCha
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1 text-xs leading-4 font-medium">
       {options.map((o) => (
+        // raw: a pill of a compact dash-palette choice row, joined by aria-pressed
         <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)}
           className={`wm-hover min-h-6 rounded-tile border px-2 ${FOCUS} ${value === o ? "border-wm-lane bg-wm-lane-dim text-wm-dash-text" : "border-wm-dash-line text-wm-dash-muted hover:bg-wm-dash-hover"}`}>
           {word(o)}

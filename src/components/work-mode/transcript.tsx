@@ -6,7 +6,8 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BODY, BUTTON, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, MicButton, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
+import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
+import { MicButton, WmButton } from "./controls";
 import { jobHref } from "./shell";
 
 type Variant = "default" | "console";
@@ -57,13 +58,13 @@ export function Transcript({ messages, label, empty, unavailable, className = ""
       </ol>
     </div>
     {isPinned ? null : (
-      <button type="button" className={`${BUTTON} absolute right-4 bottom-3 bg-wm-card shadow`}
+      <WmButton className="absolute right-4 bottom-3 bg-wm-card shadow"
         onClick={() => {
           setPin(true);
           if (box.current) box.current.scrollTop = box.current.scrollHeight;
         }}>
         <ArrowDown aria-hidden className="size-4" /> Jump to bottom
-      </button>
+      </WmButton>
     )}
     </div>
   );
@@ -156,6 +157,7 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
     >
       {c ? null : <span aria-hidden="true" data-wm-decor="brackets" className="wm-brackets pointer-events-none absolute -inset-[4px]" />}
       <label htmlFor={id} className="sr-only">{label}</label>
+      {/* raw: a bare textarea; the composer form around it draws the field edge and focus ring */}
       <textarea id={id} rows={3} value={value} maxLength={20_000} disabled={disabled} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -170,10 +172,9 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
-        <button type="submit" aria-label={sending ? "Sending…" : "Send"} aria-busy={sending} disabled={disabled || !canSend}
-          className="wm-hover ml-auto grid size-8 place-items-center rounded-tile bg-wm-text text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-40">
+        <WmButton type="submit" variant="primary" size="icon" aria-label={sending ? "Sending…" : "Send"} busy={sending} disabled={disabled || !canSend} className="ml-auto">
           <ArrowUp aria-hidden className="size-4" />
-        </button>
+        </WmButton>
       </div>
     </form>
   );
