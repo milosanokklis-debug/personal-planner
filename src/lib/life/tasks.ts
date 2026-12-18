@@ -63,7 +63,6 @@ export function completeTask(db: Db, userId: string, id: string, done: boolean):
   return setDone(db, userId, id, done) ? { ok: true } : NOT_FOUND;
 }
 
-/** The last minute of `day` in America/New_York, the deadline createTodo stores for a date-only due. */
 function dueAtOf(day: string): string {
   const next = addDays(day, 1);
   const edt = Date.parse(`${next}T04:00:00Z`);
