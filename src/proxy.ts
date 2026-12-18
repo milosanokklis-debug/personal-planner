@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accessGate, localEmailFor } from "@/lib/auth/access";
 import { appUrl } from "@/lib/auth/google";
+import { isPlannerApi, isPlannerPage, plannerEnabled } from "@/lib/planner-flag";
 
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops", "life"];
 const MAX_AGE = 30 * 86_400;
@@ -16,6 +17,11 @@ export async function proxy(req: NextRequest) {
     return pathname.startsWith("/api/")
       ? NextResponse.json({ error: "forbidden" }, { status: 403 })
       : new NextResponse("Forbidden: sign in through Cloudflare Access.", { status: 403, headers: { "content-type": "text/plain" } });
+  }
+  // Planner APIs are in the matcher only for this flag; they check the session in their handlers.
+  if (isPlannerApi(pathname)) return plannerEnabled() ? NextResponse.next() : NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (isPlannerPage(pathname) && !plannerEnabled()) {
+    return NextResponse.redirect(new URL("/ops/work-mode", process.env.APP_URL ?? req.nextUrl.origin));
   }
   const first = pathname.split("/")[1] ?? "";
   const session = req.cookies.get("session");
@@ -50,6 +56,17 @@ export const config = {
     "/documents", "/documents/:path*",
     "/ops", "/ops/:path*",
     "/life", "/life/:path*",
+    // Planner APIs, only for the PLANNER_ENABLED 404 (src/lib/planner-flag.ts).
+    "/api/planner", "/api/planner/:path*",
+    "/api/todos", "/api/todos/:path*",
+    "/api/goals", "/api/goals/:path*",
+    "/api/priorities", "/api/priorities/:path*",
+    "/api/questions", "/api/questions/:path*",
+    "/api/documents", "/api/documents/:path*",
+    "/api/assistant", "/api/assistant/:path*",
+    "/api/wizard", "/api/wizard/:path*",
+    "/api/integrations", "/api/integrations/:path*",
+    "/api/runs", "/api/runs/:path*",
     // Every other page, for the Access gate (a no-op when Access is not configured). APIs check it in requireApiUser.
     "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|2fa(?:/|$)).*)",
   ],
