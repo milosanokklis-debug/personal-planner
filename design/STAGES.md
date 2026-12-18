@@ -1,0 +1,1 @@
+- tokens | 32cb8728-812a-40b5-8e70-64bf3ec48f02 | 2026-12-17 | added --base-* shared base and .lf-root dark/light --lf-* colours in src/app/globals.css (wm values unchanged, tests in tests/life); used: none | open: life-components consumes them and adds the lf-root class

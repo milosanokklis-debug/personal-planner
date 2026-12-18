@@ -190,6 +190,21 @@
   --radius-tile: 2px;
 
   --blur-stat: 3px;
+  --color-lf-canvas: var(--lf-canvas);
+  --color-lf-surface: var(--lf-surface);
+  --color-lf-surface-2: var(--lf-surface-2);
+  --color-lf-border: var(--lf-border);
+  --color-lf-text: var(--lf-text);
+  --color-lf-muted: var(--lf-text-muted);
+  --color-lf-subtle: var(--lf-text-subtle);
+  --color-lf-accent: var(--lf-accent);
+  --color-lf-accent-fg: var(--lf-accent-fg);
+  --color-lf-success: var(--lf-success);
+  --color-lf-danger: var(--lf-danger);
+  --color-lf-focus: var(--lf-focus);
+  --radius-base-sm: var(--base-radius-sm);
+  --radius-base-md: var(--base-radius-md);
+  --radius-base-lg: var(--base-radius-lg);
 }
 
 @layer base {
@@ -511,6 +526,72 @@
 @keyframes wm-dot-in {
   from {
     opacity: 0;
+  }
+}
+
+/* Shared neutral base (life side) */
+:root {
+  --base-text-xs: 0.75rem;
+  --base-text-sm: 0.875rem;
+  --base-text-md: 1rem;
+  --base-text-lg: 1.125rem;
+  --base-text-xl: 1.25rem;
+  --base-text-2xl: 1.5rem;
+  --base-text-3xl: 1.875rem;
+  --base-space-1: 0.25rem;
+  --base-space-2: 0.5rem;
+  --base-space-3: 0.75rem;
+  --base-space-4: 1rem;
+  --base-space-5: 1.25rem;
+  --base-space-6: 1.5rem;
+  --base-space-7: 2rem;
+  --base-space-8: 2.5rem;
+  --base-space-9: 3rem;
+  --base-space-10: 4rem;
+  --base-radius-sm: 6px;
+  --base-radius-md: 10px;
+  --base-radius-lg: 16px;
+  --base-radius-pill: 999px;
+  --base-dur-fast: 120ms;
+  --base-dur-base: 200ms;
+  --base-dur-slow: 320ms;
+  --base-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Life side colours: dark default, light opt-in */
+.lf-root {
+  --lf-canvas: #16141c;
+  --lf-surface: #1e1b27;
+  --lf-surface-2: #272333;
+  --lf-border: #6b6682;
+  --lf-text: #ece9f4;
+  --lf-text-muted: #b4aec6;
+  --lf-text-subtle: #9a94ae;
+  --lf-accent: #b9a4f5;
+  --lf-accent-fg: #1a1426;
+  --lf-success: #7fd1a4;
+  --lf-danger: #f08a9b;
+  --lf-focus: #c9b8ff;
+}
+.lf-root[data-lf-theme="light"] {
+  --lf-canvas: #faf8fd;
+  --lf-surface: #ffffff;
+  --lf-surface-2: #f1edf8;
+  --lf-border: #8a84a0;
+  --lf-text: #1d1a28;
+  --lf-text-muted: #4f4a63;
+  --lf-text-subtle: #5e5873;
+  --lf-accent: #5b3fc4;
+  --lf-accent-fg: #ffffff;
+  --lf-success: #17724a;
+  --lf-danger: #b3263e;
+  --lf-focus: #5b3fc4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-root {
+    --base-dur-fast: 0ms;
+    --base-dur-base: 0ms;
+    --base-dur-slow: 0ms;
   }
 }
 
