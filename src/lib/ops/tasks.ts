@@ -40,7 +40,7 @@ export function loadPersonalTasks(): Promise<HubResult<Task[]>> {
   });
 }
 
-const isFeedHealth = (t: Task) => t.meta?.feed_health === true || t.source_id.startsWith("feed-health:");
+export const isFeedHealth = (t: Task) => t.meta?.feed_health === true || t.source_id.startsWith("feed-health:");
 
 const WORK_GROUPS: { title: string; has: (t: Task) => boolean }[] = [
   { title: "Needs attention", has: isFeedHealth },
