@@ -37,17 +37,16 @@ export function listTasks(db: Db, userId: string, { today }: { today: string }):
        OR id IN (SELECT id FROM todos WHERE user_id = ? AND done_at IS NOT NULL ORDER BY done_at DESC LIMIT ?)
      )`,
   ).all(userId, userId, DONE_SHOWN) as Row[];
-  const doneAt = new Map(rows.map((r) => [r.id, r.done_at ?? ""]));
-  const created = new Map(rows.map((r) => [r.id, r.created_at]));
+  const task = (r: Row): Task => ({ id: r.id, title: r.title, due: r.due, priority: r.priority, done: r.done_at !== null });
   return rows
-    .map((r) => ({ id: r.id, title: r.title, due: r.due, priority: r.priority, done: r.done_at !== null }))
     .sort((a, b) =>
-      taskRank(a, today) - taskRank(b, today) ||
-      (a.done ? doneAt.get(b.id)!.localeCompare(doneAt.get(a.id)!) : 0) ||
+      taskRank(task(a), today) - taskRank(task(b), today) ||
+      (b.done_at ?? "").localeCompare(a.done_at ?? "") ||
       (a.due ?? "").localeCompare(b.due ?? "") ||
       (b.priority ?? 0) - (a.priority ?? 0) ||
-      created.get(a.id)!.localeCompare(created.get(b.id)!),
-    );
+      a.created_at.localeCompare(b.created_at),
+    )
+    .map(task);
 }
 
 /** Adds a manual task; the title is trimmed and must be 1-200 characters, `due` a real day or absent. */

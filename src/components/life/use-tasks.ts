@@ -37,7 +37,7 @@ export function useTasks(tasks: Task[]) {
     tasks: shown,
     errors,
     add: (title: string) =>
-      run("add", { add: { id: `pending:${title}`, title, due: null, priority: null, done: false } }, () => addTaskAction({ title })),
+      run("add", { add: { id: `pending:${crypto.randomUUID()}`, title, due: null, priority: null, done: false } }, () => addTaskAction({ title })),
     complete: (id: string, done: boolean) => run(id, { id, patch: { done } }, () => completeTaskAction(id, done)),
     reschedule: (id: string, due: string | null) => run(id, { id, patch: { due } }, () => rescheduleTaskAction(id, due)),
   };

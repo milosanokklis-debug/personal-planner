@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { addDays } from "@/lib/life/calendar";
-import { taskRank, type Task } from "@/lib/life/tasks";
+import type { Task } from "@/lib/life/tasks";
 import { cn } from "@/lib/utils";
 
 import { DatePicker } from "./date-picker";
@@ -25,7 +25,7 @@ function dueLabel(t: Task, today: string): string {
   if (t.due === today) return "Today";
   if (t.due === addDays(today, 1)) return "Tomorrow";
   const day = fmtShort.format(new Date(`${t.due}T00:00:00.000Z`));
-  return taskRank(t, today) === 0 ? `Overdue · ${day}` : day;
+  return t.due < today ? `Overdue · ${day}` : day;
 }
 
 export function TasksView({ state, today, tasks: initial = [], onRetry }: TasksViewProps) {
@@ -45,7 +45,7 @@ export function TasksView({ state, today, tasks: initial = [], onRetry }: TasksV
             <TaskRow title={t.title} done={t.done} disabled={saving} error={errors[t.id]} onToggle={(d) => complete(t.id, d)} />
           </div>
           {label ? (
-            <span className={cn("shrink-0 py-2 text-sm", taskRank(t, today) === 0 ? "text-lf-danger" : "text-lf-muted")}>{label}</span>
+            <span className={cn("shrink-0 py-2 text-sm", t.due && t.due < today ? "text-lf-danger" : "text-lf-muted")}>{label}</span>
           ) : null}
           {saving || t.done ? null : (
             <Button
