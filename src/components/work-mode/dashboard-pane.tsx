@@ -9,6 +9,7 @@ import { JOB_STATE_ORDER, NO_REPO, formatDuration } from "@/lib/ops/work-mode-st
 import { StatTile } from "@/components/ops/stat-tiles";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { HubFailure } from "./controls";
 import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, dayLabel, type BarPart, type Tone } from "./charts";
 import { Columns, LeadPlates } from "./columns";
 import { CHIP, DASH_H1, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
@@ -31,13 +32,14 @@ export function DashboardPane({ lane, initial, error: initialError, usage, healt
   const [dash, setDash] = React.useState(initial);
   const [error, setError] = React.useState(initialError);
 
-  useVisiblePoll(async () => {
+  const reload = async () => {
     const res = await fetch(`/api/ops/console/${lane}/dashboard`);
     if (!res.ok) return false;
     setDash((await res.json()) as LaneDashboard);
     setError(undefined);
     return true;
-  }, DASHBOARD_POLL_MS);
+  };
+  useVisiblePoll(reload, DASHBOARD_POLL_MS);
 
   const enter = useEnter();
   const series = dash ? (dash.series ?? []) : null;
@@ -59,7 +61,7 @@ export function DashboardPane({ lane, initial, error: initialError, usage, healt
       <div className="@container p-4 md:p-5">
         <div className="grid gap-3">
           {health ? <div className={`min-w-0 ${enterCls(enter)}`} style={stagger(0)}>{health}</div> : null}
-          <Stats stats={dash?.stats ?? null} series={series ?? []} error={error} enter={enter} />
+          <Stats lane={lane} stats={dash?.stats ?? null} series={series ?? []} error={error} onRetry={() => void reload().catch(() => false)} enter={enter} />
           {usage ? <LeadPlates value={{ left, right }}>{usage}</LeadPlates> : <Columns left={left} right={right} />}
           {React.Children.count(children) ? <div className={`grid min-w-0 gap-3 ${enterCls(enter)}`} style={stagger(4)}>{children}</div> : null}
         </div>
@@ -68,7 +70,9 @@ export function DashboardPane({ lane, initial, error: initialError, usage, healt
   );
 }
 
-function Stats({ stats, series, error, enter }: { stats: LaneDashboard["stats"] | null; series: DashboardDay[]; error?: string; enter: boolean }) {
+function Stats({ lane, stats, series, error, onRetry, enter }: {
+  lane: Lane; stats: LaneDashboard["stats"] | null; series: DashboardDay[]; error?: string; onRetry: () => void; enter: boolean;
+}) {
   const has = series.length > 0;
   const col = <K extends keyof DashboardDay>(k: K) => series.map((d) => d[k]);
   const high = (k: "running" | "review") => Math.max(0, ...series.map((d) => d[k]));
@@ -77,9 +81,14 @@ function Stats({ stats, series, error, enter }: { stats: LaneDashboard["stats"] 
   return (
     <section aria-label="Lane statistics" style={stagger(0)} className={enterCls(enter)}>
       {stats === null ? (
-        <p className="rounded-wm-dash border border-wm-dash-line bg-wm-dash-raised px-3 py-2.5 text-[13px] leading-[18px] text-wm-amber">{error ?? "The hub is unavailable."}</p>
+        error ? <HubFailure text={error} onRetry={onRetry} /> : <StatsSkeleton />
       ) : (
         <>
+          {stats.total === 0 ? (
+            <p className={`pb-2 ${HINT}`}>
+              No jobs in the {lane} lane yet. Start one from <Link href={`/ops/work-mode/new?lane=${lane}`} className={LINK}>New job</Link>.
+            </p>
+          ) : null}
           <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-wm-dash border border-wm-dash-line bg-wm-dash-line @lg:grid-cols-4 @4xl:grid-cols-8">
             <StatTile variant="wm" label="Open jobs" value={stats.open} hint={`${stats.total} in this lane`} chart={spark("Open jobs", col("open"), { approx: true })} />
             <StatTile variant="wm" label="Needs you" value={stats.needsYou} hint={`${stats.helpmee} HELPMEE, ${stats.devops} devops`}
@@ -98,6 +107,15 @@ function Stats({ stats, series, error, enter }: { stats: LaneDashboard["stats"] 
         </>
       )}
     </section>
+  );
+}
+
+function StatsSkeleton() {
+  return (
+    <div role="status" aria-busy="true" className="grid grid-cols-2 gap-px overflow-hidden rounded-wm-dash border border-wm-dash-line bg-wm-dash-line @lg:grid-cols-4 @4xl:grid-cols-8">
+      <span className="sr-only">Loading lane statistics…</span>
+      {Array.from({ length: 8 }, (_, i) => <span key={i} aria-hidden className="h-20 bg-wm-dash-raised" />)}
+    </div>
   );
 }
 
