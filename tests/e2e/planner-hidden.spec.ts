@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-// The e2e server runs without PLANNER_ENABLED, so the planner is off.
 test("planner pages land in work mode and planner APIs answer 404", async ({ page }) => {
   for (const path of ["/calendar", "/todo", "/ops/tasks", "/ops/chat"]) {
     await page.goto(path);

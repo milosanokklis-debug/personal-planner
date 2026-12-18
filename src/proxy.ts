@@ -18,7 +18,6 @@ export async function proxy(req: NextRequest) {
       ? NextResponse.json({ error: "forbidden" }, { status: 403 })
       : new NextResponse("Forbidden: sign in through Cloudflare Access.", { status: 403, headers: { "content-type": "text/plain" } });
   }
-  // Planner APIs are in the matcher only for this flag; they check the session in their handlers.
   if (isPlannerApi(pathname)) return plannerEnabled() ? NextResponse.next() : NextResponse.json({ error: "not_found" }, { status: 404 });
   if (isPlannerPage(pathname) && !plannerEnabled()) {
     return NextResponse.redirect(new URL("/ops/work-mode", process.env.APP_URL ?? req.nextUrl.origin));
