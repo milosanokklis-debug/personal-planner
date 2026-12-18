@@ -64,7 +64,8 @@
   --wm-amber-glow: rgb(243 181 63 / 0.4);
   --wm-focus-glow: rgb(79 155 255 / 0.25);
   --wm-scrim: rgb(2 3 4 / 0.75);
-  --wm-dur-hover: 120ms;
+  --wm-dur-hover: var(--base-dur-fast);
+  /* Literals: no base duration or ease equals these (base is 200ms, 320ms, ease-out), and the look must not shift. */
   --wm-dur-enter: 180ms;
   --wm-stagger: 40ms;
   --wm-ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -78,7 +79,7 @@
   --wm-dash-muted: #a6a6a3;
   --wm-dash-subtle: #8e8e8b;
   --wm-dash-spark: #6a6a67;
-  --wm-dash-radius: 6px;
+  --wm-dash-radius: var(--base-radius-sm);
   --wm-dur-draw: 400ms;
 }
 
