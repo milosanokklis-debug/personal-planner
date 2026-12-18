@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { notFound } from "next/navigation";
 import { JobPane } from "@/components/work-mode/job-pane";
+import { HubFailure } from "@/components/work-mode/controls";
 import { WorkShell } from "@/components/work-mode/shell";
 import { withHub } from "@/lib/ops/hub";
 import { loadJobView } from "@/lib/ops/work-mode-board";
@@ -19,7 +20,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeJob={id}>
-      {r.ok ? <JobPane initial={r.value} /> : <p className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
+      {r.ok ? <JobPane initial={r.value} /> : <div className="px-4 py-5 md:px-6"><HubFailure text={FAILURE_TEXT[r.reason]} /></div>}
     </WorkShell>
   );
 }

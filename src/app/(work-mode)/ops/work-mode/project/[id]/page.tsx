@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { notFound } from "next/navigation";
 import { ProjectPane } from "@/components/work-mode/project-pane";
+import { HubFailure } from "@/components/work-mode/controls";
 import { WorkShell } from "@/components/work-mode/shell";
 import { withHub } from "@/lib/ops/hub";
 import { fetchProjectPage } from "@/lib/ops/projects";
@@ -19,7 +20,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeProject={id}>
-      {r.ok ? <ProjectPane initial={r.value} /> : <p role="alert" className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
+      {r.ok ? <ProjectPane initial={r.value} /> : <div className="px-4 py-5 md:px-6"><HubFailure text={FAILURE_TEXT[r.reason]} /></div>}
     </WorkShell>
   );
 }
