@@ -242,8 +242,7 @@ function Actions({ job, pending, run, className, style }: {
   if (!submit && !approve && !reject && !cancel) return null;
   return (
     <Section title="Actions" className={className} style={style}>
-      {approve || reject ? <DictationField label="Decision note" value={note} onChange={setNote} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" invalid={noteError !== null} /> : null}
-      {noteError ? <p role="alert" className="text-[13px] text-wm-red">{noteError}</p> : null}
+      {approve || reject ? <DictationField label="Decision note" value={note} onChange={(v) => { setNoteError(null); setNote(v); }} rows={2} maxLength={5_000} name="note" placeholder="Optional to approve, needed to reject…" error={noteError} /> : null}
       <div className="flex flex-wrap gap-2">
         {submit ? <WmButton variant="primary" disabled={busy} busy={pending === url.submit} onClick={() => run(url.submit)}>Submit to Qualifier</WmButton> : null}
         {approve ? (

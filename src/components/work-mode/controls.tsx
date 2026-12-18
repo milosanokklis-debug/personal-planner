@@ -81,26 +81,29 @@ type FieldProps = {
   maxLength?: number;
   required?: boolean;
   name?: string;
-  /** Marks the field for assistive tech and draws a red edge. */
-  invalid?: boolean;
+  /** Shown under the field as an alert, linked by aria-describedby; marks the field invalid. */
+  error?: string | null;
 };
 
 /** A labelled text input or textarea with its mic button. */
-export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, invalid }: FieldProps) {
+export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, error }: FieldProps) {
   const id = React.useId();
+  const invalid = Boolean(error);
+  const errorId = invalid ? `${id}-error` : undefined;
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={hideLabel ? "sr-only" : LABEL}>{label}</label>
       <div className="flex items-start gap-2">
         {multiline ? (
           <WmTextarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
-            placeholder={placeholder} maxLength={maxLength} required={required} invalid={invalid} />
+            placeholder={placeholder} maxLength={maxLength} required={required} invalid={invalid} aria-describedby={errorId} />
         ) : (
           <WmInput id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-            maxLength={maxLength} required={required} invalid={invalid} />
+            maxLength={maxLength} required={required} invalid={invalid} aria-describedby={errorId} />
         )}
         <MicButton field={label} onText={(t) => onChange((v) => appendPhrase(v, t))} />
       </div>
+      {error ? <p id={errorId} role="alert" className="text-md text-wm-red">{error}</p> : null}
     </div>
   );
 }
