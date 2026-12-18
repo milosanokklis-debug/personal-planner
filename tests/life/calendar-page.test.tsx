@@ -59,6 +59,21 @@ describe("/life/calendar page", () => {
     expect(screen.getByText("Nothing scheduled this week.")).toBeTruthy();
   });
 
+  it("falls back to today for an out-of-range date instead of throwing", async () => {
+    await renderPage({ view: "month", date: "2026-13-01", tz: "UTC" });
+    expect(screen.getByRole("region", { name: "Calendar" }).getAttribute("data-view")).toBe("month");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("error boundary logs the error", async () => {
+    const { default: ErrorBoundary } = await import("@/app/(life)/life/calendar/error");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = new Error("boom");
+    render(<ErrorBoundary error={err} retry={() => {}} />);
+    expect(log).toHaveBeenCalledWith(expect.any(String), err);
+    log.mockRestore();
+  });
+
   it("shows the error state when the data function throws", async () => {
     fail.on = true;
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
