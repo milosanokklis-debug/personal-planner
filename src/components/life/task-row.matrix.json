@@ -1,0 +1,54 @@
+{
+  "component": "task-row",
+  "variants": [
+    "default"
+  ],
+  "states": [
+    "default",
+    "hover",
+    "focus-visible",
+    "active",
+    "disabled",
+    "loading",
+    "error"
+  ],
+  "cells": {
+    "default/default": {
+      "tokens": [
+        "color.lf.surface",
+        "color.lf.text",
+        "color.lf.border"
+      ]
+    },
+    "default/hover": {
+      "tokens": [
+        "color.lf.surface-2"
+      ]
+    },
+    "default/focus-visible": {
+      "tokens": [
+        "color.lf.focus"
+      ]
+    },
+    "default/active": {
+      "tokens": [
+        "color.lf.surface-2"
+      ]
+    },
+    "default/disabled": {
+      "tokens": [
+        "color.lf.muted"
+      ]
+    },
+    "default/loading": {
+      "tokens": [
+        "color.lf.surface-2"
+      ]
+    },
+    "default/error": {
+      "tokens": [
+        "color.lf.danger"
+      ]
+    }
+  }
+}
