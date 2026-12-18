@@ -217,6 +217,11 @@ async function handle(req, res) {
     Object.assign(findJob(body.id), { handoff: body.handoff, handoff_at: new Date().toISOString() });
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/feeds-ok") {
+    // The planner's Canvas sync reported to the hub: the canvas feed is fresh and its failing feed-health task is closed.
+    db.feedsOk = true;
+    return send(res, 200, { ok: true });
+  }
   if (p === "/__mock/old-hub") {
     db.oldHub = true;
     return send(res, 200, { ok: true });
@@ -243,7 +248,7 @@ async function handle(req, res) {
     const h = healthFixture(now);
     const feed = (name, hoursAgo) => ({ device_id: "d-zeepo", device_name: "zeepo", feed: name, last_success_at: new Date(now - hoursAgo * 3_600_000).toISOString(),
       last_error_at: null, last_error: null, items: 4, updated_at: new Date(now - hoursAgo * 3_600_000).toISOString() });
-    return send(res, 200, { ...h, feeds: [...h.feeds, feed("canvas", 30), feed("email.school", 2)] });
+    return send(res, 200, { ...h, feeds: [...h.feeds, feed("canvas", db.feedsOk ? 1 : 30), feed("email.school", 2)] });
   }
   // v3.42 auditors: the PATCHes change the mock's state, so a reload shows them.
   if (p === "/v1/admin/auditors" && req.method === "GET") return send(res, 200, db.auditors);
@@ -270,6 +275,7 @@ async function handle(req, res) {
     db.jobs.push(j);
     return send(res, 201, j);
   }
+  if (p === "/v1/settings/hub-repos" && req.method === "GET") return send(res, 200, { repos: ["acme/api", "acme/web"] });
   if (p === "/v1/settings" && req.method === "GET") return send(res, 200, db.settings);
   if (p === "/v1/settings" && req.method === "PUT") {
     Object.assign(db.settings, body);
@@ -425,7 +431,7 @@ async function handle(req, res) {
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
-  if (p === "/v1/tasks") return send(res, 200, inLane(db.tasks).filter((t) => !url.searchParams.get("status") || t.status === url.searchParams.get("status")));
+  if (p === "/v1/tasks") return send(res, 200, inLane(db.tasks).filter((t) => !(db.feedsOk && t.id === "fh-1")).filter((t) => !url.searchParams.get("status") || t.status === url.searchParams.get("status")));
   if ((m = p.match(/^\/v1\/tasks\/([^/]+)$/)) && req.method === "PATCH") {
     const t = db.tasks.find((x) => x.id === decodeURIComponent(m[1]));
     return t ? send(res, 200, Object.assign(t, body)) : err(res, 404, "not_found");

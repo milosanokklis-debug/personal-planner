@@ -14,6 +14,8 @@ const env = {
   OPS_HUB_ACCESS_CLIENT_SECRET: "e2e",
   DISABLE_SCHEDULER: "1",
   NEXT_TELEMETRY_DISABLED: "1",
+  TOKEN_ENCRYPTION_KEY: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=", // e2e-only dummy key
+  NODE_OPTIONS: "--require ./tests/e2e/stub-net.cjs",
 };
 
 export default defineConfig({

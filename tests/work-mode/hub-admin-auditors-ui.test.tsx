@@ -268,6 +268,8 @@ describe("Findings list", () => {
     const f = finding("Builder turns per step doubled");
     expect(within(f).getByRole("link", { name: /job-w4/ }).getAttribute("href")).toBe("/ops/work-mode/job/job-w4?lane=hub");
     const pr = within(f).getByRole("link", { name: "acme/api#27" });
+    expect(pr.className).toContain("min-h-6");
+    expect(within(f).getByRole("link", { name: /job-w4/ }).className).toContain("min-h-6");
     expect(pr.getAttribute("href")).toBe("https://github.com/acme/api/pull/27");
     expect(pr.getAttribute("target")).toBe("_blank");
     expect(pr.getAttribute("rel")).toBe("noreferrer");
