@@ -55,7 +55,6 @@ export const config = {
     "/documents", "/documents/:path*",
     "/ops", "/ops/:path*",
     "/life", "/life/:path*",
-    // Planner APIs, only for the PLANNER_ENABLED 404 (src/lib/planner-flag.ts).
     "/api/planner", "/api/planner/:path*",
     "/api/todos", "/api/todos/:path*",
     "/api/goals", "/api/goals/:path*",

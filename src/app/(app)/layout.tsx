@@ -9,6 +9,8 @@ import { getDb } from "@/lib/db";
 import { plannerEnabled } from "@/lib/planner-flag";
 import { countOpenQuestions } from "@/lib/triage/questions";
 
+export const dynamic = "force-dynamic";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const plannerOn = plannerEnabled();
   if (!plannerOn) redirect("/ops/work-mode");
