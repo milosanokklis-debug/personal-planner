@@ -67,7 +67,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   return (
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
-        <h1 id="project-title" className={`min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
+        <h1 id="project-title" title={p.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
         <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
         <span className={CHIP}>{p.drive.toUpperCase()}</span>
         <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
@@ -80,7 +80,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <li key={j.id}>
               <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
                 <StatusDot state={j.state} decorative />
-                <span className="min-w-0 break-words font-medium">{j.title}</span>
+                <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                 <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
               </Link>
             </li>
@@ -90,7 +90,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
 
       <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
         <div className="grid min-w-0 gap-6">
-          {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
+          {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
           <Controls project={p} pending={pending} run={run} {...panel(0)} />
           <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
             <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
@@ -107,7 +107,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                 <li key={j.id}>
                   <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
                     <StatusDot state={j.state} decorative />
-                    <span className="min-w-0 break-words font-medium">{j.title}</span>
+                    <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
                   </Link>
                 </li>
@@ -211,7 +211,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
           {s.job ? (
             <Link href={jobHref(s.job.id)} className="wm-hover ml-1 flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile border-l-2 border-wm-border-strong py-1.5 pr-1 pl-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
               <StatusDot state={s.job.state} decorative />
-              <span className="min-w-0 break-words font-medium">{s.job.title}</span>
+              <span title={s.job.title} className="min-w-0 flex-1 truncate font-medium">{s.job.title}</span>
               <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
               <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
             </Link>
@@ -233,7 +233,7 @@ function StepJob({ job: j }: { job: Project["jobs"][number] }) {
     <li className="bg-wm-panel px-3">
       <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
         <StatusDot state={j.state} decorative />
-        <span className="min-w-0 break-words font-medium">{j.title}</span>
+        <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
       </Link>
     </li>

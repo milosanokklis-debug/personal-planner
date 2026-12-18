@@ -17,8 +17,10 @@ type Variant = "default" | "console";
  * notes, following new output while scrolled to the bottom. Every body is shown as text. Used by the lane console and
  * a PLAN job's Qualifier chat.
  */
-export function Transcript({ messages, label, empty, unavailable, className = "", padded = false, variant = "default" }: {
+export function Transcript({ messages, label, empty, unavailable, loading = false, className = "", padded = false, variant = "default" }: {
   messages: TranscriptMessage[]; label: string; empty: string; unavailable: string | null; className?: string;
+  /** The history is still loading: a busy status instead of the empty line. */
+  loading?: boolean;
   /** The full-page console: wider gutters from md. */
   padded?: boolean;
   /** "console": Claude-style system sans, compact spacing (the lane console). */
@@ -45,7 +47,8 @@ export function Transcript({ messages, label, empty, unavailable, className = ""
         setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);
       }}>
       {unavailable ? <p className="text-[13px] leading-5 text-wm-amber">{unavailable}</p> : null}
-      {!unavailable && messages.length === 0 ? <p className="text-[13px] leading-5 text-wm-subtle">{empty}</p> : null}
+      {loading && messages.length === 0 ? <p role="status" aria-busy="true" className="text-md leading-5 text-wm-subtle">Loading messages…</p> : null}
+      {empty && !unavailable && !loading && messages.length === 0 ? <p className="text-md leading-5 text-wm-subtle">{empty}</p> : null}
       <ol className={`grid max-w-[960px] ${variant === "console" ? "gap-2.5" : "gap-3.5"}`}>
         {messages.map((m) => {
           const d = displayOf(m);

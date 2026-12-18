@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Mic, MicOff } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { JobState } from "@/lib/ops/job-state";
@@ -116,5 +117,19 @@ export function StatusChip({ state, status, label, className }: { state?: JobSta
       <StatusDot state={state} status={status} decorative />
       <span>{text}</span>
     </span>
+  );
+}
+
+/** A failed load: an alert with the reason and a retry; `onRetry` defaults to re-rendering the page on the server. */
+export function HubFailure({ text, title = "Could not load this from the hub.", action = "Retry", onRetry }: {
+  text: string; title?: string; action?: string; onRetry?: () => void;
+}) {
+  const router = useRouter();
+  return (
+    <div role="alert" className="grid max-w-3xl justify-items-start gap-2 rounded-tile border border-wm-red/80 bg-wm-red-dim p-4 text-wm-text">
+      <p className="text-body font-semibold">{title}</p>
+      <p className="text-md text-wm-muted">{text}</p>
+      <WmButton onClick={onRetry ?? (() => router.refresh())}>{action}</WmButton>
+    </div>
   );
 }

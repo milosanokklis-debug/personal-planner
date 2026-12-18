@@ -71,7 +71,7 @@ export function JobPane({ initial }: { initial: JobView }) {
             className={`wm-hover rounded-tile text-sm leading-4 break-all text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue ${MONO}`}>{job.repo}</Link>
         )}
         <span aria-hidden className="text-wm-subtle">/</span>
-        <h1 id="job-title" className={`min-w-0 break-words text-pretty ${H1}`}>{job.title}</h1>
+        <h1 id="job-title" title={job.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{job.title}</h1>
         <StatusChip state={job.state} />
         <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         {eta ? <span data-testid={`eta-${job.id}`} className={`text-sm leading-4 text-wm-muted ${MONO}`}>{eta}</span> : null}
@@ -85,7 +85,7 @@ export function JobPane({ initial }: { initial: JobView }) {
       </header>
 
       <div className={`grid max-w-3xl min-w-0 gap-6 px-4 py-6 md:px-6 ${BODY}`}>
-        {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
+        {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
           <div style={stagger(0)} className={`flex flex-wrap items-center gap-2 ${enterCls(enter)}`}>
@@ -118,8 +118,8 @@ export function JobPane({ initial }: { initial: JobView }) {
           </Section>
         ) : null}
 
-        {open.length ? (
-          <Section title={`Questions (${open.length})`} {...panel(1)}>
+        <Section title={open.length ? `Questions (${open.length})` : "Questions"} {...panel(1)}>
+          {open.length ? (
             <ul className="grid gap-3">
               {open.map((q) => (
                 <li key={q.id}>
@@ -127,8 +127,10 @@ export function JobPane({ initial }: { initial: JobView }) {
                 </li>
               ))}
             </ul>
-          </Section>
-        ) : null}
+          ) : (
+            <p className="text-md text-wm-subtle">No open questions.</p>
+          )}
+        </Section>
 
         {job.state === "awaiting_approval" ? <Handoff job={job} {...panel(2)} /> : null}
 

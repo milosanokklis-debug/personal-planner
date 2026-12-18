@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaneDashboard } from "@/lib/ops/work-mode-dashboard";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
@@ -184,6 +184,32 @@ describe("lane dashboard", () => {
     expect(byState.getAttribute("aria-label")).toMatch(/needs answers 1/);
     const api = within(screen.getByRole("region", { name: "Repos overview" })).getByRole("link", { name: "acme/api" }).closest("li")!;
     expect(within(api).getByRole("img", { name: /acme\/api/ }).getAttribute("aria-label")).toMatch(/today 2/);
+  });
+
+  // work-layout-state step 3: loading, empty and error states.
+  it("loading (no data, no error) shows a busy skeleton in the stats, not an alert", () => {
+    renderDash(null);
+    const stats = screen.getByRole("region", { name: "Lane statistics" });
+    expect(within(stats).getByRole("status").getAttribute("aria-busy")).toBe("true");
+    expect(within(stats).queryByRole("alert")).toBeNull();
+  });
+
+  it("empty (no jobs, no repos) explains the lane is empty and links to a new job", () => {
+    renderDash({ lane: "work", stats: { ...STATS, total: 0, open: 0, needsYou: 0 }, repos: [], needsYou: [], series: [] });
+    const stats = screen.getByRole("region", { name: "Lane statistics" });
+    expect(within(stats).getByText(/No jobs in the work lane yet/)).toBeTruthy();
+    expect(within(stats).getByRole("link", { name: "New job" }).getAttribute("href")).toBe("/ops/work-mode/new?lane=work");
+  });
+
+  it("error shows an alert with Retry that reloads the dashboard", async () => {
+    renderDash(null, "The hub is unavailable.");
+    const alert = within(screen.getByRole("region", { name: "Lane statistics" })).getByRole("alert");
+    expect(alert.textContent).toContain("The hub is unavailable.");
+    await act(async () => {
+      fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    });
+    expect(urls).toContain("/api/ops/console/work/dashboard");
+    expect(within(screen.getByRole("region", { name: "Lane statistics" })).queryByRole("alert")).toBeNull();
   });
 
   it("the stats carry no corner brackets", () => {

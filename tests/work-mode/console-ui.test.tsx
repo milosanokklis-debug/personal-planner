@@ -548,6 +548,50 @@ describe("console drafts", () => {
     expect(box()).toBe("");
   });
 
+  // work-layout-state step 5: console states.
+  it("empty: a loaded console with no messages says so", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", [])} />);
+    expect(within(screen.getByRole("log", { name: "Console transcript" })).getByText(/^No messages yet\./)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("loading: while the history loads the transcript shows a busy status, then the messages", async () => {
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => (answer = r))));
+    render(<ConsolePane lane="work" initial={undefined} />);
+    const log = screen.getByRole("log", { name: "Console transcript" });
+    expect(within(log).getByRole("status").getAttribute("aria-busy")).toBe("true");
+    expect(within(log).queryByText(/^No messages yet/)).toBeNull();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => answer(Response.json(snapshot("idle", [msg(1, { body: { text: "loaded" } })]))));
+    await screen.findByText("loaded");
+    expect(within(log).queryByRole("status")).toBeNull();
+  });
+
+  it("error: a console the hub could not load shows an alert whose Retry polls at once", async () => {
+    vi.useFakeTimers();
+    render(<ConsolePane lane="work" initial={null} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/could not be loaded/);
+    reply = () => snapshot("idle", []);
+    await act(async () => {
+      fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls.map((c) => c.url)).toContain("/api/ops/console/work");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/^No messages yet\./)).toBeTruthy();
+  });
+
+  it("error: a failed send shows an alert and keeps the text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "hub_unavailable" }, { status: 503 })));
+    render(<ConsolePane lane="personal" initial={snapshot("idle", [])} />);
+    fireEvent.change(screen.getByLabelText("Message to the personal console"), { target: { value: "still here" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/The hub is unavailable\. Your text is still in the box/);
+    expect((screen.getByLabelText("Message to the personal console") as HTMLTextAreaElement).value).toBe("still here");
+  });
+
   it("removes the draft after a successful send and keeps it after a failed one", async () => {
     localStorage.setItem("wm-draft:console:hub:1", '"ask"');
     reply = () => ({ error: "boom" });
