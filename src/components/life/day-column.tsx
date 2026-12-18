@@ -33,9 +33,11 @@ export function DayColumn({ label, today, events = [], loading, disabled, error,
       {error ? (
         <div role="alert" className="flex flex-col items-start gap-2 text-sm text-lf-danger">
           <span>{error}</span>
-          <Button variant="outline" size="sm" className="border-lf-border text-lf-text hover:bg-lf-surface-2 focus-visible:outline-lf-focus" onClick={onRetry}>
-            Retry
-          </Button>
+          {onRetry ? (
+            <Button variant="outline" size="sm" className="border-lf-border text-lf-text hover:bg-lf-surface-2 focus-visible:outline-lf-focus" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : null}
         </div>
       ) : loading ? (
         [0, 1, 2].map((i) => <EventChip key={i} loading />)

@@ -26,6 +26,7 @@ export function TaskRow({ title, done = false, loading, disabled, error, onToggl
         type="button"
         role="checkbox"
         aria-checked={done}
+        aria-label={title || "Task"}
         data-state={state}
         aria-disabled={blocked || undefined}
         aria-busy={loading || undefined}
