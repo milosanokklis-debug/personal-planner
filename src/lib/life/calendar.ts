@@ -24,7 +24,7 @@ export function addDays(day: string, n: number): string {
 
 const weekday = (day: string) => new Date(`${day}T00:00:00.000Z`).getUTCDay();
 
-export function isValidTimezone(tz: string | undefined): tz is string {
+function isValidTimezone(tz: string | undefined): tz is string {
   if (!tz) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: tz });

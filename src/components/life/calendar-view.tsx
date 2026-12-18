@@ -66,12 +66,9 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
   }
 
   const shown: CalendarState = pending ? "loading" : state;
-  const days = (() => {
-    const { from, to } = viewRange(view, date);
-    const out: string[] = [];
-    for (let d = from; d < to; d = shiftDate("day", d, 1)) out.push(d);
-    return out;
-  })();
+  const { from, to } = viewRange(view, date);
+  const days: string[] = [];
+  for (let d = from; d < to; d = shiftDate("day", d, 1)) days.push(d);
 
   return (
     <section aria-label="Calendar" data-view={view} data-state={shown} className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
