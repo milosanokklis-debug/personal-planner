@@ -1,6 +1,7 @@
 process.env.DATABASE_PATH = ":memory:";
 
 import { readFileSync } from "node:fs";
+import { Cron } from "croner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, migrate } from "@/lib/db";
 import { runForAllUsers } from "@/lib/scheduler/run";
@@ -41,7 +42,7 @@ describe("in-app scheduler and PLANNER_ENABLED", () => {
 
   it("on: the cron starts and runForAllUsers syncs and plans once", async () => {
     vi.stubEnv("PLANNER_ENABLED", "1");
-    expect(startScheduler()?.constructor.name).toBe("Cron");
+    expect(startScheduler()).toBeInstanceOf(Cron);
     await runForAllUsers("cron");
     expect(syncMock).toHaveBeenCalledTimes(1);
     expect(plannerMock).toHaveBeenCalledTimes(1);
