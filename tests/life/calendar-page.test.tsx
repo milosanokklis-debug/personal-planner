@@ -85,7 +85,7 @@ describe("/life/calendar page", () => {
 
   it("the life home links to the calendar", async () => {
     const { default: Life } = await import("@/app/(life)/life/page");
-    render(<Life />);
+    render(await Life({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("link", { name: "Calendar" }).getAttribute("href")).toBe("/life/calendar");
   });
 });

@@ -4,17 +4,20 @@ process.env.DATABASE_PATH = ":memory:";
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getDb, migrate } from "@/lib/db";
 
 vi.mock("@/lib/auth/session", () => ({
   requireUser: async () => ({ id: "u1", email: "u1@x.test", name: "U1", picture: null }),
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
 afterEach(cleanup);
 
 describe("/life shell", () => {
   it("shows the heading and a link back home", async () => {
     const { default: Page } = await import("@/app/(life)/life/page");
-    render(<Page />);
+    migrate(getDb());
+    render(await Page({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: "Calendar & productivity" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
   });
