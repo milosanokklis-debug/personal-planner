@@ -22,7 +22,7 @@ const CAPTION = "Lines show 14 days, today last. Earlier days of open jobs, need
 /**
  * The Work Mode home for one lane, as a ledger: KPI figures each on its 14-day line, the jobs that need the owner,
  * jobs over time and by state and the active repos with their activity, in two column stacks that `usage` (the usage
- * panels, reading `LeadPlates`) completes; then `health` (the feed-health card) and `children` (the embedded console).
+ * panels, reading `LeadPlates`) completes; then `children` (the embedded console). `health` (the feed-health card) comes first.
  * Refreshes from the lane's dashboard route.
  */
 export function DashboardPane({ lane, initial, error: initialError, usage, health, children }: {
@@ -58,9 +58,9 @@ export function DashboardPane({ lane, initial, error: initialError, usage, healt
       </header>
       <div className="@container p-4 md:p-5">
         <div className="grid gap-3">
+          {health ? <div className={`min-w-0 ${enterCls(enter)}`} style={stagger(0)}>{health}</div> : null}
           <Stats stats={dash?.stats ?? null} series={series ?? []} error={error} enter={enter} />
           {usage ? <LeadPlates value={{ left, right }}>{usage}</LeadPlates> : <Columns left={left} right={right} />}
-          {health ? <div className={`min-w-0 ${enterCls(enter)}`} style={stagger(4)}>{health}</div> : null}
           {React.Children.count(children) ? <div className={`grid min-w-0 gap-3 ${enterCls(enter)}`} style={stagger(4)}>{children}</div> : null}
         </div>
       </div>
