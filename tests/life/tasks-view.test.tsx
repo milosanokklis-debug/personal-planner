@@ -126,7 +126,7 @@ describe("TasksView changes", () => {
     await act(async () => fireEvent.click(screen.getByRole("gridcell", { name: "5" })));
     expect(rescheduleTaskAction).toHaveBeenCalledWith("t2", "2026-02-05");
     expect(screen.queryByRole("grid")).toBeNull();
-    expect(within(open()).getByText("Feb 5")).toBeTruthy();
+    expect(within(open()).getByText("Tomorrow")).toBeTruthy();
     await act(async () => p.resolve({ ok: true }));
 
     rescheduleTaskAction.mockResolvedValue({ ok: true });
