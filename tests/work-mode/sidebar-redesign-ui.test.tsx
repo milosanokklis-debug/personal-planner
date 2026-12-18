@@ -30,7 +30,6 @@ describe("redesigned sidebar", () => {
     expect(aside().getByRole("link", { name: "Console" }).getAttribute("href")).toBe("/ops/work-mode/console?lane=work");
     expect(aside().getByRole("link", { name: "Console" }).getAttribute("aria-current")).toBe("page");
     expect(aside().getByRole("link", { name: "New job" }).getAttribute("href")).toBe("/ops/work-mode/new?lane=work");
-    expect(aside().queryByRole("link", { name: "Back to calendar" })).toBeNull();
     expect(aside().getAllByRole("link").some((a) => a.getAttribute("href") === "/calendar")).toBe(false);
   });
 

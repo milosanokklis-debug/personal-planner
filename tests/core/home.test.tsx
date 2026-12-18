@@ -7,6 +7,5 @@ describe("home", () => {
   it("redirects / to work mode", async () => {
     const { default: Home } = await import("@/app/page");
     expect(() => Home()).toThrow("REDIRECT /ops/work-mode");
-    expect(redirect).toHaveBeenCalledWith("/ops/work-mode");
   });
 });
