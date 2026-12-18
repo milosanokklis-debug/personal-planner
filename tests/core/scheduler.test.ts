@@ -31,6 +31,7 @@ const rows = (db: Db, uid?: string) =>
     .all(...(uid ? [uid] : [])) as Record<string, unknown>[];
 
 beforeEach(() => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   syncMock.mockReset().mockResolvedValue(OK);
   plannerMock.mockReset().mockResolvedValue(OK);
   const db = getDb(); migrate(db);
