@@ -6,8 +6,8 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, MicButton, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
-import { WmButton } from "./controls";
+import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
+import { MicButton, WmButton } from "./controls";
 import { jobHref } from "./shell";
 
 type Variant = "default" | "console";

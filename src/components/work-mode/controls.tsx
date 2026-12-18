@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { JobState } from "@/lib/ops/job-state";
 import type { ProjectStatus } from "@/lib/ops/work-mode-stats";
 import { cn } from "@/lib/utils";
-import { INPUT, MONO, STATUS, StatusDot, stateLabel } from "./bits";
+import { FIELD_BORDER, INPUT, LABEL, MONO, STATUS, StatusDot, appendPhrase, stateLabel } from "./bits";
+import { useDictation } from "./use-dictation";
 
 /** Work Mode controls on the shared ui/ primitives: one look and one set of states for every pane. */
 
@@ -48,6 +50,59 @@ export function WmTextarea({ invalid, className, ...props }: React.ComponentProp
 
 export function WmSelect({ invalid, className, ...props }: React.ComponentProps<"select"> & Invalid) {
   return <select aria-invalid={invalid || undefined} className={cn(FIELD, className)} {...props} />;
+}
+
+/** Mic toggle for one text input; renders nothing where the browser has no Web Speech. */
+export function MicButton({ onText, field }: { onText: (t: string) => void; field: string }) {
+  const d = useDictation(onText);
+  if (!d.supported) return null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <WmButton variant="ghost" size="icon" onClick={d.toggle} aria-pressed={d.listening} aria-label={`Dictate into ${field}`}
+        title={d.listening ? "Stop dictation (Esc)" : "Dictate"}
+        className={`border ${FIELD_BORDER} aria-pressed:border-wm-red aria-pressed:bg-wm-red-dim aria-pressed:text-wm-red`}>
+        {d.listening ? <MicOff aria-hidden className="size-3.5" /> : <Mic aria-hidden className="size-3.5" />}
+      </WmButton>
+      <span className="max-w-48 truncate text-md text-wm-subtle italic" aria-live="polite">{d.interim}</span>
+      {d.error ? <span role="alert" className="text-md text-wm-red">{d.error}</span> : null}
+    </span>
+  );
+}
+
+type FieldProps = {
+  label: string;
+  value: string;
+  /** A state setter, so a dictated phrase appends to the latest value. */
+  onChange: React.Dispatch<React.SetStateAction<string>>;
+  hideLabel?: boolean;
+  rows?: number;
+  multiline?: boolean;
+  placeholder?: string;
+  maxLength?: number;
+  required?: boolean;
+  name?: string;
+  /** Marks the field for assistive tech and draws a red edge. */
+  invalid?: boolean;
+};
+
+/** A labelled text input or textarea with its mic button. */
+export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, invalid }: FieldProps) {
+  const id = React.useId();
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className={hideLabel ? "sr-only" : LABEL}>{label}</label>
+      <div className="flex items-start gap-2">
+        {multiline ? (
+          <WmTextarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder} maxLength={maxLength} required={required} invalid={invalid} />
+        ) : (
+          <WmInput id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+            maxLength={maxLength} required={required} invalid={invalid} />
+        )}
+        <MicButton field={label} onText={(t) => onChange((v) => appendPhrase(v, t))} />
+      </div>
+    </div>
+  );
 }
 
 /** A job state or project status as a drawn mark plus its words; `label` replaces the words. */

@@ -54,6 +54,7 @@ export function CollapsiblePanel({ projectId, id, title, children, className = "
   return (
     <section aria-labelledby={`${uid}-h`} className={`grid min-w-0 gap-2 ${className}`} style={style}>
       <h2 id={`${uid}-h`} className={`text-wm-text ${H2}`}>
+        {/* raw: the disclosure button sits in the h2 and takes the heading's type, which WmButton would reset */}
         <button type="button" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setState(open ? "closed" : "open")}
           className="wm-hover -mx-1 inline-flex min-h-8 items-center gap-1.5 rounded-tile px-1 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
           <ChevronDown aria-hidden strokeWidth={1.75} className={`size-4 text-wm-muted transition-transform ${open ? "" : "-rotate-90"}`} />

@@ -1,10 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Mic, MicOff } from "lucide-react";
 import type { JobState } from "@/lib/ops/job-state";
 import { TZ, type ProjectStatus } from "@/lib/ops/work-mode-stats";
-import { useDictation } from "./use-dictation";
 
 /** Small shared pieces of the Work Mode console UI. */
 
@@ -81,69 +79,10 @@ export const fullDateTime = (iso: string) =>
 /** Appends a dictated phrase to a text value. */
 export const appendPhrase = (v: string, t: string) => (v.trim() ? `${v.trimEnd()} ${t}` : t);
 
-/** Mic toggle for one text input; renders nothing where the browser has no Web Speech. */
-export function MicButton({ onText, field }: { onText: (t: string) => void; field: string }) {
-  const d = useDictation(onText);
-  if (!d.supported) return null;
-  return (
-    <span className="inline-flex items-center gap-2">
-      <button type="button" onClick={d.toggle} aria-pressed={d.listening} aria-label={`Dictate into ${field}`}
-        title={d.listening ? "Stop dictation (Esc)" : "Dictate"}
-        className={`grid size-8 place-items-center rounded-tile border focus-visible:outline-2 focus-visible:outline-wm-blue ${
-          d.listening ? "border-wm-red bg-wm-red-dim text-wm-red" : `${FIELD_BORDER} text-wm-muted hover:text-wm-text`}`}>
-        {d.listening ? <MicOff aria-hidden className="size-3.5" /> : <Mic aria-hidden className="size-3.5" />}
-      </button>
-      <span className="max-w-48 truncate text-[13px] text-wm-subtle italic" aria-live="polite">{d.interim}</span>
-      {d.error ? <span role="alert" className="text-[13px] text-wm-red">{d.error}</span> : null}
-    </span>
-  );
-}
-
-type FieldProps = {
-  label: string;
-  value: string;
-  /** A state setter, so a dictated phrase appends to the latest value. */
-  onChange: React.Dispatch<React.SetStateAction<string>>;
-  hideLabel?: boolean;
-  rows?: number;
-  multiline?: boolean;
-  placeholder?: string;
-  maxLength?: number;
-  required?: boolean;
-  name?: string;
-  /** Marks the field for assistive tech and draws a red edge. */
-  invalid?: boolean;
-};
-
 /** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); --wm-field-border is Work Mode only. */
 export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
 export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
-
-/** A labelled text input or textarea with its mic button. */
-export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, invalid }: FieldProps) {
-  const id = React.useId();
-  return (
-    <div className="grid gap-1">
-      <label htmlFor={id} className={hideLabel ? "sr-only" : LABEL}>{label}</label>
-      <div className="flex items-start gap-2">
-        {multiline ? (
-          <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
-            placeholder={placeholder} maxLength={maxLength} required={required} aria-invalid={invalid || undefined} className={`${INPUT} resize-y`} />
-        ) : (
-          <input id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-            maxLength={maxLength} required={required} aria-invalid={invalid || undefined} className={INPUT} />
-        )}
-        <MicButton field={label} onText={(t) => onChange((v) => appendPhrase(v, t))} />
-      </div>
-    </div>
-  );
-}
-
-export const BUTTON =
-  "wm-hover inline-flex min-h-8 items-center gap-1.5 rounded-tile border border-wm-border-strong px-3 font-wm-sans text-[13px] font-medium text-wm-text hover:bg-wm-card-2 focus-visible:outline-2 focus-visible:outline-wm-blue disabled:opacity-50";
-export const BUTTON_PRIMARY =
-  "wm-hover inline-flex min-h-8 items-center gap-1.5 rounded-tile bg-wm-text px-3 font-wm-sans text-[13px] font-semibold text-wm-backdrop hover:bg-wm-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wm-blue disabled:opacity-50";
 
 /** POST JSON to a same-origin route; the parsed body, or an error message. */
 export async function postJson<T>(url: string, body: unknown = {}): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
@@ -176,6 +115,7 @@ export function DriveField({ value, onChange, disabled }: { value: "auto" | "pla
       <legend className={LABEL}>Drive</legend>
       {DRIVES.map(([v, label, hint]) => (
         <label key={v} className={`flex items-baseline gap-2 text-wm-text ${BODY}`}>
+          {/* raw: a native radio; WmInput is for text entry */}
           <input type="radio" name="drive" value={v} checked={value === v} onChange={() => onChange(v)} className="accent-wm-lane" />
           <span className="font-semibold">{label}</span>
           <span className="text-[13px] text-wm-muted">{hint}</span>

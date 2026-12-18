@@ -71,6 +71,7 @@ function setMotion(v: WmMotion) {
 export function MotionToggle({ className }: { className: string }) {
   const motion = useWmMotion();
   return (
+    // raw: a rail item (role=switch), styled with the rail's links by .wm-rail-item
     <button type="button" role="switch" aria-checked={motion === "on"} onClick={() => setMotion(motion === "on" ? "off" : "on")} className={className}>
       <WavesHorizontal aria-hidden className="size-3" strokeWidth={1.75} />
       <span>Motion</span>

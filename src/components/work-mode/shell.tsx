@@ -10,6 +10,7 @@ import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
+import { WmButton } from "./controls";
 import { KitUpdated } from "./kit-updated";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
 import { ResizeHandle, useSidebarLayout } from "./sidebar-layout";
@@ -94,10 +95,9 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
       <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
         <div aria-hidden="true" data-wm-decor="grid" className="wm-grid pointer-events-none absolute inset-0 z-0 overflow-hidden"><span /></div>
         <header className="relative z-[1] flex h-12 shrink-0 items-center gap-2 border-b border-wm-border bg-wm-frame px-3 md:hidden">
-          <button ref={openButton} type="button" aria-label="Open sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}
-            className="wm-hover grid size-8 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+          <WmButton ref={openButton} variant="ghost" size="icon" aria-label="Open sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}>
             <Menu aria-hidden className="size-3.5" />
-          </button>
+          </WmButton>
           <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
         <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" />
@@ -120,12 +120,12 @@ function Drawer({ onClose, children }: { onClose: () => void; children: React.Re
   return (
     <div role="dialog" aria-modal="true" aria-label="Sidebar" className="fixed inset-0 z-40 flex overscroll-contain md:hidden">
       <div className="relative flex w-[min(22rem,88vw)]">
-        <button ref={close} type="button" aria-label="Close sidebar" onClick={onClose}
-          className="wm-hover absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+        <WmButton ref={close} variant="ghost" size="icon" aria-label="Close sidebar" onClick={onClose} className="absolute top-2 right-2 z-10">
           <X aria-hidden className="size-3.5" />
-        </button>
+        </WmButton>
         {children}
       </div>
+      {/* raw: the scrim; a hidden click target that closes the drawer, not a control */}
       <button type="button" aria-hidden tabIndex={-1} className="flex-1 bg-wm-scrim" onClick={onClose} />
     </div>
   );
@@ -169,6 +169,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView
         {(["projects", "jobs"] as const).map((v) => {
           const Icon = v === "projects" ? FolderKanban : ListTree;
           return (
+            // raw: a rail item, styled with the rail's links by .wm-rail-item
             <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)} className={RAIL_ITEM}>
               <Icon {...ICON} />
               <span>{v === "projects" ? "Projects" : "Jobs"}</span>
@@ -178,6 +179,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView
       </div>
       <div className="flex-1" />
       {fold ? (
+        // raw: a rail item, styled with the rail's links by .wm-rail-item
         <button type="button" aria-expanded={!fold.collapsed} aria-controls="wm-sidebar-list" aria-label={fold.collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={fold.onToggle} className={RAIL_ITEM}>
           {fold.collapsed ? <PanelLeftOpen {...ICON} /> : <PanelLeftClose {...ICON} />}
           <span aria-hidden>{fold.collapsed ? "Expand" : "Collapse"}</span>

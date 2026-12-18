@@ -3,8 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { DictationField, DriveField, H1, LABEL, hubError, postJson } from "./bits";
-import { WmButton, WmInput, WmSelect } from "./controls";
+import { DriveField, H1, LABEL, hubError, postJson } from "./bits";
+import { DictationField, WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
@@ -76,7 +76,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
               <WmInput id={repoId} list={listId} value={repo} onChange={(e) => setRepo(e.target.value)} name="repo" maxLength={200} placeholder="owner/name, or empty: the Qualifier picks…" autoComplete="off" spellCheck={false} translate="no"
                 invalid={repoInvalid} aria-describedby={repoNote} className="font-wm-mono font-stretch-[87.5%]" />
             )}
-            <span aria-hidden="true" className="w-10 shrink-0" />
+            <span aria-hidden="true" className="w-13 shrink-0 md:w-10" />
           </div>
           {restrictRepos ? (
             repos === null ? <p id={repoNoteId} role="alert" className="text-[13px] text-wm-red">Could not load the hub repos list.</p>

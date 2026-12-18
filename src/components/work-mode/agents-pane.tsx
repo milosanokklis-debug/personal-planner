@@ -6,7 +6,8 @@ import { ChevronDown } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { AGENTS, talkHref, type Agent, type AgentGroup } from "@/lib/ops/agents";
 import { isPlannerPage } from "@/lib/planner-flag";
-import { BODY, BUTTON, BUTTON_PRIMARY, H1, H2, LABEL } from "./bits";
+import { BODY, H1, H2, LABEL } from "./bits";
+import { WmButton } from "./controls";
 
 const GROUPS: { group: AgentGroup; title: string }[] = [
   { group: "coding", title: "Coding agents" },
@@ -30,14 +31,13 @@ function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plann
       ) : !plannerOn && isPlannerPage(agent.chat.href) ? (
         <p className={LABEL}>Web chat is hidden while the planner is off</p>
       ) : (
-        <Link href={agent.chat.href} className={`${BUTTON_PRIMARY} justify-self-start`}>Start chat</Link>
+        <WmButton asChild variant="primary" className="justify-self-start"><Link href={agent.chat.href}>Start chat</Link></WmButton>
       )}
-      {agent.talk ? <Link href={talkHref(agent.id, lane)} className={`${BUTTON} justify-self-start`}>Talk to this agent</Link> : null}
-      <button type="button" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setOpen(!open)}
-        className="wm-hover -mx-1 inline-flex min-h-8 items-center gap-1.5 justify-self-start rounded-tile px-1 text-[13px] text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+      {agent.talk ? <WmButton asChild className="justify-self-start"><Link href={talkHref(agent.id, lane)}>Talk to this agent</Link></WmButton> : null}
+      <WmButton variant="ghost" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setOpen(!open)} className="-mx-1 justify-self-start px-1">
         <ChevronDown aria-hidden strokeWidth={1.75} className={`size-4 transition-transform ${open ? "" : "-rotate-90"}`} />
         How it works
-      </button>
+      </WmButton>
       {open ? (
         <ul id={`${uid}-b`} className={`${BODY} list-disc space-y-1 pl-5`}>
           {agent.how.map((h) => <li key={h}>{h}</li>)}

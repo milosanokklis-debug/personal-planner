@@ -10,8 +10,8 @@ import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, DictationField, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
-import { StatusChip, WmButton, WmSelect } from "./controls";
+import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
@@ -189,6 +189,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
     <li data-selected={picked || undefined} className="grid gap-1.5 bg-wm-panel px-3 py-2 data-selected:bg-wm-lane-dim">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {picked === undefined ? null : (
+          // raw: a native checkbox; WmInput is for text entry
           <input type="checkbox" checked={picked} disabled={busy} aria-label={`Select ${s.title}`} onChange={(e) => onPick(e.target.checked)}
             className="size-4 accent-wm-blue focus-visible:outline-2 focus-visible:outline-wm-blue" />
         )}

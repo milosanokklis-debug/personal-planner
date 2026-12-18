@@ -3,8 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { DictationField, H2, LABEL, postJson } from "./bits";
-import { WmButton, WmInput } from "./controls";
+import { H2, LABEL, postJson } from "./bits";
+import { DictationField, WmButton, WmInput } from "./controls";
 import { projectHref } from "./shell";
 import { useDraft } from "./use-draft";
 
@@ -50,7 +50,7 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
         <div className="flex items-start gap-2">
           <WmInput id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
             className="font-wm-mono font-stretch-[87.5%]" />
-          <span aria-hidden="true" className="w-10 shrink-0" />
+          <span aria-hidden="true" className="w-13 shrink-0 md:w-10" />
         </div>
       </div>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
