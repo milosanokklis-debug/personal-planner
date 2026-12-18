@@ -18,7 +18,7 @@ export function Brand() {
   return (
     <div className="flex items-center gap-2.5 px-3">
       <GolemMark className="size-8 shrink-0" />
-      <Link href="/" className="text-lg font-bold">Golem Planner</Link>
+      <Link href="/ops/work-mode" className="text-lg font-bold">Golem Planner</Link>
     </div>
   );
 }

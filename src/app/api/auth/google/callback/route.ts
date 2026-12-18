@@ -90,5 +90,5 @@ export async function GET(req: NextRequest) {
 
   const { token } = await createSession(userId, { userAgent: req.headers.get("user-agent") ?? undefined });
   jar.set(SESSION_COOKIE, token, sessionCookieOptions());
-  return NextResponse.redirect(appRedirect("/calendar"));
+  return NextResponse.redirect(appRedirect("/ops/work-mode"));
 }

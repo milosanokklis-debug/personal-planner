@@ -60,7 +60,7 @@ describe("desktop sidebar resize and collapse (step 5)", () => {
     expect(collapse.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(collapse);
     expect(within(aside()).queryByRole("navigation", { name: "Projects" })).toBeNull();
-    expect(within(aside()).getByRole("link", { name: "Back to calendar" })).toBeTruthy();
+    expect(within(aside()).getByRole("link", { name: "Dashboard" })).toBeTruthy();
     expect(within(aside()).queryByRole("separator")).toBeNull();
     expect(localStorage.getItem("wm-sidebar-collapsed")).toBe("true");
     const expand = within(aside()).getByRole("button", { name: "Expand sidebar" });
