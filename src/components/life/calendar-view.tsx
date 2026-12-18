@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { buildMonthGrid, CALENDAR_VIEWS, shiftDate, viewRange, type CalendarItem, type CalendarView as View } from "@/lib/life/calendar";
+import { addDays, buildMonthGrid, CALENDAR_MODES, shiftDate, viewRange, type CalendarItem, type CalendarMode as View } from "@/lib/life/calendar";
 import { cn } from "@/lib/utils";
 
 import { DayColumn, type DayEvent } from "./day-column";
@@ -39,7 +39,7 @@ function rangeLabel(view: View, date: string): string {
   if (view === "day") return fmtLong.format(asDate(date));
   if (view === "month") return fmtMonth.format(asDate(date));
   const { from, to } = viewRange("week", date);
-  const last = shiftDate("day", to, -1);
+  const last = addDays(to, -1);
   const [fy, ly] = [from.slice(0, 4), last.slice(0, 4)];
   const end = from.slice(0, 7) === last.slice(0, 7) ? String(Number(last.slice(8))) : fmtShort.format(asDate(last));
   return fy === ly ? `${fmtShort.format(asDate(from))} – ${end}, ${ly}` : `${fmtShort.format(asDate(from))}, ${fy} – ${end}, ${ly}`;
@@ -68,14 +68,14 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
   const shown: CalendarState = pending ? "loading" : state;
   const { from, to } = viewRange(view, date);
   const days: string[] = [];
-  for (let d = from; d < to; d = shiftDate("day", d, 1)) days.push(d);
+  for (let d = from; d < to; d = addDays(d, 1)) days.push(d);
 
   return (
     <section aria-label="Calendar" data-view={view} data-state={shown} className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-3">
         <Tabs value={view} onValueChange={(v) => go(v as View, date)}>
           <TabsList aria-label="Calendar view" className="border-lf-border bg-lf-surface">
-            {CALENDAR_VIEWS.map((v) => (
+            {CALENDAR_MODES.map((v) => (
               <TabsTrigger
                 key={v}
                 value={v}
@@ -103,11 +103,7 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
       </div>
 
       {shown === "loading" ? (
-        <div aria-busy="true" className="grid grid-cols-1 gap-2 md:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <DayColumn key={i} label="Loading" loading />
-          ))}
-        </div>
+        <CalendarSkeleton />
       ) : shown === "error" ? (
         <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-lf-danger bg-lf-surface p-4 text-sm text-lf-danger">
           <span>Couldn&apos;t load your calendar.</span>
@@ -127,6 +123,16 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
         </div>
       )}
     </section>
+  );
+}
+
+export function CalendarSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading calendar" className="grid grid-cols-1 gap-2 md:grid-cols-3">
+      {[0, 1, 2].map((i) => (
+        <DayColumn key={i} label="Loading" loading />
+      ))}
+    </div>
   );
 }
 

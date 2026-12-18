@@ -4,15 +4,16 @@ import { CalendarView, type CalendarState } from "@/components/life/calendar-vie
 import { requireUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import {
-  addDays, CALENDAR_VIEWS, calendarTimezone, getCalendarRange, localDay, viewRange,
-  type CalendarItem, type CalendarView as View,
+  addDays, CALENDAR_MODES, calendarTimezone, getCalendarRange, localDay, viewRange,
+  type CalendarItem, type CalendarMode,
 } from "@/lib/life/calendar";
 
 const requestTime = () => Date.now();
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
-const isDay = (v: string | undefined): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && addDays(v, 0) === v;
+const isDay = (v: string | undefined): v is string =>
+  !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00.000Z`)) && addDays(v, 0) === v;
 
 export default async function CalendarPage({ searchParams }: { searchParams: SearchParams }) {
   const user = await requireUser();
@@ -21,7 +22,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
   const tz = calendarTimezone(db, user.id, one(sp.tz));
   const today = localDay(requestTime(), tz);
   const viewParam = one(sp.view);
-  const view: View = CALENDAR_VIEWS.find((v) => v === viewParam) ?? "week";
+  const view: CalendarMode = CALENDAR_MODES.find((v) => v === viewParam) ?? "week";
   const dateParam = one(sp.date);
   const date = isDay(dateParam) ? dateParam : today;
 

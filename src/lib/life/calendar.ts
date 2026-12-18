@@ -1,7 +1,7 @@
 import type { Db } from "@/lib/db";
 
-export type CalendarView = "day" | "week" | "month";
-export const CALENDAR_VIEWS: CalendarView[] = ["day", "week", "month"];
+export type CalendarMode = "day" | "week" | "month";
+export const CALENDAR_MODES: CalendarMode[] = ["day", "week", "month"];
 
 /** One event or planned session; `days` are the local days (YYYY-MM-DD) it covers inside the requested range. */
 export type CalendarItem = {
@@ -18,6 +18,7 @@ export type MonthCell = { date: string; inMonth: boolean; items: CalendarItem[] 
 
 const DAY_MS = 86_400_000;
 
+/** A YYYY-MM-DD day moved by n days; throws a RangeError for an impossible day such as 2026-13-01. */
 export function addDays(day: string, n: number): string {
   return new Date(Date.parse(`${day}T00:00:00.000Z`) + n * DAY_MS).toISOString().slice(0, 10);
 }
@@ -50,7 +51,7 @@ export function calendarTimezone(db: Db, userId: string, fallback: string | unde
 }
 
 /** Days shown by a view around `date`: from inclusive, to exclusive. Weeks start on Sunday; month covers whole weeks. */
-export function viewRange(view: CalendarView, date: string): { from: string; to: string } {
+export function viewRange(view: CalendarMode, date: string): { from: string; to: string } {
   if (view === "day") return { from: date, to: addDays(date, 1) };
   if (view === "week") {
     const from = addDays(date, -weekday(date));
@@ -62,7 +63,7 @@ export function viewRange(view: CalendarView, date: string): { from: string; to:
 }
 
 /** Moves `date` one view step forward (1) or back (-1); month steps land on the 1st. */
-export function shiftDate(view: CalendarView, date: string, dir: 1 | -1): string {
+export function shiftDate(view: CalendarMode, date: string, dir: 1 | -1): string {
   if (view === "day") return addDays(date, dir);
   if (view === "week") return addDays(date, 7 * dir);
   const d = new Date(`${date.slice(0, 7)}-01T00:00:00.000Z`);
@@ -82,11 +83,7 @@ function coveredDays(start: string, end: string, allDay: boolean, tz: string, fr
 
 type Row = { id: string; kind: "event" | "session"; title: string; start: string; end: string; all_day: number };
 
-/**
- * The user's events and planned sessions on local days [from, to) in `tz`, sorted by start.
- * One indexed range query per table (idx_events_user_start, idx_planned_sessions_user_start); the bounds are
- * widened by a day so every UTC offset is covered, then rows are filtered by their local days.
- */
+/** The user's events and planned sessions on local days [from, to) in `tz`, sorted by start. */
 export function getCalendarRange(db: Db, userId: string, from: string, to: string, tz: string): CalendarItem[] {
   const lo = `${addDays(from, -1)}T00:00:00.000Z`;
   const hi = `${addDays(to, 1)}T00:00:00.000Z`;

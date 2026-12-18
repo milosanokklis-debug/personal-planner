@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
+
 import { Button } from "@/components/ui/button";
 
-export default function CalendarError({ retry }: { error: unknown; retry: () => void }) {
+export default function CalendarError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => console.error("life calendar: render failed", error), [error]);
   return (
     <main className="flex-1 p-4 md:p-6">
       <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-lf-danger bg-lf-surface p-4 text-sm text-lf-danger">
