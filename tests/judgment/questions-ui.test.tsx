@@ -24,6 +24,7 @@ vi.mock("@/components/shell/run-now-button", () => ({ RunNowButton: () => null, 
 
 const fetchMock = vi.fn();
 beforeEach(() => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   h.push.mockReset();
   h.refresh.mockReset();
   fetchMock.mockReset();

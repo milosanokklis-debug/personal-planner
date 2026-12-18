@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -30,6 +30,7 @@ describe("auth gate", () => {
     mod.migrate(db);
   });
   afterAll(() => db?.close());
+  beforeEach(() => vi.stubEnv("PLANNER_ENABLED", "1"));
   afterEach(() => {
     vi.unstubAllEnvs();
     jar.clear();
