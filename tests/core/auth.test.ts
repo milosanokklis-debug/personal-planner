@@ -156,10 +156,10 @@ describe("google sign-in", () => {
     expect(validateCalls).toEqual([]);
   });
 
-  it("AC-1.1 allowed email creates user, settings, hashed session, redirects to /calendar", async () => {
+  it("AC-1.1 allowed email creates user, settings, hashed session, redirects to /ops/work-mode", async () => {
     const res = await callback();
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location")!, ORIGIN).pathname).toBe("/calendar");
+    expect(new URL(res.headers.get("location")!, ORIGIN).pathname).toBe("/ops/work-mode");
     const u = db.prepare("SELECT * FROM users WHERE google_sub='g-1'").get() as { id: string; email: string };
     expect(u.email).toBe("me@example.com");
     expect(count("users")).toBe(1);

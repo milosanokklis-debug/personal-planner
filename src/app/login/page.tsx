@@ -35,7 +35,7 @@ export default async function LoginPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   // Local single-user mode: there is nothing to sign in to.
-  if (process.env.LOCAL_USER_EMAIL && localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/calendar");
+  if (process.env.LOCAL_USER_EMAIL && localUserEmail((await headers()).get("host")) && (await getCurrentUser())) redirect("/ops/work-mode");
   const { error } = await searchParams;
   // Under Access the JWT's email is the sign-in; say so when no account uses it yet, instead of a silent loop.
   const gate = accessApplies() ? await accessGate(await headers()) : null;

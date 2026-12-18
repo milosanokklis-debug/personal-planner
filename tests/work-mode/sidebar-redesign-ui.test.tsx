@@ -24,13 +24,14 @@ afterEach(() => {
 });
 
 describe("redesigned sidebar", () => {
-  it("keeps the Dashboard, Console and New job links and Back to calendar", () => {
+  it("keeps the Dashboard, Console and New job links and no Back to calendar", () => {
     render(<WorkShell lane="work" board={BOARD} activeView="console"><p>page</p></WorkShell>);
     expect(aside().getByRole("link", { name: "Dashboard" }).getAttribute("href")).toBe("/ops/work-mode?lane=work");
     expect(aside().getByRole("link", { name: "Console" }).getAttribute("href")).toBe("/ops/work-mode/console?lane=work");
     expect(aside().getByRole("link", { name: "Console" }).getAttribute("aria-current")).toBe("page");
     expect(aside().getByRole("link", { name: "New job" }).getAttribute("href")).toBe("/ops/work-mode/new?lane=work");
-    expect(aside().getByRole("link", { name: "Back to calendar" }).getAttribute("href")).toBe("/calendar");
+    expect(aside().queryByRole("link", { name: "Back to calendar" })).toBeNull();
+    expect(aside().getAllByRole("link").some((a) => a.getAttribute("href") === "/calendar")).toBe(false);
   });
 
   it("keeps the Sidebar view switch between Projects and Live jobs", () => {

@@ -105,13 +105,13 @@ describe("Google sign-in under Cloudflare Access", () => {
     expect(count("auth_sessions")).toBe(0);
     // the matching account still signs in
     const ok = await signIn("student@school.edu", { sub: "g-a", email: "student@school.edu" });
-    expect(loc(ok)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(ok)).toBe(`${ORIGIN}/ops/work-mode`);
     expect(sessionUsers()).toEqual(["u-a"]);
   });
 
   it("AC-2.2 no account yet and a Google email equal to the Access email: the user is created and Access then resolves it (no loop)", async () => {
     const r = await signIn("student@school.edu", { sub: "g-new", email: "Student@School.edu" });
-    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(r)).toBe(`${ORIGIN}/ops/work-mode`);
     const u = db.prepare("SELECT id, lower(email) AS email FROM users WHERE google_sub='g-new'").get() as { id: string; email: string };
     expect(u.email).toBe("student@school.edu");
     expect(sessionUsers()).toEqual([u.id]);
@@ -131,7 +131,7 @@ describe("Google sign-in under Cloudflare Access", () => {
     seedUser("u-owner", "g-owner", "owner@gmail.com");
     seedLinked("u-owner", "g-student", "student@school.edu");
     const r = await signIn("student@school.edu", { sub: "g-student", email: "student@school.edu" });
-    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(r)).toBe(`${ORIGIN}/ops/work-mode`);
     expect(sessionUsers()).toEqual(["u-owner"]);
   });
 
@@ -139,7 +139,7 @@ describe("Google sign-in under Cloudflare Access", () => {
     // the owner's row as fixed by hand: email is the Access email, google_sub is a Google account with another email
     seedUser("u-owner", "g-owner", "student@school.edu");
     const r = await signIn("student@school.edu", { sub: "g-owner", email: "owner@gmail.com" });
-    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(r)).toBe(`${ORIGIN}/ops/work-mode`);
     expect(sessionUsers()).toEqual(["u-owner"]);
     expect((db.prepare("SELECT email FROM users WHERE id='u-owner'").get() as { email: string }).email).toBe("student@school.edu");
     const { getCurrentUser } = await import("@/lib/auth/session");
@@ -157,14 +157,14 @@ describe("Google sign-in under Cloudflare Access", () => {
     vi.stubEnv("ACCESS_TEAM_DOMAIN", "");
     vi.stubEnv("ACCESS_AUD", "");
     const off = await signIn("student@school.edu", { sub: "g-off", email: "owner@gmail.com" });
-    expect(loc(off)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(off)).toBe(`${ORIGIN}/ops/work-mode`);
     expect(count("auth_sessions")).toBe(1);
   });
 
   it("AC-2.6 a known Google account that is not yet anyone's Access user, signing in with the Access email, takes that email", async () => {
     seedUser("u-old", "g-old", "stale@gmail.com");
     const r = await signIn("student@school.edu", { sub: "g-old", email: "student@school.edu" });
-    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(r)).toBe(`${ORIGIN}/ops/work-mode`);
     expect((db.prepare("SELECT email FROM users WHERE id='u-old'").get() as { email: string }).email).toBe("student@school.edu");
     const { getCurrentUser } = await import("@/lib/auth/session");
     expect((await getCurrentUser())?.id).toBe("u-old");
@@ -178,7 +178,7 @@ describe("Google sign-in under Cloudflare Access", () => {
     vi.stubEnv("ACCESS_AUD", "");
     seedUser("u-off", "g-off2", "stale@gmail.com");
     const off = await signIn("student@school.edu", { sub: "g-off2", email: "owner@gmail.com" });
-    expect(loc(off)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(off)).toBe(`${ORIGIN}/ops/work-mode`);
     expect((db.prepare("SELECT email FROM users WHERE id='u-off'").get() as { email: string }).email).toBe("owner@gmail.com");
   });
 });
