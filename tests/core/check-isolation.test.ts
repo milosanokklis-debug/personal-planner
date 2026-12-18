@@ -40,4 +40,9 @@ describe("greenlight workflow", () => {
     expect(lint).toContain("check-isolation.mjs");
     expect(lint).toContain("fetch-depth: 0");
   });
+  it("Isolation guard step runs in phase 2", () => {
+    const wf = readFileSync(".github/workflows/greenlight.yml", "utf8");
+    const step = wf.slice(wf.indexOf("- name: Isolation guard"), wf.indexOf("- name: Lint"));
+    expect(step).toContain('ISOLATION_PHASE: "2"');
+  });
 });

@@ -68,7 +68,7 @@ function seedLinked(userId: string, sub: string, email = "second@other.com") {
 describe("linked Google account sign-in", () => {
   it("AC-2.1 allowlisted primary signs in as its user id, and again reuses it", async () => {
     const r1 = await signIn({ sub: "g-1", email: "me@example.com" });
-    expect(loc(r1)).toContain("/calendar");
+    expect(loc(r1)).toContain("/ops/work-mode");
     const id = (db.prepare("SELECT id FROM users WHERE google_sub='g-1'").get() as { id: string }).id;
     expect(sessionUsers()).toEqual([id]);
     await signIn({ sub: "g-1", email: "me@example.com" });
@@ -80,7 +80,7 @@ describe("linked Google account sign-in", () => {
     seedUser("u1", "g-1", "me@example.com");
     seedLinked("u1", "g-2");
     const r = await signIn({ sub: "g-2", email: "second@other.com" });
-    expect(loc(r)).toContain("/calendar");
+    expect(loc(r)).toContain("/ops/work-mode");
     expect(sessionUsers()).toEqual(["u1"]);
     expect(count("users")).toBe(1);
   });
@@ -120,7 +120,7 @@ describe("linked Google account sign-in", () => {
     const beforeUs = us();
     const r = await signIn({ sub: "g-2", email: "second@other.com", name: "Changed", picture: "http://p/changed.png" });
     expect(sessionUsers()).toEqual(["u1"]);
-    expect(loc(r)).toContain("/calendar");
+    expect(loc(r)).toContain("/ops/work-mode");
     expect(la()).toEqual(beforeLa);
     expect(us()).toEqual(beforeUs);
     expect(count("users")).toBe(1);
@@ -132,7 +132,7 @@ describe("linked Google account sign-in", () => {
     expect(sessionUsers()).not.toContain("u1");
     const u1 = db.prepare("SELECT google_sub, email FROM users WHERE id='u1'").get();
     expect(u1).toEqual({ google_sub: "g-1", email: "me@example.com" });
-    expect(loc(r)).toBe(`${ORIGIN}/calendar`);
+    expect(loc(r)).toBe(`${ORIGIN}/ops/work-mode`);
     expect(count("users")).toBe(2);
     const created = db.prepare("SELECT id FROM users WHERE google_sub='g-other'").get() as { id: string };
     expect(sessionUsers()).toEqual([created.id]);

@@ -39,6 +39,8 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - name: Isolation guard
+        env:
+          ISOLATION_PHASE: "2"
         run: node scripts/check-isolation.mjs
       - name: Lint
         run: VERIFY_STAGES=lint,other bash scripts/verify.sh

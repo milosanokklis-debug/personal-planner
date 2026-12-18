@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, Bot, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Bot, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
@@ -135,7 +135,6 @@ const FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-vis
 /** A rail item: a 12px icon over a 12px condensed label; 44px tall from md, 52px in the drawer. */
 const RAIL_BASE = `wm-rail-item wm-hover flex w-full items-center justify-center px-0.5 text-xs leading-[14px] font-medium font-stretch-75% whitespace-nowrap ${FOCUS}`;
 const RAIL_ITEM = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-2 pb-1.5 md:min-h-11`;
-const RAIL_CALENDAR = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-1.5 pb-1 md:min-h-10`;
 const LANE_WORD = `${RAIL_BASE} min-h-10 md:min-h-8`;
 const ICON = { "aria-hidden": true, className: "size-3", strokeWidth: 1.75 } as const;
 
@@ -154,10 +153,6 @@ type Fold = { collapsed: boolean; onToggle: () => void };
 function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   return (
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
-      <Link href="/calendar" aria-label="Back to calendar" className={RAIL_CALENDAR}>
-        <ArrowLeft {...ICON} />
-        <span aria-hidden>Calendar</span>
-      </Link>
       <RailLink href={`/ops/work-mode?lane=${lane}`} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
       <RailLink href={`/ops/work-mode/console?lane=${lane}`} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />

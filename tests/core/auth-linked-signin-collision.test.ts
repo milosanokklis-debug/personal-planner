@@ -80,7 +80,7 @@ describe("sign-in sub collision between primary and linked", () => {
     seedUser("U", "S", "me@example.com");
     seedLinked("U", "S");
     const r = await signIn({ sub: "S", email: "me@example.com" });
-    expect(loc(r)).toContain("/calendar");
+    expect(loc(r)).toContain("/ops/work-mode");
     expect(sessionUsers()).toEqual(["U"]);
   });
 });
