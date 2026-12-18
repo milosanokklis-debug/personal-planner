@@ -35,7 +35,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
+      - name: Isolation guard
+        run: node scripts/check-isolation.mjs
       - name: Lint
         run: VERIFY_STAGES=lint,other bash scripts/verify.sh
   typecheck:
