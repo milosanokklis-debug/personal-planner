@@ -9,7 +9,7 @@ import { useDictation } from "./use-dictation";
 /** Small shared pieces of the Work Mode console UI. */
 
 // A drawn mark per status, so colour is never the only cue (colour-blind and touch users).
-const STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
+export const STATUS: Record<ProjectStatus, { label: string; cls: string }> = {
   needs_you: { label: "Needs you", cls: "text-wm-amber" },
   running: { label: "Running", cls: "text-wm-green" },
   review: { label: "In review", cls: "text-wm-blue" },

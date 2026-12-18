@@ -1,0 +1,136 @@
+{
+  "component": "StatusChip",
+  "variants": [
+    "job-state",
+    "project-status"
+  ],
+  "states": [
+    "default",
+    "hover",
+    "focus-visible",
+    "active",
+    "disabled"
+  ],
+  "cells": {
+    "job-state/default": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "job-state/hover": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "job-state/focus-visible": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "job-state/active": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "job-state/disabled": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "project-status/default": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "project-status/hover": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "project-status/focus-visible": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "project-status/active": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    },
+    "project-status/disabled": {
+      "tokens": [
+        "color.wm.border",
+        "color.wm.text",
+        "radius.tile",
+        "color.wm.amber",
+        "color.wm.green",
+        "color.wm.blue",
+        "color.wm.subtle",
+        "color.wm.red"
+      ]
+    }
+  }
+}

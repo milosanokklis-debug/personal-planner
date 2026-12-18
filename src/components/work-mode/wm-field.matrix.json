@@ -1,0 +1,192 @@
+{
+  "component": "WmField",
+  "variants": [
+    "input",
+    "textarea",
+    "select"
+  ],
+  "states": [
+    "default",
+    "hover",
+    "focus-visible",
+    "active",
+    "disabled",
+    "error"
+  ],
+  "cells": {
+    "input/default": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "input/hover": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.muted"
+      ]
+    },
+    "input/focus-visible": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "input/active": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "input/disabled": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "input/error": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.red"
+      ]
+    },
+    "textarea/default": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "textarea/hover": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.muted"
+      ]
+    },
+    "textarea/focus-visible": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "textarea/active": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "textarea/disabled": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "textarea/error": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.red"
+      ]
+    },
+    "select/default": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "select/hover": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.muted"
+      ]
+    },
+    "select/focus-visible": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "select/active": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.blue"
+      ]
+    },
+    "select/disabled": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile"
+      ]
+    },
+    "select/error": {
+      "tokens": [
+        "color.wm.field-border",
+        "color.wm.backdrop",
+        "color.wm.text",
+        "color.wm.subtle",
+        "radius.tile",
+        "color.wm.red"
+      ]
+    }
+  }
+}
