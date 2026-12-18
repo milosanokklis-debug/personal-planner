@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-expect-error plain ESM script without types
 import { findViolations } from "../../scripts/check-isolation.mjs";
 
 const run = (files: string, env: Record<string, string> = {}) =>

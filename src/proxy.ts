@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { accessGate, localEmailFor } from "@/lib/auth/access";
 import { appUrl } from "@/lib/auth/google";
 
-const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops"];
+const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops", "life"];
 const MAX_AGE = 30 * 86_400;
 
 // Signed by the hub with REPLAN_SECRET; it cannot pass Access.
@@ -49,6 +49,7 @@ export const config = {
     "/settings", "/settings/:path*",
     "/documents", "/documents/:path*",
     "/ops", "/ops/:path*",
+    "/life", "/life/:path*",
     // Every other page, for the Access gate (a no-op when Access is not configured). APIs check it in requireApiUser.
     "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|2fa(?:/|$)).*)",
   ],
