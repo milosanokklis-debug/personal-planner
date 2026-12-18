@@ -15,7 +15,7 @@ function changedFiles() {
   if (i !== -1) return (process.argv[i + 1] ?? "").split(",").filter(Boolean);
   const base = `origin/${process.env.GITHUB_BASE_REF || "main"}`;
   try {
-    return execFileSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);
+    return execFileSync("git", ["diff", "--name-only", "--no-renames", `${base}...HEAD`], { encoding: "utf8" }).split("\n").filter(Boolean);
   } catch (e) {
     console.error(`check-isolation: cannot diff against ${base} (is the base ref fetched? use fetch-depth: 0): ${e.message}`);
     process.exit(1);
