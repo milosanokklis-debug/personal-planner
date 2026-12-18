@@ -79,6 +79,7 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
               <TabsTrigger
                 key={v}
                 value={v}
+                aria-controls={undefined}
                 className="text-lf-muted hover:text-lf-text focus-visible:ring-lf-focus data-[state=active]:border-lf-border data-[state=active]:bg-lf-surface-2 data-[state=active]:text-lf-text"
               >
                 {VIEW_LABEL[v]}
