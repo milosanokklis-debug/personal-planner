@@ -27,6 +27,7 @@ describe("local single-user mode", () => {
   });
   afterAll(() => db?.close());
   beforeEach(() => {
+    vi.stubEnv("PLANNER_ENABLED", "1");
     vi.stubEnv("APP_URL", "http://localhost:3000");
     vi.stubEnv("ALLOWED_EMAILS", "owner@example.com,other@example.com");
   });

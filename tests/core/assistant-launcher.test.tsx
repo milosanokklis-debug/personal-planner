@@ -45,6 +45,7 @@ function stubFetch(opts: { questions?: unknown[]; turn?: unknown } = {}) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   h.pathname = "/todo";
   h.refresh.mockReset();
   h.push.mockReset();

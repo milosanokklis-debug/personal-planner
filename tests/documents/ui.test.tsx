@@ -154,6 +154,7 @@ describe("AC-6.3 review panel", () => {
 
 describe("AC-6.4 route guard", () => {
   it("AC-6.4 proxy redirects signed-out /documents to /login", async () => {
+    vi.stubEnv("PLANNER_ENABLED", "1");
     const { proxy } = await import("@/proxy");
     const res = await proxy(new NextRequest(`${ORIGIN}/documents`));
     expect(res.status).toBe(307);

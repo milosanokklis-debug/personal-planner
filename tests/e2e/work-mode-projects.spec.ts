@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { plannerEnabled } from "../../src/lib/planner-flag";
 
 // Projects phase 4 against tests/e2e/mock-hub.mjs: proj-2 "Billing" is an active work project in PLAN drive.
 const HUB = "http://127.0.0.1:4010";
@@ -69,6 +70,7 @@ test("create a project and set the work lane's cap from the Projects page", asyn
 });
 
 test("ops settings edits both lane caps and refuses an out-of-range cap", async ({ page }) => {
+  test.skip(!plannerEnabled(), "/ops/settings is a planner page: run with PLANNER_ENABLED=1");
   await page.goto("/ops/settings");
   const personal = page.getByLabel(/Personal lane/);
   const work = page.getByLabel(/Work lane/);

@@ -1,10 +1,11 @@
 // Proxy cookie/matcher fixups (the 2FA-specific FIX-1/FIX-2 blocks were removed with 2FA).
 import { join } from "node:path";
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ORIGIN = "http://localhost:3000";
 beforeEach(() => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   process.env.APP_URL = ORIGIN;
 });
 

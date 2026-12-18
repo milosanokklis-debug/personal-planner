@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import type { Lane } from "@/lib/ops/lane";
 import { AGENTS, talkHref, type Agent, type AgentGroup } from "@/lib/ops/agents";
+import { isPlannerPage } from "@/lib/planner-flag";
 import { BODY, BUTTON, BUTTON_PRIMARY, H1, H2, LABEL } from "./bits";
 
 const GROUPS: { group: AgentGroup; title: string }[] = [
@@ -13,7 +14,7 @@ const GROUPS: { group: AgentGroup; title: string }[] = [
   { group: "chat", title: "Chat agents" },
 ];
 
-function AgentCard({ agent, lane }: { agent: Agent; lane: Lane }) {
+function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plannerOn: boolean }) {
   const [open, setOpen] = React.useState(false);
   const uid = React.useId();
   return (
@@ -24,10 +25,12 @@ function AgentCard({ agent, lane }: { agent: Agent; lane: Lane }) {
       </div>
       <p className={BODY}>{agent.does}</p>
       <p className={`${LABEL}`}>Started by: {agent.startedBy}</p>
-      {agent.chat.kind === "link" ? (
-        <Link href={agent.chat.href} className={`${BUTTON_PRIMARY} justify-self-start`}>Start chat</Link>
-      ) : (
+      {agent.chat.kind === "none" ? (
         <p className={LABEL}>{agent.chat.note}</p>
+      ) : !plannerOn && isPlannerPage(agent.chat.href) ? (
+        <p className={LABEL}>Web chat is hidden while the planner is off</p>
+      ) : (
+        <Link href={agent.chat.href} className={`${BUTTON_PRIMARY} justify-self-start`}>Start chat</Link>
       )}
       {agent.talk ? <Link href={talkHref(agent.id, lane)} className={`${BUTTON} justify-self-start`}>Talk to this agent</Link> : null}
       <button type="button" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setOpen(!open)}
@@ -45,7 +48,7 @@ function AgentCard({ agent, lane }: { agent: Agent; lane: Lane }) {
 }
 
 /** Every agent of the setup, by group, from the static catalog. */
-export function AgentsPane({ lane }: { lane: Lane }) {
+export function AgentsPane({ lane, plannerOn = true }: { lane: Lane; plannerOn?: boolean }) {
   return (
     <div className="h-full overflow-y-auto px-4 py-5 md:px-6">
       <h1 className={H1}>Agents</h1>
@@ -54,7 +57,7 @@ export function AgentsPane({ lane }: { lane: Lane }) {
         <section key={group} aria-labelledby={`agents-${group}`} className="mt-6 grid gap-3">
           <h2 id={`agents-${group}`} className={H2}>{title}</h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {AGENTS.filter((a) => a.group === group).map((a) => <AgentCard key={a.id} agent={a} lane={lane} />)}
+            {AGENTS.filter((a) => a.group === group).map((a) => <AgentCard key={a.id} agent={a} lane={lane} plannerOn={plannerOn} />)}
           </div>
         </section>
       ))}

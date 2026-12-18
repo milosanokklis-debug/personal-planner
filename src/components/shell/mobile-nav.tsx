@@ -11,7 +11,7 @@ import { UserMenu } from "./user-menu";
 
 type U = { email: string; name: string | null; picture: string | null };
 
-export function MobileNav({ user, openQuestions }: { user: U; openQuestions?: number }) {
+export function MobileNav({ user, openQuestions, plannerOn = true }: { user: U; openQuestions?: number; plannerOn?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const [prevPath, setPrevPath] = useState(pathname);
@@ -31,7 +31,7 @@ export function MobileNav({ user, openQuestions }: { user: U; openQuestions?: nu
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">Main navigation</SheetDescription>
           <Brand />
-          <div className="flex-1"><SidebarNav openQuestions={openQuestions} /></div>
+          <div className="flex-1"><SidebarNav openQuestions={openQuestions} plannerOn={plannerOn} /></div>
           <UserMenu {...user} />
         </SheetContent>
       </Sheet>
