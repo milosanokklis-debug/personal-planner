@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { BUTTON_PRIMARY, BODY, H1, H2, INPUT, LABEL, MONO, postJson } from "./bits";
+import { BODY, H1, H2, LABEL, MONO, postJson } from "./bits";
+import { WmButton, WmInput } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
 /** The hub lane's repo allowlist; only the owner gets the Add form (the route checks it again). */
@@ -13,6 +14,7 @@ export function HubReposPane({ repos, isOwner }: { repos: string[]; isOwner: boo
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const repoId = React.useId();
+  const errorId = React.useId();
   return (
     <section aria-labelledby="hub-repos-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 items-center gap-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
@@ -44,12 +46,12 @@ export function HubReposPane({ repos, isOwner }: { repos: string[]; isOwner: boo
           <h2 id="hub-repos-add" className={H2}>Add a repo</h2>
           <div className="grid gap-1">
             <label htmlFor={repoId} className={LABEL}>Repo (owner/name)</label>
-            <input id={repoId} name="repo" value={repo} onChange={(e) => setRepo(e.target.value)} required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-              className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+            <WmInput id={repoId} name="repo" value={repo} onChange={(e) => setRepo(e.target.value)} required maxLength={200} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+              invalid={error !== null} aria-describedby={error ? errorId : undefined} className="font-wm-mono font-stretch-[87.5%]" />
           </div>
-          {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
+          {error ? <p id={errorId} role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
           <div>
-            <button type="submit" disabled={busy || !repo.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Adding…" : "Add"}</button>
+            <WmButton type="submit" variant="primary" disabled={!repo.trim()} busy={busy}>{busy ? "Adding…" : "Add"}</WmButton>
           </div>
         </form>
       ) : null}

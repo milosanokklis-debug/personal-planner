@@ -5,7 +5,8 @@ import Link from "next/link";
 import type { Auditor, AuditorPatch, AuditorsResponse, FindingsResponse, Job, SweepReport } from "@ops-hub/client";
 import { AUDITOR_KEYS, CADENCES, TEST_RUN_KEYS, findingGroups, freedMbSince, prLabel, type FindingRow } from "@/lib/ops/hub-admin-stats";
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
-import { INPUT, hubError, shortDateTime, stateLabel } from "./bits";
+import { hubError, shortDateTime, stateLabel } from "./bits";
+import { WmButton, WmInput } from "./controls";
 import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
 import { States, getValue, type Got } from "./hub-admin-panels";
 import { jobHref } from "./shell";
@@ -66,6 +67,7 @@ function useWrite() {
 
 function Switch({ label, on, disabled, onClick }: { label: string; on: boolean; disabled?: boolean; onClick: () => void }) {
   return (
+    // raw: an on/off switch pill in the dash palette (role=switch), not a push button
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick} className={`${PILL} ${on ? ON : OFF}`}>
       {on ? "on" : "off"}
     </button>
@@ -118,13 +120,18 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
   const { busy, error, send } = useWrite();
   const [requested, setRequested] = React.useState(false);
   const [target, setTarget] = React.useState("");
-  const testRun = () =>
+  const [tested, setTested] = React.useState(false);
+  const testRun = () => {
+    setTested(true);
     void send<Job>(`/api/ops/hub-admin/auditors/${a.key}/test`, { target: target.trim() }, (j) => onAnswer({ ...a, running_job_id: j.id, running_test: true }), "POST");
-  const change = (body: AuditorPatch) =>
+  };
+  const change = (body: AuditorPatch) => {
+    setTested(false);
     void send<Auditor>(`/api/ops/hub-admin/auditors/${a.key}`, body, (n) => {
       setRequested(body.run_now === true);
       onAnswer(n);
     });
+  };
   const t = a.selftest;
   const details = t.details ? Object.values(t.details).map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join("; ") : "";
   return (
@@ -134,14 +141,14 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
         <span translate="no" className={`min-w-24 text-xs leading-4 text-wm-dash-text ${MONO}`}>{a.key}</span>
         <Switch label={a.key} on={a.enabled} disabled={busy} onClick={() => change({ enabled: !a.enabled })} />
         <Choice label={`${a.key} cadence`} options={CADENCES} value={a.cadence} onChange={(cadence) => cadence !== a.cadence && change({ cadence })} />
-        <button type="button" disabled={busy} onClick={() => change({ run_now: true })} className={`${PILL} ${OFF}`}>Run now</button>
+        <WmButton disabled={busy} onClick={() => change({ run_now: true })}>Run now</WmButton>
         {TEST_RUN_KEYS.includes(a.key) && (
           <span className="flex items-center gap-2">
-            <input type="text" aria-label={`${a.key} test target`} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={300}
-              placeholder="target, e.g. agents/ops-builder.md" autoComplete="off" spellCheck={false} translate="no" className={`${INPUT} w-56 py-0.5 text-xs`} />
-            <button type="button" disabled={busy || !target.trim() || a.running_job_id !== null} onClick={testRun} className={`${PILL} ${OFF}`}>
+            <WmInput type="text" aria-label={`${a.key} test target`} value={target} onChange={(e) => setTarget(e.target.value)} maxLength={300}
+              placeholder="target, e.g. agents/ops-builder.md" autoComplete="off" spellCheck={false} translate="no" invalid={tested && error !== null} className="w-56" />
+            <WmButton busy={busy && tested} disabled={!target.trim() || a.running_job_id !== null} onClick={testRun}>
               Test run
-            </button>
+            </WmButton>
           </span>
         )}
         <span role="status" className="text-xs leading-4 text-wm-dash-muted">

@@ -3,7 +3,8 @@
 import * as React from "react";
 import type { Connection, ConnectionState, ConnectionTestResult, Lane } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { BODY, BUTTON, H1, H2, MONO, postJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, MONO, postJson, shortDateTime } from "./bits";
+import { WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
 const REFRESH_MS = 60_000;
@@ -32,7 +33,8 @@ const said = (r: ConnectionTestResult) =>
 export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; isOwner: boolean }) {
   const enter = enterCls(useEnter());
   const [rows, setRows] = React.useState(initial);
-  const [busy, setBusy] = React.useState(false);
+  const [pending, setPending] = React.useState<string | null>(null);
+  const busy = pending !== null;
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(null);
   useVisiblePoll(async () => {
     const res = await fetch("/api/ops/connections", { cache: "no-store" });
@@ -41,18 +43,18 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
     return true;
   }, REFRESH_MS);
 
-  const act = async (fn: () => Promise<{ ok: boolean; text: string }>) => {
-    setBusy(true);
+  const act = async (key: string, fn: () => Promise<{ ok: boolean; text: string }>) => {
+    setPending(key);
     setNote(null);
     setNote(await fn());
-    setBusy(false);
+    setPending(null);
   };
-  const retest = (lanes: Lane[], device?: string) => act(async () => {
+  const retest = (key: string, lanes: Lane[], device?: string) => act(key, async () => {
     const out = [];
     for (const lane of lanes) out.push(await postJson<ConnectionTestResult>("/api/ops/connections/test", device ? { lane, device } : { lane }));
     return { ok: out.every((r) => r.ok), text: out.map((r, i) => (r.ok ? said(r.value) : `${lanes[i]}: ${r.error}`)).join(" ") };
   });
-  const ask = (r: Connection) => act(async () => {
+  const ask = (key: string, r: Connection) => act(key, async () => {
     const res = await postJson<{ queued: boolean }>("/api/ops/connections/helpmee", { device: r.device_id, name: r.name });
     if (!res.ok) return { ok: false, text: res.error };
     return { ok: true, text: res.value.queued ? `Sent you a notification about ${r.name} on ${r.device_name}.` : "You already have that notification." };
@@ -65,7 +67,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
         <h1 id="connections-title" className={H1}>Connections</h1>
         <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{rows.length}</span>
         {isOwner && rows.length ? (
-          <button type="button" disabled={busy} onClick={() => retest([...lanes.keys()])} className={`${BUTTON} ml-auto`}>Re-test all</button>
+          <WmButton disabled={busy} busy={pending === "all"} onClick={() => retest("all", [...lanes.keys()])} className="ml-auto">Re-test all</WmButton>
         ) : null}
       </header>
       {note ? <p role={note.ok ? "status" : "alert"} className={`px-4 pt-3 text-[13px] md:px-6 ${note.ok ? "text-wm-muted" : "text-wm-red"}`}>{note.text}</p> : null}
@@ -92,8 +94,8 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                     </div>
                     {isOwner ? (
                       <div className="flex gap-2">
-                        <button type="button" disabled={busy} onClick={() => retest([r.lane], r.device_id)} aria-label={`Re-test ${r.name} on ${r.device_name}`} className={BUTTON}>Re-test</button>
-                        <button type="button" disabled={busy} onClick={() => ask(r)} aria-label={`Ask me about ${r.name} on ${r.device_name}`} className={BUTTON}>Ask me</button>
+                        <WmButton disabled={busy} busy={pending === `test:${r.device_id}:${r.name}`} onClick={() => retest(`test:${r.device_id}:${r.name}`, [r.lane], r.device_id)} aria-label={`Re-test ${r.name} on ${r.device_name}`}>Re-test</WmButton>
+                        <WmButton disabled={busy} busy={pending === `ask:${r.device_id}:${r.name}`} onClick={() => ask(`ask:${r.device_id}:${r.name}`, r)} aria-label={`Ask me about ${r.name} on ${r.device_name}`}>Ask me</WmButton>
                       </div>
                     ) : null}
                   </li>

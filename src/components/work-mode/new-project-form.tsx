@@ -3,7 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { BUTTON_PRIMARY, DictationField, H2, INPUT, LABEL, postJson } from "./bits";
+import { DictationField, H2, LABEL, postJson } from "./bits";
+import { WmButton, WmInput } from "./controls";
 import { projectHref } from "./shell";
 import { useDraft } from "./use-draft";
 
@@ -47,14 +48,14 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
       <div className="grid gap-1">
         <label htmlFor={reposId} className={LABEL}>Repos (owner/name, comma or space separated, up to 10; empty: the Qualifier picks)</label>
         <div className="flex items-start gap-2">
-          <input id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
-            className={`${INPUT} font-wm-mono font-stretch-[87.5%]`} />
+          <WmInput id={reposId} name="repos" value={repos} onChange={(e) => setRepos(e.target.value)} placeholder="owner/name…" autoComplete="off" spellCheck={false} translate="no"
+            className="font-wm-mono font-stretch-[87.5%]" />
           <span aria-hidden="true" className="w-10 shrink-0" />
         </div>
       </div>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
-        <button type="submit" disabled={busy || !title.trim() || !proposal.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>{busy ? "Creating…" : "Create project"}</button>
+        <WmButton type="submit" variant="primary" disabled={!title.trim() || !proposal.trim()} busy={busy}>{busy ? "Creating…" : "Create project"}</WmButton>
       </div>
     </form>
   );
