@@ -10,6 +10,9 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode", useRout
 import { STATE_STATUS } from "@/components/work-mode/bits";
 import { ProjectPane } from "@/components/work-mode/project-pane";
 import { TasksPane } from "@/components/work-mode/tasks-pane";
+import { ConsolePane } from "@/components/work-mode/console-pane";
+import { Composer } from "@/components/work-mode/transcript";
+import type { ConsoleSnapshot } from "@/lib/ops/console";
 import type { JobState } from "@/lib/ops/job-state";
 
 const job = (over: Record<string, unknown> = {}): Job => ({
@@ -117,5 +120,30 @@ describe("tasks pane (step 3)", () => {
     const other = screen.getByRole("button", { name: "Done: Beta" }) as HTMLButtonElement;
     expect(other.disabled).toBe(true);
     expect(other.hasAttribute("aria-busy")).toBe(false);
+  });
+});
+
+describe("console and composer (step 3)", () => {
+  const snap = (state: "idle" | "running"): ConsoleSnapshot => ({
+    console: { lane: "work", terminal: 1, name: "Terminal 1", state, session_id: "s", reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null },
+    messages: [],
+  });
+
+  it("a pending Stop is busy; Clear is not", async () => {
+    render(<ConsolePane lane="work" initial={snap("running")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => isBusy(screen.getByRole("button", { name: "Stopping…" })));
+    expect(screen.getByRole("button", { name: "Clear" }).hasAttribute("aria-busy")).toBe(false);
+  });
+
+  it("a pending Clear is busy", async () => {
+    render(<ConsolePane lane="work" initial={snap("idle")} />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => isBusy(screen.getByRole("button", { name: "Clear" })));
+  });
+
+  it("the composer's Send is busy while sending", () => {
+    render(<Composer id="c" label="Message" mic="the message" value="hi" onChange={() => {}} onSend={() => {}} sending canSend={false} error={null} placeholder="" />);
+    isBusy(screen.getByRole("button", { name: "Sending…" }));
   });
 });
