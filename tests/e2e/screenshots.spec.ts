@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 const shot = process.env.SHOT;
 const VIEW = process.env.SHOT_VIEW;
 const DIR = process.env.SHOT_DIR ?? "console-ui";
-const PAGES: [string, string][] = (process.env.SHOT_PAGES ?? "dashboard=/ops/work-mode?lane=work,console=/ops/work-mode/console?lane=work,agents=/ops/work-mode/agents?lane=work")
+const PAGES: [string, string][] = (process.env.SHOT_PAGES ?? "dashboard=/ops/work-mode?lane=work,console=/ops/work-mode/console?lane=work,agents=/ops/work-mode/agents?lane=work,tasks=/ops/work-mode/tasks?lane=personal")
   .split(",")
   .map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)] as [string, string]);
 
