@@ -50,6 +50,7 @@ beforeAll(async () => {
 afterAll(() => db?.close());
 beforeEach(async () => {
   for (const t of ["auth_sessions", "linked_accounts", "user_settings", "users"]) db.prepare(`DELETE FROM ${t}`).run();
+  vi.stubEnv("PLANNER_ENABLED", "1");
   vi.stubEnv("APP_URL", `https://${HOST}`);
   vi.stubEnv("ALLOWED_EMAILS", "student@school.edu,owner@gmail.com");
   vi.stubEnv("ACCESS_TEAM_DOMAIN", TEAM);

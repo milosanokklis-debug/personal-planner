@@ -70,6 +70,7 @@ beforeAll(async () => {
 });
 afterAll(() => db?.close());
 beforeEach(() => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   process.env.ALLOWED_EMAILS = "me@example.com";
   currentClaims = claims;
   jar.clear();

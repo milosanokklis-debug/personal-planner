@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { plannerEnabled } from "../../src/lib/planner-flag";
 
 for (const lane of ["personal", "work", "hub"]) {
   test(`${lane}: the rail's Agents link opens the agents page with the concierge chat`, async ({ page }) => {
@@ -7,7 +8,8 @@ for (const lane of ["personal", "work", "hub"]) {
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/ops/work-mode/agents\\?lane=${lane}$`));
     await expect(page.getByRole("link", { name: "Agents" }).first()).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("link", { name: /Start chat/ })).toBeVisible();
+    if (plannerEnabled()) await expect(page.getByRole("link", { name: /Start chat/ })).toBeVisible();
+    else await expect(page.getByText("Web chat is hidden while the planner is off")).toBeVisible();
   });
 }
 

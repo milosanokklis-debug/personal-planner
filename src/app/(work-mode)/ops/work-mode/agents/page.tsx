@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth/session";
 import { AgentsPane } from "@/components/work-mode/agents-pane";
 import { WorkShell } from "@/components/work-mode/shell";
+import { plannerEnabled } from "@/lib/planner-flag";
 import { pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Searc
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="agents">
-      <AgentsPane lane={lane} />
+      <AgentsPane lane={lane} plannerOn={plannerEnabled()} />
     </WorkShell>
   );
 }

@@ -45,6 +45,7 @@ beforeAll(async () => {
 });
 afterAll(() => db?.close());
 beforeEach(async () => {
+  vi.stubEnv("PLANNER_ENABLED", "1");
   vi.stubEnv("APP_URL", "https://planner.example.com");
   vi.stubEnv("ALLOWED_EMAILS", "owner@example.com");
   vi.stubEnv("ACCESS_TEAM_DOMAIN", TEAM);

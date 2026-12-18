@@ -147,6 +147,14 @@ after it saves `planned_sessions` (`writeSessions` in `src/lib/planner/index.ts`
 - Manual run: `POST /api/runs` (`src/app/api/runs/route.ts`, button in `src/components/shell/run-now-button.tsx`) returns 202 with `{ runId }`;
   `GET /api/runs` lists the latest 20.
 - `DISABLE_SCHEDULER=1` turns the timer off (tests, extra processes). Run exactly one server process per DB.
+- `PLANNER_ENABLED` (default off; `1` or `true` turns it on, read per request in `src/lib/planner-flag.ts`). Off, the site is
+  work mode only: the planner pages (`/calendar`, `/todo`, `/goals`, `/priorities`, `/questions`, `/documents`, `/assistant`,
+  `/memory`, `/accounts`, `/settings`, `/onboarding`) and the old `/ops/{activity,approvals,chat,inbox,jobs,schedule,settings,tasks}`
+  pages redirect to `/ops/work-mode`; the planner APIs (`/api/{planner,todos,goals,priorities,questions,documents,assistant,wizard,integrations,runs}`)
+  answer 404 `{"error":"not_found"}` from `src/proxy.ts`; the timer above does not start and `runForAllUsers` does nothing; the planner
+  nav items are gone. The ops ticker (`src/lib/ops/tick.ts`, including the proposals sweep) keeps running. Relinking a Google account
+  (`/api/integrations/google`) needs `PLANNER_ENABLED=1` for the moment it takes. Nothing is deleted: set `PLANNER_ENABLED=1` and restart
+  to bring the planner back as it was.
 
 ## 5. Auth helpers
 
@@ -226,7 +234,7 @@ Reuse, do not rebuild:
   Env vars: `DATABASE_PATH`, `APP_URL` (production default `https://golem.example.com`), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `TOKEN_ENCRYPTION_KEY`, `ALLOWED_EMAILS`; Cloudflare Access: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; ops hub (docs/ops-web.md): `OPS_HUB_URL`,
   `OPS_HUB_ACCESS_CLIENT_ID`, `OPS_HUB_ACCESS_CLIENT_SECRET`, `REPLAN_SECRET`; concierge: `CONCIERGE_URL`, `CONCIERGE_ACCESS_CLIENT_ID`,
-  `CONCIERGE_ACCESS_CLIENT_SECRET`; optional `LOCAL_USER_EMAIL`, `SUPPORT_EMAIL`, `ANTHROPIC_API_KEY`, `DISABLE_SCHEDULER`,
+  `CONCIERGE_ACCESS_CLIENT_SECRET`; optional `LOCAL_USER_EMAIL`, `SUPPORT_EMAIL`, `ANTHROPIC_API_KEY`, `DISABLE_SCHEDULER`, `PLANNER_ENABLED` (default off, section 4),
   `GOOGLE_PICKER_API_KEY`, `GOOGLE_CLOUD_PROJECT_NUMBER`, `PLANNER_CLAUDE_BIN`, `PLANNER_CLAUDE_CONFIG_DIR`, `PLANNER_CLAUDE_HOME`,
   `PLANNER_CLAUDE_NO_PERSIST`, `PLANNER_INSTRUCTIONS_DIR`.
 - The planner part adds the Claude Code CLI to the Dockerfile (the planner spawns `claude -p`), and documents `claude login` on the server

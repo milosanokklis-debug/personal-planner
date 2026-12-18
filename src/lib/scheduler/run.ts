@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getDb, type Db } from "@/lib/db";
 import { runSync as defaultSync } from "@/lib/integrations";
 import { runPlanner as defaultPlanner } from "@/lib/planner";
+import { plannerEnabled } from "@/lib/planner-flag";
 import { wizardScope } from "@/lib/wizard/gate";
 import { scanFeeds } from "@/lib/wizard/feeds";
 import type { RunPlanner, RunSync, SchedulerUser, SyncResult } from "./contracts";
@@ -78,6 +79,7 @@ export async function runForUser(
 }
 
 export async function runForAllUsers(trigger: "cron" | "manual"): Promise<void> {
+  if (!plannerEnabled()) return;
   try {
     const users = getDb().prepare("SELECT id, email FROM users").all() as SchedulerUser[];
     for (const u of users) {

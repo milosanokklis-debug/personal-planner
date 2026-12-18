@@ -20,3 +20,5 @@ export const NAV_ITEMS: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Documents", href: "/documents", icon: FileText },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
+
+export const navItems = (plannerOn: boolean) => (plannerOn ? NAV_ITEMS : NAV_ITEMS.filter((i) => i.href === "/ops/work-mode"));
