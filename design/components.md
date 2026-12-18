@@ -5,3 +5,4 @@
 | DayColumn | src/components/life/day-column.tsx | new; reuses EventChip and ui/button | default, today | color.lf.surface, border, accent, text, subtle, danger |
 | DatePicker | src/components/life/date-picker.tsx | new; reuses ui/button | default | color.lf.surface, accent, accent-fg, surface-2, focus, danger |
 | QuickAdd | src/components/life/quick-add.tsx | new; reuses ui/input and ui/button | default | color.lf.surface, border, accent, accent-fg, focus, danger |
+| CalendarView | src/components/life/calendar-view.tsx | new: no life calendar view; reuses DayColumn, EventChip, ui/tabs, ui/button | day, week, month; states loading, empty, error, success | color.lf.surface, surface-2, border, text, muted, subtle, accent, danger, focus |
