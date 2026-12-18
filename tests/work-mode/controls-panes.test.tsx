@@ -52,6 +52,18 @@ describe("job pane (step 3)", () => {
     expect(reject.hasAttribute("aria-busy")).toBe(false);
   });
 
+  it("Reject without a note links the field to its error; typing clears it", async () => {
+    await jobPane(job({ state: "awaiting_approval", handoff: "# H" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    const alert = await screen.findByRole("alert");
+    const note = screen.getByRole("textbox", { name: "Decision note" });
+    expect(note.getAttribute("aria-invalid")).toBe("true");
+    expect(note.getAttribute("aria-describedby")).toBe(alert.id);
+    fireEvent.change(note, { target: { value: "why" } });
+    expect(note.hasAttribute("aria-invalid")).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("Cancel job is a danger button", async () => {
     await jobPane(job({ state: "building" }));
     expect(screen.getByRole("button", { name: "Cancel job" }).className).toContain("text-wm-red");
