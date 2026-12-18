@@ -49,7 +49,7 @@ describe("project pane states", () => {
   });
 
   it("long titles: the heading clamps and job rows truncate, each with the full title as tooltip", () => {
-    const job = { id: "job-1", lane: "work" as const, repo: "acme/api", title: LONG, state: "building" as const, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: "change" as const };
+    const job = { id: "job-1", lane: "work" as const, repo: "acme/api", title: LONG, state: "running" as const, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: "change" as const };
     render(<ProjectPane initial={page({ title: LONG, jobs: [job] })} />);
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1.getAttribute("title")).toBe(LONG);
