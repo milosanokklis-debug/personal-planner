@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { plannerEnabled } from "../../src/lib/planner-flag";
 
 test("planner pages land in work mode and planner APIs answer 404", async ({ page }) => {
+  test.skip(plannerEnabled(), "checks the default run, with PLANNER_ENABLED off");
   for (const path of ["/calendar", "/todo", "/ops/tasks", "/ops/chat"]) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/\/ops\/work-mode$/);

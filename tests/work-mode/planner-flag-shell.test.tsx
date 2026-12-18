@@ -49,4 +49,9 @@ describe("planner shell with PLANNER_ENABLED off", () => {
     expect(screen.queryByRole("link", { name: "To-do" })).toBeNull();
     expect(screen.getByRole("link", { name: "Work mode" }).getAttribute("href")).toBe("/ops/work-mode");
   });
+
+  it("the layout and onboarding are rendered per request, so a build without the flag does not bake in the redirect", async () => {
+    expect((await import("@/app/(app)/layout")).dynamic).toBe("force-dynamic");
+    expect((await import("@/app/onboarding/page")).dynamic).toBe("force-dynamic");
+  });
 });
