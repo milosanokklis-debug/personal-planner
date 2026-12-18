@@ -111,15 +111,17 @@ type FieldProps = {
   maxLength?: number;
   required?: boolean;
   name?: string;
+  /** Marks the field for assistive tech and draws a red edge. */
+  invalid?: boolean;
 };
 
 /** Field edges at 3:1 or more against the dark backgrounds (WCAG 1.4.11); --wm-field-border is Work Mode only. */
 export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
-export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue md:text-body`;
+export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
 
 /** A labelled text input or textarea with its mic button. */
-export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name }: FieldProps) {
+export function DictationField({ label, value, onChange, hideLabel, rows = 3, multiline = true, placeholder, maxLength, required, name, invalid }: FieldProps) {
   const id = React.useId();
   return (
     <div className="grid gap-1">
@@ -127,10 +129,10 @@ export function DictationField({ label, value, onChange, hideLabel, rows = 3, mu
       <div className="flex items-start gap-2">
         {multiline ? (
           <textarea id={id} name={name} rows={rows} value={value} onChange={(e) => onChange(e.target.value)}
-            placeholder={placeholder} maxLength={maxLength} required={required} className={`${INPUT} resize-y`} />
+            placeholder={placeholder} maxLength={maxLength} required={required} aria-invalid={invalid || undefined} className={`${INPUT} resize-y`} />
         ) : (
           <input id={id} name={name} type="text" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-            maxLength={maxLength} required={required} className={INPUT} />
+            maxLength={maxLength} required={required} aria-invalid={invalid || undefined} className={INPUT} />
         )}
         <MicButton field={label} onText={(t) => onChange((v) => appendPhrase(v, t))} />
       </div>

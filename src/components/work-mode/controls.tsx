@@ -34,7 +34,7 @@ export function WmButton({ variant = "secondary", size = "default", busy, disabl
   );
 }
 
-const FIELD = cn(INPUT, "h-auto min-h-11 md:min-h-8 focus-visible:ring-0 aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50");
+const FIELD = cn(INPUT, "h-auto min-h-11 md:min-h-8 focus-visible:ring-0");
 type Invalid = { invalid?: boolean };
 
 /** A Work Mode text input (ui/Input underneath); `invalid` marks it for assistive tech and draws a red edge. */
@@ -54,7 +54,7 @@ export function WmSelect({ invalid, className, ...props }: React.ComponentProps<
 export function StatusChip({ state, status, label, className }: { state?: JobState; status?: ProjectStatus; label?: string; className?: string }) {
   const text = label ?? (state ? stateLabel(state) : STATUS[status ?? "idle"].label);
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 text-wm-text", MONO, className)}>
+    <span data-slot="status-chip" className={cn("inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 text-wm-text", MONO, className)}>
       <StatusDot state={state} status={status} decorative />
       <span>{text}</span>
     </span>

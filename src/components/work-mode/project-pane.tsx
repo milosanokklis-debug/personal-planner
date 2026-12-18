@@ -10,7 +10,8 @@ import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, BUTTON, BUTTON_PRIMARY, DictationField, H1, INPUT, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, DictationField, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
@@ -18,25 +19,26 @@ import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
 type Run = (path: string, body?: unknown) => Promise<boolean>;
+const actionKey = (path: string, body: unknown = {}) => `${path} ${JSON.stringify(body)}`;
 const CHIP = `inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm-border px-1.5 text-xs leading-4 ${MONO}`;
-const DANGER = `${BUTTON} border-wm-red/80 text-wm-red`;
 const NUM = new Intl.NumberFormat("en-US");
 const EMPTY = "text-[13px] text-wm-subtle";
 
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. */
 export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const router = useRouter();
-  const [busy, setBusy] = React.useState(false);
+  const [pending, setPending] = React.useState<string | null>(null);
+  const busy = pending !== null;
   const [error, setError] = React.useState<string | null>(null);
   const { project: p, share } = initial;
   const base = `/api/ops/projects/${encodeURIComponent(p.id)}`;
 
   /** Runs one action, then the server render brings the new project and sidebar. */
   const run: Run = async (path, body = {}) => {
-    setBusy(true);
+    setPending(actionKey(path, body));
     setError(null);
     const r = await postJson(`${base}${path}`, body);
-    setBusy(false);
+    setPending(null);
     if (!r.ok) {
       setError(r.error);
       return false;
@@ -66,7 +68,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
         <h1 id="project-title" className={`min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
-        <span className={CHIP}><StatusDot status={PROJECT_STATUS[p.state]} decorative />{stateLabel(p.state)}</span>
+        <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
         <span className={CHIP}>{p.drive.toUpperCase()}</span>
         <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         <ProjectEta id={p.id} input={etaInputFromProject(p)} />
@@ -89,7 +91,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-[13px] text-wm-red">{error}</p> : null}
-          <Controls project={p} busy={busy} run={run} {...panel(0)} />
+          <Controls project={p} pending={pending} run={run} {...panel(0)} />
           <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
             <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
             <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
@@ -134,15 +136,15 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
             {sections.some(pickable) ? (
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" disabled={busy || keys.length === 0} className={BUTTON_PRIMARY}
-                  onClick={async () => (await run("/sections/start", { keys })) && setPicked([])}>Start selected ({keys.length})</button>
+                <WmButton variant="primary" disabled={busy || keys.length === 0} busy={pending === actionKey("/sections/start", { keys })}
+                  onClick={async () => (await run("/sections/start", { keys })) && setPicked([])}>Start selected ({keys.length})</WmButton>
                 <span className="text-[13px] text-wm-subtle">Build limits queue the extra jobs.</span>
               </div>
             ) : null}
             <ShowClosedToggle label="Show finished" checked={showFinished} onChange={setShowFinished} />
             <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
               {steps.map((e) => e.kind === "job" ? <StepJob key={e.key} job={e.job} /> : (
-                <SectionItem key={e.key} section={e.section} estimate={e.section.job ? estimates.get(e.section.job.id) : undefined} busy={busy} run={run}
+                <SectionItem key={e.key} section={e.section} estimate={e.section.job ? estimates.get(e.section.job.id) : undefined} pending={pending} run={run}
                   picked={pickable(e.section) ? picked.includes(e.section.key) : undefined} onPick={(on) => pick(e.section.key, on)} />
               ))}
             </ol>
@@ -153,36 +155,38 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   );
 }
 
-function Controls({ project: p, busy, run, className, style }: { project: Project; busy: boolean; run: Run; className: string; style: React.CSSProperties }) {
+function Controls({ project: p, pending, run, className, style }: { project: Project; pending: string | null; run: Run; className: string; style: React.CSSProperties }) {
   const closed = p.state === "archived" || p.state === "done";
+  const act = (path: string, body: unknown = {}) => ({ disabled: pending !== null, busy: pending === actionKey(path, body) });
   return (
     <div role="group" aria-label="Project controls" className={`flex flex-wrap gap-2 ${className}`} style={style}>
-      {p.state === "planning" ? <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => void run("/start")}>Start project</button> : null}
-      {p.state === "active" ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run("/state", { state: "paused" })}>Pause</button> : null}
-      {p.state === "paused" ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run("/state", { state: "active" })}>Resume</button> : null}
+      {p.state === "planning" ? <WmButton variant="primary" {...act("/start")} onClick={() => void run("/start")}>Start project</WmButton> : null}
+      {p.state === "active" ? <WmButton {...act("/state", { state: "paused" })} onClick={() => void run("/state", { state: "paused" })}>Pause</WmButton> : null}
+      {p.state === "paused" ? <WmButton {...act("/state", { state: "active" })} onClick={() => void run("/state", { state: "active" })}>Resume</WmButton> : null}
       {closed ? null : p.drive === "plan" ? (
-        <button type="button" disabled={busy} className={BUTTON}
-          onClick={() => window.confirm(`Switch "${p.title}" to AUTO? Sections then start and merge without asking you.`) && void run("/drive", { drive: "auto" })}>Switch to AUTO</button>
+        <WmButton {...act("/drive", { drive: "auto" })}
+          onClick={() => window.confirm(`Switch "${p.title}" to AUTO? Sections then start and merge without asking you.`) && void run("/drive", { drive: "auto" })}>Switch to AUTO</WmButton>
       ) : (
-        <button type="button" disabled={busy} className={BUTTON} onClick={() => void run("/drive", { drive: "plan" })}>Switch to PLAN</button>
+        <WmButton {...act("/drive", { drive: "plan" })} onClick={() => void run("/drive", { drive: "plan" })}>Switch to PLAN</WmButton>
       )}
       {p.state === "archived" ? null : (
-        <button type="button" disabled={busy} className={DANGER}
-          onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && void run("/state", { state: "archived" })}>Archive</button>
+        <WmButton variant="danger" {...act("/state", { state: "archived" })}
+          onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && void run("/state", { state: "archived" })}>Archive</WmButton>
       )}
     </div>
   );
 }
 
-function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
-  section: ProjectSection; estimate: Estimate | null | undefined; busy: boolean; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
+function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
+  section: ProjectSection; estimate: Estimate | null | undefined; pending: string | null; run: Run; picked: boolean | undefined; onPick: (on: boolean) => void;
 }) {
   const key = encodeURIComponent(s.key);
   const skippable = s.state === "failed" || s.state === "blocked" || s.state === "ready";
   const [open, setOpen] = React.useState(false);
   const detailsId = React.useId();
+  const busy = pending !== null;
   return (
-    <li className="grid gap-1.5 bg-wm-panel px-3 py-2">
+    <li data-selected={picked || undefined} className="grid gap-1.5 bg-wm-panel px-3 py-2 data-selected:bg-wm-lane-dim">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {picked === undefined ? null : (
           <input type="checkbox" checked={picked} disabled={busy} aria-label={`Select ${s.title}`} onChange={(e) => onPick(e.target.checked)}
@@ -193,9 +197,9 @@ function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
         <span className={CHIP}>{stateLabel(s.state)}</span>
         {s.start_requested_at ? <span className={CHIP}>starts together</span> : null}
         {s.tries > 0 ? <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{s.tries} tr{s.tries === 1 ? "y" : "ies"}</span> : null}
-        <button type="button" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className={`${BUTTON} ml-auto`}>
+        <WmButton aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className="ml-auto">
           {open ? "Hide" : "Details"}<span className="sr-only"> {s.title}</span>
-        </button>
+        </WmButton>
       </div>
       {open ? (
         <div id={detailsId} className="grid gap-1.5">
@@ -215,8 +219,8 @@ function SectionItem({ section: s, estimate, busy, run, picked, onPick }: {
       ) : null}
       {skippable ? (
         <div className="flex flex-wrap items-center gap-2">
-          {s.state === "failed" ? <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/retry`)}>Retry<span className="sr-only"> {s.title}</span></button> : null}
-          <button type="button" disabled={busy} className={BUTTON} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></button>
+          {s.state === "failed" ? <WmButton disabled={busy} busy={pending === actionKey(`/sections/${key}/retry`)} onClick={() => void run(`/sections/${key}/retry`)}>Retry<span className="sr-only"> {s.title}</span></WmButton> : null}
+          <WmButton disabled={busy} busy={pending === actionKey(`/sections/${key}/skip`)} onClick={() => void run(`/sections/${key}/skip`)}>Skip<span className="sr-only"> {s.title}</span></WmButton>
         </div>
       ) : null}
     </li>
@@ -268,14 +272,14 @@ function SpawnJob({ base, repos }: { base: string; repos: string[] }) {
       <DictationField label="Prompt" name="prompt" value={prompt} onChange={setPrompt} rows={4} required maxLength={20_000} placeholder="What this job should do in the project…" />
       <div className="grid gap-1">
         <label htmlFor={repoId} className={LABEL}>Repo (optional)</label>
-        <select id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} className={`${INPUT} !w-auto ${MONO}`}>
+        <WmSelect id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} className={`w-auto ${MONO}`}>
           <option value="">The hub picks</option>
           {repos.map((r) => <option key={r} value={r}>{r}</option>)}
-        </select>
+        </WmSelect>
       </div>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={busy || !title.trim() || !prompt.trim()} aria-busy={busy} className={BUTTON_PRIMARY}>Spawn job</button>
+        <WmButton type="submit" variant="primary" disabled={!title.trim() || !prompt.trim()} busy={busy}>Spawn job</WmButton>
         <p role="status" aria-live="polite" className="text-[13px] text-wm-muted">{sent ? "Job created." : ""}</p>
       </div>
     </form>

@@ -8,7 +8,8 @@ import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
-import { BUTTON, CONSOLE_MONO, postJson } from "./bits";
+import { CONSOLE_MONO, postJson } from "./bits";
+import { WmButton } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
 import { useDraft } from "./use-draft";
@@ -62,23 +63,21 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
       <div role="group" aria-label="Terminals" className="flex min-h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-wm-border bg-wm-panel px-4 md:px-6">
         {list.map((t) => (
           <span key={t.terminal} className="flex shrink-0 items-center">
-            <button type="button" aria-pressed={t.terminal === active} onClick={() => show(t.terminal)} onDoubleClick={() => void rename(t)}
+            <WmButton variant="ghost" aria-pressed={t.terminal === active} onClick={() => show(t.terminal)} onDoubleClick={() => void rename(t)}
               onKeyDown={(e) => e.key === "F2" && void rename(t)} title="Double-click or F2 to rename"
-              className={`min-h-8 max-w-[11rem] truncate rounded-tile px-2.5 font-wm-sans text-[13px] focus-visible:outline-2 focus-visible:outline-wm-blue ${t.terminal === active ? "bg-wm-card-2 font-semibold text-wm-text" : "text-wm-muted hover:text-wm-text"}`}>
-              {t.name}
-            </button>
+              className="max-w-[11rem] px-2.5 aria-pressed:bg-wm-card-2 aria-pressed:font-semibold aria-pressed:text-wm-text">
+              <span className="truncate">{t.name}</span>
+            </WmButton>
             {t.terminal !== 1 ? (
-              <button type="button" aria-label={`Close ${t.name}`} onClick={() => void close(t)}
-                className="grid size-8 place-items-center rounded-tile text-wm-subtle hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+              <WmButton variant="ghost" size="icon" aria-label={`Close ${t.name}`} onClick={() => void close(t)}>
                 <X aria-hidden className="size-3.5" />
-              </button>
+              </WmButton>
             ) : null}
           </span>
         ))}
-        <button type="button" aria-label="Open a terminal" title="Open a terminal" onClick={() => void open()} disabled={list.length >= MAX_TERMINALS}
-          className="grid size-8 shrink-0 place-items-center rounded-tile text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue disabled:opacity-40">
+        <WmButton variant="ghost" size="icon" aria-label="Open a terminal" title="Open a terminal" onClick={() => void open()} disabled={list.length >= MAX_TERMINALS}>
           <Plus aria-hidden className="size-4" />
-        </button>
+        </WmButton>
         {error ? <p role="alert" className="shrink-0 pl-2 font-wm-sans text-[13px] text-wm-red">{error}</p> : null}
       </div>
       <div className="min-h-0 flex-1">
@@ -214,16 +213,18 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
           <span className="text-wm-subtle">❯</span> {lane} console
         </Title>
         <span className={`text-wm-subtle ${CONSOLE_MONO}`}>{con ? state : "offline"}</span>
-        <button type="button" onClick={() => void clear()} disabled={pending === "clear"} title="Hide the messages shown so far (for you only; the history stays)" className={`${BUTTON} ml-auto`}>
+        <WmButton onClick={() => void clear()} busy={pending === "clear"} title="Hide the messages shown so far (for you only; the history stays)" className="ml-auto">
           <Eraser aria-hidden className="size-3" /> Clear
-        </button>
-        <button type="button" onClick={() => act("reset")} disabled={pending === "reset"} aria-label="New conversation" className={BUTTON}>
+        </WmButton>
+        <WmButton onClick={() => act("reset")} busy={pending === "reset"} aria-label="New conversation">
           <RotateCcw aria-hidden className="size-3" /> New<span className="max-md:sr-only"> conversation</span>
-        </button>
+        </WmButton>
         {embedded ? (
-          <Link href={`/ops/work-mode/console?lane=${lane}`} className={BUTTON}>
-            <Maximize2 aria-hidden className="size-3" /> Open full console
-          </Link>
+          <WmButton asChild>
+            <Link href={`/ops/work-mode/console?lane=${lane}`}>
+              <Maximize2 aria-hidden className="size-3" /> Open full console
+            </Link>
+          </WmButton>
         ) : null}
       </header>
 
@@ -245,10 +246,9 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
               ) : null}
             </p>
             {state === "running" || state === "queued" ? (
-              <button type="button" onClick={() => act("stop")} disabled={pending === "stop"} aria-busy={pending === "stop"}
-                className={`${BUTTON} ml-auto border-wm-red/80 text-wm-red`}>
+              <WmButton variant="danger" onClick={() => act("stop")} busy={pending === "stop"} className="ml-auto">
                 <Square aria-hidden className="size-3" /> {pending === "stop" ? "Stopping…" : "Stop"}
-              </button>
+              </WmButton>
             ) : null}
           </div>
           <Composer variant="console" id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
