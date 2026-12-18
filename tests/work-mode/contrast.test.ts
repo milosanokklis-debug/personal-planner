@@ -132,3 +132,15 @@ describe("Work mode redesign: lane pairs", () => {
     expect(ratio(tok("wm-subtle"), over(tok(`wm-${t}-grid`), tok("wm-panel")))).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+// .ops-dark only re-points app tokens at the --wm-* ones above, so its text pairs are the pairs already tested.
+describe(".ops-dark scope", () => {
+  const block = /\.ops-dark\s*\{([^}]*)\}/.exec(css)![1];
+  it.each([["text", "wm-text"], ["text-muted", "wm-muted"], ["text-subtle", "wm-subtle"], ["surface", "wm-card"], ["surface-2", "wm-card-2"]])("--%s is var(--%s)", (name, target) => {
+    expect(new RegExp(`--${name}:\\s*var\\(--${target}\\);`).test(block)).toBe(true);
+  });
+  it.each([["wm-text", "surface"], ["wm-muted", "surface"], ["wm-subtle", "surface"], ["wm-text", "surface-2"], ["wm-muted", "surface-2"], ["wm-subtle", "surface-2"]])("%s on --%s", (fg, bg) => {
+    const alias: Record<string, string> = { surface: "wm-card", "surface-2": "wm-card-2" };
+    expect(ratio(tok(fg), tok(alias[bg]))).toBeGreaterThanOrEqual(4.5);
+  });
+});
