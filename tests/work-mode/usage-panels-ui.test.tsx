@@ -59,6 +59,14 @@ afterEach(() => {
 const region = (name: string) => screen.getByRole("region", { name });
 
 describe("usage panels", () => {
+  it("gives a meter with an unknown percent a value, so the meter role stays valid", () => {
+    const unknown = { ...device("work-pc", "work", 5), windows: { five_hour: { pct: null, resets_at: null, status: null }, seven_day: null } } as unknown as DeviceUsage;
+    render(<UsagePanels lane="work" initial={{ ...DATA, windows: [unknown] }} now={NOW} />);
+    const m = within(region("Claude usage per PC")).getAllByRole("meter")[0];
+    expect(m.getAttribute("aria-valuenow")).not.toBeNull();
+    expect(m.getAttribute("aria-valuetext")).toBe("unknown");
+  });
+
   it("shows the lane's PCs with both windows, reset times and a stale mark, and no PC of the other lane", () => {
     render(<UsagePanels lane="work" initial={DATA} now={NOW} />);
     const w = region("Claude usage per PC");

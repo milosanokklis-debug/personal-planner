@@ -126,7 +126,7 @@ export function Windows({ lane, windows, now, className }: { lane: Lane | null; 
                     <span className="text-wm-dash-subtle">{w.resets ? `resets ${w.resets}` : "no reset time"}</span>
                   </span>
                   <div role="meter" aria-label={`${d.device} ${w.label} window`} aria-valuemin={0} aria-valuemax={100}
-                    aria-valuenow={w.pct === null ? undefined : Math.min(100, Math.round(w.pct))}
+                    aria-valuenow={w.pct === null ? 0 : Math.min(100, Math.round(w.pct))}
                     aria-valuetext={w.pct === null ? "unknown" : `${Math.round(w.pct)}%`} className="h-1 overflow-hidden rounded-tile bg-wm-dash-hover">
                     <div className={`h-full rounded-tile ${TONE[w.tone]}`} style={{ width: `${w.pct === null ? 0 : Math.min(100, Math.max(0, w.pct))}%` }} />
                   </div>
@@ -214,7 +214,7 @@ function Tokens({ lane, data, now, enter, className }: { lane: Lane; data: LaneU
 
 function TokenTable({ caption, rows, link }: { caption: string; rows: TokenRow[]; link?: (r: TokenRow) => string }) {
   return (
-    <div className="overflow-x-auto px-1">
+    <div tabIndex={0} className={`overflow-x-auto px-1 ${FOCUS}`}>
       <table className={TABLE}>
         <caption className={CAPTION}>{caption}</caption>
         <thead>
@@ -307,7 +307,7 @@ function Prs({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsag
           Last {c.days} days: <span className="text-wm-dash-text">{c.totals.opened} opened · {c.totals.merged} merged · {c.totals.closed} closed</span> · {c.totals.open} of them still open
           {c.inferred ? ` · ${c.inferred} counted merged from the job` : ""}
         </p>
-        <div className="overflow-x-auto px-1">
+        <div tabIndex={0} className={`overflow-x-auto px-1 ${FOCUS}`}>
           <table className={TABLE}>
             <caption className={CAPTION}>Per repo</caption>
             <thead>

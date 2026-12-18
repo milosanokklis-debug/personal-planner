@@ -6,7 +6,7 @@ import { HEALTH_GROUPS, NONE, USAGE_BY, USAGE_RANGES, agentRows, dailyCost, heal
 import { formatCost, formatTokens } from "@/lib/ops/work-mode-usage-stats";
 import { hubError, shortDateTime } from "./bits";
 import { DayBars, LegendSquare, Sparkline, TONE_FILL, dayLabel } from "./charts";
-import { HINT, MONO, NOTE, NO_DATA } from "./dash";
+import { FOCUS, HINT, MONO, NOTE, NO_DATA } from "./dash";
 import { Choice, Panel, Windows } from "./usage-panels";
 
 /** A hub read as the panels see it: the value (null: a hub before v3.41), the text of the failure, or both (a failed re-read over the last answer). */
@@ -85,7 +85,7 @@ export function AgentsPanel({ initial, className = "" }: { initial: Got<AdminUsa
     <Panel title="Agents" extra={rangeChoice(range, setRange)} className={className}>
       <States got={got} isEmpty={noRows}>
         {(u) => (
-          <div className="overflow-x-auto px-1 pb-1">
+          <div tabIndex={0} className={`overflow-x-auto px-1 pb-1 ${FOCUS}`}>
             <table className={TABLE}>
               <thead>
                 <tr className={RULE}>
@@ -148,7 +148,7 @@ export function CostPanel({ initial, className = "" }: { initial: Got<AdminUsage
                 <DayBars label={costLabel(days, perDay, total)}
                   days={days} values={perDay} format={formatCost} />
               </div>
-              <div className="overflow-x-auto px-1">
+              <div tabIndex={0} className={`overflow-x-auto px-1 ${FOCUS}`}>
                 <table className={TABLE}>
                   <thead>
                     <tr className={RULE}>

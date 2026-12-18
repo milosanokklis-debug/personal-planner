@@ -271,12 +271,12 @@ function Finding({ f }: { f: FindingRow }) {
         <span className="text-wm-dash-muted">{f.state}</span>
         <span>{shortDateTime(f.created_at)}</span>
         {f.fix_job ? (
-          <Link href={hubJob(f.fix_job.id)} className={`${LINK} text-wm-dash-text`}>
+          <Link href={hubJob(f.fix_job.id)} className={`${LINK} inline-flex min-h-6 items-center text-wm-dash-text`}>
             {f.fix_job.id} <span className="text-wm-dash-muted">{stateLabel(f.fix_job.state)}</span>
           </Link>
         ) : <span>no fix job</span>}
         {prs.map((u) => (
-          <a key={u} href={u} target="_blank" rel="noreferrer" className={`${LINK} text-wm-dash-text`}>{prLabel(u)}</a>
+          <a key={u} href={u} target="_blank" rel="noreferrer" className={`${LINK} inline-flex min-h-6 items-center text-wm-dash-text`}>{prLabel(u)}</a>
         ))}
       </span>
     </li>
@@ -334,7 +334,7 @@ export function SweepHistory({ initial, names, now, className = "" }: {
               <span className="font-medium text-wm-dash-text">{mb(freedMbSince(r.sweeps, now, 7))}</span>{" "}
               <span className="text-wm-dash-subtle">freed in the last 7 days</span>
             </p>
-            <div className="overflow-x-auto px-1 pb-1">
+            <div tabIndex={0} className={`overflow-x-auto px-1 pb-1 ${FOCUS}`}>
               <table className="w-full text-xs leading-4">
                 <thead>
                   <tr className="border-b border-wm-dash-line">

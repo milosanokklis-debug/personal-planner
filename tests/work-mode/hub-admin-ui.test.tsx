@@ -65,6 +65,12 @@ describe("Agents panel", () => {
     expect(within(region("Agents")).getByRole("button", { name: "7d" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("makes the scrolling table reachable by keyboard", () => {
+    render(<AgentsPanel initial={full} />);
+    const scroller = within(region("Agents")).getByRole("table").parentElement as HTMLElement;
+    expect(scroller.getAttribute("tabindex")).toBe("0");
+  });
+
   it("with no runs, or an old hub, it shows No data yet.", () => {
     render(<AgentsPanel initial={{ value: emptyUsageFixture() }} />);
     expect(within(region("Agents")).getByText("No data yet.")).toBeTruthy();
