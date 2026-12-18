@@ -70,4 +70,8 @@ describe("DatePicker", () => {
     expect(container.querySelector("[aria-invalid=true]")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("Pick a weekday");
   });
+  it("an invalid value falls back to the current month instead of crashing", () => {
+    r(<DatePicker value="not-a-date" />);
+    expect(screen.getByRole("grid")).toBeTruthy();
+  });
 });

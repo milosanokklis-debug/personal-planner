@@ -29,10 +29,14 @@ function addMonths(iso: string, n: number) {
   return fmt(d);
 }
 
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const KEY_STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 export function DatePicker({ value, month, onChange, loading, disabled, error, className }: DatePickerProps) {
-  const [cursor, setCursor] = useState(value ?? (month ? `${month}-01` : fmt(new Date())));
+  const [cursor, setCursor] = useState(() => {
+    const seed = value ?? (month ? `${month}-01` : "");
+    return ISO.test(seed) && !Number.isNaN(parse(seed).getTime()) ? seed : fmt(new Date());
+  });
   const grid = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
   const blocked = Boolean(disabled || loading);
