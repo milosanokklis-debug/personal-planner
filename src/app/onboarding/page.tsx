@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
+import { plannerEnabled } from "@/lib/planner-flag";
 
 export default function OnboardingPage() {
-  redirect("/calendar");
+  redirect(plannerEnabled() ? "/calendar" : "/ops/work-mode");
 }

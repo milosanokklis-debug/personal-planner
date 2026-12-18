@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS } from "./nav-items";
+import { navItems } from "./nav-items";
 
-export function SidebarNav({ openQuestions }: { openQuestions?: number } = {}) {
+export function SidebarNav({ openQuestions, plannerOn = true }: { openQuestions?: number; plannerOn?: boolean } = {}) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+      {navItems(plannerOn).map(({ label, href, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
