@@ -9,7 +9,7 @@ import type { Lane } from "@/lib/ops/lane";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
 import { CONSOLE_MONO, postJson } from "./bits";
-import { WmButton } from "./controls";
+import { HubFailure, WmButton } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
 import { useDraft } from "./use-draft";
@@ -117,9 +117,10 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
   const polledSeq = React.useRef(initial?.messages.at(-1)?.seq ?? 0);
   const stateRef = React.useRef<Console["state"]>(initial?.console.state ?? "idle");
   const loadNow = initial === undefined;
+  const [load, setLoad] = React.useState<"loading" | "down" | "ok">(initial === undefined ? "loading" : initial === null ? "down" : "ok");
   // Bumped by each send, stop or reset: a poll started before it must not overwrite the newer state.
   const actionGen = React.useRef(0);
-  const wake = React.useRef<() => void>(() => {});
+  const wake = React.useRef<(ms?: number) => void>(() => {});
   React.useEffect(() => {
     stateRef.current = con?.state ?? "idle";
   });
@@ -136,8 +137,10 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
         try {
           const gen = actionGen.current;
           const res = await fetch(url("", polledSeq.current));
+          if (!res.ok && alive) setLoad((l) => (l === "loading" ? "down" : l));
           if (res.ok && alive) {
             const s = (await res.json()) as ConsoleSnapshot;
+            setLoad("ok");
             polledSeq.current = Math.max(polledSeq.current, s.messages.at(-1)?.seq ?? 0);
             setMessages((m) => mergeMessages(m, s.messages).filter((x) => x.seq > cleared.current));
             if (gen === actionGen.current) {
@@ -147,11 +150,12 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
           }
         } catch {
           // the next poll tries again
+          if (alive) setLoad((l) => (l === "loading" ? "down" : l));
         }
       }
       if (alive) schedule(pollDelay(stateRef.current));
     };
-    wake.current = () => schedule(pollDelay("queued"));
+    wake.current = (ms = pollDelay("queued")) => schedule(ms);
     schedule(loadNow ? 0 : pollDelay(stateRef.current));
     return () => {
       alive = false;
@@ -228,8 +232,13 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
         ) : null}
       </header>
 
-      <Transcript variant="console" className={enterCls(enter)} padded={!embedded} messages={messages} label="Console transcript" unavailable={initial === null && messages.length === 0 ? "The console could not be loaded from the hub. Retrying…" : null}
-        empty="No messages yet. The console also speaks up when a job in this lane changes." />
+      {load === "down" && messages.length === 0 ? (
+        <div className={`shrink-0 pt-3 ${embedded ? "px-4" : "px-4 md:px-6"}`}>
+          <HubFailure title="The console could not be loaded from the hub." text="It retries on its own; Retry asks now." onRetry={() => wake.current(0)} />
+        </div>
+      ) : null}
+      <Transcript variant="console" className={enterCls(enter)} padded={!embedded} messages={messages} label="Console transcript" loading={load === "loading"}
+        unavailable={null} empty={load === "down" ? "" : "No messages yet. The console also speaks up when a job in this lane changes."} />
 
       <div className={`shrink-0 border-t border-wm-border bg-wm-frame pt-2 pb-3 ${embedded ? "px-4" : "px-4 md:px-6"}`}>
         <div className="max-w-[960px]">
