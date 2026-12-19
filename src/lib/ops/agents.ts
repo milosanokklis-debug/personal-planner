@@ -148,5 +148,8 @@ export function hubAgentFor(id: string): HubAgent | null {
   return r?.kind === "job" ? r.agent : null;
 }
 
+/** Whether `v` is a hub agent some catalog entry starts as a job (the Run button's `requested_agent`). */
+export const isJobAgent = (v: unknown): v is HubAgent => AGENTS.some((a) => a.run.kind === "job" && a.run.agent === v);
+
 /** Whether `id` is a stage agent the owner can talk to. */
 export const isTalkAgent = (id: unknown): id is HubAgent => typeof id === "string" && AGENTS.some((a) => a.id === id && a.talk);
