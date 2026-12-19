@@ -1,5 +1,5 @@
 import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
-import { isClosed, type ProjectStatus } from "./work-mode-stats";
+import { isClosed, RUNNING, type ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
 
@@ -9,32 +9,45 @@ export function sectionProgress(s: Pick<ProjectSection, "state">[] | ProjectSumm
   return { done: s.done, total: s.total };
 }
 
-type ProjectJob = Project["jobs"][number];
-type StepEntry = { kind: "section"; key: string; section: ProjectSection } | { kind: "job"; key: string; job: ProjectJob };
+/** Hub v3.74 adds `section_key` to project jobs; an older hub omits it. */
+type ProjectJob = Project["jobs"][number] & { section_key?: string | null };
+type StepEntry = { kind: "section"; key: string; section: ProjectSection } | { kind: "job"; key: string; job: ProjectJob; sectionKey: string | null };
 
-/** Every running job of the project, whatever its role. */
-export const runningJobs = (p: Pick<Project, "jobs">): ProjectJob[] => p.jobs.filter((j) => j.state === "running");
+/** Every working job of the project, whatever its role: the shared RUNNING set plus review. */
+export const runningJobs = (p: Pick<Project, "jobs">): ProjectJob[] => p.jobs.filter((j) => RUNNING.includes(j.state) || j.state === "review");
 
-/** Jobs spawned in the project: change jobs not attached to a section (plan and earlier section tries are not steps). */
-const spawnedJobs = (p: Pick<Project, "sections" | "jobs">) => p.jobs.filter((j) => j.project_role === "change" && !p.sections.some((s) => s.job?.id === j.id));
+/** The section a job was made for: the hub's `section_key`, else (older hub) the section whose current job it is. */
+const sectionOf = (p: Pick<Project, "sections">, j: ProjectJob): string | null =>
+  j.section_key !== undefined ? j.section_key : (p.sections.find((s) => s.job?.id === j.id)?.key ?? null);
 
-/** Sections plus spawned jobs; a spawned job counts toward the total, and is done once closed. */
+/** Jobs that count as their own step: every job but a section's current one (that one is the section's state). */
+const ownJobs = (p: Pick<Project, "sections" | "jobs">) => p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
+
+/** Sections plus every other job of the project; such a job counts toward the total, and is done once closed. */
 export function projectProgress(p: Pick<Project, "sections" | "jobs">): { done: number; total: number } {
   const s = sectionProgress(p.sections);
-  const spawned = spawnedJobs(p);
-  return { done: s.done + spawned.filter(isClosed).length, total: s.total + spawned.length };
+  const own = ownJobs(p);
+  return { done: s.done + own.filter(isClosed).length, total: s.total + own.length };
 }
 
 /**
- * The step list: sections by position, each spawned job right after the last section whose job came before it in the
- * project's job list (the hub lists jobs oldest first; jobs carry no timestamp). Finished entries only when asked for.
+ * The step list: sections by position, each followed by its own jobs (every try), then the other jobs right after the
+ * last section whose job came before them in the project's job list (the hub lists jobs oldest first). Every job is
+ * one entry. Finished entries only when asked for.
  */
 export function stepEntries(p: Pick<Project, "sections" | "jobs">, showFinished: boolean): StepEntry[] {
   const order = new Map(p.jobs.map((j, i) => [j.id, i]));
   const sections = [...p.sections].sort((a, b) => a.position - b.position);
+  const keys = new Set(sections.map((s) => s.key));
   const after = (j: ProjectJob) => sections.filter((s) => s.job && (order.get(s.job.id) ?? Infinity) < (order.get(j.id) ?? 0)).at(-1)?.key;
-  const spawned = spawnedJobs(p).map((job) => ({ job, anchor: after(job) }));
-  const jobsAfter = (anchor?: string): StepEntry[] => spawned.filter((x) => x.anchor === anchor).map(({ job }) => ({ kind: "job", key: job.id, job }));
+  const jobs = p.jobs.map((job) => {
+    const section = sectionOf(p, job);
+    const own = section !== null && keys.has(section);
+    return { job, section, own, anchor: own ? section : after(job) };
+  });
+  const jobsAfter = (anchor?: string): StepEntry[] =>
+    [...jobs.filter((x) => x.anchor === anchor && x.own), ...jobs.filter((x) => x.anchor === anchor && !x.own)]
+      .map(({ job, section }) => ({ kind: "job", key: job.id, job, sectionKey: section }));
   const all: StepEntry[] = [...jobsAfter(undefined), ...sections.flatMap((section): StepEntry[] => [{ kind: "section", key: section.key, section }, ...jobsAfter(section.key)])];
   const finished = (e: StepEntry) => (e.kind === "section" ? e.section.state === "done" : isClosed(e.job));
   return showFinished ? all : all.filter((e) => !finished(e));
