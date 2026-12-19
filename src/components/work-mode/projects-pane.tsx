@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
-import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
+import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, toggleLabel, type LabelFilter } from "@/lib/ops/project-labels";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
@@ -68,7 +68,7 @@ function LabelFilterMenu({ options, filter, onChange, className }: { options: st
   const router = useRouter();
   const ticked = selectedLabels(filter, options);
   const toggle = (label: string, on: boolean) => {
-    const next = on ? [...ticked, label] : ticked.filter((l) => l !== label);
+    const next = toggleLabel(filter, label, on);
     saveLabelFilter(next);
     onChange(next);
     router.refresh();
