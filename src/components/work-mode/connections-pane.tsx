@@ -17,19 +17,25 @@ const BADGE: Record<ConnectionState, string> = {
   unknown: "border border-wm-border text-wm-muted",
 };
 
+const UNKNOWN = "account unknown";
+
 function grouped(rows: Connection[]) {
-  const lanes = new Map<Lane, Map<string, Connection[]>>();
+  const lanes = new Map<Lane, Map<string, Map<string, Connection[]>>>();
   for (const r of rows) {
     const devices = lanes.get(r.lane) ?? lanes.set(r.lane, new Map()).get(r.lane)!;
-    (devices.get(r.device_id) ?? devices.set(r.device_id, []).get(r.device_id)!).push(r);
+    const accounts = devices.get(r.device_id) ?? devices.set(r.device_id, new Map()).get(r.device_id)!;
+    const account = r.account ?? UNKNOWN;
+    (accounts.get(account) ?? accounts.set(account, []).get(account)!).push(r);
   }
   return lanes;
 }
 
+const agentLabel = (r: Connection) => (r.kind === "personal_agent" ? `Personal agent: ${r.name.startsWith("canvas:") ? "Canvas" : "email"}` : null);
+
 const said = (r: ConnectionTestResult) =>
   [r.queued.length ? `Re-test sent to ${r.queued.join(", ")}.` : "", ...r.skipped.map((s) => `${s.device}: ${s.reason}.`)].join(" ").trim() || "No device to re-test.";
 
-/** Every device's logins and OAuth connections, by lane then device, with the owner's fix step; refreshed every 60 s while visible. */
+/** Every device's logins, OAuth connections and personal agents, by lane, device and account, with the owner's fix step; refreshed every 60 s while visible. */
 export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; isOwner: boolean }) {
   const enter = enterCls(useEnter());
   const [rows, setRows] = React.useState(initial);
@@ -75,32 +81,41 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
       {[...lanes].map(([lane, devices], i) => (
         <section key={lane} aria-label={lane} style={stagger(i)} className={`grid gap-3 border-b border-wm-border px-4 py-4 md:px-6 ${enter}`}>
           <h2 className={`capitalize ${H2}`}>{lane}</h2>
-          {[...devices].map(([id, list]) => (
-            <div key={id} className="grid gap-1">
-              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{list[0].device_name}</h3>
-              <ul className="divide-y divide-wm-border rounded-tile border border-wm-border">
-                {list.map((r) => (
-                  <li key={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
-                    <div className="grid min-w-0 gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span translate="no" className={`break-all ${BODY} ${MONO}`}>{r.name}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium ${BADGE[r.state]}`}>{r.state}</span>
-                        <span className="text-xs text-wm-subtle">checked {shortDateTime(r.checked_at)}</span>
-                      </div>
-                      {r.last_error ? <p className={`break-words text-[13px] text-wm-muted ${MONO}`}>{r.last_error}</p> : null}
-                      <p className="text-[13px] text-wm-text">
-                        {r.fix.url ? <a href={r.fix.url} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">{r.fix.text}</a> : r.fix.text}
-                      </p>
-                    </div>
-                    {isOwner ? (
-                      <div className="flex gap-2">
-                        <WmButton disabled={busy} busy={pending === `test:${r.device_id}:${r.name}`} onClick={() => retest(`test:${r.device_id}:${r.name}`, [r.lane], r.device_id)} aria-label={`Re-test ${r.name} on ${r.device_name}`}>Re-test</WmButton>
-                        <WmButton disabled={busy} busy={pending === `ask:${r.device_id}:${r.name}`} onClick={() => ask(`ask:${r.device_id}:${r.name}`, r)} aria-label={`Ask me about ${r.name} on ${r.device_name}`}>Ask me</WmButton>
-                      </div>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
+          {[...devices].map(([id, accounts]) => (
+            <div key={id} className="grid gap-2">
+              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{[...accounts.values()][0][0].device_name}</h3>
+              {[...accounts].map(([account, list]) => (
+                <div key={account} role="group" aria-label={account} className="grid gap-1">
+                  <h4 translate="no" className={`text-xs text-wm-subtle ${account === UNKNOWN ? "" : MONO}`}>{account}</h4>
+                  <ul className="divide-y divide-wm-border rounded-tile border border-wm-border">
+                    {list.map((r) => (
+                      <li key={r.name} data-name={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
+                        <div className="grid min-w-0 gap-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span translate="no" className={`break-all ${BODY} ${MONO}`}>{r.name}</span>
+                            {agentLabel(r) ? <span className="text-xs text-wm-muted">{agentLabel(r)}</span> : null}
+                            <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium ${BADGE[r.state]}`}>{r.state}</span>
+                            <span className="text-xs text-wm-subtle">checked {shortDateTime(r.checked_at)}</span>
+                          </div>
+                          {r.last_error ? <p className={`break-words text-[13px] text-wm-muted ${MONO}`}>{r.last_error}</p> : null}
+                          <p className="text-[13px] text-wm-text">
+                            {r.fix.url ? <a href={r.fix.url} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">{r.fix.text}</a> : r.fix.text}
+                          </p>
+                          {r.source === "ops-pc" ? <p className="text-xs text-wm-subtle">To refresh it, run <code className={MONO}>ops-pc connections --report</code> on {r.device_name}.</p> : null}
+                        </div>
+                        {isOwner ? (
+                          <div className="flex gap-2">
+                            {r.source === "ops-pc" ? null : (
+                              <WmButton disabled={busy} busy={pending === `test:${r.device_id}:${r.name}`} onClick={() => retest(`test:${r.device_id}:${r.name}`, [r.lane], r.device_id)} aria-label={`Re-test ${r.name} on ${r.device_name}`}>Re-test</WmButton>
+                            )}
+                            <WmButton disabled={busy} busy={pending === `ask:${r.device_id}:${r.name}`} onClick={() => ask(`ask:${r.device_id}:${r.name}`, r)} aria-label={`Ask me about ${r.name} on ${r.device_name}`}>Ask me</WmButton>
+                          </div>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
           ))}
         </section>
