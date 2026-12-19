@@ -68,6 +68,12 @@ describe("agent detail page", () => {
     expect(screen.getByText(/Started by the hub for each new job/)).toBeTruthy();
   });
 
+  it.each(["canvas", "email", "scholarships"])("%s: Run links to its run now, schedule and settings on the timer agents page", (id) => {
+    render(<AgentDetailPane agent={agent(id)} lane="personal" runs={[]} definition={null} />);
+    expect(screen.getByRole("link", { name: "Run now, schedule and settings" }).getAttribute("href")).toBe(`/ops/work-mode/agents/timers#${id}`);
+    expect(screen.queryByText(/Can't be started by hand/)).toBeNull();
+  });
+
   it("the hub's refusal shows in the form", async () => {
     answer = { status: 422, body: { error: "not_hub_repo" } };
     render(<AgentDetailPane agent={agent("agent-researcher")} lane="hub" runs={[]} definition={null} />);
