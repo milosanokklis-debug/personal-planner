@@ -497,6 +497,7 @@ function pcAgentsFixture() {
     "d1/scholarships": [v("scholarships", 1, { criteria: "Undergraduate, computer science, Vermont.", keywords: [], sites_include: [], sites_exclude: [], min_award_usd: 0, context_notes: "", context_links: [] }, { days: ["mon"], times: ["07:00"] })],
   };
   const row = (agent, next, health) => ({ device_id: "d1", device_name: "agent@zeepo", agent, run_request: null, feed_health: health,
+    last_run: { started_at: health.last_error_at ?? health.last_success_at, ended_at: null, outcome: health.last_error_at ? "error" : "done" },
     status: { applied_version: null, next_run_at: next, timer_state: "active", reported_at: "2026-12-10T09:01:00Z" } });
   return {
     versions,

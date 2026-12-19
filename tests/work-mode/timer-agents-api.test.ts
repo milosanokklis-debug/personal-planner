@@ -19,7 +19,7 @@ const ROW = {
   device_id: "d-1", device_name: "my-pc", agent: "email", version: 2, settings: { keywords: ["exam"] }, schedule: SCHEDULE, paused: false,
   changed_by: "person:owner@x.test", changed_at: "2026-12-18T10:00:00.000Z", note: null,
   status: { applied_version: 2, next_run_at: "2026-12-19T11:00:00.000Z", timer_state: "active", reported_at: "2026-12-18T10:01:00.000Z" },
-  feed_health: { last_success_at: "2026-12-18T11:00:00.000Z", last_error_at: null, last_error: null }, run_request: null,
+  feed_health: { last_success_at: "2026-12-18T11:00:00.000Z", last_error_at: null, last_error: null }, run_request: null, last_run: null,
 };
 
 type Call = { method: string; path: string; body: unknown };

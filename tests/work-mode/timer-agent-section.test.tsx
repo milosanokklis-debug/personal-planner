@@ -21,6 +21,7 @@ const ROW: PcAgent = {
   ...V2, device_name: "my-pc",
   status: { applied_version: 2, next_run_at: "2026-12-19T11:00:00.000Z", timer_state: "active", reported_at: "2026-12-18T10:01:00.000Z" },
   feed_health: { last_success_at: "2026-12-18T11:00:00.000Z", last_error_at: null, last_error: null }, run_request: null,
+  last_run: { started_at: "2026-12-18T11:00:00.000Z", ended_at: "2026-12-18T11:00:40.000Z", outcome: "done" },
 };
 
 let reqs: { url: string; method: string; body: unknown }[] = [];
@@ -56,6 +57,15 @@ describe("Timer agent section", () => {
     expect(within(s).getByLabelText("Time 2")).toHaveProperty("value", "12:00");
     expect(within(s).getByRole("link", { name: /Connections/ }).getAttribute("href")).toContain("/ops/work-mode/connections");
     expect(s.querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it("Last run is the latest qol run of that agent, with its outcome; feed health only when there is none", () => {
+    const lastRun = () => screen.getByText("Last run").nextElementSibling?.textContent;
+    const { rerender } = render(<TimerAgentSection device="d-1" agent="email" row={{ ...ROW, last_run: { started_at: "2026-12-18T15:30:00.000Z", ended_at: null, outcome: "error" } }} />);
+    expect(lastRun()).toMatch(/Dec 18.*error/);
+    rerender(<TimerAgentSection device="d-1" agent="email" row={{ ...ROW, last_run: null }} />);
+    expect(lastRun()).not.toMatch(/error|done/);
+    expect(lastRun()).toMatch(/Dec 18/);
   });
 
   it("a bad sender shows the field error on Save and sends no request", async () => {
