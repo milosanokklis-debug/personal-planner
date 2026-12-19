@@ -89,17 +89,25 @@ describe("project labels on the Projects view (step 6)", () => {
     fireEvent.click(within(filter).getByRole("checkbox", { name: "archived" }));
     expect(titles()).toEqual(["Billing", "Old site", "Search"]);
     const saved = document.cookie.split("; ").find((c) => c.startsWith("wm-project-labels="))!;
-    expect(JSON.parse(decodeURIComponent(saved.split("=")[1])).sort()).toEqual(["", "archived", "done", "ongoing", "paused"]);
+    expect(JSON.parse(decodeURIComponent(saved.split("=")[1]))).toEqual([]);
     expect(nav.refresh).toHaveBeenCalled();
     fireEvent.click(within(filter).getByRole("checkbox", { name: "No label" }));
     expect(titles()).toEqual(["Billing", "Old site"]);
   });
 
+  it("(c) unticking a label saves it as hidden in the cookie", () => {
+    render(<ProjectsPane initial={DATA} labels={null} />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Filter by label" })).getByRole("checkbox", { name: "paused" }));
+    const saved = document.cookie.split("; ").find((c) => c.startsWith("wm-project-labels="))!;
+    expect(JSON.parse(decodeURIComponent(saved.split("=")[1]))).toEqual(["archived", "paused"]);
+    expect(titles()).toEqual(["Search"]);
+  });
+
   it("(c) the remembered filter is used on the first render, and an all-hidden list says so", () => {
-    render(<ProjectsPane initial={DATA} labels={["archived"]} />);
+    render(<ProjectsPane initial={DATA} labels={["paused", ""]} />);
     expect(titles()).toEqual(["Old site"]);
     cleanup();
-    render(<ProjectsPane initial={DATA} labels={[]} />);
+    render(<ProjectsPane initial={DATA} labels={["paused", "archived", ""]} />);
     expect(screen.getByText("No projects with the chosen labels.")).toBeTruthy();
   });
 

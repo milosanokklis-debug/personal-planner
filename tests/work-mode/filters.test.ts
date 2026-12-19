@@ -65,10 +65,14 @@ describe("project label filter (step 5)", () => {
     expect(shown(parseLabelFilter(undefined))).toEqual(["on", "none", "old-hub"]);
   });
 
-  it("(b) cookie [\"archived\"] shows only the archived project; \"\" stands for no label", () => {
-    expect(shown(parseLabelFilter('["archived"]'))).toEqual(["arch"]);
-    expect(shown(parseLabelFilter('["", "ongoing"]'))).toEqual(["on", "none", "old-hub"]);
-    expect(shown(parseLabelFilter("[]"))).toEqual([]);
+  it("(b) the cookie lists the hidden labels; \"\" stands for no label", () => {
+    expect(shown(parseLabelFilter('["archived"]'))).toEqual(["on", "none", "old-hub"]);
+    expect(shown(parseLabelFilter('["", "ongoing"]'))).toEqual(["arch"]);
+    expect(shown(parseLabelFilter("[]"))).toEqual(["on", "arch", "none", "old-hub"]);
+  });
+
+  it("(b) a label first used after the filter was saved is shown, not hidden", () => {
+    expect(labelShown("blocked", parseLabelFilter('["paused"]'))).toBe(true);
   });
 
   it("(c) a malformed cookie falls back to the default", () => {
@@ -79,11 +83,11 @@ describe("project label filter (step 5)", () => {
     expect(PROJECT_LABELS_COOKIE).toBe("wm-project-labels");
     expect(labelOptions([...PROJECTS, P("x", "zeta"), P("y", "alpha")].map((p) => p.label))).toEqual(["ongoing", "paused", "done", "archived", "alpha", "zeta", NO_LABEL]);
     expect(selectedLabels(null, ["ongoing", "archived", NO_LABEL])).toEqual(["ongoing", NO_LABEL]);
-    expect(selectedLabels(["archived"], ["ongoing", "archived", NO_LABEL])).toEqual(["archived"]);
+    expect(selectedLabels(["ongoing"], ["ongoing", "archived", NO_LABEL])).toEqual(["archived", NO_LABEL]);
   });
 
   it("(d) buildBoard applies the same filter to the sidebar projects and carries the label", () => {
     expect(buildBoard([], "work", PROJECTS, null).projects.map((p) => [p.id, p.label])).toEqual([["on", "ongoing"], ["none", null], ["old-hub", null]]);
-    expect(buildBoard([], "work", PROJECTS, ["archived"]).projects.map((p) => p.id)).toEqual(["arch"]);
+    expect(buildBoard([], "work", PROJECTS, [NO_LABEL]).projects.map((p) => p.id)).toEqual(["on", "arch"]);
   });
 });
