@@ -1,13 +1,16 @@
 "use client";
 
 import * as React from "react";
-import type { Connection, ConnectionState, ConnectionTestResult, Lane } from "@ops-hub/client";
+import type { Connection, ConnectionState, ConnectionTestResult, Lane, PcAgentRunRequest } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { BODY, H1, H2, MONO, postJson, shortDateTime } from "./bits";
-import { WmButton } from "./controls";
+import { CANVAS_LABEL } from "@/lib/ops/labels";
+import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime } from "./bits";
+import { WmButton, WmInput } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
 const REFRESH_MS = 60_000;
+/** A sign-in request is read every 5 s only while it is pending or claimed and the tab is visible (hub v3.74 budget). */
+const LOGIN_POLL_MS = 5_000;
 
 const BADGE: Record<ConnectionState, string> = {
   connected: "bg-wm-green-dim text-wm-green",
@@ -32,6 +35,18 @@ function grouped(rows: Connection[]) {
 
 const agentLabel = (r: Connection) => (r.kind === "personal_agent" ? `Personal agent: ${r.name.startsWith("canvas:") ? "Canvas" : "email"}` : null);
 
+const canvasLabel = (r: Connection) => (r.source === "ops-pc" && r.name.startsWith("canvas:") ? r.name.slice("canvas:".length) : null);
+const manualStep = (deviceName: string, label: string) => `On ${deviceName}, as the lane user, run \`ops-pc canvas login ${label}\` and sign in to Canvas in the window that opens.`;
+
+/** A sign-in's line under its row: `ok` null while it runs; `fix` is the manual step shown after a failure. */
+type Login = { text: string; ok: boolean | null; fix: string | null };
+
+/** Resolves after `ms`, later while the tab is hidden, so a hidden tab reads nothing. */
+const visibleDelay = (ms: number) => new Promise<void>((resolve) => {
+  const tick = () => (document.hidden ? setTimeout(tick, ms) : resolve());
+  setTimeout(tick, ms);
+});
+
 const said = (r: ConnectionTestResult) =>
   [r.queued.length ? `Re-test sent to ${r.queued.join(", ")}.` : "", ...r.skipped.map((s) => `${s.device}: ${s.reason}.`)].join(" ").trim() || "No device to re-test.";
 
@@ -42,12 +57,43 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
   const [pending, setPending] = React.useState<string | null>(null);
   const busy = pending !== null;
   const [note, setNote] = React.useState<{ ok: boolean; text: string } | null>(null);
-  useVisiblePoll(async () => {
+  const [logins, setLogins] = React.useState<Record<string, Login>>({});
+  const mounted = React.useRef(true);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const reload = async () => {
     const res = await fetch("/api/ops/connections", { cache: "no-store" });
     if (!res.ok) return false;
     setRows(await res.json());
     return true;
-  }, REFRESH_MS);
+  };
+  useVisiblePoll(reload, REFRESH_MS);
+
+  const signIn = async (device: string, deviceName: string, label: string, fix: string) => {
+    const key = `${device}:${label}`;
+    const show = (l: Login) => setLogins((m) => ({ ...m, [key]: l }));
+    show({ text: `Asking ${deviceName}…`, ok: null, fix: null });
+    const res = await fetch("/api/ops/connections/canvas-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device, label }) }).catch(() => null);
+    if (!res) return show({ text: "The planner did not answer.", ok: false, fix });
+    const body = (await res.json().catch(() => ({}))) as PcAgentRunRequest & { error?: string };
+    if (res.status === 404) return show({ text: `Not available yet: ${fix}`, ok: false, fix: null });
+    if (res.status === 409) return show({ text: `Another Canvas action is running on ${deviceName}`, ok: false, fix: null });
+    if (!res.ok) return show({ text: hubError(body.error, res.status), ok: false, fix });
+    for (let r = body; mounted.current;) {
+      if (r.state === "done") {
+        if (!r.result?.ok) return show({ text: `Failed: ${r.result?.note ?? "the PC did not answer"}`, ok: false, fix });
+        show({ text: "Signed in", ok: true, fix: null });
+        return void (await reload());
+      }
+      show({ text: r.state === "pending" ? `Waiting for ${deviceName} to pick it up` : `A Chrome window is open on ${deviceName}: sign in there`, ok: null, fix: null });
+      await visibleDelay(LOGIN_POLL_MS);
+      if (!mounted.current) return;
+      const next = await fetch(`/api/ops/connections/canvas-login?id=${encodeURIComponent(r.id)}`, { cache: "no-store" }).catch(() => null);
+      if (next?.ok) r = await next.json();
+    }
+  };
 
   const act = async (key: string, fn: () => Promise<{ ok: boolean; text: string }>) => {
     setPending(key);
@@ -88,7 +134,10 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                 <div key={account} role="group" aria-label={account} className="grid gap-1">
                   <h4 translate="no" className={`text-xs text-wm-subtle ${account === UNKNOWN ? "" : MONO}`}>{account}</h4>
                   <ul className="divide-y divide-wm-border rounded-tile border border-wm-border">
-                    {list.map((r) => (
+                    {list.map((r) => {
+                      const label = canvasLabel(r);
+                      const login = label === null ? undefined : logins[`${r.device_id}:${label}`];
+                      return (
                       <li key={r.name} data-name={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
                         <div className="grid min-w-0 gap-1">
                           <div className="flex flex-wrap items-center gap-2">
@@ -102,24 +151,70 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                             {r.fix.url ? <a href={r.fix.url} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">{r.fix.text}</a> : r.fix.text}
                           </p>
                           {r.source === "ops-pc" ? <p className="text-xs text-wm-subtle">To refresh it, run <code className={MONO}>ops-pc connections --report</code> on {r.device_name}.</p> : null}
+                          {login ? <LoginLine login={login} /> : null}
                         </div>
                         {isOwner ? (
                           <div className="flex gap-2">
                             {r.source === "ops-pc" ? null : (
                               <WmButton disabled={busy} busy={pending === `test:${r.device_id}:${r.name}`} onClick={() => retest(`test:${r.device_id}:${r.name}`, [r.lane], r.device_id)} aria-label={`Re-test ${r.name} on ${r.device_name}`}>Re-test</WmButton>
                             )}
+                            {label !== null ? (
+                              <WmButton busy={login?.ok === null} onClick={() => signIn(r.device_id, r.device_name, label, r.fix.text)} aria-label={`Sign in to Canvas as ${label} on ${r.device_name}`}>Sign in to Canvas</WmButton>
+                            ) : null}
                             <WmButton disabled={busy} busy={pending === `ask:${r.device_id}:${r.name}`} onClick={() => ask(`ask:${r.device_id}:${r.name}`, r)} aria-label={`Ask me about ${r.name} on ${r.device_name}`}>Ask me</WmButton>
                           </div>
                         ) : null}
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 </div>
               ))}
+              {isOwner && [...accounts.values()].flat().some((r) => canvasLabel(r) !== null) ? (
+                <AddCanvasAccount deviceName={[...accounts.values()][0][0].device_name} onAdd={(label, deviceName) => signIn(id, deviceName, label, manualStep(deviceName, label))}
+                  added={Object.entries(logins).flatMap(([k, l]) => {
+                    const label = k.slice(id.length + 1);
+                    return k.startsWith(`${id}:`) && ![...accounts.values()].flat().some((r) => canvasLabel(r) === label) ? [{ label, login: l }] : [];
+                  })} />
+              ) : null}
             </div>
           ))}
         </section>
       ))}
     </section>
+  );
+}
+
+function LoginLine({ login, label }: { login: Login; label?: string }) {
+  return (
+    <p role={login.ok === false ? "alert" : "status"} className={`text-[13px] ${login.ok === false ? "text-wm-red" : "text-wm-muted"}`}>
+      {label ? <span translate="no" className={MONO}>{label}: </span> : null}
+      {login.text}
+      {login.fix ? <span className="block text-wm-text">Manual step: {login.fix}</span> : null}
+    </p>
+  );
+}
+
+function AddCanvasAccount({ deviceName, onAdd, added }: { deviceName: string; onAdd: (label: string, deviceName: string) => void; added: { label: string; login: Login }[] }) {
+  const [label, setLabel] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const errorId = React.useId();
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!CANVAS_LABEL.test(label)) return setError("Use letters, digits, - and _ (at most 32), starting with a letter or digit.");
+    setError(null);
+    setLabel("");
+    onAdd(label, deviceName);
+  };
+  return (
+    <form onSubmit={submit} className="grid gap-1">
+      <div className="flex flex-wrap gap-2">
+        <WmInput value={label} onChange={(e) => setLabel(e.target.value)} placeholder="New Canvas account label" aria-label={`New Canvas account label on ${deviceName}`}
+          invalid={error !== null} aria-describedby={error ? errorId : undefined} maxLength={32} className="w-auto min-w-0 flex-1" />
+        <WmButton type="submit" aria-label={`Add Canvas account on ${deviceName}`}>Add Canvas account</WmButton>
+      </div>
+      {error ? <p id={errorId} className="text-[13px] text-wm-red">{error}</p> : null}
+      {added.map((a) => <LoginLine key={a.label} login={a.login} label={a.label} />)}
+    </form>
   );
 }
