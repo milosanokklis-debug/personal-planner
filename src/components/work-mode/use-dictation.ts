@@ -30,20 +30,31 @@ const ERRORS: Record<string, string> = {
   network: "Dictation needs a network connection in this browser.",
 };
 
+const SEND_KEYWORD = /^([\s\S]*?)[\s.,;!?]*\b(?:send|enter) that[\s.,;!?]*$/i;
+
+/** A phrase ending in "send that" or "enter that" (any case, trailing punctuation ignored) is a send command; `text` is the phrase without it. */
+export function parseSendKeyword(text: string): { text: string; send: boolean } {
+  const m = SEND_KEYWORD.exec(text);
+  return m ? { text: m[1].trim(), send: true } : { text, send: false };
+}
+
 /**
  * Browser dictation (Web Speech API). Final phrases go to `onFinal` (the caller appends them to the message box);
- * the phrase still being heard is `interim`. It never sends anything. `supported` is false on the server and during
+ * the phrase still being heard is `interim`. With `onSend`, a final phrase ending in "send that" or "enter that" is
+ * handed to `onFinal` without the keyword (if any text is left), then `onSend` runs; listening goes on. `supported` is false on the server and during
  * hydration, then reflects the browser, so both renders match.
  */
-export function useDictation(onFinal: (text: string) => void) {
+export function useDictation(onFinal: (text: string) => void, onSend?: () => void) {
   const supported = React.useSyncExternalStore(noSubscribe, () => !!ctor(), () => false);
   const [listening, setListening] = React.useState(false);
   const [interim, setInterim] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const rec = React.useRef<Recognition | null>(null);
   const final = React.useRef(onFinal);
+  const send = React.useRef(onSend);
   React.useEffect(() => {
     final.current = onFinal;
+    send.current = onSend;
   });
 
   const stop = React.useCallback(() => rec.current?.stop(), []);
@@ -63,7 +74,9 @@ export function useDictation(onFinal: (text: string) => void) {
         const res = e.results[i];
         const text = res[0]?.transcript ?? "";
         if (res.isFinal) {
-          if (text.trim()) final.current(text.trim());
+          const phrase = send.current ? parseSendKeyword(text.trim()) : { text: text.trim(), send: false };
+          if (phrase.text) final.current(phrase.text);
+          if (phrase.send) send.current?.();
         } else pending += text;
       }
       setInterim(pending);
