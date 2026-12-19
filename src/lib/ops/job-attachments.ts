@@ -2,7 +2,7 @@ import type { Lane } from "@ops-hub/client";
 import { serviceClientLanes, verifyServiceToken } from "@/lib/auth/access";
 import { requireApiUser } from "@/lib/auth/session";
 import type { Db } from "@/lib/db";
-import { isJobId } from "@/lib/attachments/store";
+import { consoleMessageId, isJobId } from "@/lib/attachments/store";
 import { loadJob } from "./jobs";
 import { parseLane } from "./lane";
 import { opsOwnerId } from "./owner";
@@ -48,4 +48,16 @@ export async function jobAttachmentCaller(req: Request, db: Db): Promise<{ userI
     if (!job.ok || job.value.lane !== c.lane) return notFound();
   }
   return { userId: c.userId, jobId };
+}
+
+/**
+ * machineCaller for /api/ops/console-attachments?lane=<lane>&seq=<seq>: the console message id "<lane>:<seq>" is built
+ * from the checked lane, so a caller only ever reaches messages of the lane it may name.
+ */
+export async function consoleAttachmentCaller(req: Request, db: Db): Promise<{ userId: string; messageId: string } | Response> {
+  const c = await machineCaller(req, db);
+  if (c instanceof Response) return c;
+  const seq = new URL(req.url).searchParams.get("seq");
+  if (!c.lane || !seq || !/^\d{1,15}$/.test(seq)) return Response.json({ error: "lane and seq are required" }, { status: 400 });
+  return { userId: c.userId, messageId: consoleMessageId(c.lane, Number(seq)) };
 }

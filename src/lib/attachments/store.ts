@@ -328,6 +328,19 @@ export function getJobAttachment(db: Db, userId: string, jobId: string, id: stri
   return getAttachment(db, userId, id);
 }
 
+/** The owner's files of one console message ("<lane>:<seq>"), oldest first. */
+export function consoleAttachments(db: Db, userId: string, messageId: string): JobAttachment[] {
+  return db.prepare(
+    "SELECT id, name, mime, size, sha256 FROM ops_attachments WHERE user_id=? AND scope=? AND message_id=? ORDER BY created_at, rowid",
+  ).all(userId, CONSOLE_WHERE.scope, messageId) as JobAttachment[];
+}
+
+/** One file of a console message, with its bytes; null unless that attachment belongs to that message. */
+export function getConsoleAttachment(db: Db, userId: string, messageId: string, id: string): (Attachment & { bytes: Buffer }) | null {
+  const row = getRow(db, userId, id);
+  return row && row.scope === CONSOLE_WHERE.scope && row.message_id === messageId ? getAttachment(db, userId, id) : null;
+}
+
 /** A stored file as a forced download with safe headers (no sniffing, no caching, sandboxed). */
 export function fileResponse(a: Attachment & { bytes: Buffer }): Response {
   // Only an allowlisted name with its allowlisted type keeps it; anything else is served as opaque bytes.
