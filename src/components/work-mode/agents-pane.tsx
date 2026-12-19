@@ -13,6 +13,7 @@ const GROUPS: { group: AgentGroup; title: string }[] = [
   { group: "coding", title: "Coding agents" },
   { group: "life", title: "Life agents" },
   { group: "chat", title: "Chat agents" },
+  { group: "helpers", title: "Helper agents" },
 ];
 
 function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plannerOn: boolean }) {

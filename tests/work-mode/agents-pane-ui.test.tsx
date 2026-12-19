@@ -36,7 +36,7 @@ describe("AgentsPane", () => {
 
   it("ui-forge is badged Deprecated, the builder is not", () => {
     render(<AgentsPane lane="hub" />);
-    expect(within(screen.getByRole("article", { name: /^ui-forge/ })).getByText("Deprecated")).toBeTruthy();
+    expect(within(screen.getByRole("article", { name: "ui-forge" })).getByText("Deprecated")).toBeTruthy();
     expect(within(screen.getByRole("article", { name: "builder" })).queryByText("Deprecated")).toBeNull();
   });
 
