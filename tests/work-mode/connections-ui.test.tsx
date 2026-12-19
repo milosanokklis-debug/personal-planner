@@ -12,7 +12,7 @@ import { WorkShell } from "@/components/work-mode/shell";
 
 const row = (over: Partial<Connection>): Connection => ({
   device_id: "d-1", device_name: "zeepo", lane: "personal", name: "claude.ai Figma", kind: "claude_ai_connector", state: "expired",
-  detail: null, last_error: "needs authentication", checked_at: "2026-12-16T10:00:00Z", changed_at: "2026-12-16T09:00:00Z",
+  detail: null, account: null, source: "opsctl", last_error: "needs authentication", checked_at: "2026-12-16T10:00:00Z", changed_at: "2026-12-16T09:00:00Z",
   fix: { text: "On zeepo, open claude.ai connectors and reconnect Figma", owner_only: true, url: "https://claude.ai/settings/connectors" },
   ...over,
 });
@@ -108,6 +108,45 @@ describe("Connections pane", () => {
     hidden = true;
     await act(async () => { await vi.advanceTimersByTimeAsync(180_000); });
     expect(reqs).toHaveLength(1);
+  });
+});
+
+describe("Connections per account and personal agents", () => {
+  const A = { device_id: "d-1", device_name: "zeepo", lane: "personal" as const, state: "connected" as const, last_error: null };
+  const ROWS: Connection[] = [
+    row({ ...A, name: "claude-login", kind: "claude_login", account: "a@x", fix: { text: "On zeepo, run `claude auth login` as the agent user and finish the browser login as a@x.", owner_only: true } }),
+    row({ ...A, name: "claude.ai Figma", kind: "claude_ai_connector", account: "a@x" }),
+    row({ ...A, name: "github:l1", kind: "github", account: "l1", fix: { text: "On zeepo, run `gh auth login -h github.com` and sign in as l1.", owner_only: true } }),
+    row({ ...A, name: "canvas:uni", kind: "personal_agent", source: "ops-pc", account: "uni", state: "expired", last_error: "not signed in",
+      fix: { text: "On zeepo, as the lane user, run `ops-pc canvas login uni` and sign in to Canvas in the window that opens.", owner_only: true } }),
+    row({ ...A, name: "email:home", kind: "personal_agent", source: "ops-pc", account: "h@z",
+      fix: { text: "On zeepo, run `ops-pc email login home` and sign in as h@z.", owner_only: true } }),
+    row({ ...A, name: "plugin:x", kind: "mcp_server", account: null, fix: { text: "On zeepo, start `claude`, run /mcp, pick plugin:x and choose Authenticate.", owner_only: true } }),
+  ];
+  const names = (account: string) => within(screen.getByRole("group", { name: account })).getAllByRole("listitem").map((li) => li.getAttribute("data-name"));
+
+  it("puts each row in the section of its own account under its device", () => {
+    render(<ConnectionsPane initial={ROWS} isOwner />);
+    const personal = screen.getByRole("region", { name: "personal" });
+    expect(within(personal).getByRole("heading", { name: "zeepo" })).toBeTruthy();
+    expect(names("a@x")).toEqual(["claude-login", "claude.ai Figma"]);
+    expect(names("l1")).toEqual(["github:l1"]);
+    expect(names("uni")).toEqual(["canvas:uni"]);
+    expect(names("h@z")).toEqual(["email:home"]);
+    expect(names("account unknown")).toEqual(["plugin:x"]);
+  });
+
+  it("a personal agent shows its kind, state, fix command and Ask me, and no Re-test", async () => {
+    render(<ConnectionsPane initial={ROWS} isOwner />);
+    const uni = within(screen.getByRole("group", { name: "uni" })).getByRole("listitem");
+    expect(uni.textContent).toContain("Personal agent: Canvas");
+    expect(uni.textContent).toContain("expired");
+    expect(uni.textContent).toContain("ops-pc canvas login uni");
+    expect(within(uni).queryByRole("button", { name: /Re-test/ })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "h@z" })).getByRole("listitem").textContent).toContain("Personal agent: email");
+    fireEvent.click(within(uni).getByRole("button", { name: "Ask me about canvas:uni on zeepo" }));
+    await waitFor(() => expect(reqs).toContainEqual({ url: "/api/ops/connections/helpmee", method: "POST", body: { device: "d-1", name: "canvas:uni" } }));
+    expect(within(screen.getByRole("group", { name: "a@x" })).getAllByRole("button", { name: /Re-test/ })).toHaveLength(2);
   });
 });
 

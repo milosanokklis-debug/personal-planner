@@ -2,7 +2,7 @@ import type { Lane } from "@ops-hub/client";
 import { withHub } from "./hub";
 import { LANES } from "./labels";
 
-/** Every device's logins and OAuth connections with their owner fix steps (hub contract v3.66, person only). */
+/** Every device's logins, OAuth connections and personal agents, each with its account and owner fix step (hub contract v3.66, v3.71; person only). */
 export const loadConnections = () => withHub((c) => c.connections());
 
 export const testConnections = (t: { lane: Lane; device?: string }) => withHub((c) => c.testConnections(t));
