@@ -107,7 +107,7 @@ describe("Timer agent section", () => {
     render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
     fireEvent.change(screen.getByLabelText("Keywords"), { target: { value: "exam" } });
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy());
+    expect((await screen.findByRole("status")).textContent).toContain("v3");
     expect(screen.getByLabelText("Keywords")).toHaveProperty("value", "exam");
   });
 
