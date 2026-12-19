@@ -4,9 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
-import type { JobView } from "@/lib/ops/work-mode-board";
+import { PLAN_OPEN_STATES, type JobView } from "@/lib/ops/work-mode-board";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
+import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
@@ -158,6 +159,8 @@ export function JobPane({ initial }: { initial: JobView }) {
             <p className="text-[13px] text-wm-subtle">No progress yet.</p>
           )}
         </Section>
+
+        {job.handoff && !PLAN_OPEN_STATES.includes(job.state) ? <JobProofs jobId={job.id} activity={job.lastActivity} /> : null}
 
         {answered.length ? (
           <Section title="Answered" {...panel(4)}>
