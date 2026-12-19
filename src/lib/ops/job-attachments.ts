@@ -2,7 +2,8 @@ import type { Lane } from "@ops-hub/client";
 import { serviceClientLanes, verifyServiceToken } from "@/lib/auth/access";
 import { requireApiUser } from "@/lib/auth/session";
 import type { Db } from "@/lib/db";
-import { consoleMessageId, isJobId } from "@/lib/attachments/store";
+import { type Attachment, validateAttachmentIds } from "@/lib/attachments/shared";
+import { AttachmentError, consoleMessageId, isJobId, jobImages, linkToJob } from "@/lib/attachments/store";
 import { loadJob } from "./jobs";
 import { parseLane } from "./lane";
 import { opsOwnerId } from "./owner";
@@ -60,4 +61,25 @@ export async function consoleAttachmentCaller(req: Request, db: Db): Promise<{ u
   const seq = new URL(req.url).searchParams.get("seq");
   if (!c.lane || !seq || !/^\d{1,15}$/.test(seq)) return Response.json({ error: "lane and seq are required" }, { status: 400 });
   return { userId: c.userId, messageId: consoleMessageId(c.lane, Number(seq)) };
+}
+
+/** A request body's `attachments` for a new job or a job chat message: the owner's unsent image uploads, or the refusal. */
+export function jobImagesFrom(db: Db, userId: string, v: unknown): Attachment[] | Response {
+  const ids = validateAttachmentIds(v);
+  if (!ids.ok) return Response.json({ error: ids.error }, { status: 400 });
+  try {
+    return jobImages(db, userId, ids.ids);
+  } catch (e) {
+    if (e instanceof AttachmentError) return Response.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+}
+
+/** linkToJob once the hub has the job or message; a failure is logged, the hub call already happened. */
+export function linkJobImages(db: Db, userId: string, files: Attachment[], jobId: string, messageId: string): void {
+  try {
+    linkToJob(db, userId, files.map((f) => f.id), jobId, messageId);
+  } catch (e) {
+    console.error(`job ${jobId}: linking attachments failed: ${e instanceof Error ? e.message : e}`);
+  }
 }

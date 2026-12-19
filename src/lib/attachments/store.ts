@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import { type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -309,6 +309,30 @@ export function linkJobs(db: Db, userId: string, attach: unknown, where: Where):
     n++;
   }
   return n;
+}
+
+/** The line opsctl's listener looks for in a job's description (opsctl/attachments.py FOOTER). */
+export const JOB_FOOTER = "Attachments (the listener saves them under $OPSCTL_ATTACHMENTS):";
+
+/** The owner's unsent console uploads for a new job or a job chat message: images only (by their checked bytes), else 400. */
+export function jobImages(db: Db, userId: string, ids: string[]): Attachment[] {
+  const files = sendable(db, userId, ids, CONSOLE_WHERE);
+  if (files.some((f) => !IMAGE_MIMES.has(f.mime))) throw new AttachmentError(IMAGE_ONLY_ERROR, 400);
+  return files;
+}
+
+/** The text with the footer naming the files, or the text alone when there are none. */
+export const withJobFooter = (text: string, files: Attachment[]) =>
+  files.length ? `${text}\n\n${JOB_FOOTER}\n${files.map((f) => `- ${f.name} (${humanSize(f.size)})`).join("\n")}` : text;
+
+/** Marks the uploads sent with messageId and links them to the hub job, all or nothing; a retry is a no-op. */
+export function linkToJob(db: Db, userId: string, ids: string[], jobId: string, messageId: string): void {
+  if (!ids.length) return;
+  db.transaction(() => {
+    linkToMessage(db, userId, ids, messageId, CONSOLE_WHERE);
+    const ins = db.prepare("INSERT OR IGNORE INTO ops_attachment_jobs(attachment_id, job_id, created_at) VALUES(?,?,?)");
+    for (const id of ids) ins.run(id, jobId, new Date().toISOString());
+  })();
 }
 
 export type JobAttachment = Attachment & { sha256: string };
