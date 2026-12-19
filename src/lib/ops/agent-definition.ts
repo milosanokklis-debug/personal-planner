@@ -5,6 +5,9 @@ export type AgentDefinition = { text: string; tools: string[]; model: string | n
 /** The definition file on GitHub, for a link (always shown, also when the fetch fails). */
 export const definitionHref = (path: string) => `https://github.com/${REPO}/blob/main/${path}`;
 
+/** A personal agent's code folder in ops-qol-agents (`src/<id>`), for agents with no definition file. */
+export const sourceHref = (id: string) => `https://github.com/milosanokklis-debug/ops-qol-agents/tree/main/src/${id}`;
+
 const COMMA_OUTSIDE_PARENS = /,(?![^()]*\))/;
 
 function parse(text: string): AgentDefinition {

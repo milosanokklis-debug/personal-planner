@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { AgentRun } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { Agent } from "@/lib/ops/agents";
-import { definitionHref, type AgentDefinition } from "@/lib/ops/agent-definition";
+import { definitionHref, sourceHref, type AgentDefinition } from "@/lib/ops/agent-definition";
 import { BODY, H1, H2, LABEL, Section, shortDateTime } from "./bits";
 import { LINK, MONO } from "./dash";
 import { AgentRunForm } from "./agent-run-form";
@@ -57,7 +57,7 @@ export function AgentDetailPane({ agent, lane, runs, definition }: { agent: Agen
             <a href={definitionHref(agent.definition)} className={`${LINK} justify-self-start`} target="_blank" rel="noreferrer">{agent.definition} on GitHub</a>
             {definition ? <pre className={`${MONO} max-h-[32rem] overflow-auto rounded-tile border border-wm-border bg-wm-card p-3 whitespace-pre-wrap`}>{definition.text}</pre> : null}
           </>
-        ) : <p className={LABEL}>Not in ops-controller: it lives in ops-pc-agents.</p>}
+        ) : <a href={sourceHref(agent.id)} className={`${LINK} justify-self-start`} target="_blank" rel="noreferrer">src/{agent.id} on GitHub</a>}
       </section>
     </div>
   );
