@@ -84,6 +84,25 @@ describe("Timer agent section", () => {
     expect(writes()).toEqual([]);
   });
 
+  it.each(["1//0gLk3Rx-9aB_cD2eF-gH7iJ_kL8mN-oP9qR", "GOCSPX-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9", "q7Zk2+Lm9/Xw4Rt8Yp1Nv/6Hs3Jd0Fb5Gc/Ke7Wu2Ma=="])("the hub's wider secret shape %s is refused before it is sent", async (v) => {
+    render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
+    fireEvent.change(screen.getByLabelText("Keywords"), { target: { value: v } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Keywords/);
+    expect(writes()).toEqual([]);
+  });
+
+  it("a Google Docs link and a note with a dated mixed-case link are saved", async () => {
+    const doc = "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd/edit";
+    const note = "See https://example.org/Scholarships/2026-Undergrad-Awards-List";
+    render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Context links" }), { target: { value: doc } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Context notes" }), { target: { value: note } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0].body).toMatchObject({ settings: { context_links: [doc], context_notes: note } });
+  });
+
   it("a schedule edit saves the whole version on base_version 2", async () => {
     render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
     fireEvent.click(screen.getByRole("button", { name: "Mon" }));
