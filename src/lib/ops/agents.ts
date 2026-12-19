@@ -1,10 +1,11 @@
 import type { Agent as HubAgent } from "@ops-hub/client";
 export type AgentGroup = "coding" | "life" | "chat" | "helpers";
 export type AgentChat = { kind: "none"; note: string } | { kind: "link"; href: string };
-/** How the owner starts an agent by hand: a hub job, the auditor test run, or not at all (and why). */
+/** How the owner starts an agent by hand: a hub job, the auditor test run, Run now on the timer agents page, or not at all (and why). */
 export type RunRule =
   | { kind: "job"; agent: HubAgent; repo: "required" | "optional"; defaultRepo?: string }
   | { kind: "auditor"; key: string }
+  | { kind: "timer" }
   | { kind: "none"; why: string };
 /** `definition`: the agent's file in ops-controller, null when it lives elsewhere. */
 export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat; run: RunRule; definition: string | null; deprecated?: true; talk?: true };
@@ -16,7 +17,7 @@ const auditor = (key: string): RunRule => ({ kind: "auditor", key });
 const none = (why: string): RunRule => ({ kind: "none", why });
 const helper = (parent: string) => none(`A helper started by ${parent}`);
 const DEPRECATED = none("Deprecated: use the UI stage agents");
-const onPc = (cmd: string) => none(`Runs on a timer on the PC, not from the hub; to run it now on the PC: ${cmd}`);
+const ON_PC: RunRule = { kind: "timer" };
 
 /** The new-job form with a stage agent requested (PLAN drive); only `talk` agents. */
 export const talkHref = (id: string, lane: string) => `/ops/work-mode/new?lane=${lane}&agent=${id}`;
@@ -122,13 +123,13 @@ export const AGENTS: Agent[] = [
   { id: "ui-forge-fx", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-fx.md", startedBy: "ui-forge, when the spec asks for effects",
     does: "ui-forge role 5: adds live visual effects.",
     how: ["Adds the layers DESIGN.md asks for.", "Writes them in the site's own JS.", "Keeps text legible and respects reduced motion."] },
-  { id: "canvas", group: "life", chat: TIMER, run: onPc("ops-pc canvas run"), definition: null, startedBy: "A daily timer (05:30)",
+  { id: "canvas", group: "life", chat: TIMER, run: ON_PC, definition: null, startedBy: "A daily timer (05:30)",
     does: "Turns Canvas assignments into homework tasks.",
     how: ["Reads Canvas in a dedicated Chrome profile.", "Makes one task per assignment.", "A failed or empty run becomes one important feed-health task.", "The next good run closes it."] },
-  { id: "email", group: "life", chat: TIMER, run: onPc("ops-pc email run"), definition: null, startedBy: "A timer (06:00 and 12:00)",
+  { id: "email", group: "life", chat: TIMER, run: ON_PC, definition: null, startedBy: "A timer (06:00 and 12:00)",
     does: "Turns Gmail threads worth acting on into tasks.",
     how: ["Reads each signed-in Gmail mailbox.", "Makes one email task per thread.", "An invite also becomes a calendar proposal.", "You approve proposals on the website."] },
-  { id: "scholarships", group: "life", chat: TIMER, run: onPc("ops-pc scholarships run"), definition: null, startedBy: "A weekly timer (Mondays 07:00)",
+  { id: "scholarships", group: "life", chat: TIMER, run: ON_PC, definition: null, startedBy: "A weekly timer (Mondays 07:00)",
     does: "Scouts scholarships that fit your criteria.",
     how: ["Makes one web-search call a week.", "Matches results against scholarships/criteria.md.", "Makes application tasks."] },
   { id: "speech", group: "life", chat: { kind: "none", note: "A voice used by other agents, not chat" }, run: none("A voice other agents call, not started by hand"), definition: null, startedBy: "Another agent calling speak(text)",

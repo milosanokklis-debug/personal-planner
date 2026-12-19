@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Lane } from "@/lib/ops/lane";
 import type { Agent, RunRule } from "@/lib/ops/agents";
 import { BODY, DriveField, LABEL, postJson } from "./bits";
 import { WmButton, WmInput, WmTextarea } from "./controls";
+import { LINK } from "./dash";
 import { jobHref } from "./shell";
 
 type Make = "agent" | "workflow";
@@ -96,10 +98,11 @@ function AuditorRun({ agent, auditorKey }: { agent: Agent; auditorKey: string })
   );
 }
 
-/** The Run section of an agent page: a form for `job` and `auditor` agents, the reason for the others. */
+/** The Run section of an agent page: a form for `job` and `auditor` agents, the timer page link for `timer`, the reason for the others. */
 export function AgentRunForm({ agent, lane }: { agent: Agent; lane: Lane }) {
   const run = agent.run;
   if (run.kind === "job") return <JobRun agent={agent} run={run} lane={lane} />;
   if (run.kind === "auditor") return <AuditorRun agent={agent} auditorKey={run.key} />;
+  if (run.kind === "timer") return <p className={BODY}>Runs on a timer on the PC. <Link href={`/ops/work-mode/agents/timers#${agent.id}`} className={LINK}>Run now, schedule and settings</Link></p>;
   return <p className={BODY}>Can&apos;t be started by hand. {run.why}.</p>;
 }

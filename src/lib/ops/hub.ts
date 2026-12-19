@@ -6,7 +6,7 @@ import { json } from "@/lib/auth/origin";
 export type PersonClient = ReturnType<typeof personClient>;
 export type HubFailure =
   | { ok: false; reason: "not_configured" | "unavailable" | "unauthorized" }
-  | { ok: false; reason: "hub_error"; status: number; error: string; detail: string };
+  | { ok: false; reason: "hub_error"; status: number; error: string; detail: string; field?: string };
 export type HubResult<T> = { ok: true; value: T } | HubFailure;
 
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -58,7 +58,7 @@ export async function withHub<T>(fn: (c: PersonClient, send: HubSend) => Promise
       const notHubRepo = e.status === 403 && e.error === "not_hub_repo";
       if (!notHubRepo && ((e.status >= 300 && e.status < 400) || e.status === 401 || e.status === 403)) return { ok: false, reason: "unauthorized" };
       if (e.error === "bad_response") return { ok: false, reason: "unavailable" };
-      return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail.slice(0, 300) };
+      return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail.slice(0, 300), ...(e.field ? { field: e.field } : {}) };
     }
     // Network failures and timeouts; anything else is a bug and is rethrown.
     if (e instanceof TypeError || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"))) {

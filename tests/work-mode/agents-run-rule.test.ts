@@ -28,6 +28,10 @@ describe("runnable rule", () => {
     for (const id of AUDITORS) expect(runRule(id), id).toEqual({ kind: "auditor", key: id });
   });
 
+  it("the PC timer agents run from the timer agents page", () => {
+    for (const id of ["canvas", "email", "scholarships"]) expect(runRule(id), id).toEqual({ kind: "timer" });
+  });
+
   it("event-started agents and helpers say why they can't be started by hand", () => {
     for (const id of NONE) {
       const r = runRule(id);
