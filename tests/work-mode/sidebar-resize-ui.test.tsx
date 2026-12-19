@@ -6,7 +6,7 @@ import type { LaneBoard } from "@/lib/ops/work-mode-board";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 import { WorkShell } from "@/components/work-mode/shell";
 
-const BOARD: LaneBoard = { lane: "work", repos: [], projects: [{ id: "proj-2", title: "Billing", state: "active", drive: "plan", done: 1, total: 3 }] };
+const BOARD: LaneBoard = { lane: "work", repos: [], projects: [{ id: "proj-2", title: "Billing", state: "active", drive: "plan", label: null, done: 1, total: 3 }] };
 const shell = () => render(<WorkShell lane="work" board={BOARD} sidebarView="projects"><p>page</p></WorkShell>);
 const aside = () => document.querySelector("aside") as HTMLElement;
 const handle = () => within(aside()).getByRole("separator", { name: "Resize sidebar" });
