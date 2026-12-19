@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import { type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -256,7 +256,10 @@ export const threadWhere = (s: { lane: "work" | "personal"; project: string | nu
 export const CONSOLE_WHERE: Where = { scope: "console", project: null };
 export const consoleMessageId = (lane: string, seq: number) => `${lane}:${seq}`;
 
-/** Adds their files to the lane's owner messages. */
+/** A job chat's owner messages link their files as "job:<job id>:<seq>"; no console lane is called "job:...". */
+export const jobChatThread = (jobId: string) => `job:${jobId}`;
+
+/** Adds their files to the owner messages of a lane console (or of a jobChatThread). */
 export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
   const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
   const map = listForMessages(db, userId, ids, CONSOLE_WHERE);
@@ -311,6 +314,30 @@ export function linkJobs(db: Db, userId: string, attach: unknown, where: Where):
   return n;
 }
 
+/** The line opsctl's listener looks for in a job's description (opsctl/attachments.py FOOTER). */
+export const JOB_FOOTER = "Attachments (the listener saves them under $OPSCTL_ATTACHMENTS):";
+
+/** The owner's unsent console uploads for a new job or a job chat message: images only (by their checked bytes), else 400. */
+export function jobImages(db: Db, userId: string, ids: string[]): Attachment[] {
+  const files = sendable(db, userId, ids, CONSOLE_WHERE);
+  if (files.some((f) => !IMAGE_MIMES.has(f.mime))) throw new AttachmentError(IMAGE_ONLY_ERROR, 400);
+  return files;
+}
+
+/** The text with the footer naming the files, or the text alone when there are none. */
+export const withJobFooter = (text: string, files: Attachment[]) =>
+  files.length ? `${text}\n\n${JOB_FOOTER}\n${files.map((f) => `- ${f.name} (${humanSize(f.size)})`).join("\n")}` : text;
+
+/** Marks the uploads sent with messageId and links them to the hub job, all or nothing; a retry is a no-op. */
+export function linkToJob(db: Db, userId: string, ids: string[], jobId: string, messageId: string): void {
+  if (!ids.length) return;
+  db.transaction(() => {
+    linkToMessage(db, userId, ids, messageId, CONSOLE_WHERE);
+    const ins = db.prepare("INSERT OR IGNORE INTO ops_attachment_jobs(attachment_id, job_id, created_at) VALUES(?,?,?)");
+    for (const id of ids) ins.run(id, jobId, new Date().toISOString());
+  })();
+}
+
 export type JobAttachment = Attachment & { sha256: string };
 /** The owner's files linked to a hub job, oldest first. */
 export function jobAttachments(db: Db, userId: string, jobId: string): JobAttachment[] {
@@ -326,6 +353,19 @@ export function getJobAttachment(db: Db, userId: string, jobId: string, id: stri
   if (!isJobId(jobId) || !isAttachmentId(id)) return null;
   if (!db.prepare("SELECT 1 FROM ops_attachment_jobs WHERE job_id=? AND attachment_id=?").get(jobId, id)) return null;
   return getAttachment(db, userId, id);
+}
+
+/** The owner's files of one console message ("<lane>:<seq>"), oldest first. */
+export function consoleAttachments(db: Db, userId: string, messageId: string): JobAttachment[] {
+  return db.prepare(
+    "SELECT id, name, mime, size, sha256 FROM ops_attachments WHERE user_id=? AND scope=? AND message_id=? ORDER BY created_at, rowid",
+  ).all(userId, CONSOLE_WHERE.scope, messageId) as JobAttachment[];
+}
+
+/** One file of a console message, with its bytes; null unless that attachment belongs to that message. */
+export function getConsoleAttachment(db: Db, userId: string, messageId: string, id: string): (Attachment & { bytes: Buffer }) | null {
+  const row = getRow(db, userId, id);
+  return row && row.scope === CONSOLE_WHERE.scope && row.message_id === messageId ? getAttachment(db, userId, id) : null;
 }
 
 /** A stored file as a forced download with safe headers (no sniffing, no caching, sandboxed). */

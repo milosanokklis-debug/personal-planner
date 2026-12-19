@@ -12,8 +12,13 @@ vi.mock("@/lib/auth/session", () => ({
   requireApiUser: async () => h.user ?? Response.json({ error: "unauthorized" }, { status: 401 }),
 }));
 
+// The machine routes' service-token check: svc.client is the verified client id (null: no service token).
+const svc = vi.hoisted(() => ({ client: null as string | null }));
+vi.mock("@/lib/auth/access", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/access")>()), verifyServiceToken: async () => svc.client }));
+
+import { createHash } from "node:crypto";
 import { getDb, migrate } from "@/lib/db";
-import { saveAttachment } from "@/lib/attachments/store";
+import { CONSOLE_WHERE, linkToMessage, saveAttachment } from "@/lib/attachments/store";
 
 const ORIGIN = "https://planner.example.com";
 const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" };
@@ -97,5 +102,57 @@ describe("POST /api/ops/console/:lane/messages with attachments", () => {
     expect((await send({ text: "one", attachments: [a.id] })).status).toBe(201);
     expect((await send({ text: "two", attachments: [a.id] })).status).toBe(409);
     expect(posts).toHaveLength(1);
+  });
+});
+
+describe("/api/ops/console-attachments (the opsctl console's machine route)", () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
+  let ids: string[] = [];
+  beforeEach(() => {
+    process.env.LOCAL_USER_EMAIL = "u1@x.test";
+    svc.client = "dev.access";
+    h.user = null;
+    const db = getDb();
+    ids = ["shot.png", "two.png"].map((n) => saveAttachment(db, "u1", { name: n, bytes: PNG }, CONSOLE_WHERE).id);
+    linkToMessage(db, "u1", ids, "work:7", CONSOLE_WHERE);
+  });
+  afterEach(() => {
+    svc.client = null;
+    delete process.env.LOCAL_USER_EMAIL;
+    delete process.env.ACCESS_SERVICE_CLIENT_LANES;
+  });
+  const list = async (q: string) => (await import("@/app/api/ops/console-attachments/route")).GET(new Request(`${ORIGIN}/api/ops/console-attachments?${q}`));
+  const one = async (id: string, q: string) =>
+    (await import("@/app/api/ops/console-attachments/[id]/route")).GET(new Request(`${ORIGIN}/api/ops/console-attachments/${id}?${q}`), { params: Promise.resolve({ id }) });
+
+  it("lists a lane message's files with their sha256 and serves each byte-exact", async () => {
+    const res = await list("lane=work&seq=7");
+    expect(res.status).toBe(200);
+    const sha256 = createHash("sha256").update(PNG).digest("hex");
+    expect(await res.json()).toEqual([
+      { id: ids[0], name: "shot.png", mime: "image/png", size: PNG.length, sha256 },
+      { id: ids[1], name: "two.png", mime: "image/png", size: PNG.length, sha256 },
+    ]);
+    const file = await one(ids[0], "lane=work&seq=7");
+    expect(file.status).toBe(200);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
+    expect((await list("lane=work&seq=8")).status).toBe(404);
+  });
+
+  it("another lane gets 404: the lane does not match the message, or the client is bound to another lane", async () => {
+    expect((await list("lane=hub&seq=7")).status).toBe(404);
+    expect((await one(ids[0], "lane=hub&seq=7")).status).toBe(404);
+    expect((await one(ids[0], "lane=work&seq=8")).status).toBe(404);
+    process.env.ACCESS_SERVICE_CLIENT_LANES = "dev.access=hub";
+    expect((await list("lane=work&seq=7")).status).toBe(404);
+    expect((await one(ids[0], "lane=work&seq=7")).status).toBe(404);
+  });
+
+  it("refuses a missing lane or seq (400) and a caller with no service token and no session (401)", async () => {
+    expect((await list("seq=7")).status).toBe(400);
+    expect((await list("lane=work")).status).toBe(400);
+    expect((await list("lane=work&seq=x")).status).toBe(400);
+    svc.client = null;
+    expect((await list("lane=work&seq=7")).status).toBe(401);
   });
 });

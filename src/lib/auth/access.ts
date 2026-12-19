@@ -122,6 +122,18 @@ export const serviceClientIds = (): string[] =>
   (process.env.ACCESS_SERVICE_CLIENT_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 /**
+ * ACCESS_SERVICE_CLIENT_LANES (`clientid=lane[|lane],...`): the lanes a service token may name on the machine routes.
+ * null when the client id is not bound (it may then name any lane; docs/web-full.md).
+ */
+export function serviceClientLanes(clientId: string): string[] | null {
+  for (const entry of (process.env.ACCESS_SERVICE_CLIENT_LANES ?? "").split(",")) {
+    const [id, lanes = ""] = entry.split("=", 2).map((s) => s.trim());
+    if (id && id === clientId) return lanes.split("|").map((s) => s.trim()).filter(Boolean);
+  }
+  return null;
+}
+
+/**
  * The client id of an Access **service-token** JWT that is allowlisted in ACCESS_SERVICE_CLIENT_IDS, or null. Only the
  * machine routes (/api/ops/job-attachments) call this; every other route still needs an allowed email.
  * Per Cloudflare's application-token docs, a service-token JWT carries common_name = the token's Client ID, sub = ""

@@ -26,6 +26,8 @@ export const MIME_BY_EXT: Record<string, string> = {
 };
 export const ACCEPT = Object.keys(MIME_BY_EXT).map((e) => `.${e}`).join(",");
 export const TYPE_ERROR = "Only images (PNG, JPG, GIF, WebP), PDF, TXT, MD, CSV, JSON, XLSX and DOCX files can be attached.";
+export const IMAGE_EXTS = Object.keys(MIME_BY_EXT).filter((e) => MIME_BY_EXT[e].startsWith("image/"));
+export const IMAGE_ONLY_ERROR = "Only images (PNG, JPG, GIF, WebP) can be attached to a job.";
 export const SIZE_ERROR = "That file is too large (max 5 MB).";
 
 const ID = /^[a-f0-9]{32}$/;
@@ -56,9 +58,10 @@ export function humanSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`;
 }
 
-/** The browser-side check before uploading: null when fine, else the message to show. */
-export function clientCheck(file: { name: string; size: number }, scope: AttachmentScope = "concierge"): string | null {
+/** The browser-side check before uploading: null when fine, else the message to show. `imagesOnly`: job references. */
+export function clientCheck(file: { name: string; size: number }, scope: AttachmentScope = "concierge", imagesOnly = false): string | null {
   const name = sanitizeName(file.name);
+  if (imagesOnly && !IMAGE_EXTS.includes(extOf(name))) return `"${name}" can't be attached. ${IMAGE_ONLY_ERROR}`;
   if (!anyType(scope) && !MIME_BY_EXT[extOf(name)]) return `"${name}" can't be attached. ${TYPE_ERROR}`;
   if (file.size === 0) return `"${name}" is empty.`;
   if (file.size > MAX_ATTACHMENT_BYTES) return `"${name}" is too large (max 5 MB).`;

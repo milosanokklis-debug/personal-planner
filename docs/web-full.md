@@ -87,6 +87,13 @@ email and an empty `sub`, and its `common_name` (the token's Client ID, per Clou
 be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use them too. With Access or the allowlist unset, service
 tokens are refused. ops-controller's setup creates the token (`opsctl-planner`), attaches it to this site's Access
 application and adds its client id to `ACCESS_SERVICE_CLIENT_IDS`.
+
+Lane rule: a service token must name its lane (`&lane=work|personal|hub`) on these routes; the job's lane comes from
+the hub, and a lane that is not the job's, an unknown job or a hub error is a 404. Set
+`ACCESS_SERVICE_CLIENT_LANES` (`<client id>=<lane>[|<lane>],...`) to bind a client id to its lanes; a bound client
+naming another lane gets a 404. An unbound client id may use any lane it names, so one token shared by every device
+can still ask for any lane until it is bound: give each device its own token and bind it. Deploy ops-controller
+(which sends `lane`) before this site version, since the site now refuses a service request without a lane.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
 ## Sign-in: Cloudflare Access
@@ -113,7 +120,8 @@ The owner puts these in the planner's `.env`. Agents never read or write that fi
 | `CONCIERGE_ACCESS_CLIENT_ID`, `CONCIERGE_ACCESS_CLIENT_SECRET` | Chat | The Access service token for the concierge application |
 | `WORK_CONCIERGE_URL` | Work Mode, work lane (optional) | A separate concierge for work threads (same https or localhost rule). Unset or invalid: work threads use `CONCIERGE_URL` with `lane: "work"` in the body |
 | `WORK_CONCIERGE_ACCESS_CLIENT_ID`, `WORK_CONCIERGE_ACCESS_CLIENT_SECRET` | Work Mode, work lane (optional) | The Access service token for the work concierge. The default `CONCIERGE_ACCESS_*` token is never sent to `WORK_CONCIERGE_URL` |
-| `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` only; set by ops-controller's setup |
+| `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` and `/api/ops/console-attachments` only; set by ops-controller's setup |
+| `ACCESS_SERVICE_CLIENT_LANES` | Lane binding of those tokens (optional) | `<client id>=<lane>[\|<lane>],...`; a bound client may only name its lanes on the machine routes; unbound: any lane it names |
 | `REPLAN_SECRET` | Optional replan push | The same value as the hub Worker's `REPLAN_SECRET` |
 | `LOCAL_USER_EMAIL` | The loops' owner | Already set for local mode |
 

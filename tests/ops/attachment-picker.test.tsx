@@ -127,3 +127,26 @@ describe("AttachmentPicker", () => {
     expect(screen.getByRole("alert").textContent).toBe("You can attach up to 10 files per message.");
   });
 });
+
+describe("images only (job references)", () => {
+  function Images() {
+    const att = useAttachments({ scope: "console", imagesOnly: true });
+    return (
+      <AttachmentDropZone attachments={att}>
+        <textarea aria-label="msg" />
+        <AttachmentPicker attachments={att} />
+      </AttachmentDropZone>
+    );
+  }
+
+  it("refuses a non-image in the browser with the images-only message, and the file input takes image/* (phone camera and gallery)", () => {
+    render(<Images />);
+    expect(screen.getByTestId("attachment-input").getAttribute("accept")).toBe("image/*");
+    pick([file("spec.pdf", 10, "application/pdf")]);
+    expect(screen.getByRole("alert").textContent).toMatch(/^"spec.pdf" can't be attached\. Only images \(PNG, JPG, GIF, WebP\)/);
+    expect(FakeXHR.all).toHaveLength(0);
+    pick([file("photo.jpg", 10, "image/jpeg")]);
+    expect(FakeXHR.all).toHaveLength(1);
+    expect(FakeXHR.all[0].body?.get("scope")).toBe("console");
+  });
+});
