@@ -125,7 +125,7 @@ describe("project page", () => {
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(calls).toHaveLength(0);
+    expect(calls.filter((c) => !c.url.endsWith("/console"))).toHaveLength(0);
     ask.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
     await waitFor(() => expect(posted("/api/ops/projects/proj-2/drive")?.body).toEqual({ drive: "auto" }));
@@ -143,7 +143,7 @@ describe("project page", () => {
     const ask = confirmWith(false);
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
-    expect(calls).toHaveLength(0);
+    expect(calls.filter((c) => !c.url.endsWith("/console"))).toHaveLength(0);
     ask.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(posted("/api/ops/projects/proj-2/state")?.body).toEqual({ state: "archived" }));

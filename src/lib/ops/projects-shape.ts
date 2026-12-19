@@ -97,7 +97,7 @@ export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: numbe
 const CAP_KEY = { personal: "project_usage_cap_pct", work: "project_usage_cap_pct_work", hub: "project_usage_cap_pct_hub" } as const satisfies Record<Lane, string>;
 export const capKey = (lane: Lane) => CAP_KEY[lane];
 
-/** Hub v3.76: an AUTO project waits at the done gate until the manager's final verification; an older hub omits both. */
+/** Hub v3.77: an AUTO project waits at the done gate until the manager's final verification; an older hub omits both. */
 export function doneGate(p: Pick<Project, "state" | "drive" | "verify_requested_at" | "verified_at">): string | null {
   if (p.state === "done" && p.verified_at)
     return `Verified ${new Date(p.verified_at).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;

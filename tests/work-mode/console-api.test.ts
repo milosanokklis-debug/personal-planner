@@ -54,6 +54,7 @@ beforeEach(() => {
     if (p === "/v1/projects") return ok([]);
     if (p === "/v1/jobs/j1") return ok(JOB);
     if (p === "/v1/jobs/j1/cancel") return ok({ ...JOB, state: "dead" });
+    if (p === "/v1/projects/p1/console") return init?.method === "POST" ? ok({ ...CONSOLE, terminal: 7, project_id: "p1" }, 201) : ok({ error: "no_console", detail: "" }, 404);
     return ok({ error: "not_found", detail: "" }, 404);
   }));
 });
@@ -345,5 +346,30 @@ describe("board, job and cancel", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).state).toBe("dead");
     expect(calls[0]).toMatchObject({ method: "POST", path: "/v1/jobs/j1/cancel", body: { note: "not needed" } });
+  });
+});
+
+describe("project console route (hub v3.76)", () => {
+  const route = () => import("@/app/api/ops/projects/[id]/console/route");
+  const p = ctx({ id: "p1" });
+
+  it("GET passes the hub's no_console 404 through and POST opens the console", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const got = await (await route()).GET(get("/api/ops/projects/p1/console"), p);
+    expect(got.status).toBe(404);
+    expect(await got.json()).toEqual({ error: "no_console" });
+    const opened = await (await route()).POST(post("/api/ops/projects/p1/console"), p);
+    expect(opened.status).toBe(201);
+    expect((await opened.json()).terminal).toBe(7);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/projects/p1/console", "POST /v1/projects/p1/console"]);
+  });
+
+  it("refuses a signed-out user and a foreign origin with no hub call", async () => {
+    const { GET, POST } = await route();
+    expect((await POST(post("/api/ops/projects/p1/console", {}, "https://evil.test"), p)).status).toBe(403);
+    h.user = null;
+    expect((await GET(get("/api/ops/projects/p1/console"), p)).status).toBe(401);
+    expect((await POST(post("/api/ops/projects/p1/console"), p)).status).toBe(401);
+    expect(calls).toEqual([]);
   });
 });

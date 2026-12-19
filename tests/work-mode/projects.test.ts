@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { HubError, type DeviceUsage, type Project, type ProjectSection, type ProjectSummary, type RunTotals } from "@ops-hub/client";
 import { capKey, doneGate, laneWeekly, projectProgress, runningJobs, sectionProgress, stepEntries, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
-import { fetchLaneProjects, fetchProjectPage } from "@/lib/ops/projects";
+import { fetchLaneProjects, fetchProjectPage, validateProject } from "@/lib/ops/projects";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import type { PersonClient } from "@/lib/ops/hub";
 
@@ -67,7 +67,7 @@ describe("project data helper", () => {
     expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
   });
 
-  it("hub v3.76: an AUTO project at the done gate reads verifying, a verified one names when", () => {
+  it("hub v3.77: an AUTO project at the done gate reads verifying, a verified one names when", () => {
     const p = (o: Partial<Project>) => ({ state: "active", drive: "auto", verify_requested_at: null, verified_at: null, ...o }) as Project;
     expect(doneGate(p({ verify_requested_at: "2026-12-19T10:00:00Z" }))).toBe("Verifying before done");
     expect(doneGate(p({ state: "done", verify_requested_at: "2026-12-19T10:00:00Z", verified_at: "2026-12-19T11:30:00Z" })))
@@ -226,3 +226,15 @@ describe("project page helpers: running jobs, progress, step entries", () => {
   });
 });
 
+describe("validateProject kind (hub v3.76)", () => {
+  const base = { lane: "work", title: "T", proposal: "P", idempotency_key: "k" };
+  it("a workspace has no repos; a coding project keeps them; no kind stays as before", () => {
+    expect(validateProject({ ...base, kind: "workspace" })).toEqual({ ok: true, value: { ...base, kind: "workspace", repos: [] } });
+    expect(validateProject({ ...base, kind: "coding", repos: ["o/r"] })).toEqual({ ok: true, value: { ...base, kind: "coding", repos: ["o/r"] } });
+    expect(validateProject({ ...base, repos: ["o/r"] })).toEqual({ ok: true, value: { ...base, repos: ["o/r"] } });
+  });
+  it("refuses a workspace with repos and an unknown kind", () => {
+    expect(validateProject({ ...base, kind: "workspace", repos: ["o/r"] })).toEqual({ ok: false, error: "a workspace has no repos" });
+    expect(validateProject({ ...base, kind: "notes" })).toEqual({ ok: false, error: "kind must be coding or workspace" });
+  });
+});
