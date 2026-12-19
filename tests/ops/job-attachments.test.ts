@@ -18,6 +18,7 @@ vi.mock("@/lib/ops/hub", async (orig) => ({
     ok: true,
     value: await fn({
       createJob: async (j: { prompt: string; lane: string }) => (sent.jobs.push(j), { id: "job-new", lane: j.lane }),
+      jobChat: async (id: string) => [{ seq: 3, job_id: id, role: "owner", kind: "text", body: { text: "x" } }, { seq: 4, job_id: id, role: "qualifier", kind: "text", body: { text: "ok" } }],
       postJobChat: async (id: string, text: string) => (sent.chats.push({ id, text }), { seq: 3, job_id: id, role: "owner", kind: "text", body: { text } }),
     }),
   }),
@@ -200,5 +201,15 @@ describe("image references on a new job and a job chat message", () => {
     expect(await linked("job-2")).toEqual([c]);
     expect((await chat("no", [await upload("spec.pdf", PDF)])).status).toBe(400);
     expect(sent.chats).toHaveLength(1);
+  });
+
+  it("the job chat shows a sent message's images as attachments, in the POST answer and in the next GET", async () => {
+    const c = await upload("ref.png");
+    const files = [{ id: c, name: "ref.png", size: PNG.length, mime: "image/png" }];
+    expect((await (await chat("", [c])).json()).attachments).toEqual(files);
+    const get = await (await import("@/app/api/ops/jobs/[id]/chat/route")).GET(req("/api/ops/jobs/job-2/chat", owner()), { params: Promise.resolve({ id: "job-2" }) });
+    const msgs = await get.json();
+    expect(msgs[0].attachments).toEqual(files);
+    expect(msgs[1].attachments).toBeUndefined();
   });
 });
