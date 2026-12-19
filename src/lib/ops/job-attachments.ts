@@ -75,11 +75,14 @@ export function jobImagesFrom(db: Db, userId: string, v: unknown): Attachment[] 
   }
 }
 
-/** linkToJob once the hub has the job or message; a failure is logged, the hub call already happened. */
-export function linkJobImages(db: Db, userId: string, files: Attachment[], jobId: string, messageId: string): void {
+/** linkToJob once the hub has the job or message: true when files were linked; a failure is logged (the hub call already happened). */
+export function linkJobImages(db: Db, userId: string, files: Attachment[], jobId: string, messageId: string): boolean {
+  if (!files.length) return false;
   try {
     linkToJob(db, userId, files.map((f) => f.id), jobId, messageId);
+    return true;
   } catch (e) {
     console.error(`job ${jobId}: linking attachments failed: ${e instanceof Error ? e.message : e}`);
+    return false;
   }
 }

@@ -256,7 +256,10 @@ export const threadWhere = (s: { lane: "work" | "personal"; project: string | nu
 export const CONSOLE_WHERE: Where = { scope: "console", project: null };
 export const consoleMessageId = (lane: string, seq: number) => `${lane}:${seq}`;
 
-/** Adds their files to the lane's owner messages. */
+/** A job chat's owner messages link their files as "job:<job id>:<seq>"; no console lane is called "job:...". */
+export const jobChatThread = (jobId: string) => `job:${jobId}`;
+
+/** Adds their files to the owner messages of a lane console (or of a jobChatThread). */
 export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
   const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
   const map = listForMessages(db, userId, ids, CONSOLE_WHERE);

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { JobChatMessage } from "@ops-hub/client";
+import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { JobState } from "@/lib/ops/job-state";
 import { mergeMessages } from "@/lib/ops/console-view";
 import { H2, postJson } from "./bits";
@@ -23,12 +24,13 @@ const STATUS: Partial<Record<JobState, string>> = {
 /**
  * A PLAN job's chat with its Qualifier, in the lane console's look. Polls ?after=<seq> about every 2 s while the
  * Qualifier works, slower otherwise. `canChat` (draft to awaiting_approval) enables the composer; later it is
- * read-only. Every message body is shown as text.
+ * read-only. Every message body is shown as text. Images pasted, dropped or picked go with a message as job references.
  */
 export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: JobState; canChat: boolean }) {
   const [messages, setMessages] = React.useState<JobChatMessage[]>([]);
   const [loaded, setLoaded] = React.useState<boolean | null>(null);
   const [text, setText, clearText] = useDraft<string>(`job-chat:${jobId}`, "");
+  const files = useAttachments({ scope: "console", imagesOnly: true });
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   // The cursor moves only with what a poll returned (an owner message just posted can outrun the Qualifier's).
@@ -78,17 +80,19 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
 
   async function send() {
     const t = text.trim();
-    if (!t || sending || !canChat) return;
+    if (!canSend) return;
     setSending(true);
     setError(null);
-    const r = await postJson<JobChatMessage>(url, { text: t });
+    const r = await postJson<JobChatMessage>(url, files.ids.length ? { text: t, attachments: files.ids } : { text: t });
     setSending(false);
     if (!r.ok) return setError(`${r.error} Your text is still in the box.`);
     clearText();
+    files.clear();
     setMessages((m) => mergeMessages(m, [r.value]));
     wake.current();
   }
 
+  const canSend = canChat && (text.trim() !== "" || files.ids.length > 0) && !sending && !files.busy;
   const status = canChat ? STATUS[state] : "The chat is read-only now.";
   const enter = useEnter();
   return (
@@ -108,7 +112,7 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
           </p>
         ) : null}
         <Composer id="job-chat-text" label="Message to the Qualifier" mic="the message to the Qualifier" value={text} onChange={setText}
-          onSend={() => void send()} sending={sending} canSend={!!text.trim() && !sending} error={error} disabled={!canChat}
+          onSend={() => void send()} sending={sending} canSend={canSend} error={error} disabled={!canChat} files={canChat ? files : undefined}
           placeholder={canChat ? "Answer, steer or correct the Qualifier (Enter sends, Shift+Enter adds a line)…" : "Read-only"} />
       </div>
     </section>

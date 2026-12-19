@@ -40,7 +40,8 @@ const TONES: Record<Tone, { chip: string; meta: string; error: string; bar: stri
 
 export type Attachments = ReturnType<typeof useAttachments>;
 
-export function useAttachments({ scope, project = null, onChange }: { scope: AttachmentScope; project?: string | null; onChange?: (ids: string[]) => void }) {
+/** `imagesOnly`: job references, so the browser refuses other files and the file dialog offers images (camera on a phone). */
+export function useAttachments({ scope, project = null, onChange, imagesOnly = false }: { scope: AttachmentScope; project?: string | null; onChange?: (ids: string[]) => void; imagesOnly?: boolean }) {
   const [items, setItems] = React.useState<Item[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const xhrs = React.useRef(new Map<string, XMLHttpRequest>());
@@ -79,7 +80,7 @@ export function useAttachments({ scope, project = null, onChange }: { scope: Att
     const room = MAX_ATTACHMENTS_PER_MESSAGE - items.length;
     const fresh: [Item, File][] = [];
     for (const file of files) {
-      const bad = clientCheck(file, scope);
+      const bad = clientCheck(file, scope, imagesOnly);
       if (bad) errors.push(bad);
       else if (fresh.length >= room) {
         errors.push(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`);
@@ -143,6 +144,7 @@ export function useAttachments({ scope, project = null, onChange }: { scope: Att
 
   return {
     scope,
+    imagesOnly,
     items,
     ids,
     busy: items.some((x) => x.status === "uploading"),
@@ -203,7 +205,7 @@ function AttachButton({ attachments, disabled, tone = "app" }: { attachments: At
         ref={input}
         type="file"
         multiple
-        accept={anyType(attachments.scope) ? undefined : ACCEPT}
+        accept={attachments.imagesOnly ? "image/*" : anyType(attachments.scope) ? undefined : ACCEPT}
         hidden
         data-testid="attachment-input"
         onChange={(e) => {
