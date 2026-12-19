@@ -136,7 +136,7 @@ describe("/api/ops/console-attachments (the opsctl console's machine route)", ()
     const file = await one(ids[0], "lane=work&seq=7");
     expect(file.status).toBe(200);
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
-    expect(await (await list("lane=work&seq=8")).json()).toEqual([]);
+    expect((await list("lane=work&seq=8")).status).toBe(404);
   });
 
   it("another lane gets 404: the lane does not match the message, or the client is bound to another lane", async () => {
