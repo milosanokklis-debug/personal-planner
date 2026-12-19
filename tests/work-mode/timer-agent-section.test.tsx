@@ -92,9 +92,17 @@ describe("Timer agent section", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("a Google Docs link and a note with a dated mixed-case link are saved", async () => {
-    const doc = "https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd/edit";
-    const note = "See https://example.org/Scholarships/2026-Undergrad-Awards-List";
+  it("a link carrying a credential run is refused before it is sent", async () => {
+    render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Context links" }), { target: { value: "https://school.instructure.com/feeds/calendars/user_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3.ics" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Context links/);
+    expect(writes()).toEqual([]);
+  });
+
+  it("a plain link and a note with a dated link are saved", async () => {
+    const doc = "https://www.vsac.org/scholarships/apply?year=2026";
+    const note = "See https://example.org/scholarships/2026-undergrad-awards-list";
     render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
     fireEvent.change(screen.getByRole("textbox", { name: "Context links" }), { target: { value: doc } });
     fireEvent.change(screen.getByRole("textbox", { name: "Context notes" }), { target: { value: note } });
