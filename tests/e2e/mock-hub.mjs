@@ -140,7 +140,7 @@ function seed() {
   ];
   const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
     detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
-  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), oldHub: false, down: false };
+  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -431,6 +431,32 @@ async function handle(req, res) {
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
+  // v3.72 PC timer agents: versioned settings, schedule and pause; an edit or a revert writes the next version.
+  if (p === "/v1/pc-agents") return send(res, 200, db.pcAgents.rows.map(pcAgentRow));
+  if ((m = p.match(/^\/v1\/pc-agents\/([^/]+)\/([^/]+)(\/history|\/revert|\/run)?$/))) {
+    const key = `${decodeURIComponent(m[1])}/${m[2]}`;
+    const row = db.pcAgents.rows.find((r) => `${r.device_id}/${r.agent}` === key);
+    if (!row) return err(res, 404, "not_found");
+    const versions = db.pcAgents.versions[key];
+    const latest = versions[versions.length - 1];
+    const next = (v) => {
+      const out = { ...latest, ...v, version: latest.version + 1, changed_by: "person:owner", changed_at: new Date().toISOString(), note: v.note ?? null };
+      versions.push(out);
+      return send(res, 200, out);
+    };
+    if (m[3] === "/history") return send(res, 200, [...versions].reverse());
+    if (m[3] === "/run") {
+      row.run_request = { id: `rq-${versions.length}`, state: "pending", created_by: "person:owner", created_at: new Date().toISOString() };
+      return send(res, 200, { ...row.run_request, device_id: row.device_id, agent: row.agent, claimed_at: null, finished_at: null, result: null });
+    }
+    if (!body) return err(res, 405, "method_not_allowed");
+    if (body.base_version !== latest.version) return err(res, 409, "version_conflict");
+    if (m[3] === "/revert") {
+      const old = versions.find((v) => v.version === body.version);
+      return old ? next({ settings: old.settings, schedule: old.schedule, paused: old.paused, note: `revert to v${old.version}` }) : err(res, 404, "not_found");
+    }
+    if (req.method === "PUT") return next({ settings: body.settings, schedule: body.schedule, paused: body.paused, note: body.note });
+  }
   if (p === "/v1/tasks") return send(res, 200, inLane(db.tasks).filter((t) => !(db.feedsOk && t.id === "fh-1")).filter((t) => !url.searchParams.get("status") || t.status === url.searchParams.get("status")));
   if ((m = p.match(/^\/v1\/tasks\/([^/]+)$/)) && req.method === "PATCH") {
     const t = db.tasks.find((x) => x.id === decodeURIComponent(m[1]));
@@ -456,6 +482,37 @@ function kitUpdate(device, at, status) {
 createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
 }).listen(PORT, "127.0.0.1", () => console.log(`mock hub on ${PORT}`));
+
+/** Hub v3.72 PC timer agents on one device: the PC's seeded defaults (v1), and email edited once (v2). */
+function pcAgentsFixture() {
+  const seedAt = "2026-12-01T05:00:00Z";
+  const v = (agent, version, settings, schedule, extra = {}) => ({ device_id: "d1", agent, version, settings, schedule, paused: false, changed_by: "device:d1", changed_at: seedAt, note: "defaults", ...extra });
+  const email = { senders_include: [], senders_exclude: [], labels: [], subject_keywords: [], keywords: [], importance_rule: "Important: from a professor, about a deadline, or asking me a question.", lookback_days: 7, max_threads: 500, reply_window_days: 30, context_notes: "", context_links: [] };
+  const versions = {
+    "d1/canvas": [v("canvas", 1, { canvas_url: "https://school.instructure.com", context_notes: "" }, { days: [], times: ["05:30"] })],
+    "d1/email": [
+      v("email", 1, email, { days: [], times: ["06:00", "12:00"] }),
+      v("email", 2, { ...email, senders_include: ["prof@school.example.test"], keywords: ["exam"] }, { days: [], times: ["06:00", "12:00"] }, { changed_by: "person:owner", changed_at: "2026-12-10T09:00:00Z", note: null }),
+    ],
+    "d1/scholarships": [v("scholarships", 1, { criteria: "Undergraduate, computer science, Vermont.", keywords: [], sites_include: [], sites_exclude: [], min_award_usd: 0, context_notes: "", context_links: [] }, { days: ["mon"], times: ["07:00"] })],
+  };
+  const row = (agent, next, health) => ({ device_id: "d1", device_name: "agent@zeepo", agent, run_request: null, feed_health: health,
+    status: { applied_version: null, next_run_at: next, timer_state: "active", reported_at: "2026-12-10T09:01:00Z" } });
+  return {
+    versions,
+    rows: [
+      row("canvas", "2026-12-20T05:30:00Z", { last_success_at: "2026-12-19T05:30:40Z", last_error_at: null, last_error: null }),
+      row("email", "2026-12-19T12:00:00Z", { last_success_at: "2026-12-19T06:01:10Z", last_error_at: null, last_error: null }),
+      row("scholarships", "2026-12-21T07:00:00Z", { last_success_at: "2026-12-14T07:02:00Z", last_error_at: "2026-12-15T07:01:00Z", last_error: "search failed" }),
+    ],
+  };
+}
+/** The list row: the latest version, with the PC's status (it applied that version) and the open run request. */
+function pcAgentRow(r) {
+  const versions = db.pcAgents.versions[`${r.device_id}/${r.agent}`];
+  const latest = versions[versions.length - 1];
+  return { ...latest, ...r, status: { ...r.status, applied_version: latest.version } };
+}
 
 /** Hub v3.66 connections: one device per lane, a mix of states, fix steps as the hub words them. */
 function connectionsFixture() {

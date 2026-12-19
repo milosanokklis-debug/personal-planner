@@ -1,7 +1,7 @@
 import type { Agent as HubAgent } from "@ops-hub/client";
 export type AgentGroup = "coding" | "life" | "chat";
 export type AgentChat = { kind: "none"; note: string } | { kind: "link"; href: string };
-export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat; deprecated?: true; talk?: true };
+export type Agent = { id: string; group: AgentGroup; does: string; how: string[]; startedBy: string; chat: AgentChat; deprecated?: true; talk?: true; timer?: true };
 
 const JOBS: AgentChat = { kind: "none", note: "Runs on jobs, not chat" };
 const TIMER: AgentChat = { kind: "none", note: "Runs on a timer, not chat" };
@@ -77,13 +77,13 @@ export const AGENTS: Agent[] = [
   { id: "devops", group: "coding", chat: JOBS, startedBy: "A job with a stalled or devops flag",
     does: "Keeps the agents' sessions working.",
     how: ["Restarts or resumes the builder.", "Fixes permissions, auth, MCP servers and ops-controller through PRs.", "Logs every action to the job."] },
-  { id: "canvas", group: "life", chat: TIMER, startedBy: "A daily timer (05:30)",
+  { id: "canvas", group: "life", chat: TIMER, timer: true, startedBy: "A daily timer (05:30)",
     does: "Turns Canvas assignments into homework tasks.",
     how: ["Reads Canvas in a dedicated Chrome profile.", "Makes one task per assignment.", "A failed or empty run becomes one important feed-health task.", "The next good run closes it."] },
-  { id: "email", group: "life", chat: TIMER, startedBy: "A timer (06:00 and 12:00)",
+  { id: "email", group: "life", chat: TIMER, timer: true, startedBy: "A timer (06:00 and 12:00)",
     does: "Turns Gmail threads worth acting on into tasks.",
     how: ["Reads each signed-in Gmail mailbox.", "Makes one email task per thread.", "An invite also becomes a calendar proposal.", "You approve proposals on the website."] },
-  { id: "scholarships", group: "life", chat: TIMER, startedBy: "A weekly timer (Mondays 07:00)",
+  { id: "scholarships", group: "life", chat: TIMER, timer: true, startedBy: "A weekly timer (Mondays 07:00)",
     does: "Scouts scholarships that fit your criteria.",
     how: ["Makes one web-search call a week.", "Matches results against scholarships/criteria.md.", "Makes application tasks."] },
   { id: "speech", group: "life", chat: { kind: "none", note: "A voice used by other agents, not chat" }, startedBy: "Another agent calling speak(text)",
