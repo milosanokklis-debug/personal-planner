@@ -57,6 +57,11 @@ describe("agent detail page", () => {
     expect(screen.getByText(/No runs/)).toBeTruthy();
   });
 
+  it.each(["canvas", "email", "scholarships", "speech", "concierge"])("%s links to its source folder in ops-qol-agents", (id) => {
+    render(<AgentDetailPane agent={agent(id)} lane="personal" runs={[]} definition={null} />);
+    expect(screen.getByRole("link", { name: `src/${id} on GitHub` }).getAttribute("href")).toBe(`https://github.com/milosanokklis-debug/ops-qol-agents/tree/main/src/${id}`);
+  });
+
   it("qualifier: no Run button, the why text instead", () => {
     render(<AgentDetailPane agent={agent("qualifier")} lane="hub" runs={[]} definition={null} />);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
