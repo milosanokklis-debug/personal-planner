@@ -457,7 +457,7 @@ createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
 }).listen(PORT, "127.0.0.1", () => console.log(`mock hub on ${PORT}`));
 
-/** Hub v3.70 connections: by lane, device and account, a mix of states, personal agents, fix steps as the hub words them. */
+/** Hub v3.71 connections: by lane, device and account, a mix of states, personal agents, fix steps as the hub words them. */
 function connectionsFixture() {
   const at = "2026-12-16T14:05:00Z";
   const row = (device_id, device_name, lane, name, kind, state, fix, extra = {}) =>
