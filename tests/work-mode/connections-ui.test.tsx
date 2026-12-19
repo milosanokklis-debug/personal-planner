@@ -164,7 +164,10 @@ describe("Canvas sign-in from the pane (hub v3.74)", () => {
       reqs.push({ url: u, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (u === "/api/ops/connections") return Response.json([{ ...UNI, state: "connected", last_error: null }]);
       if (u === "/api/ops/connections/canvas-login") return postStatus === 200 ? Response.json(req("pending")) : Response.json({ error: postStatus === 404 ? "not_found" : "busy" }, { status: postStatus });
-      if (u.startsWith("/api/ops/connections/canvas-login?id=")) return Response.json(states.shift());
+      if (u.startsWith("/api/ops/connections/canvas-login?id=")) {
+        const next = states.shift();
+        return typeof next === "number" ? Response.json({ error: "owner_only" }, { status: next }) : Response.json(next);
+      }
       return Response.json({ ok: true, queued: true });
     }));
   });
@@ -211,6 +214,29 @@ describe("Canvas sign-in from the pane (hub v3.74)", () => {
     hidden = false;
     await tick();
     expect(reqs.filter((r) => r.url.includes("?id="))).toHaveLength(1);
+  });
+
+  it("a refused poll stops polling and shows the failure with the manual step", async () => {
+    vi.useFakeTimers();
+    states = [403];
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" })); });
+    await tick();
+    expect(within(uniRow()).getByRole("alert").textContent).toContain("ops-pc canvas login uni");
+    await tick();
+    await tick();
+    expect(reqs.filter((r) => r.url.includes("?id="))).toHaveLength(1);
+  });
+
+  it("a second Add press for a label already signing in starts no second request", async () => {
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    const input = screen.getByRole("textbox", { name: "New Canvas account label on zeepo" });
+    for (let i = 0; i < 2; i++) {
+      fireEvent.change(input, { target: { value: "school2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add Canvas account on zeepo" }));
+      await screen.findByText(/Waiting for zeepo to pick it up/);
+    }
+    expect(reqs.filter((r) => r.url === "/api/ops/connections/canvas-login")).toHaveLength(1);
   });
 
   it("an old hub's 404 shows Not available yet with the manual step; a busy 409 names the device", async () => {
