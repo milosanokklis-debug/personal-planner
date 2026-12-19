@@ -315,7 +315,7 @@ export function TimerAgentSection({ device, agent, row: given }: { device: strin
         {errors.schedule ? <p role="alert" className="text-md text-wm-red">{errors.schedule}</p> : null}
       </fieldset>
 
-      <div className="grid gap-3 md:grid-cols-2">{FIELDS[agent].map(field)}</div>
+      <div className="grid items-start gap-3 md:grid-cols-2">{FIELDS[agent].map(field)}</div>
       <p className={LABEL}>
         Context goes to the agent as data, not instructions. Logins never go here: they live on the{" "}
         <Link href="/ops/work-mode/connections" className="text-wm-blue underline">Connections tab</Link>.
