@@ -16,6 +16,17 @@ const repoOf = (v: unknown) => (typeof v === "string" && v.length <= 200 && REPO
 export const OWNER_STATES = ["active", "paused", "archived"] as const satisfies readonly ProjectState[];
 export const parseOwnerState = (v: unknown) => (OWNER_STATES as readonly unknown[]).includes(v) ? (v as (typeof OWNER_STATES)[number]) : null;
 
+/** The owner's own project labels (hub v3.76), separate from the state; a short custom label is allowed too. */
+export const LABEL_PRESETS = ["ongoing", "paused", "done", "archived"] as const;
+const LABEL_RE = /^[a-z0-9][a-z0-9 -]{0,23}$/;
+
+/** A label as the hub stores it (trimmed, lowercased), or null to clear it. */
+export function parseProjectLabel(v: unknown): Valid<string | null> {
+  if (v === null) return { ok: true, value: null };
+  const label = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return LABEL_RE.test(label) ? { ok: true, value: label } : { ok: false, error: "label must be 1-24 of a-z, 0-9, space or -" };
+}
+
 /** The hub's section key: 1 to 40 of a-z, 0-9 and -. */
 export const SECTION_KEY_RE = /^[a-z0-9-]{1,40}$/;
 
