@@ -75,6 +75,12 @@ describe("project console on the project page (hub v3.75)", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("textbox", { name: /project console/i })).toBeNull();
   });
+
+  it("a failed console load says so instead of hiding it", async () => {
+    consoleReply = { status: 500, body: { error: "hub_error" } };
+    render(<ProjectPane initial={PAGE} />);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/project console could not load/i);
+  });
 });
 
 describe("workspace page (hub v3.75)", () => {
