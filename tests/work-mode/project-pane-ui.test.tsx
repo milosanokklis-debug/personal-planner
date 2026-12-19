@@ -367,7 +367,8 @@ describe("project page: running jobs, count and compact steps", () => {
     const rowOf = (id: string) => rows.find((r) => r.querySelector(`a[href="/ops/work-mode/job/${id}"]`))!;
     for (const [id, title, state, n] of [["job-b2", "Webhooks", "building", 7], ["pm1", "Fix webhook retries", "review", 8]] as const) {
       const row = rowOf(id);
-      const jobLink = within(row).getByRole("link", { name: new RegExp(title) });
+      const jobLink = row.querySelector<HTMLAnchorElement>(`a[href="/ops/work-mode/job/${id}"]`)!;
+      expect(jobLink.textContent).toMatch(new RegExp(title));
       expect(jobLink.textContent).toMatch(new RegExp(state, "i"));
       const prLink = within(row).getByRole("link", { name: new RegExp(`PR.*${title}`) });
       expect(prLink.getAttribute("href")).toBe(pr(n));
