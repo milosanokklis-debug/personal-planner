@@ -10,6 +10,12 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
   headers: async () => new Headers(hdr.value),
 }));
+// The hub's answer for loadJob: job-1 and job-2 are work-lane jobs; any other id is unknown (404 from the hub).
+const hub = vi.hoisted(() => ({ lanes: { "job-1": "work", "job-2": "work" } as Record<string, string>, down: false }));
+vi.mock("@/lib/ops/jobs", () => ({
+  loadJob: async (id: string) =>
+    hub.down ? { ok: false, reason: "unavailable" } : hub.lanes[id] ? { ok: true, value: { id, lane: hub.lanes[id] } } : { ok: false, reason: "hub_error", status: 404, error: "not_found", detail: "" },
+}));
 
 const TEAM = "team.cloudflareaccess.com";
 const AUD = "aud-tag-123";
@@ -69,9 +75,10 @@ function req(path: string, token?: string) {
   hdr.value = headers;
   return new Request(`${ORIGIN}${path}`, { headers });
 }
-const list = async (job: string, token?: string) => (await import("@/app/api/ops/job-attachments/route")).GET(req(`/api/ops/job-attachments?job=${job}`, token));
-const one = async (id: string, job: string, token?: string) =>
-  (await import("@/app/api/ops/job-attachments/[id]/route")).GET(req(`/api/ops/job-attachments/${id}?job=${job}`, token), { params: Promise.resolve({ id }) });
+const list = async (job: string, token?: string, lane: string | null = "work") =>
+  (await import("@/app/api/ops/job-attachments/route")).GET(req(`/api/ops/job-attachments?job=${job}${lane ? `&lane=${lane}` : ""}`, token));
+const one = async (id: string, job: string, token?: string, lane: string | null = "work") =>
+  (await import("@/app/api/ops/job-attachments/[id]/route")).GET(req(`/api/ops/job-attachments/${id}?job=${job}${lane ? `&lane=${lane}` : ""}`, token), { params: Promise.resolve({ id }) });
 
 describe("/api/ops/job-attachments", () => {
   it("an allowlisted service token lists the job's files and downloads the bytes", async () => {
@@ -87,7 +94,31 @@ describe("/api/ops/job-attachments", () => {
   });
 
   it("the signed-in owner may use them too", async () => {
-    expect((await list("job-1", jwt({ email: "owner@example.com", sub: "s" }))).status).toBe(200);
+    expect((await list("job-1", jwt({ email: "owner@example.com", sub: "s" }), null)).status).toBe(200);
+  });
+
+  it("refuses another lane's job with 404: a lane that is not the job's, a lane the client is not bound to, an unknown job, a hub outage", async () => {
+    expect((await list("job-1", service(), "hub")).status).toBe(404);
+    expect((await one(fileId, "job-1", service(), "hub")).status).toBe(404);
+    expect((await list("job-1", service(), null)).status).toBe(400);
+    expect((await list("job-9", service())).status).toBe(404);
+    vi.stubEnv("ACCESS_SERVICE_CLIENT_LANES", `${CLIENT}=hub`);
+    expect((await list("job-1", service(), "work")).status).toBe(404);
+    expect((await one(fileId, "job-1", service(), "work")).status).toBe(404);
+    vi.stubEnv("ACCESS_SERVICE_CLIENT_LANES", `${CLIENT}=hub|work, other.access=personal`);
+    expect((await list("job-1", service(), "work")).status).toBe(200);
+    hub.down = true;
+    try {
+      expect((await list("job-1", service())).status).toBe(404);
+    } finally {
+      hub.down = false;
+    }
+  });
+
+  it("an unbound client lists the job of the lane it names, with the files", async () => {
+    const res = await list("job-1", service(), "work");
+    expect(res.status).toBe(200);
+    expect((await res.json()).map((f: { id: string }) => f.id)).toEqual([fileId]);
   });
 
   it("refuses a wrong common_name, a missing allowlist, a token with an email, no token, and a file not linked to the job", async () => {
