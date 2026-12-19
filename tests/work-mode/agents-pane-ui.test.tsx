@@ -47,4 +47,11 @@ describe("AgentsPane", () => {
     expect(talk(/^ui-builder/)).toBeNull();
     expect(talk("agent-maker")).toBeNull();
   });
+
+  it("the timer agents (canvas, email, scholarships) link to their schedule and settings", () => {
+    render(<AgentsPane lane="hub" />);
+    const link = (name: string) => within(screen.getByRole("article", { name })).queryByRole("link", { name: "Schedule and settings" });
+    for (const id of ["canvas", "email", "scholarships"]) expect(link(id)?.getAttribute("href")).toBe(`/ops/work-mode/agents/timers#${id}`);
+    expect(link("speech")).toBeNull();
+  });
 });
