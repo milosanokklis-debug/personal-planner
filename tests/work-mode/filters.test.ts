@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { JobState } from "@/lib/ops/job-state";
-import type { BoardJob } from "@/lib/ops/work-mode-board";
+import type { ProjectSummary } from "@ops-hub/client";
+import { buildBoard, type BoardJob } from "@/lib/ops/work-mode-board";
+import { NO_LABEL, PROJECT_LABELS_COOKIE, labelOptions, labelShown, parseLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
 import { DEFAULT_FILTER, agentsOf, filterJobs, isLiveJob, stateGroup, type JobFilter } from "@/lib/ops/work-mode-filters";
 
 const NOW = Date.parse("2026-11-29T12:00:00Z");
@@ -47,5 +49,41 @@ describe("filterJobs", () => {
     expect(ids(filterJobs(jobs, f({ agent: "none" }), NOW))).toEqual(["c", "d"]);
     expect(ids(filterJobs(jobs, { ...DEFAULT_FILTER, agent: "ui-builder" }, NOW))).toEqual(["a"]);
     expect(agentsOf(jobs)).toEqual(["ui-builder"]);
+  });
+});
+
+describe("project label filter (step 5)", () => {
+  const P = (id: string, label: string | null | undefined): ProjectSummary => ({
+    id, lane: "work", title: id, state: "active", drive: "plan", doc_version: 1, updated_at: "2026-11-29T12:00:00Z", change_seq: 0,
+    sections: { total: 0, done: 0, failed: 0, active: 0, ready: 0, blocked: 0, skipped: 0 }, ...(label === undefined ? {} : { label }),
+  });
+  const PROJECTS = [P("on", "ongoing"), P("arch", "archived"), P("none", null), P("old-hub", undefined)];
+  const shown = (filter: LabelFilter) => PROJECTS.filter((p) => labelShown(p.label, filter)).map((p) => p.id);
+
+  it("(a) with no cookie, archived is hidden and every other label and no label are shown", () => {
+    expect(parseLabelFilter(undefined)).toBeNull();
+    expect(shown(parseLabelFilter(undefined))).toEqual(["on", "none", "old-hub"]);
+  });
+
+  it("(b) cookie [\"archived\"] shows only the archived project; \"\" stands for no label", () => {
+    expect(shown(parseLabelFilter('["archived"]'))).toEqual(["arch"]);
+    expect(shown(parseLabelFilter('["", "ongoing"]'))).toEqual(["on", "none", "old-hub"]);
+    expect(shown(parseLabelFilter("[]"))).toEqual([]);
+  });
+
+  it("(c) a malformed cookie falls back to the default", () => {
+    for (const bad of ["nope", "{}", '"archived"', "[1]", '["NOT OK!"]', "[null]"]) expect(parseLabelFilter(bad), bad).toBeNull();
+  });
+
+  it("the cookie name, and the options: presets, the custom labels in the list, then no label", () => {
+    expect(PROJECT_LABELS_COOKIE).toBe("wm-project-labels");
+    expect(labelOptions([...PROJECTS, P("x", "zeta"), P("y", "alpha")].map((p) => p.label))).toEqual(["ongoing", "paused", "done", "archived", "alpha", "zeta", NO_LABEL]);
+    expect(selectedLabels(null, ["ongoing", "archived", NO_LABEL])).toEqual(["ongoing", NO_LABEL]);
+    expect(selectedLabels(["archived"], ["ongoing", "archived", NO_LABEL])).toEqual(["archived"]);
+  });
+
+  it("(d) buildBoard applies the same filter to the sidebar projects and carries the label", () => {
+    expect(buildBoard([], "work", PROJECTS, null).projects.map((p) => [p.id, p.label])).toEqual([["on", "ongoing"], ["none", null], ["old-hub", null]]);
+    expect(buildBoard([], "work", PROJECTS, ["archived"]).projects.map((p) => p.id)).toEqual(["arch"]);
   });
 });

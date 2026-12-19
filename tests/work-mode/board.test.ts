@@ -27,7 +27,7 @@ const JOBS: Job[] = [
 
 describe("projectRows with a lane", () => {
   it("sets agent on each board job", () => {
-    const board = buildBoard([job({ id: "a1", agent: "ui-builder" }), job({ id: "a2" })], "work", []);
+    const board = buildBoard([job({ id: "a1", agent: "ui-builder" }), job({ id: "a2" })], "work", [], null);
     expect(board.repos[0].jobs.map((x) => [x.id, x.agent]).sort()).toEqual([["a1", "ui-builder"], ["a2", null]]);
   });
 
@@ -55,15 +55,15 @@ const PROJ = (id: string, lane: "work" | "personal", min: number): ProjectSummar
 
 describe("lane board", () => {
   it("step 4: the board's projects are the lane's only, newest first, with done/total", () => {
-    const board = buildBoard([], "work", [PROJ("old", "work", 90), PROJ("mine", "personal", 1), PROJ("new", "work", 5)]);
+    const board = buildBoard([], "work", [PROJ("old", "work", 90), PROJ("mine", "personal", 1), PROJ("new", "work", 5)], null);
     expect(board.projects).toEqual([
-      { id: "new", title: "Project new", state: "active", drive: "plan", done: 1, total: 3 },
-      { id: "old", title: "Project old", state: "active", drive: "plan", done: 1, total: 3 },
+      { id: "new", title: "Project new", state: "active", drive: "plan", label: null, done: 1, total: 3 },
+      { id: "old", title: "Project old", state: "active", drive: "plan", label: null, done: 1, total: 3 },
     ]);
   });
 
   it("AC-3.2 lists the lane's repos, newest first, each with its status, questions and jobs", () => {
-    const board = buildBoard(JOBS, "personal", []);
+    const board = buildBoard(JOBS, "personal", [], null);
     expect(board.lane).toBe("personal");
     expect(board.repos.map((r) => r.repo)).toEqual(["o/shared", "me/dots"]);
     const shared = board.repos[0];
@@ -75,7 +75,7 @@ describe("lane board", () => {
   });
 
   it("AC-3.2 a job lists only its active flags and jobs inside a repo are newest first", () => {
-    const board = buildBoard(JOBS, "work", []);
+    const board = buildBoard(JOBS, "work", [], null);
     const shared = board.repos.find((r) => r.repo === "o/shared")!;
     expect(shared.jobs.map((j) => j.id)).toEqual(["w1", "w2"]);
     expect(shared.jobs[0].flags).toEqual(["question"]);
@@ -108,8 +108,8 @@ describe("lane board", () => {
     });
 
     it("AC-3.2 loads the lane board through the shared /changes-gated jobs read: no hub change, no second jobs list", async () => {
-      const a = await loadLaneBoard("work");
-      const b = await loadLaneBoard("work");
+      const a = await loadLaneBoard("work", null);
+      const b = await loadLaneBoard("work", null);
       expect(a.ok && a.value.repos.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
       expect(a.ok && a.value.projects.map((p) => p.id)).toEqual(["pw"]);
       expect(b.ok && b.value.repos.map((r) => r.repo)).toEqual(["o/shared", "o/web"]);
@@ -122,15 +122,15 @@ describe("lane board", () => {
         const url = new URL(typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url);
         return Response.json(url.pathname === "/v1/jobs" ? hubJobs : []);
       }));
-      const r = await loadLaneBoard("hub");
+      const r = await loadLaneBoard("hub", null);
       expect(r.ok && r.value.repos.flatMap((x) => x.jobs.map((j) => j.id))).toEqual(["h1"]);
     });
 
     it("AC-3.3 a hub failure is a result, never a throw", async () => {
       fail = 500;
-      await expect(loadLaneBoard("work")).resolves.toMatchObject({ ok: false, reason: "hub_error" });
+      await expect(loadLaneBoard("work", null)).resolves.toMatchObject({ ok: false, reason: "hub_error" });
       delete process.env.OPS_HUB_URL;
-      await expect(loadLaneBoard("personal")).resolves.toEqual({ ok: false, reason: "not_configured" });
+      await expect(loadLaneBoard("personal", null)).resolves.toEqual({ ok: false, reason: "not_configured" });
     });
   });
 });
@@ -188,7 +188,7 @@ describe("liveJobs", () => {
       job({ id: "b1", repo: "acme/api", related_repos: ["acme/web"], state: "building", last_activity_at: at(60) }),
       job({ id: "d1", repo: "acme/web", state: "done", last_activity_at: at(1) }),
       job({ id: "n1", repo: "acme/web", state: "needs_answers", last_activity_at: at(5) }),
-    ], "work", []);
+    ], "work", [], null);
     const live = liveJobs(board);
     expect(live.map((x) => x.id)).toEqual(["n1", "b1"]);
     expect(live[1].repo).toBe("acme/api");
@@ -202,7 +202,7 @@ describe("v3.58 jobs without a repo", () => {
 
   it("the board puts null and empty repos in one group labelled for the Qualifier, not threadable", () => {
     const jobs = [job({ id: "n1", repo: null, last_activity_at: at(1) }), job({ id: "n2", repo: "", last_activity_at: at(2) }), job({ id: "r1", repo: "o/r", last_activity_at: at(3) })];
-    const board = buildBoard(jobs, "work", []);
+    const board = buildBoard(jobs, "work", [], null);
     expect(board.repos.map((r) => r.repo)).toEqual([LABEL, "o/r"]);
     expect(board.repos[0].jobs.map((j) => [j.id, j.repo])).toEqual([["n1", LABEL], ["n2", LABEL]]);
     expect(projectRows(jobs, "work").find((r) => r.repo === LABEL)?.threadable).toBe(false);
