@@ -457,23 +457,30 @@ createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
 }).listen(PORT, "127.0.0.1", () => console.log(`mock hub on ${PORT}`));
 
-/** Hub v3.66 connections: one device per lane, a mix of states, fix steps as the hub words them. */
+/** Hub v3.70 connections: by lane, device and account, a mix of states, personal agents, fix steps as the hub words them. */
 function connectionsFixture() {
   const at = "2026-12-16T14:05:00Z";
   const row = (device_id, device_name, lane, name, kind, state, fix, extra = {}) =>
-    ({ device_id, device_name, lane, name, kind, state, detail: null, last_error: null, checked_at: at, changed_at: at, fix: { owner_only: true, ...fix }, ...extra });
-  const login = (d, n, l, state, extra) => row(d, n, l, "claude-login", "claude_login", state, { text: `On ${n}, run \`claude auth login\` as the agent user and sign in.` }, extra);
-  const gh = (d, n, l, who, state, extra) => row(d, n, l, `github:${who}`, "github", state, { text: `On ${n}, run \`gh auth login -h github.com\` and sign in as ${who}.` }, { detail: who, ...extra });
-  const ai = (d, n, l, app, state, extra) => row(d, n, l, `claude.ai ${app}`, "claude_ai_connector", state, { text: `Open claude.ai connectors and reconnect ${app}.`, url: "https://claude.ai/settings/connectors" }, extra);
+    ({ device_id, device_name, lane, name, kind, state, detail: null, account: null, source: "opsctl", last_error: null, checked_at: at, changed_at: at, fix: { owner_only: true, ...fix }, ...extra });
+  const login = (d, n, l, state, extra) => row(d, n, l, "claude-login", "claude_login", state, { text: `On ${n}, run \`claude auth login\` as the agent user and finish the browser login${extra?.account ? ` as ${extra.account}` : ""}.` }, { detail: extra?.account ?? null, ...extra });
+  const gh = (d, n, l, who, state, extra) => row(d, n, l, `github:${who}`, "github", state, { text: `On ${n}, run \`gh auth login -h github.com\` and sign in as ${who}.` }, { detail: who, account: who, ...extra });
+  const ai = (d, n, l, app, state, extra) => row(d, n, l, `claude.ai ${app}`, "claude_ai_connector", state, { text: `Reconnect ${app} at claude.ai > Settings > Connectors${extra?.account ? ` (signed in as ${extra.account})` : ""}. It is fixed once for every device on that Claude account.`, url: "https://claude.ai/settings/connectors" }, extra);
+  const canvas = (d, n, l, label, state, extra) => row(d, n, l, `canvas:${label}`, "personal_agent", state, { text: `On ${n}, as the lane user, run \`ops-pc canvas login ${label}\` and sign in to Canvas in the window that opens.` }, { source: "ops-pc", account: label, ...extra });
+  const email = (d, n, l, label, address, state, extra) => row(d, n, l, `email:${label}`, "personal_agent", state, { text: `On ${n}, run \`ops-pc email login ${label}\` and sign in as ${address}.` }, { source: "ops-pc", account: address, ...extra });
+  const owner = { account: "owner@example.test" };
   return [
-    login("d3", "agent@hubbox", "hub", "connected"),
+    login("d3", "agent@hubbox", "hub", "connected", { account: "agent@example.test" }),
     gh("d3", "agent@hubbox", "hub", "milosanokklis-debug", "connected"),
-    ai("d1", "agent@zeepo", "personal", "Figma", "expired", { last_error: "needs authentication" }),
-    ai("d1", "agent@zeepo", "personal", "Gmail", "connected"),
-    login("d1", "agent@zeepo", "personal", "connected", { detail: "owner@example.test" }),
+    login("d1", "agent@zeepo", "personal", "connected", owner),
+    ai("d1", "agent@zeepo", "personal", "Figma", "expired", { ...owner, last_error: "needs authentication" }),
+    ai("d1", "agent@zeepo", "personal", "Gmail", "connected", owner),
     gh("d1", "agent@zeepo", "personal", "milosanokklis-debug", "connected"),
-    login("d2", "agent@work-pc", "work", "expiring", { detail: "work@example.test", last_error: "the login expires at 2026-12-18T09:00:00Z" }),
+    canvas("d1", "agent@zeepo", "personal", "default", "connected", { detail: "last success 2026-12-16T12:00:00.000Z" }),
+    canvas("d1", "agent@zeepo", "personal", "uni", "expired", { last_error: "not signed in" }),
+    email("d1", "agent@zeepo", "personal", "home", "home@example.test", "expired", { last_error: "sign in again" }),
+    email("d1", "agent@zeepo", "personal", "school", "student@example.edu", "connected"),
+    login("d2", "agent@work-pc", "work", "expiring", { account: "work@example.test", last_error: "the login expires at 2026-12-18T09:00:00Z" }),
     gh("d2", "agent@work-pc", "work", "milo-work", "failing", { last_error: "gh auth token: no oauth token found for github.com account milo-work" }),
-    row("d2", "agent@work-pc", "work", "linear", "mcp_server", "connected", { text: "On agent@work-pc, run `claude`, open /mcp, pick linear and choose Authenticate." }),
+    row("d2", "agent@work-pc", "work", "linear", "mcp_server", "connected", { text: "On agent@work-pc, start `claude`, run /mcp, pick linear and choose Authenticate." }),
   ];
 }
