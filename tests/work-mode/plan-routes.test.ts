@@ -1,7 +1,7 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
 
 // v3.25: the website's PLAN routes pass through to the hub client.
@@ -29,6 +29,11 @@ const ctx = { params: Promise.resolve({ id: "J1" }) };
 const post = (path: string, body: unknown, origin = ORIGIN) =>
   new Request(`${ORIGIN}${path}`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
 
+// The chat GET adds the owner's files from the database.
+beforeAll(async () => {
+  const { getDb, migrate } = await import("@/lib/db");
+  migrate(getDb());
+});
 beforeEach(() => {
   h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
   h.client = {

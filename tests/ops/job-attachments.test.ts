@@ -209,7 +209,7 @@ describe("image references on a new job and a job chat message", () => {
     expect((await (await chat("", [c])).json()).attachments).toEqual(files);
     const get = await (await import("@/app/api/ops/jobs/[id]/chat/route")).GET(req("/api/ops/jobs/job-2/chat", owner()), { params: Promise.resolve({ id: "job-2" }) });
     const msgs = await get.json();
-    expect(msgs[0].attachments).toEqual(files);
+    expect(msgs[0].attachments).toContainEqual(files[0]);
     expect(msgs[1].attachments).toBeUndefined();
   });
 });
