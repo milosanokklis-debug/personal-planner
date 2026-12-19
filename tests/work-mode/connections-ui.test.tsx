@@ -159,6 +159,7 @@ describe("Canvas sign-in from the pane (hub v3.74)", () => {
   beforeEach(() => {
     states = [];
     postStatus = 200;
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
     vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
       reqs.push({ url: u, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (u === "/api/ops/connections") return Response.json([{ ...UNI, state: "connected", last_error: null }]);
