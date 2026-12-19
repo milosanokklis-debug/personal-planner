@@ -3,6 +3,8 @@ import type { Lane, TaskKind } from "@ops-hub/client";
 /** Shared by server and client code: no Node imports here. */
 export const TASK_KINDS: TaskKind[] = ["homework", "email", "application", "personal"];
 export const LANES: Lane[] = ["personal", "work", "hub"];
+/** A Canvas account label: the ops-pc `validLabel` rule, checked the same in the hub (v3.74), this API and the form. */
+export const CANVAS_LABEL = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 export const KIND_LABEL: Record<TaskKind, string> = {
   homework: "Homework",
   email: "Email",
