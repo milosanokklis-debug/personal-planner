@@ -27,7 +27,7 @@ const NUM = new Intl.NumberFormat("en-US");
 const EMPTY = "text-[13px] text-wm-subtle";
 
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. A
- * workspace (hub v3.75) shows its console, jobs and log only: no sections, Start or drive. */
+ * workspace (hub v3.76) shows its console, jobs and log only: no sections, Start or drive. */
 export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);

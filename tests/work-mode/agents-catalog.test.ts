@@ -37,7 +37,7 @@ describe("agent catalog", () => {
   });
 });
 
-describe("project-console card (hub v3.75)", () => {
+describe("project-console card (hub v3.76)", () => {
   it("is a coding agent started by a project console message, with its definition", () => {
     const a = AGENTS.find((x) => x.id === "project-console");
     expect(a).toMatchObject({ group: "coding", startedBy: "Your message in a project's console", definition: "agents/project-console.md" });

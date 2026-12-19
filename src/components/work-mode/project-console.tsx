@@ -10,7 +10,7 @@ import { Composer } from "./transcript";
 const NAME = "project console";
 
 /**
- * The project's console (hub v3.75): its own lane terminal, embedded at the top of the project page. Before it is
+ * The project's console (hub v3.76): its own lane terminal, embedded at the top of the project page. Before it is
  * opened a composer shows; the first message opens it and goes to its terminal. A hub without project consoles
  * (404 not_found) shows nothing; a failed load says so.
  */

@@ -43,7 +43,7 @@ afterEach(() => {
 
 const box = () => screen.findByRole("textbox", { name: /project console/i });
 
-describe("project console on the project page (hub v3.75)", () => {
+describe("project console on the project page (hub v3.76)", () => {
   it("shows terminal 7's composer above the sections and sends to that terminal", async () => {
     render(<ProjectPane initial={PAGE} />);
     const text = await box();
@@ -83,7 +83,7 @@ describe("project console on the project page (hub v3.75)", () => {
   });
 });
 
-describe("workspace page (hub v3.75)", () => {
+describe("workspace page (hub v3.76)", () => {
   const WS: Project = {
     ...PROJECT, kind: "workspace", title: "Trip research", repos: [],
     changes: [{ seq: 1, kind: "note", section_key: null, job_id: null, text: "Doc: https://docs.google.com/d/1 done", actor: "device:pc", created_at: "2026-11-02T00:00:00Z" }],

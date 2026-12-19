@@ -32,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Workspaces on the Projects page (hub v3.75)", () => {
+describe("Workspaces on the Projects page (hub v3.76)", () => {
   it("lists workspaces under Workspaces, apart from coding projects", () => {
     render(<ProjectsPane initial={DATA} />);
     const projects = screen.getByRole("list", { name: "Projects in the work lane" });

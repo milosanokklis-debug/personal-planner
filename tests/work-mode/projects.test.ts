@@ -216,7 +216,7 @@ describe("project page helpers: running jobs, progress, step entries", () => {
   });
 });
 
-describe("validateProject kind (hub v3.75)", () => {
+describe("validateProject kind (hub v3.76)", () => {
   const base = { lane: "work", title: "T", proposal: "P", idempotency_key: "k" };
   it("a workspace has no repos; a coding project keeps them; no kind stays as before", () => {
     expect(validateProject({ ...base, kind: "workspace" })).toEqual({ ok: true, value: { ...base, kind: "workspace", repos: [] } });

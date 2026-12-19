@@ -14,7 +14,7 @@ import { NewWorkspaceForm } from "./new-workspace-form";
 import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
-/** The lane's coding projects with a New project form, its workspaces (hub v3.75) with a New workspace form, and the lane's usage cap. */
+/** The lane's coding projects with a New project form, its workspaces (hub v3.76) with a New workspace form, and the lane's usage cap. */
 export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs } }: { initial: LaneProjects }) {
   const enter = enterCls(useEnter());
   const projects = all.filter((p) => p.kind !== "workspace");

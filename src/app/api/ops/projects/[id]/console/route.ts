@@ -4,7 +4,7 @@ import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** The project's console terminal (hub v3.75); 404 no_console before it is opened, 404 not_found on an older hub. */
+/** The project's console terminal (hub v3.76); 404 no_console before it is opened, 404 not_found on an older hub. */
 export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;

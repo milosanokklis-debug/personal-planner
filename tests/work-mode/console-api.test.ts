@@ -349,7 +349,7 @@ describe("board, job and cancel", () => {
   });
 });
 
-describe("project console route (hub v3.75)", () => {
+describe("project console route (hub v3.76)", () => {
   const route = () => import("@/app/api/ops/projects/[id]/console/route");
   const p = ctx({ id: "p1" });
 

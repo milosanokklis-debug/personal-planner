@@ -10,7 +10,7 @@ import { useDraft } from "./use-draft";
 
 const EMPTY = { title: "", brief: "" };
 
-/** A new workspace in the lane (hub v3.75): no repos and no planning; it opens active with its console. */
+/** A new workspace in the lane (hub v3.76): no repos and no planning; it opens active with its console. */
 export function NewWorkspaceForm({ lane }: { lane: Lane }) {
   const router = useRouter();
   const [fields, setFields, clearFields] = useDraft(`new-workspace:${lane}`, EMPTY);
