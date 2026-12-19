@@ -12,7 +12,7 @@ const NAME = "project console";
 /**
  * The project's console (hub v3.75): its own lane terminal, embedded at the top of the project page. Before it is
  * opened a composer shows; the first message opens it and goes to its terminal. A hub without project consoles
- * (404 not_found) or a failed load shows nothing.
+ * (404 not_found) shows nothing; a failed load says so.
  */
 export function ProjectConsole({ projectId, lane }: { projectId: string; lane: Lane }) {
   const url = `/api/ops/projects/${encodeURIComponent(projectId)}/console`;
@@ -20,6 +20,7 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let alive = true;
@@ -30,8 +31,9 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
         if (!alive) return;
         if (res.ok && typeof b.terminal === "number") setTerminal(b.terminal);
         else if (res.status === 404 && b.error === "no_console") setTerminal("none");
-      } catch {
-        // nothing to show
+        else if (res.status !== 404) setLoadError(b.error ?? `HTTP ${res.status}`);
+      } catch (e) {
+        if (alive) setLoadError(e instanceof Error ? e.message : String(e));
       }
     })();
     return () => {
@@ -54,6 +56,7 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   }
 
   if (typeof terminal === "number") return <ConsolePane lane={lane} terminal={terminal} initial={undefined} embedded name={NAME} />;
+  if (loadError) return <p role="alert" className="text-sm text-wm-muted">The project console could not load: {loadError}</p>;
   if (terminal !== "none") return null;
   return (
     <section aria-label="Project console" className="wm-console rounded-tile border border-wm-border bg-wm-card px-4 py-3">
