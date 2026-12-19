@@ -30,3 +30,8 @@ export function labelOptions(labels: (string | null | undefined)[]): string[] {
 
 /** The ticked choices: the cookie's, or by default every option but archived. */
 export const selectedLabels = (filter: LabelFilter, options: string[]) => filter ?? options.filter((o) => o !== "archived");
+
+/** Remembers the filter in the browser for the server's next render. */
+export function saveLabelFilter(labels: string[]) {
+  document.cookie = `${PROJECT_LABELS_COOKIE}=${encodeURIComponent(JSON.stringify(labels))}; path=/; max-age=31536000; samesite=lax`;
+}

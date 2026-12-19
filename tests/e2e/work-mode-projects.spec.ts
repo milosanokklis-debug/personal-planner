@@ -126,3 +126,36 @@ test("v3.39: on a phone the sections column stacks under the main content", asyn
   const usage = await page.getByRole("button", { name: "Usage" }).boundingBox();
   expect(side!.y).toBeGreaterThan(usage!.y);
 });
+
+// A change made before React hydrates is replayed against the server value and lost: act once React owns the field.
+const hydrated = (page: Page, label: string) =>
+  page.waitForFunction((l) => Object.keys(document.querySelector(`[aria-label="${l}"]`) ?? {}).some((k) => k.startsWith("__reactFiber")), label, { timeout: 60_000 });
+
+test("v3.76: archive a project's label from its card; the filter hides it, ticking archived brings it back after a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode/projects?lane=work");
+  const list = page.getByRole("list", { name: "Projects in the work lane" });
+  const sidebar = page.locator("aside").getByRole("navigation", { name: "Projects" });
+  await expect(list.getByRole("link", { name: /Search/ })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toBeVisible();
+
+  await hydrated(page, "Label of Search");
+  await page.getByRole("combobox", { name: "Label of Search" }).selectOption("archived");
+  await expect(list.getByRole("link", { name: /Search/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toHaveCount(0);
+  expect((await calls(page)).filter((c) => c.method === "PATCH")).toEqual([expect.objectContaining({ path: "/v1/projects/proj-1", body: { label: "archived" } })]);
+
+  await page.getByText(/^Labels \(/).click();
+  await page.getByRole("group", { name: "Filter by label" }).getByRole("checkbox", { name: "archived" }).check();
+  await expect(list.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await page.reload();
+  await expect(list.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toBeVisible();
+
+  await page.goto("/ops/work-mode/project/proj-1");
+  await expect(page.getByRole("combobox", { name: "Label of Search" })).toHaveValue("archived");
+  await hydrated(page, "Label of Search");
+  await page.getByRole("combobox", { name: "Label of Search" }).selectOption("ongoing");
+  await expect(page.locator("article header").getByText("ongoing", { exact: true })).toBeVisible();
+});

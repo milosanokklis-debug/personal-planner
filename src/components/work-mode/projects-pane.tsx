@@ -2,44 +2,55 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
+import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
+import { LabelChip, LabelPicker } from "./project-label";
 import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
-/** The lane's projects, a New project form and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } }: { initial: LaneProjects }) {
+/** The lane's projects under the owner's label filter, a New project form and the lane's usage cap. */
+export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
   const enter = enterCls(useEnter());
   const [showClosed, setShowClosed] = React.useState(false);
+  const [filter, setFilter] = React.useState(labels);
+  const projects = all.filter((p) => labelShown(p.label, filter));
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="projects-title" className={H1}>Projects</h1>
         <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{lane} · {projects.length} project{projects.length === 1 ? "" : "s"}</span>
-        <ShowClosedToggle checked={showClosed} onChange={setShowClosed} className="ml-auto" />
+        <LabelFilterMenu options={labelOptions(all.map((p) => p.label))} filter={filter} onChange={setFilter} className="ml-auto" />
+        <ShowClosedToggle checked={showClosed} onChange={setShowClosed} />
       </header>
       <div style={stagger(0)} className={`border-b border-wm-border px-4 py-3 md:px-6 ${enter}`}>
         <UsageCapField lane={lane} cap={cap} share={share} />
       </div>
-      {projects.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects in this lane yet.</p> : null}
+      {all.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects in this lane yet.</p>
+        : projects.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects with the chosen labels.</p> : null}
       <ul aria-label={`Projects in the ${lane} lane`} style={stagger(1)} className={`divide-y divide-wm-border border-b border-wm-border ${enter}`}>
         {projects.map((p) => {
           const { done, total } = sectionProgress(p.sections);
           return (
             <li key={p.id}>
-              <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:px-6">
-                <StatusDot status={PROJECT_STATUS[p.state]} decorative />
-                <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
-                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
-                <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
-                <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
-              </Link>
+              <div className="flex flex-wrap items-center gap-x-2 pr-4 hover:bg-wm-card md:pr-6">
+                <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-3 pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:pl-6">
+                  <StatusDot status={PROJECT_STATUS[p.state]} decorative />
+                  <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
+                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
+                  <LabelChip label={p.label} />
+                  <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
+                  <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
+                </Link>
+                <LabelPicker id={p.id} title={p.title} label={p.label} />
+              </div>
               <Subjobs title={p.title} groups={subjobs[p.id] ?? []} showClosed={showClosed} />
             </li>
           );
@@ -49,6 +60,28 @@ export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } 
         <NewProjectForm lane={lane} />
       </div>
     </section>
+  );
+}
+
+/** The label filter: remembered in a cookie the server reads, so the list and the sidebar render already filtered. */
+function LabelFilterMenu({ options, filter, onChange, className }: { options: string[]; filter: LabelFilter; onChange: (f: LabelFilter) => void; className: string }) {
+  const router = useRouter();
+  const ticked = selectedLabels(filter, options);
+  const toggle = (label: string, on: boolean) => {
+    const next = on ? [...ticked, label] : ticked.filter((l) => l !== label);
+    saveLabelFilter(next);
+    onChange(next);
+    router.refresh();
+  };
+  return (
+    <details className={`relative text-[13px] leading-4 text-wm-muted ${className}`}>
+      <summary className="flex min-h-11 cursor-pointer items-center rounded-tile px-1 focus-visible:outline-2 focus-visible:outline-wm-blue">
+        Labels ({ticked.length}/{options.length})
+      </summary>
+      <div role="group" aria-label="Filter by label" className="absolute right-0 z-20 grid min-w-44 rounded-tile border border-wm-border bg-wm-panel px-3 py-1">
+        {options.map((o) => <ShowClosedToggle key={o} label={o === NO_LABEL ? "No label" : o} checked={ticked.includes(o)} onChange={(on) => toggle(o, on)} />)}
+      </div>
+    </details>
   );
 }
 

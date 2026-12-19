@@ -3,7 +3,7 @@ import { ProjectsPane } from "@/components/work-mode/projects-pane";
 import { WorkShell } from "@/components/work-mode/shell";
 import { withHub } from "@/lib/ops/hub";
 import { fetchLaneProjects } from "@/lib/ops/projects";
-import { FAILURE_TEXT, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+import { FAILURE_TEXT, pageLabelFilter, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
   const [side, r] = await Promise.all([sidebarBoard(lane), withHub((c) => fetchLaneProjects(c, lane))]);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="projects">
-      {r.ok ? <ProjectsPane initial={r.value} /> : <p role="alert" className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
+      {r.ok ? <ProjectsPane initial={r.value} labels={await pageLabelFilter()} /> : <p role="alert" className="px-4 py-5 text-[13px] text-wm-amber md:px-6">{FAILURE_TEXT[r.reason]}</p>}
     </WorkShell>
   );
 }

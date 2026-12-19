@@ -15,6 +15,7 @@ import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectDoc } from "./project-doc";
+import { LabelChip, LabelPicker } from "./project-label";
 import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
@@ -69,6 +70,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
         <h1 id="project-title" title={p.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
         <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
+        <LabelChip label={p.label} />
         <span className={CHIP}>{p.drive.toUpperCase()}</span>
         <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         <ProjectEta id={p.id} input={etaInputFromProject(p)} />
@@ -173,6 +175,7 @@ function Controls({ project: p, pending, run, className, style }: { project: Pro
         <WmButton variant="danger" {...act("/state", { state: "archived" })}
           onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && void run("/state", { state: "archived" })}>Archive</WmButton>
       )}
+      <LabelPicker id={p.id} title={p.title} label={p.label} />
     </div>
   );
 }

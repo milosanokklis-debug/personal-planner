@@ -84,10 +84,10 @@ export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
 export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
 
-/** POST JSON to a same-origin route; the parsed body, or an error message. */
-export async function postJson<T>(url: string, body: unknown = {}): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+/** POST (or `method`) JSON to a same-origin route; the parsed body, or an error message. */
+export async function postJson<T>(url: string, body: unknown = {}, method = "POST"): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   try {
-    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => ({}))) as T & { error?: string };
     return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status) };
   } catch {
