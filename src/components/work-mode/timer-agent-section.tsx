@@ -46,11 +46,10 @@ const FIELDS: Record<PcAgentName, Field[]> = {
   canvas: [{ key: "canvas_url", label: "Canvas URL", kind: "https" }, NOTES],
 };
 
-// The hub's credential check (ops-hub src/pc-agents.ts): prefixes everywhere, the runs outside links.
+// The hub's credential check (ops-hub src/pc-agents.ts).
 const SECRET_PREFIX = /\bya29\.|\bgh[pousr]_|\bgithub_pat_|\bglpat-|\bGOCSPX-|(?<![\w/])1\/\/0|\bAIza[\w-]{30}|\bsk-|\bxox[a-z]?-|-----BEGIN|\beyJ[\w-]+\.[\w-]+\.[\w-]+/;
 const SECRET_RUN = /(?=[A-Za-z0-9+=]*\d)[A-Za-z0-9+=]{32,}|(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])(?=[\w+/=-]*[A-Z])[\w+/=-]{32,}/;
-const LINK = /\bhttps?:\/\/\S+/g;
-const looksSecret = (v: string, link: boolean) => SECRET_PREFIX.test(v) || (!link && SECRET_RUN.test(v.replace(LINK, " ")));
+const looksSecret = (v: string) => SECRET_PREFIX.test(v) || SECRET_RUN.test(v);
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type Form = Record<string, string>;
@@ -87,7 +86,7 @@ function fromForm(agent: PcAgentName, base: Record<string, unknown>, form: Form)
       const items = raw.split("\n").map((x) => x.trim()).filter(Boolean);
       const max = f.https ? 20 : 50;
       if (items.length > max) bad(`holds at most ${max} lines.`);
-      else if (items.some((x) => looksSecret(x, !!f.https))) bad("looks like a credential; logins belong on the Connections tab, never here.");
+      else if (items.some(looksSecret)) bad("looks like a credential; logins belong on the Connections tab, never here.");
       else if (f.https && items.some((x) => !isHttps(x))) bad("must be https links, one per line.");
       else if (items.some((x) => x.length > 200)) bad("lines are at most 200 characters.");
       else if (f.item && items.some((x) => !f.item!.test(x))) bad(`has a line it may not hold (${f.item === SENDER ? "one address or domain per line, no spaces" : "one site like example.org per line"}).`);
@@ -97,7 +96,7 @@ function fromForm(agent: PcAgentName, base: Record<string, unknown>, form: Form)
       settings[f.key] = raw.trim();
     } else {
       if (raw.length > f.max) bad(`is longer than ${f.max} characters.`);
-      else if (looksSecret(raw, false)) bad("looks like a credential; logins belong on the Connections tab, never here.");
+      else if (looksSecret(raw)) bad("looks like a credential; logins belong on the Connections tab, never here.");
       settings[f.key] = raw;
     }
   }
