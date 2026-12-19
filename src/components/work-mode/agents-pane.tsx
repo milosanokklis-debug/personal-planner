@@ -8,11 +8,13 @@ import { AGENTS, talkHref, type Agent, type AgentGroup } from "@/lib/ops/agents"
 import { isPlannerPage } from "@/lib/planner-flag";
 import { BODY, H1, H2, LABEL } from "./bits";
 import { WmButton } from "./controls";
+import { LINK } from "./dash";
 
 const GROUPS: { group: AgentGroup; title: string }[] = [
   { group: "coding", title: "Coding agents" },
   { group: "life", title: "Life agents" },
   { group: "chat", title: "Chat agents" },
+  { group: "helpers", title: "Helper agents" },
 ];
 
 function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plannerOn: boolean }) {
@@ -21,7 +23,7 @@ function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plann
   return (
     <article aria-labelledby={`${uid}-h`} className="grid content-start gap-2 rounded-tile border border-wm-border bg-wm-card p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`${uid}-h`} className="text-[14px] leading-5 font-bold">{agent.id}</h3>
+        <h3 id={`${uid}-h`} className="text-[14px] leading-5 font-bold"><Link href={`/ops/work-mode/agents/${agent.id}?lane=${lane}`} className={LINK}>{agent.id}</Link></h3>
         {agent.deprecated ? <span className="rounded-tile bg-wm-amber-dim px-2 py-0.5 text-xs leading-4 text-wm-amber">Deprecated</span> : null}
       </div>
       <p className={BODY}>{agent.does}</p>
@@ -52,7 +54,7 @@ export function AgentsPane({ lane, plannerOn = true }: { lane: Lane; plannerOn?:
   return (
     <div className="h-full overflow-y-auto px-4 py-5 md:px-6">
       <h1 className={H1}>Agents</h1>
-      <p className={`${LABEL} mt-1`}>What each agent does, how it works and what starts it.</p>
+      <p className={`${LABEL} mt-1`}>What each agent does, how it works and what starts it. Open one to run it or see its runs.</p>
       {GROUPS.map(({ group, title }) => (
         <section key={group} aria-labelledby={`agents-${group}`} className="mt-6 grid gap-3">
           <h2 id={`agents-${group}`} className={H2}>{title}</h2>

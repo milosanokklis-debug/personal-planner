@@ -22,9 +22,17 @@ describe("validateCoding requested_agent", () => {
     const r = validateCoding({ ...valid, requested_agent: "ui-qa", drive: "auto" });
     expect(r.ok && r.value.drive).toBe("plan");
   });
-  it("a non-stage agent is a 400 error", () => {
-    expect(validateCoding({ ...valid, requested_agent: "ops-builder" })).toEqual({ ok: false, error: "requested_agent must be a stage agent" });
-    expect(validateCoding({ ...valid, requested_agent: "agent-maker" }).ok).toBe(false);
+  it("an agent that is not started as a job is a 400 error", () => {
+    expect(validateCoding({ ...valid, requested_agent: "qualifier" })).toEqual({ ok: false, error: "requested_agent must be an agent the Run button starts as a job" });
+    expect(validateCoding({ ...valid, requested_agent: "ui-builder" }).ok).toBe(false);
+    expect(validateCoding({ ...valid, requested_agent: "builder" }).ok).toBe(false);
+  });
+  it("Run: a job agent keeps the body's drive and goes to the hub as a v3 job in the lane", () => {
+    const r = validateCoding({ lane: "hub", requested_agent: "agent-researcher", drive: "auto", title: "T", description: "D", idempotency_key: "k2" });
+    expect(r.ok && r.value).toMatchObject({ lane: "hub", requested_agent: "agent-researcher", drive: "auto", flow: "v3" });
+    const maker = validateCoding({ ...valid, repo: "milosanokklis-debug/ops-controller", requested_agent: "agent-maker", drive: "plan" });
+    expect(maker.ok && maker.value).toMatchObject({ requested_agent: "agent-maker", drive: "plan", repo: "milosanokklis-debug/ops-controller" });
+    expect(validateCoding({ ...valid, requested_agent: "ops-builder" }).ok).toBe(true);
   });
   it("a body without it has no requested_agent key", () => {
     const r = validateCoding(valid);
