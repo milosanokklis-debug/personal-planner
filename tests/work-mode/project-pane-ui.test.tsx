@@ -343,3 +343,22 @@ describe("project page: running jobs, count and compact steps", () => {
     expect(within(rows[1]).getByRole("link", { name: /Hotfix/ }).getAttribute("href")).toBe("/ops/work-mode/job/sp");
   });
 });
+
+describe("project label on the project page (step 6d)", () => {
+  it("the header shows the label and the same picker PATCHes it", async () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, label: "ongoing" } }} />);
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText("ongoing", { selector: "[data-slot=status-chip] span" })).toBeTruthy();
+    const picker = screen.getByRole("combobox", { name: "Label of Billing" }) as HTMLSelectElement;
+    expect(picker.value).toBe("ongoing");
+    fireEvent.change(picker, { target: { value: "archived" } });
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalled());
+    expect(posted("/api/ops/projects/proj-2")?.body).toEqual({ label: "archived" });
+  });
+
+  it("no label: no chip, and the picker says No label", () => {
+    render(<ProjectPane initial={PAGE} />);
+    expect((screen.getByRole("combobox", { name: "Label of Billing" }) as HTMLSelectElement).value).toBe("");
+    expect(within(screen.getByRole("banner")).queryAllByText("ongoing")).toEqual([]);
+  });
+});
