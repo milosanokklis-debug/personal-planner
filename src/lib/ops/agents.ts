@@ -148,6 +148,9 @@ export function hubAgentFor(id: string): HubAgent | null {
   return r?.kind === "job" ? r.agent : null;
 }
 
+/** The `agent` name the hub's runs carry for this entry (personal feeds post `qol:<feed>`). */
+export const runsAgent = (a: Agent): string => (a.group === "life" ? `qol:${a.id}` : hubAgentFor(a.id) ?? a.id);
+
 /** Whether `v` is a hub agent some catalog entry starts as a job (the Run button's `requested_agent`). */
 export const isJobAgent = (v: unknown): v is HubAgent => AGENTS.some((a) => a.run.kind === "job" && a.run.agent === v);
 

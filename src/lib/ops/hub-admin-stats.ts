@@ -9,7 +9,7 @@ export const USAGE_BY: readonly UsageBy[] = ["agent", "role", "lane", "repo", "m
 export const USAGE_RANGES: readonly UsageRange[] = ["1d", "7d", "30d", "1y"];
 export const AUDITOR_KEYS: readonly AuditorKey[] = ["agent-audit", "agent-improver", "hub-audit", "lane-sweep"];
 /** Hub v3.49: the auditors that take a one-shot test run on one target (lane-sweep's targets are devices). */
-export const TEST_RUN_KEYS: readonly AuditorKey[] = ["agent-audit", "agent-improver", "hub-audit"];
+export const TEST_RUN_KEYS: readonly AuditorKey[] = ["agent-audit", "agent-improver", "hub-audit", "hub-improver"];
 export const CADENCES: readonly Cadence[] = ["hourly", "daily", "weekly", "monthly"];
 
 /** Every UTC day of the answer's range, oldest first, from `since_day`. */
