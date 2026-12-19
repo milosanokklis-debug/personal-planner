@@ -21,7 +21,7 @@ export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
   if (b.drive !== undefined && b.drive !== "plan" && b.drive !== "auto") return { ok: false, error: "drive must be plan or auto" };
   if (b.requested_agent !== undefined && !isJobAgent(b.requested_agent)) return { ok: false, error: "requested_agent must be an agent the Run button starts as a job" };
   const requested = b.requested_agent;
-  // Talk agents always plan; a Run keeps the form's drive; else only plan is sent, auto being the hub's default (v3.25).
+  // auto is the hub's default (v3.25): a plain job sends only plan.
   const drive = isTalkAgent(requested) ? "plan" : requested ? (b.drive as Drive | undefined) : b.drive === "plan" ? "plan" : undefined;
   return { ok: true, value: { lane: b.lane as Lane, ...(repo ? { repo } : {}), path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(requested ? { requested_agent: requested } : {}), ...(drive ? { drive } : {}) } };
 }

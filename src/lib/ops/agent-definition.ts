@@ -5,11 +5,12 @@ export type AgentDefinition = { text: string; tools: string[]; model: string | n
 /** The definition file on GitHub, for a link (always shown, also when the fetch fails). */
 export const definitionHref = (path: string) => `https://github.com/${REPO}/blob/main/${path}`;
 
+const COMMA_OUTSIDE_PARENS = /,(?![^()]*\))/;
+
 function parse(text: string): AgentDefinition {
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
   const field = (k: string) => new RegExp(`^${k}:[ \\t]*(.*)$`, "m").exec(fm)?.[1].trim() || null;
-  // Commas inside Agent(...) do not split.
-  const tools = (field("tools") ?? "").split(/,(?![^()]*\))/).map((t) => t.trim()).filter(Boolean);
+  const tools = (field("tools") ?? "").split(COMMA_OUTSIDE_PARENS).map((t) => t.trim()).filter(Boolean);
   return { text, tools, model: field("model") };
 }
 
