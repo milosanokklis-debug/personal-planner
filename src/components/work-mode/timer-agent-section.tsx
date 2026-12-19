@@ -21,7 +21,7 @@ const SITE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const NOTES: Field = { key: "context_notes", label: "Context notes", kind: "text", max: 4000 };
 const LINKS: Field = { key: "context_links", label: "Context links", kind: "list", https: true };
 
-/** The owner-editable settings of each feed; the same limits the hub checks (contract v3.72). */
+/** The owner-editable settings of each feed; the same limits the hub checks (contract v3.73). */
 const FIELDS: Record<PcAgentName, Field[]> = {
   email: [
     { key: "senders_include", label: "Senders to watch", kind: "list", item: SENDER },

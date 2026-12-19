@@ -3,7 +3,7 @@ import { json } from "@/lib/auth/origin";
 import { hubFailureResponse, withHub, type HubFailure, type HubResult } from "./hub";
 
 /**
- * Server-only access to the PC timer agents (hub contract v3.72): the feeds on the owner's PC (canvas, email,
+ * Server-only access to the PC timer agents (hub contract v3.73): the feeds on the owner's PC (canvas, email,
  * scholarships), their versioned settings, schedule and pause, and run now. The hub checks every value; this only
  * checks the shape so a bad request never reaches it.
  */

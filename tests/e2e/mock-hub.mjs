@@ -433,7 +433,7 @@ async function handle(req, res) {
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
-  // v3.72 PC timer agents: versioned settings, schedule and pause; an edit or a revert writes the next version.
+  // v3.73 PC timer agents: versioned settings, schedule and pause; an edit or a revert writes the next version.
   if (p === "/v1/pc-agents") return send(res, 200, db.pcAgents.rows.map(pcAgentRow));
   if ((m = p.match(/^\/v1\/pc-agents\/([^/]+)\/([^/]+)(\/history|\/revert|\/run)?$/))) {
     const key = `${decodeURIComponent(m[1])}/${m[2]}`;
@@ -485,7 +485,7 @@ createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
 }).listen(PORT, "127.0.0.1", () => console.log(`mock hub on ${PORT}`));
 
-/** Hub v3.72 PC timer agents on one device: the PC's seeded defaults (v1), and email edited once (v2). */
+/** Hub v3.73 PC timer agents on one device: the PC's seeded defaults (v1), and email edited once (v2). */
 function pcAgentsFixture() {
   const seedAt = "2026-12-01T05:00:00Z";
   const v = (agent, version, settings, schedule, extra = {}) => ({ device_id: "d1", agent, version, settings, schedule, paused: false, changed_by: "device:d1", changed_at: seedAt, note: "defaults", ...extra });
