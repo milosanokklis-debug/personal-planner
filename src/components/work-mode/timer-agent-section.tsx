@@ -285,7 +285,7 @@ export function TimerAgentSection({ device, agent, row: given }: { device: strin
         <dt className={LABEL}>Next run</dt>
         <dd className={MONO}>{cur.paused ? "paused" : row?.status?.next_run_at ? shortDateTime(row.status.next_run_at) : "not reported yet"}</dd>
         <dt className={LABEL}>Last run</dt>
-        <dd className={MONO}>{row?.feed_health?.last_success_at ? shortDateTime(row.feed_health.last_success_at) : "none yet"}</dd>
+        <dd className={MONO}>{row?.last_run ? `${shortDateTime(row.last_run.started_at)} (${row.last_run.outcome ?? "running"})` : row?.feed_health?.last_success_at ? shortDateTime(row.feed_health.last_success_at) : "none yet"}</dd>
         {row?.status && row.status.applied_version !== cur.version ? (
           <><dt className={LABEL}>On the PC</dt><dd className={MONO}>{row.status.applied_version ? `v${row.status.applied_version} (v${cur.version} not applied yet)` : "not applied yet"}</dd></>
         ) : null}
