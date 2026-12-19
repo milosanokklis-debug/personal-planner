@@ -38,6 +38,8 @@ export async function machineCaller(req: Request, db: Db): Promise<{ userId: str
 /**
  * machineCaller for /api/ops/job-attachments?job=<id>: when a lane is named, the hub's job must be in it. A mismatch,
  * an unknown job or a hub error is 404, so another lane learns nothing.
+ * Hub reads: one GET /jobs/<id> (one hub D1 row) per list and per file download, so 1 + up to 10 per agent start
+ * that has files: at most a few hundred rows a day.
  */
 export async function jobAttachmentCaller(req: Request, db: Db): Promise<{ userId: string; jobId: string } | Response> {
   const c = await machineCaller(req, db);

@@ -1,4 +1,4 @@
-import { withJobFooter } from "@/lib/attachments/store";
+import { jobChatThread, withJobFooter } from "@/lib/attachments/store";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -22,6 +22,6 @@ export async function POST(req: Request) {
   if (prompt.length > MAX_CONSOLE_TEXT) return json({ error: "description and attachment names must be at most 20000 characters" }, 400);
   const r = await withHub((c) => c.createJob({ ...v.value, prompt }));
   if (!r.ok) return hubFailureResponse(r);
-  linkJobImages(db, user.id, files, r.value.id, `job:${r.value.id}`);
+  linkJobImages(db, user.id, files, r.value.id, jobChatThread(r.value.id));
   return json(r.value, 201);
 }
