@@ -19,7 +19,6 @@ const BADGE: Record<ConnectionState, string> = {
 
 const UNKNOWN = "account unknown";
 
-/** lane -> device id -> account (who the row is signed in as; "account unknown" when the device did not say) -> rows. */
 function grouped(rows: Connection[]) {
   const lanes = new Map<Lane, Map<string, Map<string, Connection[]>>>();
   for (const r of rows) {
