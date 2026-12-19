@@ -73,6 +73,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
 
   const signIn = async (device: string, deviceName: string, label: string, fix: string) => {
     const key = `${device}:${label}`;
+    if (logins[key]?.ok === null) return;
     const show = (l: Login) => setLogins((m) => ({ ...m, [key]: l }));
     show({ text: `Asking ${deviceName}…`, ok: null, fix: null });
     const res = await fetch("/api/ops/connections/canvas-login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device, label }) }).catch(() => null);
@@ -91,6 +92,10 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
       await visibleDelay(LOGIN_POLL_MS);
       if (!mounted.current) return;
       const next = await fetch(`/api/ops/connections/canvas-login?id=${encodeURIComponent(r.id)}`, { cache: "no-store" }).catch(() => null);
+      if (next && next.status >= 400 && next.status < 500 && next.status !== 429) {
+        const e = (await next.json().catch(() => ({}))) as { error?: string };
+        return show({ text: hubError(e.error, next.status), ok: false, fix });
+      }
       if (next?.ok) r = await next.json();
     }
   };
@@ -127,9 +132,13 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
       {[...lanes].map(([lane, devices], i) => (
         <section key={lane} aria-label={lane} style={stagger(i)} className={`grid gap-3 border-b border-wm-border px-4 py-4 md:px-6 ${enter}`}>
           <h2 className={`capitalize ${H2}`}>{lane}</h2>
-          {[...devices].map(([id, accounts]) => (
+          {[...devices].map(([id, accounts]) => {
+            const deviceRows = [...accounts.values()].flat();
+            const deviceName = deviceRows[0].device_name;
+            const canvasLabels = new Set(deviceRows.map(canvasLabel).filter((l) => l !== null));
+            return (
             <div key={id} className="grid gap-2">
-              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{[...accounts.values()][0][0].device_name}</h3>
+              <h3 translate="no" className={`text-[13px] font-medium text-wm-muted ${MONO}`}>{deviceName}</h3>
               {[...accounts].map(([account, list]) => (
                 <div key={account} role="group" aria-label={account} className="grid gap-1">
                   <h4 translate="no" className={`text-xs text-wm-subtle ${account === UNKNOWN ? "" : MONO}`}>{account}</h4>
@@ -170,15 +179,16 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                   </ul>
                 </div>
               ))}
-              {isOwner && [...accounts.values()].flat().some((r) => canvasLabel(r) !== null) ? (
-                <AddCanvasAccount deviceName={[...accounts.values()][0][0].device_name} onAdd={(label, deviceName) => signIn(id, deviceName, label, manualStep(deviceName, label))}
-                  added={Object.entries(logins).flatMap(([k, l]) => {
+              {isOwner && canvasLabels.size ? (
+                <AddCanvasAccount deviceName={deviceName} onAdd={(label) => signIn(id, deviceName, label, manualStep(deviceName, label))}
+                  added={Object.entries(logins).flatMap(([k, login]) => {
                     const label = k.slice(id.length + 1);
-                    return k.startsWith(`${id}:`) && ![...accounts.values()].flat().some((r) => canvasLabel(r) === label) ? [{ label, login: l }] : [];
+                    return k.startsWith(`${id}:`) && !canvasLabels.has(label) ? [{ label, login }] : [];
                   })} />
               ) : null}
             </div>
-          ))}
+            );
+          })}
         </section>
       ))}
     </section>
@@ -195,7 +205,7 @@ function LoginLine({ login, label }: { login: Login; label?: string }) {
   );
 }
 
-function AddCanvasAccount({ deviceName, onAdd, added }: { deviceName: string; onAdd: (label: string, deviceName: string) => void; added: { label: string; login: Login }[] }) {
+function AddCanvasAccount({ deviceName, onAdd, added }: { deviceName: string; onAdd: (label: string) => void; added: { label: string; login: Login }[] }) {
   const [label, setLabel] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const errorId = React.useId();
@@ -204,7 +214,7 @@ function AddCanvasAccount({ deviceName, onAdd, added }: { deviceName: string; on
     if (!CANVAS_LABEL.test(label)) return setError("Use letters, digits, - and _ (at most 32), starting with a letter or digit.");
     setError(null);
     setLabel("");
-    onAdd(label, deviceName);
+    onAdd(label);
   };
   return (
     <form onSubmit={submit} className="grid gap-1">
