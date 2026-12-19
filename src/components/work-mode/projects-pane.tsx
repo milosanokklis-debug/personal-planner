@@ -7,15 +7,18 @@ import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
-import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
+import { BODY, H1, H2, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
+import { NewWorkspaceForm } from "./new-workspace-form";
 import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
-/** The lane's projects, a New project form and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } }: { initial: LaneProjects }) {
+/** The lane's coding projects with a New project form, its workspaces (hub v3.75) with a New workspace form, and the lane's usage cap. */
+export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs } }: { initial: LaneProjects }) {
   const enter = enterCls(useEnter());
+  const projects = all.filter((p) => p.kind !== "workspace");
+  const workspaces = all.filter((p) => p.kind === "workspace");
   const [showClosed, setShowClosed] = React.useState(false);
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
@@ -48,6 +51,25 @@ export function ProjectsPane({ initial: { lane, projects, cap, share, subjobs } 
       <div style={stagger(2)} className={`px-4 py-6 md:px-6 ${enter}`}>
         <NewProjectForm lane={lane} />
       </div>
+      <section aria-labelledby="workspaces-title" style={stagger(3)} className={`border-t-4 border-wm-border ${enter}`}>
+        <h2 id="workspaces-title" className={`px-4 pt-6 pb-1 md:px-6 ${H2}`}>Workspaces</h2>
+        <p className="px-4 pb-3 text-[13px] text-wm-subtle md:px-6">Research, assignments and life tasks: no repo, no plan. Each opens on its console.</p>
+        {workspaces.length === 0 ? <p className="px-4 py-3 text-[13px] text-wm-subtle md:px-6">No workspaces in this lane yet.</p> : null}
+        <ul aria-label={`Workspaces in the ${lane} lane`} className="divide-y divide-wm-border border-y border-wm-border empty:hidden">
+          {workspaces.map((p) => (
+            <li key={p.id}>
+              <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:px-6">
+                <StatusDot status={PROJECT_STATUS[p.state]} decorative />
+                <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
+                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="px-4 py-6 md:px-6">
+          <NewWorkspaceForm lane={lane} />
+        </div>
+      </section>
     </section>
   );
 }

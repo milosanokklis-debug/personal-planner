@@ -25,7 +25,8 @@ const CHIP = `inline-flex h-6 items-center gap-1.5 rounded-tile border border-wm
 const NUM = new Intl.NumberFormat("en-US");
 const EMPTY = "text-[13px] text-wm-subtle";
 
-/** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. */
+/** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. A
+ * workspace (hub v3.75) shows its console, jobs and log only: no sections, Start or drive. */
 export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
@@ -65,15 +66,20 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const [picked, setPicked] = React.useState<string[]>([]);
   const keys = sections.filter((s) => pickable(s) && picked.includes(s.key)).map((s) => s.key);
   const pick = (key: string, on: boolean) => setPicked((cur) => (on ? [...cur, key] : cur.filter((k) => k !== key)));
+  const coding = p.kind !== "workspace";
   return (
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
         <h1 id="project-title" title={p.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
         <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
-        <span className={CHIP}>{p.drive.toUpperCase()}</span>
-        <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
-        <ProjectEta id={p.id} input={etaInputFromProject(p)} />
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {done}/{total} done</span>
+        {coding ? (
+          <>
+            <span className={CHIP}>{p.drive.toUpperCase()}</span>
+            <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+            <ProjectEta id={p.id} input={etaInputFromProject(p)} />
+          </>
+        ) : null}
+        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"}</span>
       </header>
       {running.length ? (
         <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border border-b border-wm-border bg-wm-panel px-4 md:px-6">
@@ -93,14 +99,18 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
           <ProjectConsole projectId={p.id} lane={p.lane} />
-          <Controls project={p} pending={pending} run={run} {...panel(0)} />
-          <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
-            <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
-            <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
-          </CollapsiblePanel>
-          <CollapsiblePanel {...fold("doc", "Doc", 2)}>
-            <ProjectDoc doc={p.doc} />
-          </CollapsiblePanel>
+          {coding ? (
+            <>
+              <Controls project={p} pending={pending} run={run} {...panel(0)} />
+              <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
+                <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
+                <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
+              </CollapsiblePanel>
+              <CollapsiblePanel {...fold("doc", "Doc", 2)}>
+                <ProjectDoc doc={p.doc} />
+              </CollapsiblePanel>
+            </>
+          ) : null}
           <CollapsiblePanel {...fold("jobs", "Project jobs", 4)}>
             <ShowClosedToggle checked={showClosed} onChange={setShowClosed} />
             {ownJobs.length === 0 ? <p className={EMPTY}>{allOwnJobs.length === 0 ? "No jobs yet." : "No open jobs."}</p> : null}
@@ -117,13 +127,13 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             </ul>
             {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
           </CollapsiblePanel>
-          <CollapsiblePanel {...fold("changes", "Changes", 5)}>
+          <CollapsiblePanel {...fold("changes", coding ? "Changes" : "Log", 5)}>
             {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
             <ol aria-label="Changes" className="grid gap-2">
               {p.changes.map((c) => (
                 <li key={c.seq} className="grid gap-0.5">
                   <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.created_at)} · {c.actor} · {c.kind}{c.section_key ? ` · ${c.section_key}` : ""}</span>
-                  <span className="whitespace-pre-wrap break-words">{c.text}</span>
+                  <span className="whitespace-pre-wrap break-words"><LinkedText text={c.text} /></span>
                 </li>
               ))}
             </ol>
@@ -133,7 +143,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
           </CollapsiblePanel>
         </div>
-        <div data-testid="project-side" className="grid min-w-0 gap-6">
+        {coding ? <div data-testid="project-side" className="grid min-w-0 gap-6">
           <CollapsiblePanel {...fold("sections", "Sections", 3)}>
             {p.sections.length === 0 ? <p className={EMPTY}>No sections yet: the planner writes them.</p> : null}
             {sections.some(pickable) ? (
@@ -151,10 +161,21 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
               ))}
             </ol>
           </CollapsiblePanel>
-        </div>
+        </div> : null}
       </div>
     </article>
   );
+}
+
+const URL_RE = /(https?:\/\/[^\s<>"']+)/;
+
+/** A log line with its http(s) links clickable; the rest stays text. */
+function LinkedText({ text }: { text: string }) {
+  return text.split(URL_RE).map((part, i) => i % 2 ? (
+    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">
+      {part}<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  ) : part);
 }
 
 function Controls({ project: p, pending, run, className, style }: { project: Project; pending: string | null; run: Run; className: string; style: React.CSSProperties }) {
