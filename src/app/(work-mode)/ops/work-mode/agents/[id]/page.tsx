@@ -9,7 +9,7 @@ import { pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/li
 
 export const dynamic = "force-dynamic";
 
-/** One agent of the catalog: one GET /runs?agent= (hub v3.71) and the cached definition file per view. */
+/** One agent of the catalog: one GET /runs?agent= (hub v3.72) and the cached definition file per view. */
 export default async function AgentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   await requireUser();
   const { id } = await params;
