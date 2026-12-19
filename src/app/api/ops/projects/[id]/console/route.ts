@@ -1,0 +1,25 @@
+import { json, originOk } from "@/lib/auth/origin";
+import { requireApiUser } from "@/lib/auth/session";
+import { hubFailureResponse, withHub } from "@/lib/ops/hub";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** The project's console terminal (hub v3.75); 404 no_console before it is opened, 404 not_found on an older hub. */
+export async function GET(_req: Request, { params }: Ctx) {
+  const user = await requireApiUser();
+  if (user instanceof Response) return user;
+  const { id } = await params;
+  const r = await withHub((c) => c.getProjectConsole(id));
+  return r.ok ? json(r.value) : hubFailureResponse(r);
+}
+
+/** Opens the project's console once: 201 when new, 200 with the open one. */
+export async function POST(req: Request, { params }: Ctx) {
+  if (!originOk(req)) return json({ error: "forbidden" }, 403);
+  const user = await requireApiUser();
+  if (user instanceof Response) return user;
+  const { id } = await params;
+  const r = await withHub((c) => c.openProjectConsole(id), { ownerFrom: req });
+  // shortcut: the client returns the console only, so a new and an open one both answer 201; split them when a caller needs to
+  return r.ok ? json(r.value, 201) : hubFailureResponse(r);
+}

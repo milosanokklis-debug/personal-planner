@@ -92,10 +92,11 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
  * lines, hub events and system notes; a running indicator with Stop; Clear (hides what is shown, for this user, after
  * a reload too); and the composer. Polls ?after=<seq> about every 2 s while a turn is live, slower when idle; `initial`
  * undefined loads at once. Every message body is shown as text. `embedded`: a fixed-height window
- * under the dashboard's h1, with an h2 and a link to the full console.
+ * under the dashboard's h1, with an h2 and a link to the full console (terminal 1 only). `name` replaces
+ * "<lane> console" in the title and the composer's label (a project's console).
  */
-export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
-  lane: Lane; terminal?: number; initial: ConsoleSnapshot | null | undefined; draft?: string; embedded?: boolean;
+export function ConsolePane({ lane, terminal = 1, initial, draft, embedded, name = `${lane} console` }: {
+  lane: Lane; terminal?: number; initial: ConsoleSnapshot | null | undefined; draft?: string; embedded?: boolean; name?: string;
 }) {
   const [con, setCon] = React.useState<Console | null>(initial?.console ?? null);
   const [messages, setMessages] = React.useState<ConsoleEntry[]>(initial?.messages ?? []);
@@ -214,7 +215,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
     <section aria-labelledby="console-title" className={embedded ? "wm-console flex h-96 flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card" : "wm-console flex h-full flex-col"}>
       <header className={`flex shrink-0 items-center border-b border-wm-border ${embedded ? "min-h-12 flex-wrap gap-x-3 gap-y-1 px-4 py-1.5" : "min-h-12 gap-3 bg-wm-panel px-4 md:min-h-14 md:px-6"}`}>
         <Title id="console-title" className={`font-wm-console-sans leading-6 font-semibold whitespace-nowrap ${embedded ? "text-[14px]" : "text-[15px]"}`}>
-          <span className="text-wm-subtle">❯</span> {lane} console
+          <span className="text-wm-subtle">❯</span> {name}
         </Title>
         <span className={`text-wm-subtle ${CONSOLE_MONO}`}>{con ? state : "offline"}</span>
         <WmButton onClick={() => void clear()} busy={pending === "clear"} title="Hide the messages shown so far (for you only; the history stays)" className="ml-auto">
@@ -223,7 +224,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
         <WmButton onClick={() => act("reset")} busy={pending === "reset"} aria-label="New conversation">
           <RotateCcw aria-hidden className="size-3" /> New<span className="max-md:sr-only"> conversation</span>
         </WmButton>
-        {embedded ? (
+        {embedded && terminal === 1 ? (
           <WmButton asChild>
             <Link href={`/ops/work-mode/console?lane=${lane}`}>
               <Maximize2 aria-hidden className="size-3" /> Open full console
@@ -260,7 +261,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded }: {
               </WmButton>
             ) : null}
           </div>
-          <Composer variant="console" id="console-text" label={`Message to the ${lane} console`} mic={`the ${lane} console message`} value={text} onChange={setText}
+          <Composer variant="console" id="console-text" label={`Message to the ${name}`} mic={`the ${name} message`} value={text} onChange={setText}
             onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
             placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
         </div>

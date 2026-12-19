@@ -14,6 +14,7 @@ import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel }
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
 import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
@@ -91,6 +92,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
+          <ProjectConsole projectId={p.id} lane={p.lane} />
           <Controls project={p} pending={pending} run={run} {...panel(0)} />
           <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
             <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
