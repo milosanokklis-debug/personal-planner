@@ -35,7 +35,7 @@ function AgentCard({ agent, lane, plannerOn }: { agent: Agent; lane: Lane; plann
       ) : (
         <WmButton asChild variant="primary" className="justify-self-start"><Link href={agent.chat.href}>Start chat</Link></WmButton>
       )}
-      {agent.timer ? <WmButton asChild className="justify-self-start"><Link href={`/ops/work-mode/agents/timers#${agent.id}`}>Schedule and settings</Link></WmButton> : null}
+      {agent.run.kind === "timer" ? <WmButton asChild className="justify-self-start"><Link href={`/ops/work-mode/agents/timers#${agent.id}`}>Schedule and settings</Link></WmButton> : null}
       {agent.talk ? <WmButton asChild className="justify-self-start"><Link href={talkHref(agent.id, lane)}>Talk to this agent</Link></WmButton> : null}
       <WmButton variant="ghost" aria-expanded={open} aria-controls={`${uid}-b`} onClick={() => setOpen(!open)} className="-mx-1 justify-self-start px-1">
         <ChevronDown aria-hidden strokeWidth={1.75} className={`size-4 transition-transform ${open ? "" : "-rotate-90"}`} />
