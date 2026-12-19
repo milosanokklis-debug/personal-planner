@@ -175,7 +175,7 @@ describe("project page helpers: running jobs, progress, step entries", () => {
   const sec = (key: string, position: number, state: ProjectSection["state"], jobId?: string) =>
     ({ ...section(key, state), position, job: jobId ? { id: jobId, state: "done" as const, title: key, pr_url: null, pr_urls: [] } : null });
   const proj = (sections: ProjectSection[], jobs: unknown[]) => ({ sections, jobs }) as never;
-  const entries = (p: never, show: boolean) => stepEntries(p, show).map((e: { kind: string; key: string; section?: string | null }) => (e.kind === "job" ? `job:${e.key}@${e.section ?? "-"}` : `section:${e.key}`));
+  const entries = (p: never, show: boolean) => stepEntries(p, show).map((e: { kind: string; key: string; sectionKey?: string | null }) => (e.kind === "job" ? `job:${e.key}@${e.sectionKey ?? "-"}` : `section:${e.key}`));
 
   it("runningJobs returns jobs of any role in the shared RUNNING set or review", () => {
     const p = proj([sec("a", 0, "active", "j1")], [pj("j1", "section", "running"), pj("j2", "change", "running"), pj("j3", "change", "done"), pj("j4", "plan", "building")]);
