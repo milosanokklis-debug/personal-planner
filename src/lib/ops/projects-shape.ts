@@ -1,5 +1,5 @@
 import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
-import { isClosed, RUNNING, type ProjectStatus } from "./work-mode-stats";
+import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
 
@@ -96,6 +96,13 @@ export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: numbe
 /** Hub v3.31: the personal lane's cap keeps the original setting name; v3.38 adds the hub lane's. */
 const CAP_KEY = { personal: "project_usage_cap_pct", work: "project_usage_cap_pct_work", hub: "project_usage_cap_pct_hub" } as const satisfies Record<Lane, string>;
 export const capKey = (lane: Lane) => CAP_KEY[lane];
+
+/** Hub v3.75: an AUTO project waits at the done gate until the manager's final verification; an older hub omits both. */
+export function doneGate(p: Pick<Project, "state" | "drive" | "verify_requested_at" | "verified_at">): string | null {
+  if (p.state === "done" && p.verified_at)
+    return `Verified ${new Date(p.verified_at).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+  return p.state === "active" && p.drive === "auto" && p.verify_requested_at ? "Verifying before done" : null;
+}
 
 /** The hub's default cap when the setting is absent. */
 export const DEFAULT_CAP = 50;
