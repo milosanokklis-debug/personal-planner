@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS, talkHref } from "@/lib/ops/agents";
 
-const IDS = ["qualifier", "builder", "ui-builder", "ui-forge", "local-builder", "bigbosssteven", "lane-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "agent-improver", "hub-audit", "qa-kevin", "devops", "agent-researcher", "agent-maker", "ui-tokens", "ui-components", "ui-layout", "ui-state", "ui-qa", "canvas", "email", "scholarships", "speech", "concierge"];
+const IDS = ["qualifier", "builder", "ui-builder", "ui-forge", "local-builder", "bigbosssteven", "lane-console", "project-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "agent-improver", "hub-audit", "qa-kevin", "devops", "agent-researcher", "agent-maker", "ui-tokens", "ui-components", "ui-layout", "ui-state", "ui-qa", "canvas", "email", "scholarships", "speech", "concierge"];
 
 describe("agent catalog", () => {
   it("lists every known agent once", () => {
@@ -34,5 +34,12 @@ describe("agent catalog", () => {
 
   it("talkHref opens the new-job form with the agent", () => {
     expect(talkHref("ui-tokens", "hub")).toBe("/ops/work-mode/new?lane=hub&agent=ui-tokens");
+  });
+});
+
+describe("project-console card (hub v3.75)", () => {
+  it("is a coding agent started by a project console message, with its definition", () => {
+    const a = AGENTS.find((x) => x.id === "project-console");
+    expect(a).toMatchObject({ group: "coding", startedBy: "Your message in a project's console", definition: "agents/project-console.md" });
   });
 });

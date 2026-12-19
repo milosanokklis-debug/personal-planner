@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { HubError, type DeviceUsage, type Project, type ProjectSection, type ProjectSummary, type RunTotals } from "@ops-hub/client";
 import { capKey, laneWeekly, projectProgress, runningJobs, sectionProgress, stepEntries, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
-import { fetchLaneProjects, fetchProjectPage } from "@/lib/ops/projects";
+import { fetchLaneProjects, fetchProjectPage, validateProject } from "@/lib/ops/projects";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import type { PersonClient } from "@/lib/ops/hub";
 
@@ -194,5 +194,18 @@ describe("project page helpers: running jobs, progress, step entries", () => {
     const ids = (show: boolean) => stepEntries(proj(secs, jobs), show).map((e: { kind: string; key: string }) => `${e.kind}:${e.key}`);
     expect(ids(true)).toEqual(["section:a", "job:x", "section:b", "job:y", "job:z", "section:c"]);
     expect(ids(false)).toEqual(["job:x", "section:b", "job:z", "section:c"]);
+  });
+});
+
+describe("validateProject kind (hub v3.75)", () => {
+  const base = { lane: "work", title: "T", proposal: "P", idempotency_key: "k" };
+  it("a workspace has no repos; a coding project keeps them; no kind stays as before", () => {
+    expect(validateProject({ ...base, kind: "workspace" })).toEqual({ ok: true, value: { ...base, kind: "workspace", repos: [] } });
+    expect(validateProject({ ...base, kind: "coding", repos: ["o/r"] })).toEqual({ ok: true, value: { ...base, kind: "coding", repos: ["o/r"] } });
+    expect(validateProject({ ...base, repos: ["o/r"] })).toEqual({ ok: true, value: { ...base, repos: ["o/r"] } });
+  });
+  it("refuses a workspace with repos and an unknown kind", () => {
+    expect(validateProject({ ...base, kind: "workspace", repos: ["o/r"] })).toEqual({ ok: false, error: "a workspace has no repos" });
+    expect(validateProject({ ...base, kind: "notes" })).toEqual({ ok: false, error: "kind must be coding or workspace" });
   });
 });

@@ -76,3 +76,23 @@ describe("project console on the project page (hub v3.75)", () => {
     expect(screen.queryByRole("textbox", { name: /project console/i })).toBeNull();
   });
 });
+
+describe("workspace page (hub v3.75)", () => {
+  const WS: Project = {
+    ...PROJECT, kind: "workspace", title: "Trip research", repos: [],
+    changes: [{ seq: 1, kind: "note", section_key: null, job_id: null, text: "Doc: https://docs.google.com/d/1 done", actor: "device:pc", created_at: "2026-11-02T00:00:00Z" }],
+  };
+
+  it("opens on the console, then jobs and log; no sections, Start or drive controls", async () => {
+    render(<ProjectPane initial={{ ...PAGE, project: WS }} />);
+    const text = await box();
+    const jobs = screen.getByRole("button", { name: /Project jobs/ });
+    expect(text.compareDocumentPosition(jobs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sections/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Project controls" })).toBeNull();
+    expect(screen.queryByText("PLAN")).toBeNull();
+    const link = screen.getByRole("link", { name: /https:\/\/docs\.google\.com\/d\/1/ });
+    expect(link.getAttribute("href")).toBe("https://docs.google.com/d/1");
+    expect(link.getAttribute("rel")).toContain("noopener");
+  });
+});
