@@ -1,17 +1,24 @@
-import { verifyServiceToken } from "@/lib/auth/access";
+import type { Lane } from "@ops-hub/client";
+import { serviceClientLanes, verifyServiceToken } from "@/lib/auth/access";
 import { requireApiUser } from "@/lib/auth/session";
 import type { Db } from "@/lib/db";
 import { isJobId } from "@/lib/attachments/store";
+import { loadJob } from "./jobs";
+import { parseLane } from "./lane";
 import { opsOwnerId } from "./owner";
 
+const notFound = () => Response.json({ error: "not found" }, { status: 404 });
+
 /**
- * Who may read a job's attachments (/api/ops/job-attachments): the opsctl listener with an allowlisted Access service
- * token (ACCESS_SERVICE_CLIENT_IDS), acting for the ops owner, or the signed-in owner. Returns the user id and job id,
- * or the refusal. Service tokens are accepted on these routes only.
+ * Who calls a machine route (/api/ops/job-attachments, /api/ops/console-attachments): the opsctl listener with an
+ * allowlisted Access service token (ACCESS_SERVICE_CLIENT_IDS), acting for the ops owner, or the signed-in owner.
+ * A service token must name its ?lane=, and a client id bound in ACCESS_SERVICE_CLIENT_LANES only a lane of its list
+ * (else 404). Returns the user id and the named lane (null: the owner named none), or the refusal.
  */
-export async function jobAttachmentCaller(req: Request, db: Db): Promise<{ userId: string; jobId: string } | Response> {
+export async function machineCaller(req: Request, db: Db): Promise<{ userId: string; lane: Lane | null } | Response> {
+  const client = await verifyServiceToken(req.headers);
   let userId: string | null;
-  if (await verifyServiceToken(req.headers)) {
+  if (client) {
     userId = opsOwnerId(db);
     if (!userId) return Response.json({ error: "no ops owner" }, { status: 404 });
   } else {
@@ -19,7 +26,26 @@ export async function jobAttachmentCaller(req: Request, db: Db): Promise<{ userI
     if (user instanceof Response) return user;
     userId = user.id;
   }
+  const raw = new URL(req.url).searchParams.get("lane");
+  const lane = parseLane(raw);
+  if ((client || raw !== null) && !lane) return Response.json({ error: "lane must be personal, work or hub" }, { status: 400 });
+  const bound = client ? serviceClientLanes(client) : null;
+  if (bound && !(lane && bound.includes(lane))) return notFound();
+  return { userId, lane };
+}
+
+/**
+ * machineCaller for /api/ops/job-attachments?job=<id>: when a lane is named, the hub's job must be in it. A mismatch,
+ * an unknown job or a hub error is 404, so another lane learns nothing.
+ */
+export async function jobAttachmentCaller(req: Request, db: Db): Promise<{ userId: string; jobId: string } | Response> {
+  const c = await machineCaller(req, db);
+  if (c instanceof Response) return c;
   const jobId = new URL(req.url).searchParams.get("job");
   if (!isJobId(jobId)) return Response.json({ error: "job must be a job id" }, { status: 400 });
-  return { userId, jobId };
+  if (c.lane) {
+    const job = await loadJob(jobId);
+    if (!job.ok || job.value.lane !== c.lane) return notFound();
+  }
+  return { userId: c.userId, jobId };
 }
