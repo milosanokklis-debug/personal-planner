@@ -3,6 +3,7 @@ import { json, originOk, readBody } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { validateCoding } from "@/lib/ops/coding";
+import { MAX_CONSOLE_TEXT } from "@/lib/ops/console";
 import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 import { jobImagesFrom, linkJobImages } from "@/lib/ops/job-attachments";
 
@@ -17,7 +18,9 @@ export async function POST(req: Request) {
   const db = getDb();
   const files = jobImagesFrom(db, user.id, body.attachments);
   if (files instanceof Response) return files;
-  const r = await withHub((c) => c.createJob({ ...v.value, prompt: withJobFooter(v.value.prompt, files) }));
+  const prompt = withJobFooter(v.value.prompt, files);
+  if (prompt.length > MAX_CONSOLE_TEXT) return json({ error: "description and attachment names must be at most 20000 characters" }, 400);
+  const r = await withHub((c) => c.createJob({ ...v.value, prompt }));
   if (!r.ok) return hubFailureResponse(r);
   linkJobImages(db, user.id, files, r.value.id, `job:${r.value.id}`);
   return json(r.value, 201);

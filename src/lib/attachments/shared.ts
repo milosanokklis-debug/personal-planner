@@ -26,7 +26,7 @@ export const MIME_BY_EXT: Record<string, string> = {
 };
 export const ACCEPT = Object.keys(MIME_BY_EXT).map((e) => `.${e}`).join(",");
 export const TYPE_ERROR = "Only images (PNG, JPG, GIF, WebP), PDF, TXT, MD, CSV, JSON, XLSX and DOCX files can be attached.";
-export const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
+export const IMAGE_EXTS = Object.keys(MIME_BY_EXT).filter((e) => MIME_BY_EXT[e].startsWith("image/"));
 export const IMAGE_ONLY_ERROR = "Only images (PNG, JPG, GIF, WebP) can be attached to a job.";
 export const SIZE_ERROR = "That file is too large (max 5 MB).";
 

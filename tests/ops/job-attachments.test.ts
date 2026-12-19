@@ -185,6 +185,12 @@ describe("image references on a new job and a job chat message", () => {
     expect(await linked("job-new")).toEqual([a, b]);
   });
 
+  it("refuses a description that the footer pushes past 20000 characters, with no job created", async () => {
+    const res = await (await import("@/app/api/ops/coding/route")).POST(post("/api/ops/coding", { lane: "work", title: "t", description: "x".repeat(20_000), idempotency_key: "k-long", attachments: [await upload("a.png")] }));
+    expect(res.status).toBe(400);
+    expect(sent.jobs).toEqual([]);
+  });
+
   it("refuses a non-image on a new job with 400 and creates no job", async () => {
     const pdf = await upload("spec.pdf", PDF);
     const res = await create([await upload("ok.png"), pdf]);
