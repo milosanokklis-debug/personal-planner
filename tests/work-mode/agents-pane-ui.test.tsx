@@ -12,6 +12,19 @@ describe("AgentsPane", () => {
     for (const name of ["Coding agents", "Life agents", "Chat agents"]) expect(screen.getByRole("heading", { name })).toBeTruthy();
   });
 
+  it("each card's title links to its detail page in the lane", () => {
+    render(<AgentsPane lane="work" />);
+    for (const a of AGENTS) {
+      const card = screen.getByRole("article", { name: a.id });
+      expect(within(card).getByRole("link", { name: a.id }).getAttribute("href"), a.id).toBe(`/ops/work-mode/agents/${a.id}?lane=work`);
+    }
+  });
+
+  it("the helpers have their own group", () => {
+    render(<AgentsPane lane="hub" />);
+    expect(screen.getByRole("heading", { name: "Helper agents" })).toBeTruthy();
+  });
+
   it("the concierge card has a Start chat link to /ops/chat", () => {
     render(<AgentsPane lane="hub" />);
     const card = screen.getByRole("article", { name: "concierge" });
@@ -36,7 +49,7 @@ describe("AgentsPane", () => {
 
   it("ui-forge is badged Deprecated, the builder is not", () => {
     render(<AgentsPane lane="hub" />);
-    expect(within(screen.getByRole("article", { name: /^ui-forge/ })).getByText("Deprecated")).toBeTruthy();
+    expect(within(screen.getByRole("article", { name: "ui-forge" })).getByText("Deprecated")).toBeTruthy();
     expect(within(screen.getByRole("article", { name: "builder" })).queryByText("Deprecated")).toBeNull();
   });
 

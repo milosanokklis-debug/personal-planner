@@ -15,7 +15,7 @@ describe("agent catalog", () => {
     expect(a.startedBy.trim()).not.toBe("");
     expect(a.how.length).toBeGreaterThanOrEqual(3);
     expect(a.how.length).toBeLessThanOrEqual(5);
-    expect(["coding", "life", "chat"]).toContain(a.group);
+    expect(["coding", "life", "chat", "helpers"]).toContain(a.group);
   });
 
   it("only the concierge can be chatted with, at /ops/chat", () => {
