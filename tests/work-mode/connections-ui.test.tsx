@@ -150,7 +150,7 @@ describe("Connections per account and personal agents", () => {
   });
 });
 
-describe("Canvas sign-in from the pane (hub v3.74)", () => {
+describe("Canvas sign-in from the pane (hub v3.75)", () => {
   const FIX = "On zeepo, as the lane user, run `ops-pc canvas login uni` and sign in to Canvas in the window that opens.";
   const UNI = row({ name: "canvas:uni", kind: "personal_agent", source: "ops-pc", account: "uni", state: "expired", last_error: "not signed in", fix: { text: FIX, owner_only: true } });
   const req = (state: string, result: unknown = null) => ({ id: "r1", device_id: "d-1", agent: "canvas", action: "login", label: "uni", state, result });

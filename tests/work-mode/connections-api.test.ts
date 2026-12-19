@@ -128,7 +128,7 @@ describe("/api/ops/connections", () => {
   });
 });
 
-describe("/api/ops/connections/canvas-login (hub v3.74)", () => {
+describe("/api/ops/connections/canvas-login (hub v3.75)", () => {
   it("a non-owner's POST and GET are 403 owner_only with no hub call", async () => {
     h.user = user("guest");
     const res = await (await canvasLogin()).POST(post("/canvas-login", { device: "d-1", label: "school2" }));

@@ -9,7 +9,7 @@ export const testConnections = (t: { lane: Lane; device?: string }) => withHub((
 
 export const askAboutConnection = (device: string, name: string) => withHub((c) => c.connectionHelpmee(device, name));
 
-/** Asks the ops-pc device to open its Canvas sign-in window for `label`, and reads that request (hub v3.74; person only). */
+/** Asks the ops-pc device to open its Canvas sign-in window for `label`, and reads that request (hub v3.75; person only). */
 export const startCanvasLogin = (device: string, label: string) => withHub((c) => c.canvasLogin(device, label));
 
 export const readCanvasLogin = (id: string) => withHub((c) => c.pcAgentRequest(id));

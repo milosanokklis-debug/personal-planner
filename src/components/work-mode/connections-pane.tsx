@@ -9,7 +9,7 @@ import { WmButton, WmInput } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
 const REFRESH_MS = 60_000;
-/** A sign-in request is read every 5 s only while it is pending or claimed and the tab is visible (hub v3.74 budget). */
+/** A sign-in request is read every 5 s only while it is pending or claimed and the tab is visible (hub v3.75 budget). */
 const LOGIN_POLL_MS = 5_000;
 
 const BADGE: Record<ConnectionState, string> = {
