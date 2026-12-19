@@ -68,6 +68,7 @@ function seed() {
     run({ device_id: "d-work", device_name: "work-pc", lane: "work", role: "qualifier", job_id: "job-w3", job_title: "Dark mode", repo: "acme/web", started_at: ago(120), ended_at: ago(100), outcome: "done",
       input_tokens: 1200, output_tokens: 900, cache_read_tokens: 240000, cache_write_tokens: 18000, cost_usd: 0.84, num_turns: 12, duration_ms: 1_200_000 }),
     run({ device_id: "d-home", device_name: "home-pc", lane: "personal", role: "console", started_at: ago(15), running: true }),
+    run({ id: 4, device_id: "d-hub", device_name: "hub-pc", lane: "hub", role: "builder", agent: "agent-researcher", job_id: "job-h9", job_title: "Research the hub runs", started_at: ago(300), ended_at: ago(280), outcome: "done" }),
   ];
   const totals = (input, cost, runs = 1) => ({ runs, input_tokens: input, output_tokens: Math.round(input / 4), cache_read_tokens: input * 20, cache_write_tokens: input, cost_usd: cost, num_turns: runs * 5 });
   const summary = (lane, days) => lane === "work"
@@ -237,7 +238,8 @@ async function handle(req, res) {
   const inLane = (rows) => rows.filter((r) => !lane || r.lane === lane);
   if (["/v1/usage/windows", "/v1/runs", "/v1/runs/summary", "/v1/prs"].includes(p) && db.oldHub) return err(res, 404, "not_found");
   if (p === "/v1/usage/windows") return send(res, 200, inLane(db.usage));
-  if (p === "/v1/runs") return send(res, 200, inLane(db.runs).filter((r) => url.searchParams.get("running") !== "1" || r.running));
+  // v3.71: ?agent= keeps that agent's runs.
+  if (p === "/v1/runs") return send(res, 200, inLane(db.runs).filter((r) => (url.searchParams.get("running") !== "1" || r.running) && (!url.searchParams.get("agent") || r.agent === url.searchParams.get("agent"))));
   if (p === "/v1/runs/summary") return send(res, 200, db.summary(lane ?? "work", Number(url.searchParams.get("days") ?? 1)));
   // v3.41 admin reads (person only on the real hub), from the shared vitest fixtures.
   if (p.startsWith("/v1/admin/") && db.oldHub) return err(res, 404, "not_found");
