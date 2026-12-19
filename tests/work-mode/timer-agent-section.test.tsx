@@ -103,6 +103,14 @@ describe("Timer agent section", () => {
     expect(writes()[0].body).toEqual({ settings: EMAIL, schedule: V2.schedule, paused: true, base_version: 2 });
   });
 
+  it("Pause keeps the unsaved edits in the form", async () => {
+    render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
+    fireEvent.change(screen.getByLabelText("Keywords"), { target: { value: "exam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy());
+    expect(screen.getByLabelText("Keywords")).toHaveProperty("value", "exam");
+  });
+
   it("picking v1 in history and confirming Revert sends version 1 on base_version 2", async () => {
     render(<TimerAgentSection device="d-1" agent="email" row={ROW} />);
     fireEvent.click(screen.getByRole("button", { name: /History/ }));
