@@ -9,6 +9,7 @@ import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
+import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
@@ -145,7 +146,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             ) : null}
             <ShowClosedToggle label="Show finished" checked={showFinished} onChange={setShowFinished} />
             <ol aria-label="Sections" className="grid gap-px overflow-hidden rounded-tile border border-wm-border bg-wm-border empty:hidden">
-              {steps.map((e) => e.kind === "job" ? <StepJob key={e.key} job={e.job} /> : (
+              {steps.map((e) => e.kind === "job" ? <StepJob key={e.key} job={e.job} sectionKey={e.sectionKey} /> : (
                 <SectionItem key={e.key} section={e.section} estimate={e.section.job ? estimates.get(e.section.job.id) : undefined} pending={pending} run={run}
                   picked={pickable(e.section) ? picked.includes(e.section.key) : undefined} onPick={(on) => pick(e.section.key, on)} />
               ))}
@@ -231,14 +232,21 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
   );
 }
 
-function StepJob({ job: j }: { job: Project["jobs"][number] }) {
+function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; sectionKey: string | null }) {
+  const pr = safeHref(j.pr_url);
   return (
-    <li className="bg-wm-panel px-3">
-      <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+    <li className="flex flex-wrap items-center gap-x-2 bg-wm-panel px-3">
+      <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-tile py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
         <StatusDot state={j.state} decorative />
         <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
       </Link>
+      {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
+      {pr ? (
+        <a href={pr} target="_blank" rel="noopener noreferrer" className="wm-hover inline-flex min-h-11 items-center rounded-tile px-1 text-xs leading-4 text-wm-blue hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+          PR<span className="sr-only"> for {j.title}</span>
+        </a>
+      ) : null}
     </li>
   );
 }

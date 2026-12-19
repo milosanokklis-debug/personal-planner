@@ -170,29 +170,49 @@ describe("the lane's weekly reading (step 2)", () => {
 });
 
 describe("project page helpers: running jobs, progress, step entries", () => {
-  const pj = (id: string, role: "plan" | "section" | "change", state: string) =>
-    ({ id, title: id, state, project_role: role, lane: "work", repo: null, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0 }) as never;
+  const pj = (id: string, role: "plan" | "section" | "change", state: string, section_key?: string | null) =>
+    ({ id, title: id, state, project_role: role, lane: "work", repo: null, pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, ...(section_key === undefined ? {} : { section_key }) }) as never;
   const sec = (key: string, position: number, state: ProjectSection["state"], jobId?: string) =>
     ({ ...section(key, state), position, job: jobId ? { id: jobId, state: "done" as const, title: key, pr_url: null, pr_urls: [] } : null });
   const proj = (sections: ProjectSection[], jobs: unknown[]) => ({ sections, jobs }) as never;
+  const entries = (p: never, show: boolean) => stepEntries(p, show).map((e: { kind: string; key: string; sectionKey?: string | null }) => (e.kind === "job" ? `job:${e.key}@${e.sectionKey ?? "-"}` : `section:${e.key}`));
 
-  it("runningJobs returns every running job of any role", () => {
+  it("runningJobs returns jobs of any role in the shared RUNNING set or review", () => {
     const p = proj([sec("a", 0, "active", "j1")], [pj("j1", "section", "running"), pj("j2", "change", "running"), pj("j3", "change", "done"), pj("j4", "plan", "building")]);
-    expect(runningJobs(p).map((j: { id: string }) => j.id)).toEqual(["j1", "j2"]);
+    expect(runningJobs(p).map((j: { id: string }) => j.id)).toEqual(["j1", "j2", "j4"]);
   });
 
-  it("projectProgress counts spawned jobs in the total, and done or closed ones as done", () => {
+  it("runningJobs keeps claimed, qualifying, approved, building and review; not done", () => {
+    const states = ["claimed", "qualifying", "approved", "building", "review", "done"];
+    const p = proj([], states.map((st) => pj(st, "change", st)));
+    expect(runningJobs(p).map((j: { id: string }) => j.id)).toEqual(["claimed", "qualifying", "approved", "building", "review"]);
+  });
+
+  it("projectProgress counts every job that is not a section's current job, and closed ones as done", () => {
     const secs = [sec("a", 0, "done", "j1"), sec("b", 1, "ready"), sec("c", 2, "ready")];
     const jobs = [pj("plan", "plan", "done"), pj("j1", "section", "done"), pj("j2", "change", "running")];
-    expect(projectProgress(proj(secs, jobs))).toEqual({ done: 1, total: 4 });
-    expect(projectProgress(proj(secs, [...jobs, pj("j3", "change", "cancelled")]))).toEqual({ done: 2, total: 5 });
+    expect(projectProgress(proj(secs, jobs))).toEqual({ done: 2, total: 5 });
+    expect(projectProgress(proj(secs, [...jobs, pj("j3", "change", "cancelled")]))).toEqual({ done: 3, total: 6 });
   });
 
-  it("stepEntries orders sections and spawned jobs, hides finished ones unless shown", () => {
+  it("plan, section, earlier try, change and pm: jobs all count and each is one step entry with its section", () => {
+    const secs = [sec("b", 1, "ready"), sec("a", 0, "active", "s2")];
+    const jobs = [
+      pj("plan", "plan", "done", null), pj("s1", "section", "dead", "a"), pj("s2", "section", "building", "a"),
+      pj("c1", "change", "done", null), pj("pm", "change", "review", null), pj("orphan", "section", "dead", "gone"),
+    ];
+    expect(projectProgress(proj(secs, jobs))).toEqual({ done: 4, total: 7 });
+    expect(entries(proj(secs, jobs), true)).toEqual([
+      "job:plan@-", "section:a", "job:s1@a", "job:s2@a", "job:c1@-", "job:pm@-", "job:orphan@gone", "section:b",
+    ]);
+    expect(entries(proj(secs, jobs), false)).toEqual(["section:a", "job:s2@a", "job:pm@-", "section:b"]);
+  });
+
+  it("stepEntries orders sections and every job, falls back to sections[].job for an older hub, hides finished ones unless shown", () => {
     const secs = [sec("b", 1, "active", "j2"), sec("a", 0, "done", "j1"), sec("c", 2, "ready")];
     const jobs = [pj("j1", "section", "done"), pj("x", "change", "running"), pj("j2", "section", "building"), pj("y", "change", "done"), pj("z", "change", "queued")];
-    const ids = (show: boolean) => stepEntries(proj(secs, jobs), show).map((e: { kind: string; key: string }) => `${e.kind}:${e.key}`);
-    expect(ids(true)).toEqual(["section:a", "job:x", "section:b", "job:y", "job:z", "section:c"]);
-    expect(ids(false)).toEqual(["job:x", "section:b", "job:z", "section:c"]);
+    expect(entries(proj(secs, jobs), true)).toEqual(["section:a", "job:j1@a", "job:x@-", "section:b", "job:j2@b", "job:y@-", "job:z@-", "section:c"]);
+    expect(entries(proj(secs, jobs), false)).toEqual(["job:x@-", "section:b", "job:j2@b", "job:z@-", "section:c"]);
   });
 });
+
