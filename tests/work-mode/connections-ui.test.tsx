@@ -150,6 +150,102 @@ describe("Connections per account and personal agents", () => {
   });
 });
 
+describe("Canvas sign-in from the pane (hub v3.74)", () => {
+  const FIX = "On zeepo, as the lane user, run `ops-pc canvas login uni` and sign in to Canvas in the window that opens.";
+  const UNI = row({ name: "canvas:uni", kind: "personal_agent", source: "ops-pc", account: "uni", state: "expired", last_error: "not signed in", fix: { text: FIX, owner_only: true } });
+  const req = (state: string, result: unknown = null) => ({ id: "r1", device_id: "d-1", agent: "canvas", action: "login", label: "uni", state, result });
+  let states: unknown[] = [];
+  let postStatus = 200;
+  beforeEach(() => {
+    states = [];
+    postStatus = 200;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      reqs.push({ url: u, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (u === "/api/ops/connections") return Response.json([{ ...UNI, state: "connected", last_error: null }]);
+      if (u === "/api/ops/connections/canvas-login") return postStatus === 200 ? Response.json(req("pending")) : Response.json({ error: postStatus === 404 ? "not_found" : "busy" }, { status: postStatus });
+      if (u.startsWith("/api/ops/connections/canvas-login?id=")) return Response.json(states.shift());
+      return Response.json({ ok: true, queued: true });
+    }));
+  });
+  const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+  const uniRow = () => within(screen.getByRole("group", { name: "uni" })).getByRole("listitem");
+
+  it("Sign in to Canvas shows waiting, window open, then the failure with the manual step", async () => {
+    vi.useFakeTimers();
+    states = [req("claimed"), req("done", { ok: false, note: "no display on this PC: run ops-pc canvas login uni there by hand" })];
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" })); });
+    expect(reqs).toContainEqual({ url: "/api/ops/connections/canvas-login", method: "POST", body: { device: "d-1", label: "uni" } });
+    expect(uniRow().textContent).toContain("Waiting for zeepo to pick it up");
+    await tick();
+    expect(uniRow().textContent).toContain("A Chrome window is open on zeepo: sign in there");
+    await tick();
+    expect(uniRow().textContent).toContain("Failed: no display on this PC");
+    expect(within(uniRow()).getByRole("alert").textContent).toContain("ops-pc canvas login uni");
+    await tick();
+    expect(reqs.filter((r) => r.url.includes("?id="))).toHaveLength(2);
+  });
+
+  it("a sign-in that ends ok shows Signed in and reloads the connections", async () => {
+    vi.useFakeTimers();
+    states = [req("done", { ok: true, note: "signed in" })];
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" })); });
+    await tick();
+    expect(uniRow().textContent).toContain("Signed in");
+    expect(uniRow().textContent).toContain("connected");
+    expect(reqs.filter((r) => r.url === "/api/ops/connections")).toHaveLength(1);
+  });
+
+  it("polling waits while the tab is hidden", async () => {
+    vi.useFakeTimers();
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    states = [req("claimed")];
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" })); });
+    hidden = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(reqs.filter((r) => r.url.includes("?id="))).toHaveLength(0);
+    hidden = false;
+    await tick();
+    expect(reqs.filter((r) => r.url.includes("?id="))).toHaveLength(1);
+  });
+
+  it("an old hub's 404 shows Not available yet with the manual step; a busy 409 names the device", async () => {
+    postStatus = 404;
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" }));
+    await waitFor(() => expect(uniRow().textContent).toContain(`Not available yet: ${FIX}`));
+    postStatus = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Sign in to Canvas as uni on zeepo" }));
+    await waitFor(() => expect(uniRow().textContent).toContain("Another Canvas action is running on zeepo"));
+  });
+
+  it("Add Canvas account checks the label inline, then asks the device to sign in the new label", async () => {
+    render(<ConnectionsPane initial={[UNI]} isOwner />);
+    const input = screen.getByRole("textbox", { name: "New Canvas account label on zeepo" });
+    fireEvent.change(input, { target: { value: "bad label!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Canvas account on zeepo" }));
+    expect(screen.getByText(/letters, digits, - and _/)).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(reqs).toHaveLength(0);
+    fireEvent.change(input, { target: { value: "school2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Canvas account on zeepo" }));
+    await waitFor(() => expect(reqs).toContainEqual({ url: "/api/ops/connections/canvas-login", method: "POST", body: { device: "d-1", label: "school2" } }));
+    expect(await screen.findByText(/Waiting for zeepo to pick it up/)).toBeTruthy();
+  });
+
+  it("a non-owner sees no sign-in button and no add form; a non-Canvas row gets no sign-in button", () => {
+    render(<ConnectionsPane initial={[UNI, FIGMA]} isOwner={false} />);
+    expect(screen.queryByRole("button", { name: /Sign in to Canvas/ })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    cleanup();
+    render(<ConnectionsPane initial={[FIGMA]} isOwner />);
+    expect(screen.queryByRole("button", { name: /Sign in to Canvas|Add Canvas account/ })).toBeNull();
+  });
+});
+
 describe("Connections rail link", () => {
   it("shows in every lane beside Agents (and Hub repos on the hub lane)", () => {
     for (const lane of ["personal", "work", "hub"] as const) {
