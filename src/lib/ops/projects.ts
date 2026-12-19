@@ -2,6 +2,7 @@ import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectSta
 import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
+import { LABEL_RE } from "./project-labels";
 import { DEFAULT_CAP, capKey, laneWeekly, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { orMissing } from "./work-mode-usage";
 import { REPO_RE } from "./work-mode-stats";
@@ -16,11 +17,7 @@ const repoOf = (v: unknown) => (typeof v === "string" && v.length <= 200 && REPO
 export const OWNER_STATES = ["active", "paused", "archived"] as const satisfies readonly ProjectState[];
 export const parseOwnerState = (v: unknown) => (OWNER_STATES as readonly unknown[]).includes(v) ? (v as (typeof OWNER_STATES)[number]) : null;
 
-/** The owner's own project labels (hub v3.76), separate from the state; a short custom label is allowed too. */
-export const LABEL_PRESETS = ["ongoing", "paused", "done", "archived"] as const;
-const LABEL_RE = /^[a-z0-9][a-z0-9 -]{0,23}$/;
-
-/** A label as the hub stores it (trimmed, lowercased), or null to clear it. */
+/** A label as the hub stores it (hub v3.76: the owner's own tag beside the state), trimmed and lowercased, or null to clear it. */
 export function parseProjectLabel(v: unknown): Valid<string | null> {
   if (v === null) return { ok: true, value: null };
   const label = typeof v === "string" ? v.trim().toLowerCase() : "";
