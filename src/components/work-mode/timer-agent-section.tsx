@@ -194,7 +194,8 @@ export function TimerAgentSection({ device, agent, row: given }: { device: strin
     const r = await send<PcAgentVersion>(url, "PUT", { ...body, base_version: cur.version });
     setBusy(null);
     if (r.ok) {
-      show(r.value);
+      if (key === "pause") setCur(r.value);
+      else show(r.value);
       setNote({ ok: true, text: `Saved as v${r.value.version}. The PC applies it within a minute.` });
       if (history) void loadHistory();
       return;
