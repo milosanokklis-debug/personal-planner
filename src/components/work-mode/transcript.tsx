@@ -150,6 +150,19 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
   canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean; variant?: Variant;
 }) {
   const c = variant === "console";
+  const appended = React.useRef(false);
+  const wantSend = React.useRef(false);
+  // A spoken send waits for the dictated text to reach `value`, then sends like the button.
+  React.useEffect(() => {
+    appended.current = false;
+    if (!wantSend.current) return;
+    wantSend.current = false;
+    if (canSend) onSend();
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the text may trigger the send
+  const spokenSend = () => {
+    if (appended.current) wantSend.current = true;
+    else if (canSend) onSend();
+  };
   const form = (
     <form
       onSubmit={(e) => {
@@ -173,7 +186,10 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
           c ? "min-h-20 font-wm-console-sans leading-5 md:min-h-0 md:text-[14px]" : "min-h-28 font-wm-mono font-stretch-[87.5%] md:min-h-0 md:text-sm"}`} />
       <div className="flex items-center gap-2 border-t border-wm-border px-2 py-2">
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
-        {disabled ? null : <MicButton field={mic} onText={(t) => onChange((v) => appendPhrase(v, t))} />}
+        {disabled ? null : <MicButton field={mic} onSend={spokenSend} onText={(t) => {
+          appended.current = true;
+          onChange((v) => appendPhrase(v, t));
+        }} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}
         <WmButton type="submit" variant="primary" size="icon" aria-label={sending ? "Sending…" : "Send"} busy={sending} disabled={disabled || !canSend} className="ml-auto">
           <ArrowUp aria-hidden className="size-4" />
