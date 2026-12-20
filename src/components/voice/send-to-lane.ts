@@ -1,3 +1,5 @@
+"use client";
+
 import { postJson } from "@/components/work-mode/bits";
 import { VOICE_LANES, type VoiceLane } from "./lane-router";
 

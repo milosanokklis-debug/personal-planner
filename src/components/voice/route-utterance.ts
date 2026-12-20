@@ -1,3 +1,5 @@
+"use client";
+
 import { parseLane, type VoiceLane } from "./lane-router";
 import { sendToLane } from "./send-to-lane";
 
