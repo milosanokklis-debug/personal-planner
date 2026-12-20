@@ -11,6 +11,7 @@ import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
 import { States, getValue, type Got } from "./hub-admin-panels";
 import { jobHref } from "./shell";
 import { Choice, Panel } from "./usage-panels";
+import { ClaimProof } from "@/components/ops/job-proofs";
 
 export const NO_AUDITORS = "This hub has no auditors yet.";
 const OWNER_ONLY = "Only the owner can change auditors.";
@@ -265,7 +266,9 @@ function Finding({ f }: { f: FindingRow }) {
       <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="min-w-0 break-words text-[13px] leading-[18px] text-wm-dash-text">{f.summary}</span>
         {badge && <span className={`${CHIP} ${AFTER_FIX[badge][1]}`} title="Result after the fix">{AFTER_FIX[badge][0]}</span>}
+        {!f.proof && <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`} title="Filed before proofs were required (hub v3.79)">Unproven</span>}
       </span>
+      {f.proof && <ClaimProof items={f.proof} />}
       <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${HINT} ${MONO}`}>
         <span translate="no">{f.auditor}</span>
         <span className="text-wm-dash-muted">{f.state}</span>

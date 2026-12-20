@@ -10,7 +10,8 @@ import { orMissing } from "./work-mode-usage";
 // Auditors (contract v3.42): /admin/auditors (3 rows), /admin/findings (at most 200 findings with their notes, per
 // auditor filter: 4 keys) and /admin/sweeps?limit=50 are read at most once a minute each, only on a page load or a
 // filter change (no poll): at most 6 x 1,440 = 8,640 reads a day, about 1.2M rows in the worst case of a page reloaded
-// every minute all day, about 300 rows per page view in practice. A successful PATCH drops the cached auditors.
+// every minute all day, about 300 rows per page view in practice. Hub v3.79: each finding carries its proof (at most
+// 4000 characters) in the same row, so a findings read is larger (at most about 800 KB) but reads no more rows. A successful PATCH drops the cached auditors.
 const USAGE_EVERY_MS = 5 * 60_000;
 const HEALTH_EVERY_MS = 60_000;
 const AUDITORS_EVERY_MS = 60_000;
