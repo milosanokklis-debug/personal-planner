@@ -63,5 +63,9 @@ export function summarizeStatus(jobs: Job[], usage: Partial<Record<Lane, LaneUsa
     blocked.length ? `${blocked.join("; ")}.` : "Nothing is blocked.",
   ];
   if (usage) out.push(`Cost today: ${list(details.map((d) => `${d.lane} ${formatCost(d.costUsd ?? 0)}`))}.`);
+  else {
+    const repos = details.flatMap((d) => d.projects.map((p) => p.repo.split("/").pop() ?? p.repo));
+    out.push(repos.length ? `Active projects: ${list(repos)}.` : "No active projects.");
+  }
   return { spoken: out.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(" "), details };
 }
