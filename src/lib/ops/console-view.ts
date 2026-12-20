@@ -9,7 +9,8 @@ import { repoOrNone } from "./work-mode-stats";
 export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
 
 /** A lane console entry or a PLAN job's chat message (hub v3.25): both render through the same transcript. */
-export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string; attachments?: Attachment[] };
+/** `tag`: a small label over the entry (the Concierge's "<lane> console"). */
+export type TranscriptMessage = Pick<ConsoleMessage, "seq" | "body" | "created_at"> & { role: string; kind: string; attachments?: Attachment[]; tag?: string };
 
 /**
  * Loaded plus newly polled messages, one per seq (the newer copy wins, but keeps the older copy's files when it has
