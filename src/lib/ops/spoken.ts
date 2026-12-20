@@ -13,7 +13,7 @@ export function toSpoken(text: string): string {
     .map((l) => (/^\s*#{1,6}\s/.test(l) ? "" : l.replace(/^\s*(?:[-*+]|\d+[.)]|>)\s+/, "")))
     .join(" ")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, "")
+    .replace(/https?:\/\/\S+|\b[\w-]+(?:\.[\w-]+)+\/\S*/g, "")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "")
     .replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi, "")
     .replace(/[`*#|~]/g, "")

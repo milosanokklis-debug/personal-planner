@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const raw = q.get("lanes");
   const lanes = raw ? raw.split(",").map(parseLane) : LANES;
-  if (!lanes.length || lanes.some((l) => l === null)) return json({ error: "lanes must be work, personal or hub" }, 400);
+  if (lanes.some((l) => l === null)) return json({ error: "lanes must be work, personal or hub" }, 400);
   const picked = [...new Set(lanes as Lane[])];
   const costs = q.get("costs") === "1";
   const r = await withHub(async (c) => {

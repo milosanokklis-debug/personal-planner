@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 /** The request time, read once per server render (the last-7-days totals bucket days from it). */
 const requestTime = () => Date.now();
 
-/** The lane dashboard: statistics, the jobs that need the owner, active repos, usage panels and a small console window. On a phone the session's first load opens the Concierge (not with ?view=dashboard). */
+/** The lane dashboard: statistics, the jobs that need the owner, active repos, usage panels and a small console window. */
 export default async function WorkModeHome({ searchParams }: { searchParams: SearchParams }) {
   // Each page checks the session itself: a layout does not re-run on client navigation.
   const user = await requireUser();

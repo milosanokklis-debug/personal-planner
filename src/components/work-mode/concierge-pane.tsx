@@ -18,10 +18,12 @@ import { useDraft } from "./use-draft";
 import { useSpeech } from "./use-speech";
 
 type Entry = TranscriptMessage & { lane?: Lane };
+type Poll = { after: number; started: number; last: string | null; failures: number; timer?: ReturnType<typeof setTimeout> };
 
 const LOG_KEY = "wm_concierge_log";
 const MAX_LOG = 50;
 const TURN_CAP_MS = 600_000;
+const MAX_FAILURES = 5;
 const BUSY: ConsoleState[] = ["running", "queued", "stopping"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -49,7 +51,6 @@ function writeLog(log: Entry[]) {
  * read aloud in short form. The last 50 entries stay in localStorage.
  */
 export function ConciergePane({ lane }: { lane: Lane }) {
-  // null until the kept log is read after mount (the server render has no localStorage).
   const [log, setLog] = React.useState<Entry[] | null>(null);
   const lastLane = React.useRef<Lane>(lane);
   const [text, setText, clearText] = useDraft<string>("concierge", "");
@@ -59,7 +60,7 @@ export function ConciergePane({ lane }: { lane: Lane }) {
   const [status, setStatus] = React.useState<ConciergeStatus | null>(null);
   const [unheard, setUnheard] = React.useState<string | null>(null);
   const { enabled, setEnabled, speak } = useSpeech();
-  const polls = React.useRef(new Map<Lane, { after: number; started: number; timer?: ReturnType<typeof setTimeout> }>());
+  const polls = React.useRef(new Map<Lane, Poll>());
 
   React.useEffect(() => {
     const restore = () => {
@@ -88,10 +89,9 @@ export function ConciergePane({ lane }: { lane: Lane }) {
     const heard = await speak(spoken);
     setUnheard(heard || !enabled ? null : spoken);
   }, [speak, enabled]);
-  // A poll outlives renders: it must read the switch as it is now, not as it was when the turn started.
-  const sayNow = React.useRef(say);
+  const latestSay = React.useRef(say);
   React.useEffect(() => {
-    sayNow.current = say;
+    latestSay.current = say;
   });
 
   const reply = React.useCallback((textOut: string, tag: string, l?: Lane, kind = "text") => add({ role: "console", kind, body: { text: textOut }, tag, lane: l }), [add]);
@@ -102,42 +102,43 @@ export function ConciergePane({ lane }: { lane: Lane }) {
       existing.started = Date.now();
       return;
     }
-    const p: { after: number; started: number; timer?: ReturnType<typeof setTimeout> } = { after, started: Date.now() };
+    const p: Poll = { after, started: Date.now(), last: null, failures: 0 };
     polls.current.set(l, p);
     setWaiting((w) => [...w, l]);
-    const finish = () => {
+    const finish = (spoken: string) => {
       polls.current.delete(l);
       setWaiting((w) => w.filter((x) => x !== l));
+      void latestSay.current(`${cap(l)}: ${spoken}`);
     };
     const tick = async () => {
       let state: ConsoleState = "queued";
       if (!document.hidden) {
-        try {
-          const res = await fetch(`/api/ops/console/${l}?after=${p.after}`);
-          if (res.ok) {
-            const s = (await res.json()) as ConsoleSnapshot;
-            if (polls.current.get(l) !== p) return;
-            state = s.console.state;
-            p.after = Math.max(p.after, s.messages.at(-1)?.seq ?? 0);
-            const out = s.messages.filter((m: ConsoleEntry) => m.role === "console" && (m.kind === "text" || m.kind === "error"));
-            for (const m of out) reply(typeof m.body.text === "string" ? m.body.text : JSON.stringify(m.body), `${l} console`, l, m.kind);
-            const last = out.filter((m) => m.kind === "text").at(-1);
-            if (!BUSY.includes(state)) {
-              finish();
-              if (last) void sayNow.current(`${cap(l)}: ${toSpoken(String(last.body.text ?? ""))}`);
-              else if (state === "error") void sayNow.current(`${cap(l)}: the console turn ended with an error.`);
-              return;
-            }
+        const res = await fetch(`/api/ops/console/${l}?after=${p.after}`).catch(() => null);
+        const s = res?.ok ? ((await res.json().catch(() => null)) as ConsoleSnapshot | null) : null;
+        if (polls.current.get(l) !== p) return;
+        if (!s) {
+          if (++p.failures >= MAX_FAILURES) {
+            reply(`The ${l} console could not be read. Open it to see the reply.`, "concierge", l, "error");
+            return finish("the console could not be read.");
           }
-        } catch {
-          // the next poll tries again
+        } else {
+          p.failures = 0;
+          state = s.console.state;
+          p.after = Math.max(p.after, s.messages.at(-1)?.seq ?? 0);
+          const out = s.messages.filter((m: ConsoleEntry) => m.role === "console" && (m.kind === "text" || m.kind === "error"));
+          for (const m of out) reply(typeof m.body.text === "string" ? m.body.text : JSON.stringify(m.body), `${l} console`, l, m.kind);
+          p.last = out.filter((m) => m.kind === "text").map((m) => String(m.body.text ?? "")).at(-1) ?? p.last;
+          if (!BUSY.includes(state)) {
+            if (p.last !== null) return finish(toSpoken(p.last));
+            if (state === "error") return finish("the console turn ended with an error.");
+            polls.current.delete(l);
+            return setWaiting((w) => w.filter((x) => x !== l));
+          }
         }
       }
-      if (polls.current.get(l) !== p) return;
       if (Date.now() - p.started > TURN_CAP_MS) {
-        finish();
         reply(`No reply after 10 minutes. The ${l} console may still answer there.`, "concierge", l);
-        return void sayNow.current(`${cap(l)}: no reply after 10 minutes.`);
+        return finish("no reply after 10 minutes.");
       }
       p.timer = setTimeout(tick, pollDelay(state));
     };
@@ -172,7 +173,10 @@ export function ConciergePane({ lane }: { lane: Lane }) {
     lastLane.current = r.lane;
     const res = await postJson<ConsoleEntry>(`/api/ops/console/${r.lane}/messages`, { text: r.text, via: "concierge" });
     setSending(false);
-    if (!res.ok) return fail(`Not sent to the ${r.lane} console. ${res.error}`);
+    if (!res.ok) {
+      setText(t);
+      return fail(`Not sent to the ${r.lane} console. ${res.error} Your text is back in the box.`);
+    }
     poll(r.lane, res.value.seq);
   }
 

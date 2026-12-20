@@ -7,7 +7,7 @@ let audio: HTMLAudioElement | null = null;
 let gen = 0;
 
 /** Stops what is being read aloud, and any read still fetching its audio. */
-export function stopSpeech() {
+function stopSpeech() {
   gen++;
   audio?.pause();
   audio = null;

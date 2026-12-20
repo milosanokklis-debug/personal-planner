@@ -10,7 +10,7 @@ export type ConciergeRoute =
 const LANE_PHRASE = /^\s*(?:(?:(?:switch|go|change|move)\s+(?:over\s+)?to|in|on)\s+(?:the\s+)?(work|personal|hub)(?:\s+lane)?\b|(work|personal|hub)(?:\s+lane)?\s*:)/i;
 const JOINER = /^[\s,:;.!?-]*(?:(?:and\s+)?then\b|and\b)?\s*/i;
 const STATUS = /\b(?:what(?:'s|’s| is| are)\s+(?:running|blocked|stuck|happening|going on|open|waiting)|status|costs?|how much|spen[dt]|blocked|blockers?|needs? me|anything for me)\b/i;
-const ACTION = /\b(?:start|create|make|open|run|rerun|retry|approve|reject|answer|cancel|stop|fix|build|add|submit|flag|clear|merge|restart|deploy|tell|set|send|reply)\b/i;
+const ACTION = /\b(?:start|create|make|open (?:a|an|the)|run|rerun|retry|approve|reject|answer|cancel|stop|fix|build|add|submit|flag|clear|merge|restart|deploy|tell|set|send|reply)\b/i;
 const COSTS = /\b(?:costs?|spen[dt]|how much|usage|budget)\b/i;
 const LANE_WORD = /\b(work|personal|hub)\b/gi;
 
