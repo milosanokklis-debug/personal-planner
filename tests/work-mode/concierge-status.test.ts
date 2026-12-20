@@ -11,7 +11,7 @@ const job = (over: Partial<Job>): Job => ({
   id: crypto.randomUUID(), lane: "work", repo: "o/r", path: ".", title: "A job", prompt: "p", idempotency_key: crypto.randomUUID(), state: "building",
   lease_expires_at: null, attempts: 0, pr_url: null, note: null, questions: [], progress: [], flags: [], last_activity_at: "2026-12-01T00:00:00Z", ...over,
 });
-const flag = (kind: "helpmee" | "question" | "stalled" | "devops") => ({ kind, reason: "r", set_by: "x", set_at: "2026-12-01T00:00:00Z", cleared_at: null }) as unknown as Job["flags"][number];
+const flag = (kind: "helpmee" | "question" | "stalled" | "devops") => ({ kind, reason: "r", set_by: "x", set_at: "2026-12-01T00:00:00Z", cleared_at: null }) as unknown as NonNullable<Job["flags"]>[number];
 const usage = (cost: number) => ({ summaries: { 1: { totals: { cost_usd: cost } }, 7: null } }) as unknown as LaneUsage;
 const ALL = ["personal", "work", "hub"] as const;
 
