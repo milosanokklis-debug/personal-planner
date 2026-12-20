@@ -39,6 +39,16 @@ describe("summarizeStatus", () => {
     expect(work.projects[0]).toMatchObject({ repo: "o/r", status: "needs_you" });
   });
 
+  it("names the active projects of the asked lane by short repo name, and says so when there are none", () => {
+    const two = [job({ repo: "o/planner", state: "building" }), job({ repo: "o/site", state: "needs_answers" })];
+    const { spoken } = summarizeStatus(two, null, ["work"]);
+    expect(spoken).toMatch(/planner/);
+    expect(spoken).toMatch(/site/);
+    expect(spoken).not.toMatch(/o\/planner|can't see/i);
+    expect(sentences(spoken)).toBeLessThanOrEqual(3);
+    expect(summarizeStatus(two, null, ["hub"]).spoken).toMatch(/no active projects/i);
+  });
+
   it("only the named lanes, and the cost of today when usage is given", () => {
     const { spoken, details } = summarizeStatus(jobs, { personal: usage(1.234) }, ["personal"]);
     expect(details.map((d) => d.lane)).toEqual(["personal"]);

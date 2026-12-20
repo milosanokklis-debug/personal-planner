@@ -19,6 +19,12 @@ describe("routeConcierge", () => {
     ["retry the blocked job", "work", { kind: "lane", lane: "work", text: "retry the blocked job" }],
     ["what's open", "work", { kind: "status", lanes: ["personal", "work", "hub"], costs: false }],
     ["open a job to fix the build", "hub", { kind: "lane", lane: "hub", text: "open a job to fix the build" }],
+    ["what is the status of the work lane projects", "hub", { kind: "status", lanes: ["work"], costs: false }],
+    ["how are the work projects doing", "hub", { kind: "status", lanes: ["work"], costs: false }],
+    ["which projects are active in personal", "hub", { kind: "status", lanes: ["personal"], costs: false }],
+    ["list the hub jobs", "work", { kind: "status", lanes: ["hub"], costs: false }],
+    ["start a project in work", "hub", { kind: "lane", lane: "hub", text: "start a project in work" }],
+    ["retry the work job", "hub", { kind: "lane", lane: "hub", text: "retry the work job" }],
     ["switch to personal", "work", { kind: "switch", lane: "personal" }],
     ["Switch to the hub lane.", "work", { kind: "switch", lane: "hub" }],
   ] as const)("%s (last lane %s)", (text, last, want) => {
