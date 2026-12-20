@@ -54,6 +54,7 @@ export function Transcript({ messages, label, empty, unavailable, loading = fals
           const d = displayOf(m);
           return d ? (
             <li key={m.seq}>
+              {m.tag ? <p data-role="tag" className={`mb-0.5 text-wm-subtle ${variant === "console" ? CONSOLE_MONO : MONO}`}>{m.tag}</p> : null}
               <Entry d={d} at={m.created_at} files={m.attachments} variant={variant} />
             </li>
           ) : null;
