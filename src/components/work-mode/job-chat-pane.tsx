@@ -9,6 +9,7 @@ import { H2, postJson } from "./bits";
 import { enterCls, useEnter } from "./motion-toggle";
 import { Composer, Transcript } from "./transcript";
 import { useDraft } from "./use-draft";
+import { useFullscreen } from "./use-fullscreen";
 
 const FAST_POLL_MS = 2_000;
 const SLOW_POLL_MS = 10_000;
@@ -95,12 +96,16 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
   const canSend = canChat && (text.trim() !== "" || files.ids.length > 0) && !sending && !files.busy;
   const status = canChat ? STATUS[state] : "The chat is read-only now.";
   const enter = useEnter();
+  const full = useFullscreen("Qualifier chat", "flex flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card", "h-[28rem]");
   return (
-    <section aria-labelledby="chat-title" className="flex h-[28rem] flex-col overflow-hidden rounded-tile border border-wm-border bg-wm-card">
+    <>
+    {full.placeholder}
+    <section aria-labelledby="chat-title" className={full.className}>
       <header className="flex min-h-10 shrink-0 items-center gap-3 border-b border-wm-border px-4">
         <h2 id="chat-title" className={H2}>
           <span className="text-wm-subtle">❯</span> Qualifier chat
         </h2>
+        <span className="ml-auto">{full.toggle}</span>
       </header>
       <Transcript className={enterCls(enter)} messages={messages} label="Qualifier chat" unavailable={loaded === false && messages.length === 0 ? "The chat could not be loaded from the hub. Retrying…" : null}
         empty={loaded === null ? "Loading the chat…" : canChat ? "No messages yet. Tell the Qualifier what you want; it answers here." : "No messages."} />
@@ -116,5 +121,6 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
           placeholder={canChat ? "Answer, steer or correct the Qualifier (Enter sends, Shift+Enter adds a line)…" : "Read-only"} />
       </div>
     </section>
+    </>
   );
 }

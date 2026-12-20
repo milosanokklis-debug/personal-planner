@@ -63,6 +63,23 @@ describe("JobChatPane", () => {
     expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/chat", method: "POST", body: { text: "Bodies too" } });
   });
 
+  it("Expand makes the same section fullscreen, keeps the draft and still sends", async () => {
+    const { container } = render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+    const log = screen.getByRole("log", { name: "Qualifier chat" });
+    await within(log).findByText("Plan a search page");
+    const box = screen.getByRole("textbox", { name: "Message to the Qualifier" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "Bodies too" } });
+    const section = container.querySelector("section")!;
+    fireEvent.click(screen.getByRole("button", { name: "Expand Qualifier chat to fullscreen" }));
+    expect(section.className).toContain("fixed");
+    expect(screen.getByRole("textbox", { name: "Message to the Qualifier" })).toBe(box);
+    expect(box.value).toBe("Bodies too");
+    reply = (u, m) => (m === "POST" ? chat(3, { role: "owner", body: { text: "Bodies too" } }) : []);
+    fireEvent.keyDown(box, { key: "Enter" });
+    await within(log).findByText("Bodies too");
+    expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/chat", method: "POST", body: { text: "Bodies too" } });
+  });
+
   it("after a send it keeps polling about every 2 s while the Qualifier answers", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -616,3 +616,14 @@
 .wm-scroll ::-webkit-scrollbar-thumb:hover {
   background: var(--wm-subtle);
 }
+
+/* A fullscreen console panel (use-fullscreen.tsx): 16px text, content centred at a readable width. */
+.wm-root .wm-fullscreen [role="log"] *,
+.wm-root .wm-fullscreen textarea {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.wm-root .wm-fullscreen > * {
+  padding-left: max(0px, calc((100% - 960px) / 2));
+  padding-right: max(0px, calc((100% - 960px) / 2));
+}

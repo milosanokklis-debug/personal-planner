@@ -55,6 +55,13 @@ describe("project console on the project page (hub v3.76)", () => {
     expect(calls.find((c) => c.method === "POST" && c.url.startsWith("/api/ops/console/work/messages"))!.body).toEqual({ text: "what is left?" });
   });
 
+  it("a started project console has an Expand button that goes fullscreen", async () => {
+    render(<ProjectPane initial={PAGE} />);
+    await box();
+    fireEvent.click(screen.getByRole("button", { name: /^Expand .* to fullscreen$/ }));
+    expect(screen.getByRole("button", { name: /^Collapse / }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("with no console yet, the first message opens it and goes to its terminal", async () => {
     consoleReply = { status: 404, body: { error: "no_console" } };
     render(<ProjectPane initial={PAGE} />);
