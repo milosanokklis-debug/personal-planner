@@ -167,9 +167,9 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
           </Fact>
         )}
         <Fact term="Target">
-          {a.current_target === null ? "none" : a.running_job_id ? (
+          {a.current_target !== null && a.running_job_id ? (
             <Link href={hubJob(a.running_job_id)} className={LINK}>{a.current_target}</Link>
-          ) : a.current_target}
+          ) : "none"}
         </Fact>
         <Fact term="Fix jobs">{a.stats.fix_jobs_started} started / {a.stats.fix_jobs_merged} merged</Fact>
         {a.key === "lane-sweep" && <SweepFacts s={a.stats.sweep} />}
