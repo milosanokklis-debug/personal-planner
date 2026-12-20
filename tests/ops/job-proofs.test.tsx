@@ -59,4 +59,32 @@ describe("JobProofs", () => {
     rerender(<JobProofs jobId="j1" activity="t2" />);
     await waitFor(() => expect(urls).toHaveLength(2));
   });
+
+  it("renders the claim proofs of the qa, review, answer and fix kinds with labels and their items", async () => {
+    const items = (x: unknown) => JSON.stringify(x);
+    const claims = [
+      proof({ id: "q", step: "qa", kind: "qa", command: "npm test", exit_code: 0, excerpt: items([{ kind: "cmd", command: "npm test", exit: 0, excerpt: "42 passed" }]) }),
+      proof({ id: "r", step: "review", kind: "review", command: null, exit_code: null, excerpt: items([{ kind: "ref", ref: "src/a.ts:12", excerpt: "guard added" }]) }),
+      proof({ id: "s", step: "answer:q-7", kind: "answer", sha: null, command: null, exit_code: null, excerpt: items([{ kind: "link", url: "https://github.com/o/r/pull/12" }]) }),
+      proof({ id: "f", step: "fix", kind: "fix", command: "bash scripts/verify.sh", exit_code: 0, excerpt: items([{ kind: "cmd", command: "bash scripts/verify.sh", exit: 0 }]) }),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ proofs: claims })));
+    const { JobProofs } = await import("@/components/ops/job-proofs");
+    render(<JobProofs jobId="j1" activity="t1" />);
+    const qa = await screen.findByRole("region", { name: "QA Kevin verdict" });
+    expect(within(qa).getByText("42 passed")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Review gate" })).getByText("src/a.ts:12")).toBeTruthy();
+    const answer = screen.getByRole("region", { name: "BigBossSteven answer q-7" });
+    expect(within(answer).getByRole("link", { name: "https://github.com/o/r/pull/12" }).getAttribute("target")).toBe("_blank");
+    expect(within(screen.getByRole("region", { name: "Devops fix" })).getAllByText("bash scripts/verify.sh").length).toBeGreaterThan(0);
+  });
+
+  it("skips malformed claim items instead of crashing", async () => {
+    const bad = JSON.stringify([null, 7, { kind: "metric", name: "m", before: { x: 1 } }, { kind: "ref", ref: "src/b.ts:3" }]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ proofs: [proof({ id: "q", step: "qa", kind: "qa", excerpt: bad })] })));
+    const { JobProofs } = await import("@/components/ops/job-proofs");
+    render(<JobProofs jobId="j1" activity="t1" />);
+    const qa = await screen.findByRole("region", { name: "QA Kevin verdict" });
+    expect(within(qa).getByText("src/b.ts:3")).toBeTruthy();
+  });
 });
