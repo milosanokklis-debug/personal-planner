@@ -4,7 +4,7 @@ import * as React from "react";
 import type { ClaimProofItem, JobProof } from "@ops-hub/client";
 import { safeHref } from "@/lib/ops/labels";
 
-/** Hub v3.79 claim proof records: a verdict, answer or fix with its proof items (the excerpt holds their JSON). */
+/** Hub v3.80 claim proof records: a verdict, answer or fix with its proof items (the excerpt holds their JSON). */
 const CLAIM: Record<string, string> = { qa: "QA Kevin verdict", review: "Review gate", answer: "BigBossSteven answer", fix: "Devops fix" };
 
 function groupName(p: JobProof): string {

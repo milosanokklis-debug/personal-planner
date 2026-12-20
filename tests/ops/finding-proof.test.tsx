@@ -7,7 +7,7 @@ import { NOW, findingsFixture } from "../fixtures/hub-admin";
 
 afterEach(cleanup);
 
-/** Proof-first (hub v3.79): a finding shows its proof; one stored before proofs were required shows unproven. */
+/** Proof-first (hub v3.80): a finding shows its proof; one stored before proofs were required shows unproven. */
 function withProofs(): FindingsResponse {
   const r = findingsFixture(NOW);
   r.findings = r.findings.map((f) =>
@@ -41,7 +41,7 @@ describe("finding proofs", () => {
     expect(a.getAttribute("rel")).toBe("noreferrer");
   });
 
-  it("a finding with proof null (stored before v3.79) shows an unproven badge", () => {
+  it("a finding with proof null (stored before v3.80) shows an unproven badge", () => {
     render(<FindingsList initial={{ value: withProofs() }} />);
     expect(within(finding("Reviewer reads the whole repo")).getByText("Unproven")).toBeTruthy();
   });
