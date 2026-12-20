@@ -22,10 +22,23 @@ function rank(step: string): number {
   return step === "simplicity" ? 2000 : 3000;
 }
 
+const isText = (v: unknown) => typeof v === "string";
+const isNum = (v: unknown) => typeof v === "number";
+
+function wellFormed(i: unknown): i is ClaimProofItem {
+  if (typeof i !== "object" || i === null) return false;
+  const r = i as Record<string, unknown>;
+  if (r.excerpt !== undefined && !isText(r.excerpt)) return false;
+  if (r.kind === "cmd") return isText(r.command) && isNum(r.exit);
+  if (r.kind === "ref") return isText(r.ref);
+  if (r.kind === "metric") return isText(r.name) && isNum(r.before) && (r.after === undefined || isNum(r.after));
+  return r.kind === "link" && isText(r.url);
+}
+
 function claimItems(excerpt: string | null): ClaimProofItem[] | null {
   try {
     const v: unknown = JSON.parse(excerpt ?? "");
-    return Array.isArray(v) ? (v as ClaimProofItem[]) : null;
+    return Array.isArray(v) ? v.filter(wellFormed) : null;
   } catch {
     return null;
   }
