@@ -17,6 +17,8 @@ describe("routeConcierge", () => {
     ["how much did the hub lane cost today", "work", { kind: "status", lanes: ["hub"], costs: true }],
     ["in work, what's running", "hub", { kind: "status", lanes: ["work"], costs: false }],
     ["retry the blocked job", "work", { kind: "lane", lane: "work", text: "retry the blocked job" }],
+    ["what's open", "work", { kind: "status", lanes: ["personal", "work", "hub"], costs: false }],
+    ["open a job to fix the build", "hub", { kind: "lane", lane: "hub", text: "open a job to fix the build" }],
     ["switch to personal", "work", { kind: "switch", lane: "personal" }],
     ["Switch to the hub lane.", "work", { kind: "switch", lane: "hub" }],
   ] as const)("%s (last lane %s)", (text, last, want) => {

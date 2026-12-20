@@ -45,6 +45,46 @@ const send = (text: string) => {
 };
 
 describe("ConciergePane", () => {
+  it("speaks the turn's last reply when the turn ends on a later poll with no new text", async () => {
+    let n = 0;
+    const base = fetch as unknown as (u: string, init?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      if (!u.startsWith("/api/ops/console/hub?after=")) return base(u, init);
+      calls.push({ url: u, method: "GET", body: undefined });
+      n++;
+      return n === 1
+        ? ok({ console: { state: "running" }, messages: [{ seq: 22, lane: "hub", terminal: 1, role: "console", kind: "text", body: { text: "Retried it." }, created_at: "2026-12-19T00:00:02Z" }] })
+        : ok({ console: { state: "idle" }, messages: [] });
+    }));
+    render(<ConciergePane lane="hub" />);
+    send("retry the audit job");
+    await waitFor(() => expect(sp.speak).toHaveBeenCalledWith("Hub: Retried it."), { timeout: 4000 });
+    expect(n).toBe(2);
+  });
+
+  it("stops polling and says so after repeated poll failures, and keeps a failed send's text in the box", async () => {
+    let gets = 0;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      if (init?.method === "POST") return u.includes("/work/") ? ok({ error: "hub_unavailable" }, 503) : ok({ seq: 5 }, 201);
+      gets++;
+      return ok({ error: "hub_unavailable" }, 503);
+    }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<ConciergePane lane="hub" />);
+      send("retry it");
+      await vi.advanceTimersByTimeAsync(120_000);
+      await waitFor(() => expect(sp.speak).toHaveBeenCalledWith(expect.stringMatching(/^Hub: .*could not be read/)));
+      const after = gets;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(gets).toBe(after);
+      send("switch to work and retry it");
+      await waitFor(() => expect((screen.getByLabelText("Message to the Concierge") as HTMLTextAreaElement).value).toBe("switch to work and retry it"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("routes 'switch to hub and ...' to the hub console only, then shows and speaks the hub reply", async () => {
     render(<ConciergePane lane="work" />);
     send("switch to hub and retry the audit job");

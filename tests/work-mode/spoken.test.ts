@@ -32,6 +32,10 @@ describe("toSpoken", () => {
     expect(toSpoken("")).toBe("");
   });
 
+  it("drops links written without a scheme", () => {
+    expect(toSpoken("The PR is github.com/o/r/pull/12 now.")).toBe("The PR is now.");
+  });
+
   it("keeps link text and list items", () => {
     expect(toSpoken("- Opened [the PR](https://x.test/1).\n- CI is green.")).toBe("Opened the PR. CI is green.");
   });
