@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HubError, type DeviceUsage, type Project, type ProjectSection, type ProjectSummary, type RunTotals } from "@ops-hub/client";
-import { capKey, laneWeekly, projectProgress, runningJobs, sectionProgress, stepEntries, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
+import { capKey, doneGate, laneWeekly, projectProgress, runningJobs, sectionProgress, stepEntries, usageRows, weeklyShare } from "@/lib/ops/projects-shape";
 import { fetchLaneProjects, fetchProjectPage, validateProject } from "@/lib/ops/projects";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import type { PersonClient } from "@/lib/ops/hub";
@@ -65,6 +65,16 @@ describe("project data helper", () => {
   it("step 3: no summary or no projects field (older hub) gives no share", () => {
     expect(weeklyShare(null, 50, { pct: 5 })).toBeNull();
     expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
+  });
+
+  it("hub v3.77: an AUTO project at the done gate reads verifying, a verified one names when", () => {
+    const p = (o: Partial<Project>) => ({ state: "active", drive: "auto", verify_requested_at: null, verified_at: null, ...o }) as Project;
+    expect(doneGate(p({ verify_requested_at: "2026-12-19T10:00:00Z" }))).toBe("Verifying before done");
+    expect(doneGate(p({ state: "done", verify_requested_at: "2026-12-19T10:00:00Z", verified_at: "2026-12-19T11:30:00Z" })))
+      .toMatch(/^Verified /);
+    expect(doneGate(p({}))).toBeNull();
+    expect(doneGate(p({ drive: "plan", state: "done" }))).toBeNull();
+    expect(doneGate({ state: "active", drive: "auto" } as Project)).toBeNull();
   });
 
   it("step 3: each lane has its own cap setting", () => {

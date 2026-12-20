@@ -7,7 +7,7 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, doneGate, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -59,6 +59,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const [showFinished, setShowFinished] = React.useState(false);
   const steps = stepEntries(p, showFinished);
   const running = runningJobs(p);
+  const gate = doneGate(p);
   const allOwnJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
   const ownJobs = showClosed ? allOwnJobs : allOwnJobs.filter((j) => !isClosed(j));
   const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
@@ -76,6 +77,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         {coding ? (
           <>
             <span className={CHIP}>{p.drive.toUpperCase()}</span>
+            {gate ? <span className={CHIP}>{gate}</span> : null}
             <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
           </>
