@@ -34,14 +34,14 @@ export function useFullscreen(name: string, base: string, height: string) {
     for (let el = toggleRef.current?.parentElement; el; el = el.parentElement) {
       if (getComputedStyle(el).animationName !== "none") {
         frozen.push([el, el.style.animationName]);
-        el.style.animationName = "none";
+        el.style.setProperty("animation-name", "none");
       }
     }
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
-      for (const [el, name] of frozen) el.style.animationName = name;
+      for (const [el, name] of frozen) el.style.setProperty("animation-name", name);
     };
   }, [fs]);
 
