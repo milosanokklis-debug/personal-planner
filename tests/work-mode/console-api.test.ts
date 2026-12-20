@@ -127,6 +127,16 @@ describe("POST /api/ops/console/:lane/messages", () => {
     expect((await POST(post("/api/ops/console/work/messages", { text: "x".repeat(20_000) }), ctx({ lane: "work" }))).status).toBe(201);
     expect(calls).toHaveLength(1);
   });
+
+  it("passes via concierge to the hub; another via is 400 with no hub call; without via the body is unchanged", async () => {
+    const { POST } = await messagesRoute();
+    expect((await POST(post("/api/ops/console/hub/messages", { text: "retry it", via: "concierge" }), ctx({ lane: "hub" }))).status).toBe(201);
+    expect(calls.at(-1)).toMatchObject({ path: "/v1/consoles/hub/messages", body: { text: "retry it", via: "concierge" } });
+    expect((await POST(post("/api/ops/console/hub/messages", { text: "x", via: "other" }), ctx({ lane: "hub" }))).status).toBe(400);
+    expect(calls).toHaveLength(1);
+    await POST(post("/api/ops/console/hub/messages", { text: "plain" }), ctx({ lane: "hub" }));
+    expect(calls.at(-1)?.body).toEqual({ text: "plain" });
+  });
 });
 
 describe("stop and reset", () => {

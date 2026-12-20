@@ -6,15 +6,18 @@ import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 
 type Ctx = { params: Promise<{ lane: string }> };
 
-/** An owner message {text, attachments?} to a terminal (?terminal=); it waits for that terminal's next turn. The hub gets text only. */
+/** An owner message {text, attachments?, via?} to a terminal (?terminal=); it waits for that terminal's next turn. The hub gets text (and via "concierge") only. */
 export async function POST(req: Request, ctx: Ctx) {
   const who = await consoleAuth(req, ctx, true);
   if (who instanceof Response) return who;
   const terminal = terminalOf(req);
   if (terminal === null) return json({ error: BAD_TERMINAL }, 400);
-  const msg = prepareConsoleMessage(who.userId, await readBody(req));
+  const body = await readBody(req);
+  if (body.via !== undefined && body.via !== "concierge") return json({ error: "via must be \"concierge\"" }, 400);
+  const msg = prepareConsoleMessage(who.userId, body);
   if (!msg.ok) return json({ error: msg.error }, msg.status);
-  const r = await withHub((c) => c.postConsoleMessage(who.lane, msg.text, hubTerminal(terminal)), { ownerFrom: req });
+  const opts = body.via === "concierge" ? { via: "concierge" as const } : {};
+  const r = await withHub((c) => c.postConsoleMessage(who.lane, msg.text, hubTerminal(terminal), opts), { ownerFrom: req });
   if (!r.ok) return hubFailureResponse(r);
   if (!msg.files.length) return json(r.value, 201);
   try {
