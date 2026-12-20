@@ -88,6 +88,11 @@ export function ConciergePane({ lane }: { lane: Lane }) {
     const heard = await speak(spoken);
     setUnheard(heard || !enabled ? null : spoken);
   }, [speak, enabled]);
+  // A poll outlives renders: it must read the switch as it is now, not as it was when the turn started.
+  const sayNow = React.useRef(say);
+  React.useEffect(() => {
+    sayNow.current = say;
+  });
 
   const reply = React.useCallback((textOut: string, tag: string, l?: Lane, kind = "text") => add({ role: "console", kind, body: { text: textOut }, tag, lane: l }), [add]);
 
@@ -119,8 +124,8 @@ export function ConciergePane({ lane }: { lane: Lane }) {
             const last = out.filter((m) => m.kind === "text").at(-1);
             if (!BUSY.includes(state)) {
               finish();
-              if (last) void say(`${cap(l)}: ${toSpoken(String(last.body.text ?? ""))}`);
-              else if (state === "error") void say(`${cap(l)}: the console turn ended with an error.`);
+              if (last) void sayNow.current(`${cap(l)}: ${toSpoken(String(last.body.text ?? ""))}`);
+              else if (state === "error") void sayNow.current(`${cap(l)}: the console turn ended with an error.`);
               return;
             }
           }
@@ -132,12 +137,12 @@ export function ConciergePane({ lane }: { lane: Lane }) {
       if (Date.now() - p.started > TURN_CAP_MS) {
         finish();
         reply(`No reply after 10 minutes. The ${l} console may still answer there.`, "concierge", l);
-        return void say(`${cap(l)}: no reply after 10 minutes.`);
+        return void sayNow.current(`${cap(l)}: no reply after 10 minutes.`);
       }
       p.timer = setTimeout(tick, pollDelay(state));
     };
     p.timer = setTimeout(tick, 0);
-  }, [reply, say]);
+  }, [reply]);
 
   async function send() {
     const t = text.trim();
@@ -155,19 +160,14 @@ export function ConciergePane({ lane }: { lane: Lane }) {
     if (r.kind === "status") {
       const q = new URLSearchParams({ lanes: r.lanes.join(",") });
       if (r.costs) q.set("costs", "1");
-      try {
-        const res = await fetch(`/api/ops/concierge/status?${q}`);
-        const b = (await res.json().catch(() => ({}))) as ConciergeStatus & { error?: string };
-        if (!res.ok) throw new Error(hubError(b.error, res.status));
-        setStatus(b);
-        reply(b.spoken, r.lanes.length === 1 ? `${r.lanes[0]} status` : "all lanes");
-        void say(b.spoken);
-      } catch (e) {
-        fail(e instanceof Error && e.message !== "Failed to fetch" ? e.message : "The planner did not answer.");
-      } finally {
-        setSending(false);
-      }
-      return;
+      const res = await fetch(`/api/ops/concierge/status?${q}`).catch(() => null);
+      const b = res ? ((await res.json().catch(() => ({}))) as ConciergeStatus & { error?: string }) : null;
+      setSending(false);
+      if (!res || !b) return fail("The planner did not answer.");
+      if (!res.ok) return fail(hubError(b.error, res.status));
+      setStatus(b);
+      reply(b.spoken, r.lanes.length === 1 ? `${r.lanes[0]} status` : "all lanes");
+      return void say(b.spoken);
     }
     lastLane.current = r.lane;
     const res = await postJson<ConsoleEntry>(`/api/ops/console/${r.lane}/messages`, { text: r.text, via: "concierge" });
