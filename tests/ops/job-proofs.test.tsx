@@ -78,4 +78,13 @@ describe("JobProofs", () => {
     expect(within(answer).getByRole("link", { name: "https://github.com/o/r/pull/12" }).getAttribute("target")).toBe("_blank");
     expect(within(screen.getByRole("region", { name: "Devops fix" })).getAllByText("bash scripts/verify.sh").length).toBeGreaterThan(0);
   });
+
+  it("skips malformed claim items instead of crashing", async () => {
+    const bad = JSON.stringify([null, 7, { kind: "metric", name: "m", before: { x: 1 } }, { kind: "ref", ref: "src/b.ts:3" }]);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ proofs: [proof({ id: "q", step: "qa", kind: "qa", excerpt: bad })] })));
+    const { JobProofs } = await import("@/components/ops/job-proofs");
+    render(<JobProofs jobId="j1" activity="t1" />);
+    const qa = await screen.findByRole("region", { name: "QA Kevin verdict" });
+    expect(within(qa).getByText("src/b.ts:3")).toBeTruthy();
+  });
 });
