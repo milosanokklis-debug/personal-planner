@@ -40,7 +40,7 @@ function Row({ p }: { p: JobProof }) {
 }
 
 /**
- * The Builder's proofs per handoff step (hub v3.77). Read on open and when the job's activity changes (each proof
+ * The Builder's proofs per handoff step (hub v3.78). Read on open and when the job's activity changes (each proof
  * bumps it), never while the tab is hidden: a hidden change is read once the tab shows. About one read per job
  * change seen, within the budgeted GET /v1/jobs/:id/proofs.
  */

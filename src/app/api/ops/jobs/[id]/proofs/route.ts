@@ -4,7 +4,7 @@ import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** The job's proofs (hub v3.77), oldest first; the job page reads it on open and when the job's activity changes. */
+/** The job's proofs (hub v3.78), oldest first; the job page reads it on open and when the job's activity changes. */
 export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
