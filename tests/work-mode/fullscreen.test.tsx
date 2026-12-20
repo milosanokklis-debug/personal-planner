@@ -31,6 +31,24 @@ describe("useFullscreen", () => {
     expect(section.className).not.toContain("fixed");
   });
 
+  it("stops an animating ancestor while open and restores it", () => {
+    render(<div data-testid="anim" style={{ animationName: "wm-enter" }}><Panel /></div>);
+    const anim = screen.getByTestId("anim");
+    fireEvent.click(screen.getByRole("button", { name: /Expand/ }));
+    expect(anim.style.animationName).toBe("none");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(anim.style.animationName).toBe("wm-enter");
+  });
+
+  it("leaves Escape to dictation when something already handled it", () => {
+    render(<Panel />);
+    fireEvent.click(screen.getByRole("button", { name: /Expand/ }));
+    const e = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    e.preventDefault();
+    document.dispatchEvent(e);
+    expect(screen.getByRole("region", { name: "demo" }).className).toContain("fixed");
+  });
+
   it("ignores Escape when not fullscreen", () => {
     render(<Panel />);
     fireEvent.keyDown(document, { key: "Escape" });

@@ -25,14 +25,23 @@ export function useFullscreen(name: string, base: string, height: string) {
   React.useEffect(() => {
     if (!fs) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFs(false);
+      if (e.key === "Escape" && !e.defaultPrevented) setFs(false);
     };
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // An ancestor still holding a transform animation (the dashboard's enter) becomes the containing block of a fixed child.
+    const frozen: [HTMLElement, string][] = [];
+    for (let el = toggleRef.current?.parentElement; el; el = el.parentElement) {
+      if (getComputedStyle(el).animationName !== "none") {
+        frozen.push([el, el.style.animationName]);
+        el.style.animationName = "none";
+      }
+    }
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      for (const [el, name] of frozen) el.style.animationName = name;
     };
   }, [fs]);
 
