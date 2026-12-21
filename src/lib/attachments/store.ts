@@ -297,6 +297,9 @@ export const consoleMessageId = (lane: string, seq: number) => `${lane}:${seq}`;
 /** A job chat's owner messages link their files as "job:<job id>:<seq>"; no console lane is called "job:...". */
 export const jobChatThread = (jobId: string) => `job:${jobId}`;
 
+/** The agent_target of a console lane's thread or of a jobChatThread (which is its own target, also for progress). */
+export const agentTarget = (thread: string) => (thread.startsWith("job:") ? thread : `console:${thread}`);
+
 /** Adds their files to the owner messages of a lane console (or of a jobChatThread). */
 export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
   const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
