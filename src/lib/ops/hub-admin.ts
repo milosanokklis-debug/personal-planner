@@ -2,6 +2,11 @@ import type { AdminHealth, AdminUsage, Auditor, AuditorKey, AuditorPatch, Audito
 import { withHub, type HubResult } from "./hub";
 import { orMissing } from "./work-mode-usage";
 
+/** Hub v3.91: today's largest D1 readers (`loop:<name>` or `route:<METHOD> <pattern>`) on /admin/usage `d1.top`. */
+export type D1Key = { key: string; rows_read: number; rows_written: number; calls: number };
+/** /admin/usage `d1`; `top` is absent from a hub before v3.91. */
+export type HubD1 = NonNullable<AdminUsage["d1"]> & { top?: D1Key[] };
+
 /** The hub's admin reads (contract v3.41, person only); null: a hub before v3.41 (404). */
 
 // Resource budget (hub contract v3.45): /admin/usage reads a range of run rows, so each by:range is read at most every
