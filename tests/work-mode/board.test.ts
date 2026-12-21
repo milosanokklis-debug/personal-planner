@@ -204,6 +204,20 @@ describe("liveJobs", () => {
   });
 });
 
+describe("26666eca: newest created first", () => {
+  it("live jobs and repo jobs are newest created first", () => {
+    const created = (min: number) => ({ created_at: at(min) }) as Partial<Job>;
+    const board = buildBoard([
+      job({ id: "t1", repo: "acme/api", ...created(300), last_activity_at: at(1) }),
+      job({ id: "t3", repo: "acme/api", ...created(100), last_activity_at: at(90) }),
+      job({ id: "t2", repo: "acme/api", ...created(200), last_activity_at: at(50) }),
+      job({ id: "t2b", repo: "acme/api", ...created(200), last_activity_at: at(50) }),
+    ], "work", [], null);
+    expect(board.repos[0].jobs.map((j) => j.id)).toEqual(["t3", "t2", "t2b", "t1"]);
+    expect(liveJobs(board).map((j) => j.id)).toEqual(["t3", "t2", "t2b", "t1"]);
+  });
+});
+
 describe("v3.58 jobs without a repo", () => {
   const LABEL = "repo: to be picked by the Qualifier";
 
