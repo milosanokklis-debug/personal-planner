@@ -49,7 +49,7 @@ export function ProjectSchedules({ projectId, closed, schedules }: { projectId: 
   const line = (s: ProjectSchedule) => (
     <>
       <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{when(s)}</span>
-      <span title={s.title} className="min-w-0 flex-1 truncate font-medium">{s.title}</span>
+      <span title={s.title} className="min-w-0 flex-1 basis-40 truncate font-medium">{s.title}</span>
     </>
   );
   return (
