@@ -272,7 +272,7 @@ function ProjectItem({ project: p, active }: { project: BoardProject; active: bo
           <LabelChip label={p.label} className="mt-0.5 h-5" />
         </span>
         <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">
-          {p.done}/{p.total}<span className="sr-only"> sections done</span>
+          {p.done}/{p.total}<span className="sr-only"> {p.unit} done</span>
         </span>
       </Link>
     </li>

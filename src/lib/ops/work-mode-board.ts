@@ -6,7 +6,7 @@ import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
 import { labelShown, type LabelFilter } from "./project-labels";
-import { sectionProgress } from "./projects-shape";
+import { jobCounter } from "./projects-shape";
 import { isClosed, isUpdateNotice, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
 
 /** Work Mode's sidebar and views: one lane's repos and jobs, and one job in detail. Client-safe types. */
@@ -27,7 +27,7 @@ export type BoardJob = {
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
 /** A project in the sidebar (hub v3.27): its state, the owner's label (v3.87) and finished sections. */
-export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number };
+export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
 export type JobView = {
@@ -118,7 +118,7 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], 
       jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob),
     })),
     projects: projects.filter((p) => p.lane === lane && labelShown(p.label, labels)).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
-      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...sectionProgress(p.sections) })),
+      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...jobCounter(p) })),
   };
 }
 

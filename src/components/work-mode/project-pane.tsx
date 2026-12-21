@@ -7,7 +7,7 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, doneGate, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, doneGate, projectJobCount, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -52,6 +52,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   };
 
   const { done, total } = projectProgress(p);
+  const jobCount = projectJobCount(p);
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
@@ -84,7 +85,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
           </>
         ) : null}
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"}</span>
+        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"} · {jobCount.done}/{jobCount.total} jobs done</span>
       </header>
       {running.length ? (
         <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border border-b border-wm-border bg-wm-panel px-4 md:px-6">

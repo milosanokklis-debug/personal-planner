@@ -7,7 +7,7 @@ import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
-import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, jobCounter } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, H2, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -41,7 +41,7 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
         : projects.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects with the chosen labels.</p> : null}
       <ul aria-label={`Projects in the ${lane} lane`} style={stagger(1)} className={`divide-y divide-wm-border border-b border-wm-border ${enter}`}>
         {projects.map((p) => {
-          const { done, total } = sectionProgress(p.sections);
+          const { done, total, unit } = jobCounter(p);
           return (
             <li key={p.id}>
               <div className="flex flex-wrap items-center gap-x-2 pr-4 hover:bg-wm-card md:pr-6">
@@ -50,7 +50,7 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
                   <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
                   <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
                   <LabelChip label={p.label} />
-                  <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
+                  <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} {unit} done</span>
                   <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
                 </Link>
                 <LabelPicker id={p.id} title={p.title} label={p.label} />
