@@ -7,11 +7,12 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, doneGate, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { StackedBar } from "./charts";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -34,7 +35,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const [pending, setPending] = React.useState<string | null>(null);
   const busy = pending !== null;
   const [error, setError] = React.useState<string | null>(null);
-  const { project: p, share } = initial;
+  const { project: p, share, schedules } = initial;
   const base = `/api/ops/projects/${encodeURIComponent(p.id)}`;
 
   /** Runs one action, then the server render brings the new project and sidebar. */
@@ -70,44 +71,90 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const keys = sections.filter((s) => pickable(s) && picked.includes(s.key)).map((s) => s.key);
   const pick = (key: string, on: boolean) => setPicked((cur) => (on ? [...cur, key] : cur.filter((k) => k !== key)));
   const coding = p.kind !== "workspace";
+  const needs = needsYou(p);
+  const next = canStart ? nextSection(p.sections) : null;
+  const repeat = schedules.filter((r) => !r.ended_at).sort((a, b) => a.next_run_at.localeCompare(b.next_run_at))[0];
+  const act = (path: string, body: unknown = {}) => ({ disabled: busy, busy: pending === actionKey(path, body), onClick: () => void run(path, body) });
+  const stateAction = STATE_ACTION[p.state];
   return (
     <article aria-labelledby="project-title" className="h-full scroll-pt-14 overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
         <h1 id="project-title" title={p.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
         <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
         <LabelChip label={p.label} />
+        <LabelPicker id={p.id} title={p.title} label={p.label} />
         {coding ? (
           <>
-            <span className={CHIP}>{p.drive.toUpperCase()}</span>
-            {gate ? <span className={CHIP}>{gate}</span> : null}
-            <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+            {p.sections.length ? <span className="w-24 shrink-0"><StackedBar label="Sections" parts={sectionParts(p.sections)} legend={false} /></span> : null}
+            <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
+            {stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
           </>
         ) : null}
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"}</span>
+        <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
+          {coding ? (
+            <>
+              <span className={CHIP}>{p.drive.toUpperCase()}</span>
+              {gate ? <span className={CHIP}>{gate}</span> : null}
+              <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+            </>
+          ) : null}
+          <span>{p.lane}{coding ? "" : " · workspace"}</span>
+        </div>
       </header>
-      {running.length ? (
-        <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border border-b border-wm-border bg-wm-panel px-4 md:px-6">
-          {running.map((j) => (
-            <li key={j.id}>
-              <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
-                <StatusDot state={j.state} decorative />
-                <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
-                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {running.length || needs.length || next || repeat || share?.until ? (
+        <section aria-label="Now" className="grid gap-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:px-6">
+          {share?.until ? <p className="text-[13px] text-wm-red">Project jobs are on hold until {etDayTime(share.until)}</p> : null}
+          {running.length ? (
+            <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border">
+              {running.map((j) => (
+                <li key={j.id}>
+                  <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                    <StatusDot state={j.state} decorative />
+                    <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
+                    <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {needs.length ? (
+            <div className="grid gap-1">
+              <span className={`text-xs leading-4 text-wm-amber ${MONO}`}>Needs you</span>
+              <ul aria-label="Needs you" className="grid gap-1">
+                {needs.map((n) => n.kind === "section" ? (
+                  <li key={n.section.key} className="flex min-h-11 flex-wrap items-center gap-x-2 px-1">
+                    <StatusDot state="failed" decorative />
+                    <span className="min-w-0 flex-1 truncate font-medium" title={n.section.title}>{n.section.title} · failed</span>
+                    <WmButton aria-label={`Retry ${n.section.title}`} {...act(`/sections/${encodeURIComponent(n.section.key)}/retry`)}>Retry</WmButton>
+                  </li>
+                ) : (
+                  <li key={n.job.id}>
+                    <Link href={jobHref(n.job.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                      <StatusDot state={n.job.state} decorative />
+                      <span title={n.job.title} className="min-w-0 flex-1 truncate font-medium">{n.job.title} · {stateLabel(n.job.state)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {next ? (
+            <div className="flex min-h-11 flex-wrap items-center gap-x-2 px-1">
+              <span className="min-w-0 flex-1 truncate" title={next.title}>Next step: {next.title}</span>
+              <WmButton aria-label={`Start ${next.title}`} {...act("/sections/start", { keys: [next.key] })}>Start</WmButton>
+            </div>
+          ) : null}
+          {repeat ? <p className="px-1 text-[13px] text-wm-muted">{`Next repeat: ${repeat.title} ${etDayTime(Date.parse(repeat.next_run_at) / 1000)}`}</p> : null}
+        </section>
       ) : null}
 
       <div className={`grid min-w-0 items-start gap-6 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,48rem)_22rem] ${BODY}`}>
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
           <ProjectConsole projectId={p.id} lane={p.lane} />
-          <LabelPicker id={p.id} title={p.title} label={p.label} />
           {coding ? (
             <>
-              <Controls project={p} pending={pending} run={run} {...panel(0)} />
               <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
                 <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
                 <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
@@ -148,6 +195,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <UsageTable project={p} />
             {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
           </CollapsiblePanel>
+          {coding ? <MoreActions project={p} act={act} {...panel(0)} /> : null}
         </div>
         {coding ? <div data-testid="project-side" className="grid min-w-0 gap-6">
           <CollapsiblePanel {...fold("sections", "Sections", 3)}>
@@ -184,23 +232,27 @@ function LinkedText({ text }: { text: string }) {
   ) : part);
 }
 
-function Controls({ project: p, pending, run, className, style }: { project: Project; pending: string | null; run: Run; className: string; style: React.CSSProperties }) {
+/** The one-click state step in the header; Archive and the drive switch stay in More actions behind a confirm. */
+const STATE_ACTION: Partial<Record<Project["state"], { label: string; path: string; body: unknown }>> = {
+  planning: { label: "Start project", path: "/start", body: {} },
+  active: { label: "Pause", path: "/state", body: { state: "paused" } },
+  paused: { label: "Resume", path: "/state", body: { state: "active" } },
+};
+
+type Act = (path: string, body?: unknown) => { disabled: boolean; busy: boolean; onClick: () => void };
+
+function MoreActions({ project: p, act, className, style }: { project: Project; act: Act; className: string; style: React.CSSProperties }) {
   const closed = p.state === "archived" || p.state === "done";
-  const act = (path: string, body: unknown = {}) => ({ disabled: pending !== null, busy: pending === actionKey(path, body) });
+  const confirmed = (text: string, a: ReturnType<Act>) => ({ ...a, onClick: () => window.confirm(text) && a.onClick() });
   return (
-    <div role="group" aria-label="Project controls" className={`flex flex-wrap gap-2 ${className}`} style={style}>
-      {p.state === "planning" ? <WmButton variant="primary" {...act("/start")} onClick={() => void run("/start")}>Start project</WmButton> : null}
-      {p.state === "active" ? <WmButton {...act("/state", { state: "paused" })} onClick={() => void run("/state", { state: "paused" })}>Pause</WmButton> : null}
-      {p.state === "paused" ? <WmButton {...act("/state", { state: "active" })} onClick={() => void run("/state", { state: "active" })}>Resume</WmButton> : null}
+    <div role="group" aria-label="More actions" className={`flex flex-wrap gap-2 ${className}`} style={style}>
       {closed ? null : p.drive === "plan" ? (
-        <WmButton {...act("/drive", { drive: "auto" })}
-          onClick={() => window.confirm(`Switch "${p.title}" to AUTO? Sections then start and merge without asking you.`) && void run("/drive", { drive: "auto" })}>Switch to AUTO</WmButton>
+        <WmButton {...confirmed(`Switch "${p.title}" to AUTO? Sections then start and merge without asking you.`, act("/drive", { drive: "auto" }))}>Switch to AUTO</WmButton>
       ) : (
-        <WmButton {...act("/drive", { drive: "plan" })} onClick={() => void run("/drive", { drive: "plan" })}>Switch to PLAN</WmButton>
+        <WmButton {...act("/drive", { drive: "plan" })}>Switch to PLAN</WmButton>
       )}
       {p.state === "archived" ? null : (
-        <WmButton variant="danger" {...act("/state", { state: "archived" })}
-          onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && void run("/state", { state: "archived" })}>Archive</WmButton>
+        <WmButton variant="danger" {...confirmed(`Archive "${p.title}"? Its sections stop starting.`, act("/state", { state: "archived" }))}>Archive</WmButton>
       )}
     </div>
   );
