@@ -75,6 +75,22 @@ describe("project page", () => {
     expect(screen.getByRole("banner").textContent).toMatch(/1\/4 jobs done/);
   });
 
+  it("change job subjob shows state and PR link", () => {
+    const pr = (n: number) => `https://github.com/acme/api/pull/${n}`;
+    const made = { ...job("job-c1", "From the console", "change"), state: "review" as const, pr_url: pr(9), section_key: null };
+    const multi = { ...job("job-c2", "Two repos", "change"), state: "review" as const, pr_url: pr(10), pr_urls: [pr(10), "https://github.com/acme/web/pull/11"], section_key: null };
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, jobs: [...PROJECT.jobs, made, multi] } }} />);
+    const rows = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
+    const row = rows.find((r) => r.textContent?.includes("From the console"))!;
+    expect(row.textContent).toMatch(/change · review/i);
+    const link = within(row).getByRole("link", { name: /PR.*From the console/ });
+    expect(link.getAttribute("href")).toBe(pr(9));
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toMatch(/noopener/);
+    const two = rows.find((r) => r.textContent?.includes("Two repos"))!;
+    expect(within(two).getAllByRole("link", { name: /PR.*Two repos/ }).map((a) => a.getAttribute("href"))).toEqual([pr(10), "https://github.com/acme/web/pull/11"]);
+  });
+
   it("step 6: shows the title, proposal and estimate", () => {
     render(<ProjectPane initial={PAGE} />);
     expect(screen.getByRole("heading", { level: 1, name: /Billing/ })).toBeTruthy();
