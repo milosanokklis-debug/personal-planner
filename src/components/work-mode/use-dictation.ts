@@ -41,10 +41,11 @@ export function parseSendKeyword(text: string): { text: string; send: boolean } 
 /**
  * Browser dictation (Web Speech API). Final phrases go to `onFinal` (the caller appends them to the message box);
  * the phrase still being heard is `interim`. With `onSend`, a final phrase ending in "send that" or "enter that" is
- * handed to `onFinal` without the keyword (if any text is left), then `onSend` runs; listening goes on. `supported` is false on the server and during
+ * handed to `onFinal` without the keyword (if any text is left), then `onSend` runs; listening goes on. `onError` gets
+ * the raw error code (`not-allowed`, `no-speech`, `network`, ...; `start-failed` when start throws). `supported` is false on the server and during
  * hydration, then reflects the browser, so both renders match.
  */
-export function useDictation(onFinal: (text: string) => void, onSend?: () => void) {
+export function useDictation(onFinal: (text: string) => void, onSend?: () => void, onError?: (code: string) => void) {
   const supported = React.useSyncExternalStore(noSubscribe, () => !!ctor(), () => false);
   const [listening, setListening] = React.useState(false);
   const [interim, setInterim] = React.useState("");
@@ -52,9 +53,11 @@ export function useDictation(onFinal: (text: string) => void, onSend?: () => voi
   const rec = React.useRef<Recognition | null>(null);
   const final = React.useRef(onFinal);
   const send = React.useRef(onSend);
+  const err = React.useRef(onError);
   React.useEffect(() => {
     final.current = onFinal;
     send.current = onSend;
+    err.current = onError;
   });
 
   const stop = React.useCallback(() => rec.current?.stop(), []);
@@ -83,7 +86,9 @@ export function useDictation(onFinal: (text: string) => void, onSend?: () => voi
     };
     // Handlers of a recogniser that was replaced (a quick stop and start) change nothing.
     r.onerror = (e) => {
-      if (rec.current === r && e.error !== "aborted") setError(ERRORS[e.error] ?? "Dictation stopped.");
+      if (rec.current !== r) return;
+      err.current?.(e.error);
+      if (e.error !== "aborted") setError(ERRORS[e.error] ?? "Dictation stopped.");
     };
     r.onend = () => {
       if (rec.current !== r) return;
@@ -97,6 +102,7 @@ export function useDictation(onFinal: (text: string) => void, onSend?: () => voi
     } catch {
       setListening(false);
       setError("Dictation could not start.");
+      err.current?.("start-failed");
     }
   }, []);
 
