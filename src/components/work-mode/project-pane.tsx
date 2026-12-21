@@ -17,6 +17,7 @@ import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
+import { LabelChip, LabelPicker } from "./project-label";
 import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
@@ -74,6 +75,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:min-h-14 md:px-6">
         <h1 id="project-title" title={p.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{p.title}</h1>
         <StatusChip status={PROJECT_STATUS[p.state]} label={stateLabel(p.state)} />
+        <LabelChip label={p.label} />
         {coding ? (
           <>
             <span className={CHIP}>{p.drive.toUpperCase()}</span>
@@ -102,6 +104,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
           <ProjectConsole projectId={p.id} lane={p.lane} />
+          <LabelPicker id={p.id} title={p.title} label={p.label} />
           {coding ? (
             <>
               <Controls project={p} pending={pending} run={run} {...panel(0)} />

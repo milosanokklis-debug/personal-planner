@@ -93,7 +93,7 @@ function seed() {
   const projects = {
     "proj-1": project({ id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", proposal: "Full-text search for the docs.", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
       sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], jobs: [pjob("job-w7", "Plan project: Search", "needs_answers", "plan", { repo: "acme/web" })] }),
-    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
+    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", label: "ongoing", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
       proposal: "Move invoices to the new billing provider, with a usage page in the web app.",
       doc: "# Billing\n\nInvoices move to the **new provider** in three parts. See [the provider docs](https://example.com/billing).\n\n## Order\n\n1. Schema\n2. Webhooks\n3. Usage page\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>",
       estimate: { bucket: "L", reason: "Three sections over two repos, like the auth move", basis_job_ids: [], low_confidence: false },
@@ -292,7 +292,7 @@ async function handle(req, res) {
     };
     const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
-      id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, doc_version: x.doc_version, updated_at: x.updated_at,
+      id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
       sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
@@ -308,6 +308,10 @@ async function handle(req, res) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
     const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
+    if (!m[2] && !m[3] && req.method === "PATCH") {
+      log("note", `label ${pr.label ?? "none"} -> ${body.label ?? "none"}`);
+      pr.label = body.label === null ? null : body.label.trim().toLowerCase();
+    }
     if (m[2] === "state") {
       pr.state = body.state;
       log("scope", `State: ${body.state}`);

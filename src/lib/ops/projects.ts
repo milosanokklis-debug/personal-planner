@@ -2,6 +2,7 @@ import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectKin
 import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
+import { LABEL_RE } from "./project-labels";
 import { DEFAULT_CAP, capKey, laneWeekly, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { orMissing } from "./work-mode-usage";
 import { REPO_RE } from "./work-mode-stats";
@@ -15,6 +16,13 @@ const repoOf = (v: unknown) => (typeof v === "string" && v.length <= 200 && REPO
 /** The states the owner sets; planning and done are the hub's own. */
 export const OWNER_STATES = ["active", "paused", "archived"] as const satisfies readonly ProjectState[];
 export const parseOwnerState = (v: unknown) => (OWNER_STATES as readonly unknown[]).includes(v) ? (v as (typeof OWNER_STATES)[number]) : null;
+
+/** A label as the hub stores it (hub v3.87: the owner's own tag beside the state), trimmed and lowercased, or null to clear it. */
+export function parseProjectLabel(v: unknown): Valid<string | null> {
+  if (v === null) return { ok: true, value: null };
+  const label = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return LABEL_RE.test(label) ? { ok: true, value: label } : { ok: false, error: "label must be 1-24 of a-z, 0-9, space or -" };
+}
 
 /** The hub's section key: 1 to 40 of a-z, 0-9 and -. */
 export const SECTION_KEY_RE = /^[a-z0-9-]{1,40}$/;

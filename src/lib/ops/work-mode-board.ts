@@ -5,6 +5,7 @@ import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
+import { labelShown, type LabelFilter } from "./project-labels";
 import { sectionProgress } from "./projects-shape";
 import { isClosed, isUpdateNotice, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
 
@@ -25,8 +26,8 @@ export type BoardJob = {
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
-/** A project in the sidebar (hub v3.27): its state and finished sections. */
-export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; done: number; total: number };
+/** A project in the sidebar (hub v3.27): its state, the owner's label (v3.87) and finished sections. */
+export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
 export type JobView = {
@@ -103,9 +104,9 @@ const boardJob = (j: Job): BoardJob => {
 
 /**
  * The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first, and
- * the lane's projects, newest change first.
+ * the lane's projects the label filter shows, newest change first.
  */
-export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[]): LaneBoard {
+export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], labels: LabelFilter): LaneBoard {
   const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j)).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
   return {
     lane,
@@ -116,8 +117,8 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[]):
       lastActivity: r.lastActivity,
       jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob),
     })),
-    projects: projects.filter((p) => p.lane === lane).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
-      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, ...sectionProgress(p.sections) })),
+    projects: projects.filter((p) => p.lane === lane && labelShown(p.label, labels)).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
+      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...sectionProgress(p.sections) })),
   };
 }
 
@@ -128,12 +129,12 @@ export function liveJobs(board: LaneBoard): BoardJob[] {
   return [...seen.values()].sort((a, b) => ms(b.lastActivity) - ms(a.lastActivity));
 }
 
-export const loadLaneBoard = (lane: Lane): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane));
+export const loadLaneBoard = (lane: Lane, labels: LabelFilter): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane, labels));
 
 /** The jobs come from the shared /changes-gated read, so an answer or approval still shows at the next refresh. */
-export async function fetchLaneBoard(c: PersonClient, lane: Lane): Promise<LaneBoard> {
+export async function fetchLaneBoard(c: PersonClient, lane: Lane, labels: LabelFilter): Promise<LaneBoard> {
   const [all, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
-  return buildBoard(all, lane, projects);
+  return buildBoard(all, lane, projects, labels);
 }
 
 /** A job for the job view; a project's plan job also reads its project, for Start project. */

@@ -51,7 +51,7 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
 
 test("create a project and set the work lane's cap from the Projects page", async ({ page }) => {
   await page.goto("/ops/work-mode/projects?lane=work");
-  await expect(page.getByText("30% of the week, cap 50%")).toBeVisible();
+  await expect(page.getByText("9.3% of the week (31% used × 30% on projects), cap 50%")).toBeVisible();
   await page.getByLabel(/Usage cap for the work lane/).fill("60");
   await page.getByRole("button", { name: "Save cap" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
@@ -99,14 +99,14 @@ test("v3.39: tick two ready sections, Start selected, see them as subjobs; a fol
   const main = await page.getByRole("button", { name: "Proposal" }).boundingBox();
   expect(box!.x).toBeGreaterThan(main!.x + main!.width);
   await side.getByRole("button", { name: /Details Payments API/ }).click();
-  await expect(side.getByRole("link", { name: /Payments: Payments API/ })).toContainText("building");
+  await expect(side.getByRole("link", { name: /Payments: Payments API/ }).first()).toContainText("building");
   await side.getByRole("checkbox", { name: /Ledger export/ }).check();
   await side.getByRole("checkbox", { name: /Receipt emails/ }).check();
   await side.getByRole("button", { name: "Start selected (2)" }).click();
   await side.getByRole("button", { name: /Details Ledger export/ }).click();
   await side.getByRole("button", { name: /Details Receipt emails/ }).click();
-  await expect(side.getByRole("link", { name: /Payments: Ledger export/ })).toContainText("qualifying");
-  await expect(side.getByRole("link", { name: /Payments: Receipt emails/ })).toContainText("qualifying");
+  await expect(side.getByRole("link", { name: /Payments: Ledger export/ }).first()).toContainText("qualifying");
+  await expect(side.getByRole("link", { name: /Payments: Receipt emails/ }).first()).toContainText("qualifying");
   const made = (await calls(page)).filter((c) => c.method === "POST" && c.path.startsWith("/v1/projects/proj-3"));
   expect(made).toEqual([{ method: "POST", path: "/v1/projects/proj-3/sections/start", body: { keys: ["ledger", "receipts"] } }]);
 
@@ -125,4 +125,37 @@ test("v3.39: on a phone the sections column stacks under the main content", asyn
   const side = await page.getByTestId("project-side").boundingBox();
   const usage = await page.getByRole("button", { name: "Usage" }).boundingBox();
   expect(side!.y).toBeGreaterThan(usage!.y);
+});
+
+// A change made before React hydrates is replayed against the server value and lost: act once React owns the field.
+const hydrated = (page: Page, label: string) =>
+  page.waitForFunction((l) => Object.keys(document.querySelector(`[aria-label="${l}"]`) ?? {}).some((k) => k.startsWith("__reactFiber")), label, { timeout: 60_000 });
+
+test("v3.87: archive a project's label from its card; the filter hides it, ticking archived brings it back after a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode/projects?lane=work");
+  const list = page.getByRole("list", { name: "Projects in the work lane" });
+  const sidebar = page.locator("aside").getByRole("navigation", { name: "Projects" });
+  await expect(list.getByRole("link", { name: /Search/ })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toBeVisible();
+
+  await hydrated(page, "Label of Search");
+  await page.getByRole("combobox", { name: "Label of Search" }).selectOption("archived");
+  await expect(list.getByRole("link", { name: /Search/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toHaveCount(0);
+  expect((await calls(page)).filter((c) => c.method === "PATCH")).toEqual([expect.objectContaining({ path: "/v1/projects/proj-1", body: { label: "archived" } })]);
+
+  await page.getByText(/^Labels \(/).click();
+  await page.getByRole("group", { name: "Filter by label" }).getByRole("checkbox", { name: "archived" }).check();
+  await expect(list.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await page.reload();
+  await expect(list.getByRole("link", { name: /Search/ })).toContainText("archived");
+  await expect(sidebar.getByRole("link", { name: /Search/ })).toBeVisible();
+
+  await page.goto("/ops/work-mode/project/proj-1");
+  await expect(page.getByRole("combobox", { name: "Label of Search" })).toHaveValue("archived");
+  await hydrated(page, "Label of Search");
+  await page.getByRole("combobox", { name: "Label of Search" }).selectOption("ongoing");
+  await expect(page.locator("article header").getByText("ongoing", { exact: true })).toBeVisible();
 });

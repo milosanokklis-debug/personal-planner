@@ -14,7 +14,7 @@ const JOBS = [job({ id: "notice", title: "update notices: everydev@zeepo" }), jo
 
 describe("leftover update notices (514dc962)", () => {
   it("test_514dc962 buildBoard and buildDashboard drop the notice and keep the attention job", () => {
-    const board = buildBoard(JOBS, "hub", []);
+    const board = buildBoard(JOBS, "hub", [], null);
     expect(board.repos.flatMap((r) => r.jobs.map((j) => j.id))).toEqual(["fix"]);
     const d = buildDashboard(JOBS, "hub", NOW);
     expect(d.stats).toMatchObject({ total: 1, open: 1, helpmee: 1 });
