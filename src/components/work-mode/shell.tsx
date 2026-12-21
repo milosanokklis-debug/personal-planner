@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Bot, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
-import type { Lane } from "@/lib/ops/lane";
+import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
@@ -28,8 +28,9 @@ export const jobHref = (id: string) => `/ops/work-mode/job/${encodeURIComponent(
 export const projectHref = (id: string) => `/ops/work-mode/project/${encodeURIComponent(id)}`;
 
 type Props = {
-  lane: Lane;
-  /** null: the hub call failed (`boardError` says why). */
+  /** "concierge": the page is above the lanes, so the sidebar is the rail alone, with no board. */
+  lane: ConsoleKey;
+  /** null: the hub call failed (`boardError` says why), or no lane. */
   board: LaneBoard | null;
   boardError?: string;
   activeProject?: string;
@@ -56,6 +57,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
   const [drawer, setDrawer] = React.useState(false);
   const openButton = React.useRef<HTMLButtonElement>(null);
   const motion = useWmMotion();
+  const inLane = lane !== "concierge";
   const layout = useSidebarLayout();
   const [liveWidth, setLiveWidth] = React.useState<number | null>(null);
   const closeDrawer = React.useCallback(() => {
@@ -71,16 +73,18 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
 
   // Remember the lane for the next visit without a ?lane= (read on the server, so no flash).
   React.useEffect(() => {
-    document.cookie = `${LANE_COOKIE}=${lane}; path=/; max-age=31536000; samesite=lax`;
-  }, [lane]);
+    if (inLane) document.cookie = `${LANE_COOKIE}=${lane}; path=/; max-age=31536000; samesite=lax`;
+  }, [lane, inLane]);
 
   // The sidebar keeps itself fresh; the hub call happens on the server.
   useVisiblePoll(async () => {
+    if (!inLane) return true;
     const res = await fetch(`/api/ops/console/${lane}/board`);
     if (res.ok) setBoard((await res.json()) as LaneBoard);
     return res.ok;
   }, BOARD_POLL_MS);
 
+  const railOnly = !inLane || layout.collapsed;
   const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebarProps = { lane, board, boardError, activeProject, activeJob, activeView, view, onView: chooseView };
   return (
@@ -88,9 +92,9 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
       </a>
-      <aside inert={drawer} style={layout.collapsed ? undefined : { width: liveWidth ?? layout.width }} className={`relative hidden shrink-0 md:flex${layout.collapsed ? " w-14" : ""}`}>
-        <Sidebar {...sidebarProps} fold={{ collapsed: layout.collapsed, onToggle: layout.toggleCollapsed }} />
-        {layout.collapsed ? null : <ResizeHandle width={liveWidth ?? layout.width} onResize={layout.setWidth} onLive={setLiveWidth} />}
+      <aside inert={drawer} style={railOnly ? undefined : { width: liveWidth ?? layout.width }} className={`relative hidden shrink-0 md:flex${railOnly ? " w-14" : ""}`}>
+        <Sidebar {...sidebarProps} fold={inLane ? { collapsed: layout.collapsed, onToggle: layout.toggleCollapsed } : undefined} />
+        {railOnly ? null : <ResizeHandle width={liveWidth ?? layout.width} onResize={layout.setWidth} onLive={setLiveWidth} />}
       </aside>
       {/* While the drawer is open the page behind it is inert: Tab stays in the drawer. */}
       <div className="relative flex min-w-0 flex-1 flex-col" inert={drawer}>
@@ -101,7 +105,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
           </WmButton>
           <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
-        <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" />
+        {inLane ? <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" /> : null}
         <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
@@ -151,23 +155,23 @@ function RailLink({ href, icon: Icon, label, current, narrow }: { href: string; 
 /** The desktop sidebar's fold; the phone drawer has none. */
 type Fold = { collapsed: boolean; onToggle: () => void };
 
-function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
+function Rail({ lane, activeView, view, onView, fold }: { lane: ConsoleKey; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
+  const at = (path: string) => (lane === "concierge" ? path : `${path}?lane=${lane}`);
   return (
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
-      <RailLink href={`/ops/work-mode?lane=${lane}`} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
-      <RailLink href={`/ops/work-mode/concierge?lane=${lane}`} icon={ConciergeBell} label="Concierge" current={activeView === "concierge"} narrow />
-      <RailLink href={`/ops/work-mode/console?lane=${lane}`} icon={SquareTerminal} label="Console" current={activeView === "console"} />
-      <RailLink href={`/ops/work-mode/new?lane=${lane}`} icon={Plus} label="New job" current={activeView === "new"} />
-      <RailLink href={`/ops/work-mode/agents?lane=${lane}`} icon={Bot} label="Agents" current={activeView === "agents"} />
-      <RailLink href={`/ops/work-mode/connections?lane=${lane}`} icon={PlugZap} label="Connections" current={activeView === "connections"} narrow />
-      <RailLink href={`/ops/work-mode/tasks?lane=${lane}`} icon={ListTodo} label="Tasks" current={activeView === "tasks"} />
+      <RailLink href={at("/ops/work-mode")} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
+      <RailLink href={at("/ops/work-mode/console")} icon={SquareTerminal} label="Console" current={activeView === "console"} />
+      <RailLink href={at("/ops/work-mode/new")} icon={Plus} label="New job" current={activeView === "new"} />
+      <RailLink href={at("/ops/work-mode/agents")} icon={Bot} label="Agents" current={activeView === "agents"} />
+      <RailLink href={at("/ops/work-mode/connections")} icon={PlugZap} label="Connections" current={activeView === "connections"} narrow />
+      <RailLink href={at("/ops/work-mode/tasks")} icon={ListTodo} label="Tasks" current={activeView === "tasks"} />
       {lane === "hub" ? (
         <>
           <RailLink href="/ops/work-mode/hub-repos?lane=hub" icon={ListChecks} label="Hub repos" current={activeView === "hub-repos"} narrow />
           <RailLink href="/ops/work-mode/hub-admin?lane=hub" icon={Gauge} label="Admin" current={activeView === "hub-admin"} />
         </>
       ) : null}
-      <div role="group" aria-label="Sidebar view" className="mt-3 grid">
+      {lane === "concierge" ? null : <div role="group" aria-label="Sidebar view" className="mt-3 grid">
         {(["projects", "jobs"] as const).map((v) => {
           const Icon = v === "projects" ? FolderKanban : ListTree;
           return (
@@ -178,7 +182,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView
             </button>
           );
         })}
-      </div>
+      </div>}
       <div className="flex-1" />
       {fold ? (
         // raw: a rail item, styled with the rail's links by .wm-rail-item
@@ -188,6 +192,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: Lane; activeView
         </button>
       ) : null}
       <MotionToggle className={RAIL_ITEM} />
+      <RailLink href="/ops/work-mode/concierge" icon={ConciergeBell} label="Concierge" current={activeView === "concierge"} narrow />
       <nav aria-label="Lane" className="grid">
         {LANES.map((l) => (
           <Link key={l.lane} href={`/ops/work-mode?lane=${l.lane}`} aria-current={l.lane === lane ? "page" : undefined} data-lane-word="" className={LANE_WORD}>
@@ -205,9 +210,9 @@ const LIST = "min-h-0 flex-1 overflow-y-auto py-1 pl-2 [direction:rtl] *:[direct
 
 function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView, view, onView, fold }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   return (
-    <div className="flex h-full min-h-0 w-full">
+    <div className="flex h-full min-h-0 w-full bg-wm-frame">
       <Rail lane={lane} activeView={activeView} view={view} onView={onView} fold={fold} />
-      <div id={fold ? "wm-sidebar-list" : undefined} hidden={fold?.collapsed} className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
+      {lane === "concierge" ? null : <div id={fold ? "wm-sidebar-list" : undefined} hidden={fold?.collapsed} className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
         <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-wm-border px-3 pr-12 md:h-10 md:pr-3">
           <span className="text-[14px] leading-4 font-bold font-stretch-75%">golem</span>
           <span className="font-wm-mono text-xs leading-4 font-stretch-[87.5%] text-wm-subtle">/ work-mode</span>
@@ -243,7 +248,7 @@ function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView
         )}
         <span aria-hidden="true" data-wm-decor="signal-rail" className="pointer-events-none absolute top-12 right-0 bottom-0 w-px bg-wm-rail shadow-[0_0_4px_var(--wm-glow),0_0_10px_var(--wm-glow)] md:top-10" />
         <span aria-hidden="true" className="wm-pulse pointer-events-none absolute top-12 right-0 bottom-0 z-[2] w-px overflow-hidden md:top-10"><span /></span>
-      </div>
+      </div>}
     </div>
   );
 }

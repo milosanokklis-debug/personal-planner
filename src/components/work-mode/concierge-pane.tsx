@@ -50,7 +50,7 @@ function writeLog(log: Entry[]) {
  * a status question reads the cross-lane status route; a lane switch makes no call. Each reply shows its lane and is
  * read aloud in short form. The last 50 entries stay in localStorage.
  */
-export function ConciergePane({ lane }: { lane: Lane }) {
+export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
   const [log, setLog] = React.useState<Entry[] | null>(null);
   const lastLane = React.useRef<Lane>(lane);
   const [text, setText, clearText] = useDraft<string>("concierge", "");

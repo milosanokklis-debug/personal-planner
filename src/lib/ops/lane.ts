@@ -1,6 +1,9 @@
 /** Client-safe lane helpers. A job block is work; task and course blocks are personal (contract v2: lane is work when job_id is set). */
 export type Lane = "work" | "personal" | "hub";
 
+/** A console of its own: each lane's, and the Concierge's, which is above the lanes (hub v3.92). */
+export type ConsoleKey = Lane | "concierge";
+
 export const laneOfBlockKind = (kind: string): "work" | "personal" => (kind === "job" ? "work" : "personal");
 
 /** "work", "personal" or "hub"; anything else (missing, "all", junk) means no filter. */

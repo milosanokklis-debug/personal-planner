@@ -39,6 +39,8 @@ function timedFetch(ms: number): typeof fetch {
   return (input, init) => fetch(input, { ...init, redirect: "manual", signal: AbortSignal.timeout(ms) });
 }
 
+const namedRefusal = (e: { status: number; error: string }) => e.status === 403 && (e.error === "not_hub_repo" || e.error === "not_owner");
+
 /**
  * Runs one or more hub calls. Never throws for network, timeout or hub errors; never returns the token.
  * `ownerFrom`: an owner action's request; its Access JWT goes to the hub as X-Owner-Access-Jwt, so the hub records the
@@ -54,9 +56,8 @@ export async function withHub<T>(fn: (c: PersonClient, send: HubSend) => Promise
     return { ok: true, value: await fn(personClient({ baseUrl: c.url, headers, fetch: f }), hubSend(c.url, headers, f)) };
   } catch (e) {
     if (e instanceof HubError) {
-      // Access answers a bad or missing token with a redirect, 401 or 403; the hub's own not_hub_repo 403 is a refusal by name.
-      const notHubRepo = e.status === 403 && e.error === "not_hub_repo";
-      if (!notHubRepo && ((e.status >= 300 && e.status < 400) || e.status === 401 || e.status === 403)) return { ok: false, reason: "unauthorized" };
+      // Access answers a bad or missing token with a redirect, 401 or 403; the hub's own 403s below are refusals by name.
+      if (!namedRefusal(e) && ((e.status >= 300 && e.status < 400) || e.status === 401 || e.status === 403)) return { ok: false, reason: "unauthorized" };
       if (e.error === "bad_response") return { ok: false, reason: "unavailable" };
       return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail.slice(0, 300), ...(e.field ? { field: e.field } : {}) };
     }
@@ -122,6 +123,6 @@ export function hubFailureResponse(f: HubFailure): Response {
   if (f.reason !== "hub_error") return json({ error: `hub_${f.reason}` }, 503);
   // The hub's detail stays in the server log; the browser gets the error name only.
   console.error(`ops hub: ${f.status} ${f.error}: ${f.detail}`);
-  const passThrough = [400, 404, 409, 422].includes(f.status) || (f.status === 403 && f.error === "not_hub_repo");
+  const passThrough = [400, 404, 409, 422].includes(f.status) || namedRefusal(f);
   return json({ error: f.error }, passThrough ? f.status : 502);
 }
