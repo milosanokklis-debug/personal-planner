@@ -35,7 +35,8 @@ export async function pushStatus(): Promise<{ state: PushState; config: PushConf
 
 /** Call straight from the click, so the permission prompt keeps the user gesture. */
 export async function enablePush(config: PushConfig): Promise<PushState> {
-  if ((await Notification.requestPermission()) !== "granted") return "blocked";
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return permission === "denied" ? "blocked" : "off";
   const { token } = await firebaseToken(config);
   await send("POST", token);
   localStorage.setItem(KEY, token);
