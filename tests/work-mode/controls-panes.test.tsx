@@ -84,7 +84,7 @@ describe("project pane (step 3)", () => {
     sections: [section("one", 0, "ready"), section("two", 1, "ready")], estimate: null, jobs: [], changes: [],
     usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 },
   } as unknown as Project;
-  const page = () => render(<ProjectPane initial={{ project, cap: 50, share: null }} />);
+  const page = () => render(<ProjectPane initial={{ project, cap: 50, share: null, schedules: [] }} />);
 
   it("the header status is a StatusChip", () => {
     page();

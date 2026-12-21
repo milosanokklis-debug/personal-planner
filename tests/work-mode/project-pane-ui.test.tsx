@@ -32,7 +32,7 @@ const PROJECT: Project = {
   usage: { runs: 7, cost_usd: 12.4, input_tokens: 70, output_tokens: 7 },
   usage_manual: { runs: 1, cost_usd: 0.9, input_tokens: 10, output_tokens: 1 },
 };
-const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" } };
+const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null }, schedules: [] };
 let calls: { url: string; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
@@ -45,12 +45,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const posted = (url: string) => calls.find((c) => c.url === url);
 const confirmWith = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
+/** Proposal, Doc, Changes and Usage start folded; these tests read inside them. */
+const openPanels = () => { for (const id of ["proposal", "doc", "changes", "usage"]) localStorage.setItem(`wm-panel:proj-2:${id}`, "open"); };
 
 describe("project page", () => {
   it("AC-4.1 the header shows the project's estimate from its open sized jobs", () => {
@@ -99,6 +102,7 @@ describe("project page", () => {
   });
 
   it("step 6: the doc renders markdown, keeps raw HTML as text and opens links safely", () => {
+    openPanels();
     render(<ProjectPane initial={PAGE} />);
     const doc = screen.getByRole("region", { name: "Doc" });
     expect(within(doc).getByRole("heading", { name: "Billing plan" })).toBeTruthy();
@@ -133,6 +137,7 @@ describe("project page", () => {
   });
 
   it("step 6: every project job, the changes log oldest first, counted and manual usage, the weekly share", () => {
+    openPanels();
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     const jobs = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
@@ -311,7 +316,7 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
 });
 
 describe("project page: running jobs, count and compact steps", () => {
-  const withJobs = (jobs: Project["jobs"], sections = PROJECT.sections): { project: Project; cap: number; share: null } => ({ project: { ...PROJECT, sections, jobs }, cap: 50, share: null });
+  const withJobs = (jobs: Project["jobs"], sections = PROJECT.sections): { project: Project; cap: number; share: null; schedules: [] } => ({ project: { ...PROJECT, sections, jobs }, cap: 50, share: null, schedules: [] });
   const run = (id: string, title: string, state: "running" | "done" | "building", role: "plan" | "section" | "change" = "change") => ({ ...job(id, title, role), state });
 
   it("a Running jobs list right after the header shows exactly the running jobs, with state and link", () => {
@@ -432,6 +437,6 @@ describe("project label on the project page (step 6d)", () => {
   it("no label: no chip, and the picker says No label", () => {
     render(<ProjectPane initial={PAGE} />);
     expect((screen.getByRole("combobox", { name: "Label of Billing" }) as HTMLSelectElement).value).toBe("");
-    expect(within(screen.getByRole("banner")).queryAllByText("ongoing")).toEqual([]);
+    expect(within(screen.getByRole("banner")).queryAllByText("ongoing", { selector: "[data-slot=status-chip] span" })).toEqual([]);
   });
 });

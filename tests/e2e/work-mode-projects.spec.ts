@@ -21,6 +21,7 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
   await expect(page.getByTestId("project-eta-proj-2")).toHaveText(/^Est\. ~30-60 min left · ETA ~.+ ET · 1 unsized$/);
 
+  await page.getByRole("button", { name: "Doc" }).click();
   const doc = page.getByRole("region", { name: "Doc" });
   await expect(doc.getByText(/<script>alert\(1\)<\/script>/)).toBeVisible();
   expect(await doc.locator("script, img").count()).toBe(0);
@@ -28,6 +29,7 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
 
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
+  await page.getByRole("button", { name: "Changes" }).click();
   await expect(page.getByRole("list", { name: "Changes" }).getByText("State: paused")).toBeVisible();
 
   const usagePage = page.getByRole("list", { name: "Sections" }).getByRole("listitem").filter({ hasText: "Usage page" });
@@ -86,7 +88,7 @@ test("ops settings edits both lane caps and refuses an out-of-range cap", async 
   expect(await calls(page)).toContainEqual(expect.objectContaining({ method: "PUT", path: "/v1/settings", body: expect.objectContaining({ project_usage_cap_pct: 40, project_usage_cap_pct_work: 70 }) }));
 });
 
-test("v3.39: tick two ready sections, Start selected, see them as subjobs; a folded panel stays folded after a reload", async ({ page }) => {
+test("v3.39: tick two ready sections, Start selected, see them as subjobs; a panel opened stays open after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode/projects?lane=work");
   const payments = page.getByRole("list", { name: "Jobs of Payments" });
@@ -111,12 +113,12 @@ test("v3.39: tick two ready sections, Start selected, see them as subjobs; a fol
   expect(made).toEqual([{ method: "POST", path: "/v1/projects/proj-3/sections/start", body: { keys: ["ledger", "receipts"] } }]);
 
   await page.getByRole("button", { name: "Doc" }).click();
-  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "false");
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "Proposal" })).toHaveAttribute("aria-expanded", "true");
-  await page.goto("/ops/work-mode/project/proj-2");
   await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "true");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "Proposal" })).toHaveAttribute("aria-expanded", "false");
+  await page.goto("/ops/work-mode/project/proj-2");
+  await expect(page.getByRole("button", { name: "Doc" })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("v3.39: on a phone the sections column stacks under the main content", async ({ page }) => {
@@ -157,5 +159,50 @@ test("v3.87: archive a project's label from its card; the filter hides it, ticki
   await expect(page.getByRole("combobox", { name: "Label of Search" })).toHaveValue("archived");
   await hydrated(page, "Label of Search");
   await page.getByRole("combobox", { name: "Label of Search" }).selectOption("ongoing");
-  await expect(page.locator("article header").getByText("ongoing", { exact: true })).toBeVisible();
+  await expect(page.locator("article header [data-slot=status-chip]").getByText("ongoing", { exact: true })).toBeVisible();
+});
+
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+for (const width of [1440, 390]) {
+  test(`projects scan at ${width}: no side scroll; row action, Now and Repeating jobs show without opening anything; Finished is closed`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/ops/work-mode/projects?lane=work");
+    const list = page.getByRole("list", { name: "Projects in the work lane" });
+    await expect(list.getByRole("button", { name: "Pause Billing" })).toBeVisible();
+    await expect(list.getByRole("link", { name: /Billing/ })).toContainText(/\d+\/\d+ (jobs|sections) done/);
+    const finished = page.locator("details").filter({ hasText: /^Finished \(1\)/ });
+    await expect(finished).not.toHaveAttribute("open", "");
+    await expect(page.getByRole("list", { name: "Finished projects in the work lane" })).toBeHidden();
+    expect(await noSideScroll(page)).toBe(true);
+
+    await page.goto("/ops/work-mode/project/proj-2");
+    await expect(page.getByRole("region", { name: "Now" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Repeating jobs" })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("list", { name: "Repeating jobs" })).toContainText("Daily 09:00 ET");
+    await expect(page.getByRole("region", { name: "Now" })).toContainText("Next repeat: Bump deps");
+    expect(await noSideScroll(page)).toBe(true);
+  });
+}
+
+test("add a repeating job on a project, then stop it with a confirm", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/ops/work-mode/project/proj-2");
+  await hydrated(page, "Add a repeating job");
+  const form = page.getByRole("form", { name: "Add a repeating job" });
+  await form.getByLabel("Repeat").selectOption("weekly");
+  await form.getByLabel("Weekday").selectOption("fri");
+  await form.getByLabel("Time (ET)").fill("17:30");
+  await form.getByLabel("Title").fill("Friday sweep");
+  await form.getByLabel("Prompt").fill("Close stale issues.");
+  await form.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("list", { name: "Repeating jobs" })).toContainText("Weekly Fri 17:30 ET");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Stop Friday sweep" }).click();
+  await expect(page.getByText("Stopped (1)")).toBeVisible();
+  const made = (await calls(page)).filter((c) => c.path.startsWith("/v1/projects/proj-2/schedules") && c.method !== "GET");
+  expect(made).toEqual([
+    { method: "POST", path: "/v1/projects/proj-2/schedules", body: { cadence: "weekly", weekday: "fri", at_hhmm: "17:30", title: "Friday sweep", prompt: "Close stale issues." } },
+    { method: "DELETE", path: "/v1/projects/proj-2/schedules/sch-2" },
+  ]);
 });

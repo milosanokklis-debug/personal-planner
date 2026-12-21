@@ -1,4 +1,5 @@
-import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { DeviceUsage, JobState, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { BarPart } from "@/components/work-mode/charts";
 import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
@@ -7,6 +8,31 @@ import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
 export function sectionProgress(s: Pick<ProjectSection, "state">[] | ProjectSummary["sections"]): { done: number; total: number } {
   if (Array.isArray(s)) return { done: s.filter((x) => x.state === "done").length, total: s.length };
   return { done: s.done, total: s.total };
+}
+
+/** Sections by state as StackedBar parts: done, running, failed, then the rest still to do (ready or blocked). */
+export function sectionParts(s: Pick<ProjectSection, "state">[] | ProjectSummary["sections"]): BarPart[] {
+  const n = (state: "done" | "active" | "failed" | "ready" | "blocked") => (Array.isArray(s) ? s.filter((x) => x.state === state).length : s[state]);
+  return [
+    { key: "done", label: "Done", count: n("done"), tone: "green" },
+    { key: "active", label: "Running", count: n("active"), tone: "blue" },
+    { key: "failed", label: "Failed", count: n("failed"), tone: "red" },
+    { key: "todo", label: "To do", count: n("ready") + n("blocked"), tone: "plain" },
+  ];
+}
+
+/** The section the owner would start next: the lowest-positioned ready one with no job and no start asked. */
+export const nextSection = (sections: ProjectSection[]): ProjectSection | null =>
+  [...sections].sort((a, b) => a.position - b.position).find((s) => s.state === "ready" && !s.job && !s.start_requested_at) ?? null;
+
+const WAITS_FOR_OWNER: readonly JobState[] = ["needs_answers", "awaiting_approval"];
+
+/** What waits for the owner: failed sections (Retry or Skip) and jobs waiting for answers or approval. */
+export function needsYou(p: Pick<Project, "sections" | "jobs">): ({ kind: "section"; section: ProjectSection } | { kind: "job"; job: Project["jobs"][number] })[] {
+  return [
+    ...p.sections.filter((s) => s.state === "failed").map((section) => ({ kind: "section" as const, section })),
+    ...p.jobs.filter((j) => WAITS_FOR_OWNER.includes(j.state)).map((job) => ({ kind: "job" as const, job })),
+  ];
 }
 
 /** The project's counter: the hub's v3.90 `jobs` (every non-plan job and those done), else (older hub) its sections. */
@@ -72,16 +98,16 @@ export function usageRows(p: Pick<Project, "usage" | "usage_manual">): { counted
   ];
 }
 
-export type WeeklyShare = { pct: number | null; cap: number; over: boolean; text: string };
+export type WeeklyShare = { pct: number | null; cap: number; over: boolean; text: string; until: number | null };
 
 const pct1 = (n: number) => `${Math.round(n * 10) / 10}%`;
 
 /**
  * The lane's project share of the week, as the listener's cap check (ops-controller opsctl/projectcap.py) works it out:
  * weekly pct x projects' cost / all the lane's cost. Over when the cap is 0 or the share reaches it; never without a
- * weekly reading. Null when the hub's run summary has no projects field.
+ * weekly reading. Null when the hub's run summary has no projects field. `until` is the weekly reset while over.
  */
-export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number, weekly: { pct: number } | null): WeeklyShare | null {
+export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number, weekly: { pct: number; resets_at: number } | null): WeeklyShare | null {
   if (!s?.projects) return null;
   const total = s.totals.cost_usd;
   const share = weekly && total > 0 ? (weekly.pct * s.projects.cost_usd) / total : null;
@@ -89,8 +115,12 @@ export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, c
   const text = weekly && share !== null
     ? `${pct1(share)} of the week (${pct1(weekly.pct)} used × ${Math.round((s.projects.cost_usd / total) * 100)}% on projects), cap ${cap}%`
     : `unknown share of the week, cap ${cap}%`;
-  return { pct: share, cap, over, text };
+  return { pct: share, cap, over, text, until: over && weekly ? weekly.resets_at : null };
 }
+
+/** "Thu 9:00 AM ET": a unix time as a weekday and time in the hub's time zone. */
+export const etDayTime = (sec: number) =>
+  `${new Date(sec * 1000).toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit" })} ET`;
 
 /** The lane's newest seven_day reading whose reset is ahead (as the listener's Usage.weekly); null when there is none. */
 export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: number): { pct: number; resets_at: number } | null {
