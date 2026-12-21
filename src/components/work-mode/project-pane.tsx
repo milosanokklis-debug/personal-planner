@@ -18,6 +18,7 @@ import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
+import { ProjectSchedules } from "./project-schedules";
 import { LabelChip, LabelPicker } from "./project-label";
 import { ProjectEta, ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
@@ -180,6 +181,11 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             </ul>
             {p.state === "archived" ? null : <SpawnJob base={base} repos={p.repos} />}
           </CollapsiblePanel>
+          {coding ? (
+            <CollapsiblePanel {...fold("repeats", "Repeating jobs", 5)}>
+              <ProjectSchedules projectId={p.id} closed={p.state === "done" || p.state === "archived"} schedules={schedules} />
+            </CollapsiblePanel>
+          ) : null}
           <CollapsiblePanel {...fold("changes", coding ? "Changes" : "Log", 5)}>
             {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
             <ol aria-label="Changes" className="grid gap-2">
