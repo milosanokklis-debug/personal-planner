@@ -62,6 +62,13 @@ describe("push client", () => {
     expect((await pushStatus()).state).toBe("blocked");
   });
 
+  it("a dismissed prompt stays off, not blocked, and posts nothing", async () => {
+    const { enablePush } = await import("@/lib/ops/push-client");
+    answer = "default";
+    expect(await enablePush(CONFIG)).toBe("off");
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+  });
+
   it("disable deletes the Firebase token and the hub token, then is off", async () => {
     const { disablePush, enablePush, pushStatus } = await import("@/lib/ops/push-client");
     await enablePush(CONFIG);
