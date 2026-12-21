@@ -9,15 +9,6 @@ export function readAutoStart(): boolean {
   }
 }
 
-export function writeAutoStart(on: boolean) {
-  try {
-    if (on) localStorage.setItem(AUTO_START_KEY, "on");
-    else localStorage.removeItem(AUTO_START_KEY);
-  } catch {
-    // shortcut: storage refused (privacy mode), the switch lasts only for this page view; fine until it matters
-  }
-}
-
 export function shouldAutoStart(): boolean {
   if (typeof window === "undefined" || !readAutoStart()) return false;
   return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
