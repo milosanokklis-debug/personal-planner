@@ -14,7 +14,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // Each page checks the session itself: a layout does not re-run on client navigation.
   await requireUser();
   const { id } = await params;
-  const r = await withHub((c) => fetchProjectPage(c, id));
+  const r = await withHub((c, send) => fetchProjectPage(c, id, send));
   if (!r.ok && r.reason === "hub_error" && r.status === 404) notFound();
   const lane = r.ok ? r.value.project.lane : await pageLane(searchParams);
   const side = await sidebarBoard(lane);

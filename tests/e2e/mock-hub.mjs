@@ -123,6 +123,8 @@ function seed() {
         sec("receipts", "Receipt emails", 2, []),
       ],
       jobs: [pjob("job-p1", "Payments: Payments API", "building", "section", { estimate: { bucket: "M", reason: "Like the invoice API", basis_job_ids: [], low_confidence: false, min_minutes: 40, max_minutes: 80 } })] }),
+    "proj-4": project({ id: "proj-4", lane: "work", title: "Onboarding", repos: ["acme/web"], state: "done", doc: "# Onboarding", doc_version: 3, created_at: ago(20 * 1440), updated_at: ago(5 * 1440),
+      sections: [{ ...sec("tour", "Product tour", 0, []), state: "done", tries: 1 }] }),
   };
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
@@ -130,6 +132,9 @@ function seed() {
   // v3.59 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
   const terminals = { personal: [], work: [] };
   const ahead = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
+  // hub v3.57 repeating jobs per project; times are Eastern HH:MM.
+  const schedules = [{ id: "sch-1", project_id: "proj-2", cadence: "daily", weekday: null, at_hhmm: "09:00", title: "Bump deps", prompt: "Bump the minor deps and run the tests.",
+    next_run_at: ahead(20), ended_at: null, created_at: ago(3 * 1440) }];
   const task = (o) => ({ source_id: o.id, lane: "personal", kind: "personal", url: null, due_at: null, estimate_min: null, status: "open", important: false, meta: {}, ...o });
   // The work-mode Tasks view: one feed-health, one homework and one email task in the personal lane, one work-lane task it must not show.
   const tasks = [
@@ -141,7 +146,7 @@ function seed() {
   ];
   const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
     detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
-  return { jobs, projects, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  return { jobs, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -303,6 +308,20 @@ async function handle(req, res) {
       idempotency_key: body.idempotency_key, created_by: "person:owner", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
     return send(res, 201, db.projects[id]);
+  }
+  if ((m = p.match(/^\/v1\/projects\/([^/]+)\/schedules(?:\/([^/]+))?$/))) {
+    const id = decodeURIComponent(m[1]);
+    if (!db.projects[id]) return err(res, 404, "not_found");
+    if (!m[2] && req.method === "GET") return send(res, 200, db.schedules.filter((x) => x.project_id === id));
+    if (!m[2] && req.method === "POST") {
+      const x = { id: "sch-" + (db.schedules.length + 1), project_id: id, weekday: null, ...body, next_run_at: new Date(Date.now() + 86_400_000).toISOString(), ended_at: null, created_at: new Date().toISOString() };
+      db.schedules.push(x);
+      return send(res, 201, x);
+    }
+    const x = db.schedules.find((y) => y.project_id === id && y.id === decodeURIComponent(m[2] ?? ""));
+    if (!x) return err(res, 404, "not_found");
+    if (req.method === "PATCH") return send(res, 200, Object.assign(x, body));
+    if (req.method === "DELETE") return send(res, 200, Object.assign(x, { ended_at: new Date().toISOString() }));
   }
   if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs|sections\/start)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
     const pr = db.projects[decodeURIComponent(m[1])];

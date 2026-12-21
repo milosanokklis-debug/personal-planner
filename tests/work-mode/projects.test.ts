@@ -30,7 +30,7 @@ describe("project data helper", () => {
   });
 
   it("step 1 (a): a 5% week with 51% on projects reads 2.6% and is under a 35% cap", () => {
-    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 5 });
+    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 5, resets_at: 0 });
     expect(s?.text).toBe("2.6% of the week (5% used × 51% on projects), cap 35%");
     expect(s?.over).toBe(false);
   });
@@ -42,29 +42,29 @@ describe("project data helper", () => {
   });
 
   it("step 1 (c, d): a cap of 0 is over with a weekly reading, not without one", () => {
-    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, { pct: 5 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, { pct: 5, resets_at: 0 })?.over).toBe(true);
     expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, null)?.over).toBe(false);
   });
 
   it("step 1 (e): over when share >= cap (70% x 51% = 35.7 >= 35), not over just below", () => {
-    expect(weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 70 })).toMatchObject({ over: true, text: "35.7% of the week (70% used × 51% on projects), cap 35%" });
-    expect(weeklyShare({ totals: T(100), projects: T(50) }, 35, { pct: 70 })?.over).toBe(true);
-    expect(weeklyShare({ totals: T(100), projects: T(49) }, 35, { pct: 70 })?.over).toBe(false);
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 70, resets_at: 0 })).toMatchObject({ over: true, text: "35.7% of the week (70% used × 51% on projects), cap 35%" });
+    expect(weeklyShare({ totals: T(100), projects: T(50) }, 35, { pct: 70, resets_at: 0 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(49) }, 35, { pct: 70, resets_at: 0 })?.over).toBe(false);
   });
 
   it("step 1: no lane spend gives an unknown share, not over, like the listener", () => {
-    const s = weeklyShare({ totals: T(0), projects: T(0) }, 35, { pct: 5 });
+    const s = weeklyShare({ totals: T(0), projects: T(0) }, 35, { pct: 5, resets_at: 0 });
     expect(s?.over).toBe(false);
     expect(s?.text).toContain("unknown");
   });
 
   it("step 1 (c): a cap of 0 is over with a weekly reading even when the lane has no spend, like the listener", () => {
-    expect(weeklyShare({ totals: T(0), projects: T(0) }, 0, { pct: 5 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(0), projects: T(0) }, 0, { pct: 5, resets_at: 0 })?.over).toBe(true);
   });
 
   it("step 3: no summary or no projects field (older hub) gives no share", () => {
-    expect(weeklyShare(null, 50, { pct: 5 })).toBeNull();
-    expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
+    expect(weeklyShare(null, 50, { pct: 5, resets_at: 0 })).toBeNull();
+    expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5, resets_at: 0 })).toBeNull();
   });
 
   it("hub v3.77: an AUTO project at the done gate reads verifying, a verified one names when", () => {
@@ -137,6 +137,18 @@ describe("fetchLaneProjects subjobs (step 9)", () => {
     await fetchLaneProjects(c, "work");
     expect(c.getProject).toHaveBeenCalledTimes(10);
   });
+
+  it("scan line: the next section's title and the running count per open project, from the same reads", async () => {
+    const billing = { ...section("billing", "ready"), position: 1, title: "Billing API" };
+    const done = { ...section("auth", "done"), position: 0, title: "Auth" };
+    const c = client([summary("p1", "active"), summary("p2", "done")], async (id) =>
+      project(id, [pjob("j1", "building", "change"), pjob("j2", "done", "change")], [billing, done]));
+    const r = await fetchLaneProjects(c, "work");
+    expect(c.getProject).toHaveBeenCalledTimes(1);
+    expect(r.next.p1).toBe("Billing API");
+    expect(r.running.p1).toBe(1);
+    expect(r.next.p2).toBeUndefined();
+  });
 });
 
 describe("the lane's weekly reading (step 2)", () => {
@@ -168,13 +180,13 @@ describe("the lane's weekly reading (step 2)", () => {
   it("step 2: the project page shows the lane's weekly share against the cap", async () => {
     const now = Math.floor(Date.now() / 1000);
     const c = pageClient(async () => [dev("a", "work", now - 60, 5, now + 86_400)]);
-    const r = await fetchProjectPage(c, "p1");
+    const r = await fetchProjectPage(c, "p1", async () => [] as never);
     expect(c.getUsageWindows).toHaveBeenCalledWith({ lane: "work" });
     expect(r.share).toMatchObject({ over: false, text: "2.6% of the week (5% used × 51% on projects), cap 35%" });
   });
 
   it("step 2: an older hub without the usage route shows unknown, not over", async () => {
-    const r = await fetchProjectPage(pageClient(() => Promise.reject(new HubError(404, "not_found", ""))), "p1");
+    const r = await fetchProjectPage(pageClient(() => Promise.reject(new HubError(404, "not_found", ""))), "p1", async () => [] as never);
     expect(r.share).toMatchObject({ over: false, text: "unknown share of the week, cap 35%" });
   });
 });

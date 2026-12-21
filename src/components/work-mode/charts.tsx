@@ -117,10 +117,10 @@ export function LegendTick({ fill }: { fill: string }) {
 }
 
 /**
- * One 12 px bar of parts (1 px ground gaps between them) and a legend of mark, word and count per part. Renders
- * nothing when the parts sum to 0, so the caller shows its empty sentence.
+ * One 12 px bar of parts (1 px ground gaps between them) and a legend of mark, word and count per part (`legend`
+ * false: the bar alone, for a compact row). Renders nothing when the parts sum to 0, so the caller shows its empty sentence.
  */
-export function StackedBar({ label, parts, animate = false }: { label: string; parts: BarPart[]; animate?: boolean }) {
+export function StackedBar({ label, parts, animate = false, legend = true }: { label: string; parts: BarPart[]; animate?: boolean; legend?: boolean }) {
   const shown = parts.filter((p) => p.count > 0);
   const total = shown.reduce((s, p) => s + p.count, 0);
   if (total === 0) return null;
@@ -136,7 +136,7 @@ export function StackedBar({ label, parts, animate = false }: { label: string; p
           );
         })}
       </svg>
-      <ul className="mt-2">
+      {legend ? <ul className="mt-2">
         {shown.map((p) => (
           <li key={p.key} className="flex min-h-7 items-center gap-2">
             <LegendSquare fill={TONE_FILL[p.tone]} />
@@ -144,7 +144,7 @@ export function StackedBar({ label, parts, animate = false }: { label: string; p
             <span className={`ml-auto text-xs leading-4 text-wm-dash-text ${MONO}`}>{p.count}</span>
           </li>
         ))}
-      </ul>
+      </ul> : null}
     </div>
   );
 }

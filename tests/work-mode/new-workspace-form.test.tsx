@@ -14,7 +14,7 @@ const summary = (id: string, title: string, kind?: ProjectSummary["kind"]): Proj
 const DATA = {
   lane: "work" as const,
   projects: [summary("proj-1", "Billing", "coding"), summary("ws-1", "Trip research", "workspace"), summary("proj-0", "Old hub row")],
-  cap: 50, share: null, subjobs: {},
+  cap: 50, share: null, subjobs: {}, next: {}, running: {},
 };
 let bodies: { url: string; body: Record<string, unknown> }[] = [];
 
