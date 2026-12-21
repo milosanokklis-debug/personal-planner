@@ -86,6 +86,9 @@ describe("ConciergePane", () => {
       const after = gets;
       await vi.advanceTimersByTimeAsync(60_000);
       expect(gets).toBe(after);
+      cleanup();
+      render(<ConciergePane />);
+      await waitFor(() => expect(gets).toBeGreaterThan(after));
       down = true;
       send("approve the plan");
       await waitFor(() => expect((screen.getByLabelText("Message to the Concierge") as HTMLTextAreaElement).value).toBe("approve the plan"));
