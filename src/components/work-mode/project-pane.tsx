@@ -104,6 +104,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
         <div className="grid min-w-0 gap-6">
           {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
           <ProjectConsole projectId={p.id} lane={p.lane} />
+          <LabelPicker id={p.id} title={p.title} label={p.label} />
           {coding ? (
             <>
               <Controls project={p} pending={pending} run={run} {...panel(0)} />
@@ -201,7 +202,6 @@ function Controls({ project: p, pending, run, className, style }: { project: Pro
         <WmButton variant="danger" {...act("/state", { state: "archived" })}
           onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && void run("/state", { state: "archived" })}>Archive</WmButton>
       )}
-      <LabelPicker id={p.id} title={p.title} label={p.label} />
     </div>
   );
 }

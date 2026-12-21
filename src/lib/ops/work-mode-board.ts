@@ -117,7 +117,7 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], 
       lastActivity: r.lastActivity,
       jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob),
     })),
-    projects: projects.filter((p) => p.lane === lane && (p.kind === "workspace" || labelShown(p.label, labels))).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
+    projects: projects.filter((p) => p.lane === lane && labelShown(p.label, labels)).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
       .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...sectionProgress(p.sections) })),
   };
 }
