@@ -106,7 +106,7 @@ describe("ConciergePane", () => {
     ]);
     expect(calls.some((c) => c.url.includes("/api/ops/console/"))).toBe(false);
     expect(screen.getByText(/I retried the audit job/)).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem("wm_concierge_log")!).length).toBe(2);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("wm_concierge_log")!).length).toBe(2));
   });
 
   it("speaks the reply's own spoken line when it has one", async () => {
