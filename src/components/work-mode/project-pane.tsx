@@ -7,7 +7,7 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, doneGate, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, doneGate, projectJobCount, projectProgress, runningJobs, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -52,6 +52,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   };
 
   const { done, total } = projectProgress(p);
+  const jobCount = projectJobCount(p);
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
@@ -84,7 +85,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
           </>
         ) : null}
-        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"}</span>
+        <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{p.lane} · {coding ? `${done}/${total} done` : "workspace"} · {jobCount.done}/{jobCount.total} jobs done</span>
       </header>
       {running.length ? (
         <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border border-b border-wm-border bg-wm-panel px-4 md:px-6">
@@ -122,12 +123,13 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             {ownJobs.length === 0 ? <p className={EMPTY}>{allOwnJobs.length === 0 ? "No jobs yet." : "No open jobs."}</p> : null}
             <ul aria-label="Project jobs" className="grid divide-y divide-wm-border">
               {ownJobs.map((j) => (
-                <li key={j.id}>
-                  <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+                <li key={j.id} className="flex flex-wrap items-center gap-x-2">
+                  <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
                     <StatusDot state={j.state} decorative />
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
                   </Link>
+                  <PrLinks job={j} />
                 </li>
               ))}
             </ul>
@@ -257,8 +259,17 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
   );
 }
 
+/** A job's PR links, one per repo (`pr_urls` when the hub sends them, else `pr_url`), each opening the PR. */
+function PrLinks({ job: j }: { job: Project["jobs"][number] & { pr_urls?: string[] } }) {
+  const urls = (j.pr_urls?.length ? j.pr_urls : [j.pr_url]).map(safeHref).filter((u): u is string => !!u);
+  return urls.map((u, i) => (
+    <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="wm-hover inline-flex min-h-11 items-center rounded-tile px-1 text-xs leading-4 text-wm-blue hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
+      {urls.length > 1 ? `PR ${i + 1}` : "PR"}<span className="sr-only"> for {j.title}</span>
+    </a>
+  ));
+}
+
 function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; sectionKey: string | null }) {
-  const pr = safeHref(j.pr_url);
   return (
     <li className="flex flex-wrap items-center gap-x-2 bg-wm-panel px-3">
       <Link href={jobHref(j.id)} className="wm-hover flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-tile py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
@@ -267,11 +278,7 @@ function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; section
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
       </Link>
       {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
-      {pr ? (
-        <a href={pr} target="_blank" rel="noopener noreferrer" className="wm-hover inline-flex min-h-11 items-center rounded-tile px-1 text-xs leading-4 text-wm-blue hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
-          PR<span className="sr-only"> for {j.title}</span>
-        </a>
-      ) : null}
+      <PrLinks job={j} />
     </li>
   );
 }
