@@ -89,5 +89,6 @@ describe("project label filter (step 5)", () => {
   it("(d) buildBoard applies the same filter to the sidebar projects and carries the label", () => {
     expect(buildBoard([], "work", PROJECTS, null).projects.map((p) => [p.id, p.label])).toEqual([["on", "ongoing"], ["none", null], ["old-hub", null]]);
     expect(buildBoard([], "work", PROJECTS, [NO_LABEL]).projects.map((p) => p.id)).toEqual(["on", "arch"]);
+    expect(buildBoard([], "work", [...PROJECTS, { ...P("ws", null), kind: "workspace" }], [NO_LABEL]).projects.map((p) => p.id)).toEqual(["on", "arch", "ws"]);
   });
 });
