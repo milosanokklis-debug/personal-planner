@@ -112,6 +112,15 @@ describe("the Now strip", () => {
   });
 });
 
+describe("schedules not loaded", () => {
+  it("the Repeating jobs panel says so and offers no add form; the rest of the page shows", () => {
+    render(<ProjectPane initial={{ ...PAGE, schedules: null }} />);
+    expect(screen.getByText("Repeating jobs did not load. Reload to try again.")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Add a repeating job" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Now" })).toBeTruthy();
+  });
+});
+
 describe("calmer page order", () => {
   const toggle = (name: string) => screen.getByRole("button", { name });
 

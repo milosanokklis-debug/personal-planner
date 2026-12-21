@@ -105,4 +105,11 @@ describe("project page loader", () => {
     const missing = vi.fn(async () => { throw new HubError(404, "not_found", ""); });
     expect((await fetchProjectPage(client(missing), "P1", missing as never)).schedules).toEqual([]);
   });
+
+  it("a hub failure on schedules still loads the page, with schedules null (not loaded)", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const down = vi.fn(async () => { throw new HubError(500, "internal", ""); });
+    expect((await fetchProjectPage(client(down), "P1", down as never)).schedules).toBeNull();
+    expect(err).toHaveBeenCalled();
+  });
 });
