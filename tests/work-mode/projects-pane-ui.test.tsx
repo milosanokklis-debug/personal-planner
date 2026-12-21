@@ -55,10 +55,10 @@ describe("Projects list page", () => {
     expect(billing.getByRole("link", { name: /Billing/ }).getAttribute("href")).toBe("/ops/work-mode/project/proj-2");
     expect(items[0].textContent).toMatch(/active/);
     expect(items[0].textContent).toMatch(/plan/i);
-    expect(items[0].textContent).toMatch(/1\/3 sections done/);
+    expect(items[0].textContent).toMatch(/1\/3 done/);
     expect(items[1].textContent).toMatch(/planning/);
     expect(items[1].textContent).toMatch(/auto/i);
-    expect(items[1].textContent).toMatch(/0\/2 sections done/);
+    expect(items[1].textContent).toMatch(/0\/2 done/);
   });
 
   it("step 5: an empty lane says so", () => {
