@@ -90,6 +90,14 @@ export function validateAttachmentIds(v: unknown): { ok: true; ids: string[] } |
   return { ok: true, ids };
 }
 
+const IMAGE_LINES = /(?:(?:^|\n)\[image:[a-f0-9]{32}\])+\s*$/;
+/** A hub text whose last lines are `[image:<id>]` (opsctl console attach, opsctl job attach): the text without them, and the ids. */
+export function splitImages(text: string): { text: string; ids: string[] } {
+  const lines = IMAGE_LINES.exec(text);
+  if (!lines) return { text, ids: [] };
+  return { text: text.slice(0, lines.index), ids: Array.from(lines[0].matchAll(/[a-f0-9]{32}/g), (m) => m[0]).slice(0, MAX_ATTACHMENTS_PER_MESSAGE) };
+}
+
 /** RFC 6266/5987 Content-Disposition: always a download, with an ASCII fallback and the UTF-8 name. */
 export function disposition(name: string): string {
   const fallback = name.replace(/[^\x20-\x7e]|["\\%;]/g, "_");

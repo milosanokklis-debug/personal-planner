@@ -5,7 +5,7 @@ import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
 import {
   AGENT_IMAGE_EXTS, AGENT_TYPE_ERROR, type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_AGENT_IMAGES_PER_DAY, MAX_ATTACHMENT_BYTES, MAX_CAPTION, anyType, cleanCaption, MIME_BY_EXT,
-  SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName,
+  SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName, splitImages,
 } from "./shared";
 
 /**
@@ -300,13 +300,28 @@ export const jobChatThread = (jobId: string) => `job:${jobId}`;
 /** The agent_target of a console lane's thread or of a jobChatThread (which is its own target, also for progress). */
 export const agentTarget = (thread: string) => (thread.startsWith("job:") ? thread : `console:${thread}`);
 
-/** Adds their files to the owner messages of a lane console (or of a jobChatThread). */
-export function withConsoleAttachments<M extends { seq: number; role: string }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
+/** The images of `ids` an agent uploaded for exactly this target, in order; any other id is left out. */
+export function agentImages(db: Db, userId: string, target: string, ids: string[]): Attachment[] {
+  const get = db.prepare("SELECT id, name, size, mime, caption FROM ops_attachments WHERE id=? AND user_id=? AND agent_target=?");
+  return ids.map((id) => get.get(id, userId, target) as Attachment | undefined).filter((a) => a !== undefined);
+}
+
+/**
+ * Adds their files to the messages of a lane console (or of a jobChatThread): the owner's uploads to an owner message,
+ * an agent's images to its message, whose text loses the [image:<id>] lines.
+ */
+export function withConsoleAttachments<M extends { seq: number; role: string; body: Record<string, unknown> }>(db: Db, userId: string, lane: string, messages: M[]): (M & { attachments?: Attachment[] })[] {
   const ids = messages.filter((m) => m.role === "owner").map((m) => consoleMessageId(lane, m.seq));
   const map = listForMessages(db, userId, ids, CONSOLE_WHERE);
   return messages.map((m) => {
-    const files = m.role === "owner" ? map.get(consoleMessageId(lane, m.seq)) : undefined;
-    return files ? { ...m, attachments: files } : m;
+    if (m.role === "owner") {
+      const files = map.get(consoleMessageId(lane, m.seq));
+      return files ? { ...m, attachments: files } : m;
+    }
+    const s = typeof m.body?.text === "string" ? splitImages(m.body.text) : null;
+    if (!s?.ids.length) return m;
+    const images = agentImages(db, userId, agentTarget(lane), s.ids);
+    return { ...m, body: { ...m.body, text: s.text }, ...(images.length ? { attachments: images } : {}) };
   });
 }
 

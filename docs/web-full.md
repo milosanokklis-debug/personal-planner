@@ -85,7 +85,7 @@ The opsctl listener fetches a job's files before its qualifier or builder starts
 `GET /api/ops/job-attachments?job=<id>`, then each file at `/api/ops/job-attachments/<attachment id>?job=<id>`.
 These routes, their `console-attachments` twins and the uploads below, and no other, accept a Cloudflare Access **service token**: the JWT must verify as usual, carry no
 email and an empty `sub`, and its `common_name` (the token's Client ID, per Cloudflare's application-token docs) must
-be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use them too. With Access or the allowlist unset, service
+be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use the `GET` routes too. With Access or the allowlist unset, service
 tokens are refused. ops-controller's setup creates the token (`opsctl-planner`), attaches it to this site's Access
 application and adds its client id to `ACCESS_SERVICE_CLIENT_IDS`.
 
@@ -95,6 +95,7 @@ the hub, and a lane that is not the job's, an unknown job or a hub error is a 40
 naming another lane gets a 404. An unbound client id may use any lane it names, so one token shared by every device
 can still ask for any lane until it is bound: give each device its own token and bind it. Deploy ops-controller
 (which sends `lane`) before this site version, since the site now refuses a service request without a lane.
+- `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
 ## Images from an agent
 
@@ -110,7 +111,6 @@ Only a service token may call these, never a signed-in browser, under the lane r
 any lane, so bind each device's token with `ACCESS_SERVICE_CLIENT_LANES`. The site shows an image only in the console or
 job it was uploaded for, and serves its bytes to the signed-in owner only (`/api/attachments/<id>`). The files live in
 `ops_attachments` with the owner's, but are never sent as an owner upload nor listed by the `GET` routes.
-- `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
 
 ## Sign-in: Cloudflare Access
 

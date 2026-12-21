@@ -3,12 +3,13 @@ import { serviceClientLanes, verifyServiceToken } from "@/lib/auth/access";
 import { requireApiUser } from "@/lib/auth/session";
 import type { Db } from "@/lib/db";
 import { type Attachment, validateAttachmentIds } from "@/lib/attachments/shared";
-import { AttachmentError, confirmAgentImages, consoleMessageId, isJobId, jobImages, linkToJob, saveAgentImage } from "@/lib/attachments/store";
+import { AttachmentError, agentImages, confirmAgentImages, consoleMessageId, isJobId, jobChatThread, jobImages, linkToJob, saveAgentImage } from "@/lib/attachments/store";
 import { attachmentJson, readUpload } from "@/lib/attachments/upload";
 import { readBody } from "@/lib/auth/origin";
 import { loadJob } from "./jobs";
 import { parseLane } from "./lane";
 import { opsOwnerId } from "./owner";
+import type { JobView } from "./work-mode-board";
 
 const notFound = () => Response.json({ error: "not found" }, { status: 404 });
 
@@ -70,6 +71,12 @@ export async function consoleAttachmentCaller(req: Request, db: Db): Promise<{ u
   if (!c.lane || !seq || !/^\d{1,15}$/.test(seq)) return Response.json({ error: "lane and seq are required" }, { status: 400 });
   return { userId: c.userId, messageId: consoleMessageId(c.lane, Number(seq)) };
 }
+
+/** The job view with the images its progress entries name. */
+export const withJobImages = (db: Db, userId: string, job: JobView): JobView => ({
+  ...job,
+  progress: job.progress.map((p) => (p.imageIds ? { ...p, images: agentImages(db, userId, jobChatThread(job.id), p.imageIds) } : p)),
+});
 
 /** Multipart {file, caption?}: stores an agent's image for `target` ("console:<lane>", "job:<job id>") and answers {id}. */
 export async function uploadAgentImage(req: Request, db: Db, userId: string, target: string): Promise<Response> {
