@@ -104,8 +104,13 @@ export async function fetchLaneProjects(c: PersonClient, lane: Lane): Promise<La
   return { lane, projects, ...cs, subjobs, next, running };
 }
 
-export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null; schedules: ProjectSchedule[] };
+/** `schedules` is null when the hub failed to list them; the rest of the page still loads. */
+export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null; schedules: ProjectSchedule[] | null };
 export async function fetchProjectPage(c: PersonClient, id: string, send: HubSend): Promise<ProjectPage> {
-  const [project, schedules] = await Promise.all([c.getProject(id), loadSchedules(send, id)]);
+  const schedulesRead = loadSchedules(send, id).catch((e: unknown) => {
+    console.error(`project ${id}: schedules not loaded`, e);
+    return null;
+  });
+  const [project, schedules] = await Promise.all([c.getProject(id), schedulesRead]);
   return { project, schedules, ...(await capAndShare(c, project.lane)) };
 }

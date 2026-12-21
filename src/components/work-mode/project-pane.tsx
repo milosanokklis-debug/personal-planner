@@ -75,7 +75,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const coding = p.kind !== "workspace";
   const needs = needsYou(p);
   const next = canStart ? nextSection(p.sections) : null;
-  const repeat = schedules.filter((r) => !r.ended_at).sort((a, b) => a.next_run_at.localeCompare(b.next_run_at))[0];
+  const repeat = (schedules ?? []).filter((r) => !r.ended_at).sort((a, b) => a.next_run_at.localeCompare(b.next_run_at))[0];
   const act = (path: string, body: unknown = {}) => ({ disabled: busy, busy: pending === actionKey(path, body), onClick: () => void run(path, body) });
   const stateAction = STATE_ACTION[p.state];
   return (
@@ -185,7 +185,8 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           </CollapsiblePanel>
           {coding ? (
             <CollapsiblePanel {...fold("repeats", "Repeating jobs", 5)}>
-              <ProjectSchedules projectId={p.id} closed={p.state === "done" || p.state === "archived"} schedules={schedules} />
+              {schedules ? <ProjectSchedules projectId={p.id} closed={p.state === "done" || p.state === "archived"} schedules={schedules} />
+                : <p className="text-[13px] text-wm-subtle">Repeating jobs did not load. Reload to try again.</p>}
             </CollapsiblePanel>
           ) : null}
           <CollapsiblePanel {...fold("changes", coding ? "Changes" : "Log", 5, !coding)}>
