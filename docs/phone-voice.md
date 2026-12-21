@@ -106,3 +106,22 @@ The spoken words the screen knows:
    Expected: **Mic stopped** may show; **Restart mic** brings back **Listening**.
 6. Phone settings -> Apps -> Chrome -> Permissions -> Microphone: deny. Open the app, turn hands-free on.
    Expected: **Mic stopped** with **Restart mic**; it never loops. Allow the mic again afterwards.
+
+## 8. Phone notifications
+
+Needs the six `FIREBASE_WEB_*` settings on the website (see `docs/ops-web.md`) and `FCM_SERVICE_ACCOUNT` on the hub.
+
+1. In the installed app open Ops settings. Under **Phone notifications**, tap **Turn on** and allow notifications.
+   Expected: the note says **On for this device.**
+2. Put the app in the background (home screen). On the desktop, send a message to the Personal console.
+   Expected: within about a minute of the reply, **Personal console replied** with the start of the reply.
+3. Tap the notification.
+   Expected: the app opens on `/ops/voice`.
+4. Raise a HELPMEE on a personal job (a builder's owner question).
+   Expected: **Personal job needs you** with the question; a tap opens that job.
+5. Send a message to the Work console.
+   Expected: **Work console replied** with no text.
+6. Back in Ops settings, tap **Turn off**, then send another console message.
+   Expected: no notification.
+7. If **Turn on** never finishes, Cloudflare Access may be blocking `/sw.js`. Note it for the owner.
+

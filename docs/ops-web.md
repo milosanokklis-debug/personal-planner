@@ -44,6 +44,30 @@ The owner puts these in the planner's `.env` (the compose `env_file`). Agents ne
 They are the same names as in `~/.config/ops-hub/access.env`. Without them the ops pages say the hub is not
 configured, and the calendar keeps working.
 
+### Phone notifications (web push, hub contract v3.88)
+
+Optional. Six public Firebase web values, read by the server at runtime (not `NEXT_PUBLIC_*`, so an image built
+without them still works). Without all six, the "Phone notifications" control in Ops settings shows "not configured".
+
+| Variable | Where to find it |
+|---|---|
+| `FIREBASE_WEB_API_KEY` | Firebase console > Project settings > General > Your apps > the Web app's config: `apiKey` |
+| `FIREBASE_WEB_AUTH_DOMAIN` | the same config: `authDomain` |
+| `FIREBASE_WEB_PROJECT_ID` | the same config: `projectId` |
+| `FIREBASE_WEB_MESSAGING_SENDER_ID` | the same config: `messagingSenderId` |
+| `FIREBASE_WEB_APP_ID` | the same config: `appId` |
+| `FIREBASE_WEB_VAPID_KEY` | Project settings > Cloud Messaging > Web Push certificates: the key pair |
+
+Use the same Firebase project as the hub's `FCM_SERVICE_ACCOUNT`. The browser's FCM token goes to the hub through
+`POST /api/ops/push`, which calls the hub's `POST /push/register` with platform `web`. The service worker
+(`public/sw.js`) shows the push and opens its link. What a push carries per lane:
+
+| Lane of the console or job | title | body | link |
+|---|---|---|---|
+| personal | `Personal console replied` / `Personal job needs you` | first 140 chars of the reply (markdown stripped) / of the HELPMEE reason | `/ops/voice` / `/ops/jobs/<id>` |
+| hub | `Hub console replied` / `Hub job needs you` | same as personal | same |
+| work | `Work console replied` / `Work job needs you` | empty: no work text leaves the hub through Google | same |
+
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
 
