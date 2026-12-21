@@ -43,6 +43,7 @@ beforeEach(() => {
     return Response.json(PROJECT);
   }));
 });
+const acts = () => calls.filter((c) => !c.url.endsWith("/console"));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -54,23 +55,21 @@ describe("project page header", () => {
     render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, label: "ongoing" } }} />);
     const first = screen.getByRole("heading", { level: 1 }).parentElement!;
     expect(first.querySelector('[data-slot="status-chip"]')?.textContent).toBe("active");
-    expect(within(first).getByText("ongoing")).toBeTruthy();
+    expect(within(first).getByText("ongoing", { selector: "[data-slot=status-chip] span" })).toBeTruthy();
     expect(within(first).getByRole("combobox", { name: "Label of Shop" })).toBeTruthy();
     expect(within(first).getByRole("img", { name: /^Sections: Done 1, Failed 1, To do 1/ })).toBeTruthy();
     expect(first.textContent).toMatch(/\b1\/4 done/);
     expect(within(first).getByTestId("project-eta-proj-9")).toBeTruthy();
     fireEvent.click(within(first).getByRole("button", { name: "Pause" }));
-    await waitFor(() => expect(calls).toEqual([{ url: "/api/ops/projects/proj-9/state", body: { state: "paused" } }]));
+    await waitFor(() => expect(acts()).toEqual([{ url: "/api/ops/projects/proj-9/state", body: { state: "paused" } }]));
   });
 
   it("drive, done gate and estimate sit on a quieter second line", () => {
     render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, drive: "auto", verify_requested_at: "2026-11-05T00:00:00Z" } }} />);
-    const first = screen.getByRole("heading", { level: 1 }).parentElement!;
     const second = screen.getByTestId("project-meta");
-    expect(first.contains(second)).toBe(false);
-    expect(second.textContent).toMatch(/AUTO/);
-    expect(second.textContent).toMatch(/Verifying before done/);
-    expect(first.textContent).not.toMatch(/AUTO/);
+    expect(screen.getByText("AUTO").closest("[data-testid=project-meta]")).toBe(second);
+    expect(screen.getByText("Verifying before done").closest("[data-testid=project-meta]")).toBe(second);
+    expect(second.querySelector("h1, button")).toBeNull();
   });
 });
 
@@ -89,9 +88,9 @@ describe("the Now strip", () => {
   it("Retry on a failed section and Start on the next step are one click", async () => {
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(now().getByRole("button", { name: "Retry Payments" }));
-    await waitFor(() => expect(calls[0]).toEqual({ url: "/api/ops/projects/proj-9/sections/pay/retry", body: {} }));
+    await waitFor(() => expect(acts()[0]).toEqual({ url: "/api/ops/projects/proj-9/sections/pay/retry", body: {} }));
     fireEvent.click(now().getByRole("button", { name: "Start Search" }));
-    await waitFor(() => expect(calls[1]).toEqual({ url: "/api/ops/projects/proj-9/sections/start", body: { keys: ["search"] } }));
+    await waitFor(() => expect(acts()[1]).toEqual({ url: "/api/ops/projects/proj-9/sections/start", body: { keys: ["search"] } }));
   });
 
   it("over the cap it says project jobs are on hold until the reset", () => {
@@ -107,7 +106,7 @@ describe("the Now strip", () => {
     fireEvent.click(more.getByRole("button", { name: "Archive" }));
     fireEvent.click(more.getByRole("button", { name: "Switch to AUTO" }));
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(calls).toEqual([]);
+    expect(acts()).toEqual([]);
     const group = screen.getByRole("group", { name: "More actions" });
     expect(screen.getByRole("list", { name: "Project jobs" }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

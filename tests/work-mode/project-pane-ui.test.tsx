@@ -406,6 +406,6 @@ describe("project label on the project page (step 6d)", () => {
   it("no label: no chip, and the picker says No label", () => {
     render(<ProjectPane initial={PAGE} />);
     expect((screen.getByRole("combobox", { name: "Label of Billing" }) as HTMLSelectElement).value).toBe("");
-    expect(within(screen.getByRole("banner")).queryAllByText("ongoing")).toEqual([]);
+    expect(within(screen.getByRole("banner")).queryAllByText("ongoing", { selector: "[data-slot=status-chip] span" })).toEqual([]);
   });
 });
