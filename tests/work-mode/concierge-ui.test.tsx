@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const sp = vi.hoisted(() => ({ speak: vi.fn(async () => true), setEnabled: vi.fn(), enabled: true }));
 vi.mock("@/components/work-mode/use-speech", () => ({ useSpeech: () => sp, playSpeech: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/concierge", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
+const page = vi.hoisted(() => ({ cookies: {} as Record<string, string> }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => (n in page.cookies ? { name: n, value: page.cookies[n] } : undefined) }) }));
+vi.mock("@/lib/auth/session", () => ({ requireUser: async () => ({ id: "owner", email: "x@x.test", name: null, picture: null }) }));
+
+import ConciergePage from "@/app/(work-mode)/ops/work-mode/concierge/page";
 import { ConciergePane } from "@/components/work-mode/concierge-pane";
+import { WorkShell } from "@/components/work-mode/shell";
 import { toSpoken } from "@/lib/ops/spoken";
 
 const REPLY = "## Retried\nI retried the audit job `3f9a2b1c` and it is building now. It needs nothing from you. See https://x.test/1. More detail follows here.";
@@ -115,5 +121,32 @@ describe("ConciergePane", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(toggle);
     expect(sp.setEnabled).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("the Concierge as its own place (v3.92)", () => {
+  const aside = () => within(document.querySelector("aside") as HTMLElement);
+
+  it("the shell has a Concierge tab beside Personal, Work and Hub, and its link names no lane", () => {
+    render(<WorkShell lane="work" board={{ lane: "work", repos: [], projects: [] }}><p>page</p></WorkShell>);
+    const tabs = aside().getAllByRole("link", { name: "Concierge" });
+    expect(tabs.map((t) => t.getAttribute("href"))).toEqual(["/ops/work-mode/concierge"]);
+    expect(tabs[0].nextElementSibling).toBe(aside().getByRole("navigation", { name: "Lane" }));
+    expect(tabs[0].getAttribute("aria-current")).toBeNull();
+  });
+
+  it("the page renders with no lane: its tab is current, no lane tab is, no hub call is made and the remembered lane stays", async () => {
+    document.cookie = "wm_lane=personal; path=/";
+    render(await ConciergePage());
+    expect(screen.getByRole("heading", { name: /Concierge/ })).toBeTruthy();
+    expect(document.querySelector("[data-wm-frame]")?.getAttribute("data-wm-lane")).toBe("concierge");
+    expect(aside().getByRole("link", { name: "Concierge" }).getAttribute("aria-current")).toBe("page");
+    const lanes = within(aside().getByRole("navigation", { name: "Lane" })).getAllByRole("link");
+    expect(lanes.map((l) => l.getAttribute("aria-current"))).toEqual([null, null, null]);
+    expect(aside().getAllByRole("link").filter((l) => l.getAttribute("href")!.includes("lane=concierge"))).toEqual([]);
+    expect(aside().getByRole("link", { name: "Console" }).getAttribute("href")).toBe("/ops/work-mode/console");
+    expect(aside().queryByRole("navigation", { name: "Projects" })).toBeNull();
+    expect(calls).toEqual([]);
+    expect(document.cookie).toContain("wm_lane=personal");
   });
 });
