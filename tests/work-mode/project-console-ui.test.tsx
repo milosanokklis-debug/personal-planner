@@ -12,7 +12,7 @@ const PROJECT: Project = {
   sections: [], estimate: null, jobs: [], changes: [],
   usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 },
 };
-const PAGE = { project: PROJECT, cap: 50, share: { pct: 0, cap: 50, over: false, text: "", until: null } };
+const PAGE = { project: PROJECT, cap: 50, share: { pct: 0, cap: 50, over: false, text: "", until: null }, schedules: [] };
 const TERMINAL = { lane: "work", terminal: 7, name: "Billing", project_id: "proj-2", state: "idle", session_id: null, reset_at: null, status: null, last_seq: 0, pending: { owner: false, events: 0 }, turn: null };
 
 let calls: { url: string; method: string; body: Record<string, unknown> }[] = [];

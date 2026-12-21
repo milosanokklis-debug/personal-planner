@@ -180,13 +180,13 @@ describe("the lane's weekly reading (step 2)", () => {
   it("step 2: the project page shows the lane's weekly share against the cap", async () => {
     const now = Math.floor(Date.now() / 1000);
     const c = pageClient(async () => [dev("a", "work", now - 60, 5, now + 86_400)]);
-    const r = await fetchProjectPage(c, "p1");
+    const r = await fetchProjectPage(c, "p1", async () => [] as never);
     expect(c.getUsageWindows).toHaveBeenCalledWith({ lane: "work" });
     expect(r.share).toMatchObject({ over: false, text: "2.6% of the week (5% used × 51% on projects), cap 35%" });
   });
 
   it("step 2: an older hub without the usage route shows unknown, not over", async () => {
-    const r = await fetchProjectPage(pageClient(() => Promise.reject(new HubError(404, "not_found", ""))), "p1");
+    const r = await fetchProjectPage(pageClient(() => Promise.reject(new HubError(404, "not_found", ""))), "p1", async () => [] as never);
     expect(r.share).toMatchObject({ over: false, text: "unknown share of the week, cap 35%" });
   });
 });

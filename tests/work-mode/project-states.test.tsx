@@ -14,7 +14,7 @@ const PROJECT: Project = {
   sections: [], estimate: null, jobs: [], changes: [],
   usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 },
 };
-const page = (p: Partial<Project> = {}) => ({ project: { ...PROJECT, ...p }, cap: 50, share: null });
+const page = (p: Partial<Project> = {}) => ({ project: { ...PROJECT, ...p }, cap: 50, share: null, schedules: [] });
 
 let fail = false;
 beforeEach(() => {

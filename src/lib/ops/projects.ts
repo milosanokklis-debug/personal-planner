@@ -1,8 +1,9 @@
 import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectKind, ProjectState, ProjectSummary } from "@ops-hub/client";
 import type { Estimate } from "./estimate";
-import type { PersonClient } from "./hub";
+import type { HubSend, PersonClient } from "./hub";
 import { LANES } from "./labels";
 import { LABEL_RE } from "./project-labels";
+import { loadSchedules, type ProjectSchedule } from "./project-schedules";
 import { DEFAULT_CAP, capKey, laneWeekly, nextSection, runningJobs, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { orMissing } from "./work-mode-usage";
 import { REPO_RE } from "./work-mode-stats";
@@ -103,8 +104,8 @@ export async function fetchLaneProjects(c: PersonClient, lane: Lane): Promise<La
   return { lane, projects, ...cs, subjobs, next, running };
 }
 
-export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null };
-export async function fetchProjectPage(c: PersonClient, id: string): Promise<ProjectPage> {
-  const project = await c.getProject(id);
-  return { project, ...(await capAndShare(c, project.lane)) };
+export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null; schedules: ProjectSchedule[] };
+export async function fetchProjectPage(c: PersonClient, id: string, send: HubSend): Promise<ProjectPage> {
+  const [project, schedules] = await Promise.all([c.getProject(id), loadSchedules(send, id)]);
+  return { project, schedules, ...(await capAndShare(c, project.lane)) };
 }

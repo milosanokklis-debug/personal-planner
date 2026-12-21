@@ -32,7 +32,7 @@ const PROJECT: Project = {
   usage: { runs: 7, cost_usd: 12.4, input_tokens: 70, output_tokens: 7 },
   usage_manual: { runs: 1, cost_usd: 0.9, input_tokens: 10, output_tokens: 1 },
 };
-const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null } };
+const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null }, schedules: [] };
 let calls: { url: string; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
@@ -285,7 +285,7 @@ describe("project page: sections column, subjobs and Start selected (step 8)", (
 });
 
 describe("project page: running jobs, count and compact steps", () => {
-  const withJobs = (jobs: Project["jobs"], sections = PROJECT.sections): { project: Project; cap: number; share: null } => ({ project: { ...PROJECT, sections, jobs }, cap: 50, share: null });
+  const withJobs = (jobs: Project["jobs"], sections = PROJECT.sections): { project: Project; cap: number; share: null; schedules: [] } => ({ project: { ...PROJECT, sections, jobs }, cap: 50, share: null, schedules: [] });
   const run = (id: string, title: string, state: "running" | "done" | "building", role: "plan" | "section" | "change" = "change") => ({ ...job(id, title, role), state });
 
   it("a Running jobs list right after the header shows exactly the running jobs, with state and link", () => {
