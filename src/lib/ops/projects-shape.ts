@@ -1,4 +1,5 @@
-import type { DeviceUsage, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { DeviceUsage, JobState, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
+import type { BarPart } from "@/components/work-mode/charts";
 import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
@@ -7,6 +8,31 @@ import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
 export function sectionProgress(s: Pick<ProjectSection, "state">[] | ProjectSummary["sections"]): { done: number; total: number } {
   if (Array.isArray(s)) return { done: s.filter((x) => x.state === "done").length, total: s.length };
   return { done: s.done, total: s.total };
+}
+
+/** Sections by state as StackedBar parts: done, running, failed, then the rest still to do (ready or blocked). */
+export function sectionParts(s: Pick<ProjectSection, "state">[] | ProjectSummary["sections"]): BarPart[] {
+  const n = (state: "done" | "active" | "failed" | "ready" | "blocked") => (Array.isArray(s) ? s.filter((x) => x.state === state).length : s[state]);
+  return [
+    { key: "done", label: "Done", count: n("done"), tone: "green" },
+    { key: "active", label: "Running", count: n("active"), tone: "blue" },
+    { key: "failed", label: "Failed", count: n("failed"), tone: "red" },
+    { key: "todo", label: "To do", count: n("ready") + n("blocked"), tone: "plain" },
+  ];
+}
+
+/** The section the owner would start next: the lowest-positioned ready one with no job and no start asked. */
+export const nextSection = (sections: ProjectSection[]): ProjectSection | null =>
+  [...sections].sort((a, b) => a.position - b.position).find((s) => s.state === "ready" && !s.job && !s.start_requested_at) ?? null;
+
+const WAITS_FOR_OWNER: readonly JobState[] = ["needs_answers", "awaiting_approval"];
+
+/** What waits for the owner: failed sections (Retry or Skip) and jobs waiting for answers or approval. */
+export function needsYou(p: Pick<Project, "sections" | "jobs">): ({ kind: "section"; section: ProjectSection } | { kind: "job"; job: Project["jobs"][number] })[] {
+  return [
+    ...p.sections.filter((s) => s.state === "failed").map((section) => ({ kind: "section" as const, section })),
+    ...p.jobs.filter((j) => WAITS_FOR_OWNER.includes(j.state)).map((job) => ({ kind: "job" as const, job })),
+  ];
 }
 
 /** Hub v3.74 adds `section_key` to project jobs; an older hub omits it. */
