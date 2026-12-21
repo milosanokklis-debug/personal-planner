@@ -1,4 +1,5 @@
 import type { AgentRun, DeviceUsage, JobPr, Lane, RunRole, RunSummary, RunTotals, UsageWindowName } from "@ops-hub/client";
+import type { HubD1 } from "./hub-admin";
 import { TZ, dayKey, formatDuration, lastDays } from "./work-mode-stats";
 
 /**
@@ -119,6 +120,22 @@ export function formatCost(usd: number): string {
   if (usd <= 0) return "$0";
   if (usd < 0.01) return "<$0.01";
   return `$${usd < 100 ? usd.toFixed(2) : Math.round(usd).toLocaleString("en-US")}`;
+}
+
+// ---- hub D1 reads ----
+
+export type D1KeyRow = { key: string; rowsRead: number; share: number };
+export type D1View = { rowsRead: number; limit: number; pct: number; paused: boolean; top: D1KeyRow[] | null };
+
+/** Today's hub D1 rows read against the daily limit and (hub v3.91) its largest readers with their share of the total;
+ * null from a hub without `d1`. */
+export function d1View(d1: HubD1 | null | undefined): D1View | null {
+  if (!d1) return null;
+  const share = (n: number) => (d1.rows_read > 0 ? Math.round((n / d1.rows_read) * 100) : 0);
+  return {
+    rowsRead: d1.rows_read, limit: d1.limit, pct: Math.round((d1.rows_read / d1.limit) * 100), paused: d1.paused,
+    top: d1.top?.map((k) => ({ key: k.key, rowsRead: k.rows_read, share: share(k.rows_read) })) ?? null,
+  };
 }
 
 // ---- agents ----

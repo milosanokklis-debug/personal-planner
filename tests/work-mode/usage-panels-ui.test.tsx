@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { UsagePanels } from "@/components/work-mode/usage-panels";
+import { D1Reads, UsagePanels } from "@/components/work-mode/usage-panels";
 
 const NOW = Date.parse("2026-11-30T17:00:00Z");
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
@@ -176,5 +176,32 @@ describe("usage panels", () => {
     render(<UsagePanels lane="work" initial={EMPTY} now={NOW} />);
     expect(within(region("Builder slots")).getByText("No data yet.")).toBeTruthy();
     expect(within(region("Token use")).queryByRole("img")).toBeNull();
+  });
+});
+
+describe("a669afb0: D1 reads panel", () => {
+  const d1 = { day: "2026-11-30", rows_read: 1_000_000, rows_written: 5_000, limit: 5_000_000, guard_pct: 80, paused: false };
+  const top = [
+    { key: "loop:lease", rows_read: 600_000, rows_written: 0, calls: 1440 },
+    { key: "route:GET /d/v1/jobs", rows_read: 250_000, rows_written: 0, calls: 864 },
+  ];
+
+  it("shows today's rows read against the limit and the top keys with their share", () => {
+    render(<D1Reads d1={{ ...d1, top }} />);
+    const p = region("D1 reads");
+    expect(p.textContent).toContain("1,000,000 of 5,000,000 rows read today (20%)");
+    const row = within(p).getByRole("row", { name: /loop:lease/ });
+    expect(row.textContent).toContain("600,000");
+    expect(row.textContent).toContain("60%");
+    expect(within(p).getByRole("row", { name: /route:GET \/d\/v1\/jobs/ }).textContent).toContain("25%");
+  });
+
+  it("an older hub without d1.top shows the total and no table; without d1, No data yet.", () => {
+    render(<D1Reads d1={d1} />);
+    expect(region("D1 reads").textContent).toContain("1,000,000 of 5,000,000 rows read today (20%)");
+    expect(within(region("D1 reads")).queryByRole("table")).toBeNull();
+    cleanup();
+    render(<D1Reads d1={undefined} />);
+    expect(within(region("D1 reads")).getByText("No data yet.")).toBeTruthy();
   });
 });

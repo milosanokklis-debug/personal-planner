@@ -211,10 +211,10 @@ describe("Admin page", () => {
     expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
   });
 
-  it("the pane lays out the Agents, Cost, PC and Health panels", () => {
+  it("the pane lays out the Agents, Cost, PC, Health and D1 reads panels", () => {
     render(<HubAdminPane health={{ value: healthFixture() }} usage={full} windows={{ value: windows }} now={NOW} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("hub admin");
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Agents", "Cost", "PC", "Claude usage per PC", "Health"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Agents", "Cost", "PC", "Claude usage per PC", "Health", "D1 reads"]);
   });
 
   it("health is read again every 60 s", async () => {

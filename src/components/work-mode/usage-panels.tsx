@@ -5,10 +5,11 @@ import Link from "next/link";
 import type { DeviceUsage } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { LaneUsage } from "@/lib/ops/work-mode-usage";
+import type { HubD1 } from "@/lib/ops/hub-admin";
 import { formatDuration } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import {
-  agentsView, costByDay, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
+  agentsView, costByDay, d1View, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
 import { shortDateTime, shortTime } from "./bits";
 import { DayBars, Legend, LegendSquare, LegendTick, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
@@ -99,6 +100,46 @@ export function Panel({ title, children, extra, className = "" }: { title: strin
       </div>
       {children}
     </section>
+  );
+}
+
+/** The hub's D1 rows read today against the daily limit and (hub v3.91) its largest readers with their share. */
+export function D1Reads({ d1, className = "" }: { d1: HubD1 | null | undefined; className?: string }) {
+  const v = d1View(d1);
+  const n = (x: number) => x.toLocaleString("en-US");
+  return (
+    <Panel title="D1 reads" className={className}>
+      {!v ? <p className={NOTE}>{NO_DATA}</p> : (
+        <>
+          <p className={`${NOTE} ${MONO}`}>
+            {n(v.rowsRead)} of {n(v.limit)} rows read today ({v.pct}%){v.paused ? "; non-essential loops paused" : ""}
+          </p>
+          {v.top && v.top.length > 0 ? (
+            <div tabIndex={0} className={`overflow-x-auto px-1 ${FOCUS}`}>
+              <table className={TABLE}>
+                <caption className={CAPTION}>Largest readers today</caption>
+                <thead>
+                  <tr className={RULE}>
+                    <th scope="col" className={TH}>Loop or route</th>
+                    <th scope="col" className={`${TH} text-right`}>Rows</th>
+                    <th scope="col" className={`${TH} text-right`}>Share</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {v.top.map((k) => (
+                    <tr key={k.key} className={`${RULE} last:border-0`}>
+                      <th scope="row" translate="no" className={`${TH} max-w-56 break-all text-wm-dash-text ${MONO}`}>{k.key}</th>
+                      <td className={`${TD} text-right`}>{n(k.rowsRead)}</td>
+                      <td className={`${TD} text-right`}>{k.share}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      )}
+    </Panel>
   );
 }
 
