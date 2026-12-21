@@ -17,7 +17,7 @@ const DATA = {
   projects: [summary("p-paused", "Billing", "paused"), summary("p-arch", "Old site", "archived"), summary("p-none", "Search", null)],
   cap: 50,
   share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null },
-  subjobs: {},
+  subjobs: {}, next: {}, running: {},
 };
 let calls: { url: string; method: string; body: Record<string, unknown> }[] = [];
 

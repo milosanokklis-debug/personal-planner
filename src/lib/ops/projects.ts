@@ -3,7 +3,7 @@ import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
 import { LABEL_RE } from "./project-labels";
-import { DEFAULT_CAP, capKey, laneWeekly, weeklyShare, type WeeklyShare } from "./projects-shape";
+import { DEFAULT_CAP, capKey, laneWeekly, nextSection, runningJobs, weeklyShare, type WeeklyShare } from "./projects-shape";
 import { orMissing } from "./work-mode-usage";
 import { REPO_RE } from "./work-mode-stats";
 
@@ -65,9 +65,13 @@ async function capAndShare(c: PersonClient, lane: Lane): Promise<{ cap: number; 
 
 export type Subjob = { id: string; title: string; state: JobState; estimate: Estimate | null | undefined };
 export type SubjobGroup = { label: string; jobs: Subjob[] };
-export type LaneProjects = { lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null; subjobs: Record<string, SubjobGroup[]> };
+export type LaneProjects = {
+  lane: Lane; projects: ProjectSummary[]; cap: number; share: WeeklyShare | null; subjobs: Record<string, SubjobGroup[]>;
+  /** The next section's title and the running job count, for the projects loaded in full. */
+  next: Record<string, string>; running: Record<string, number>;
+};
 
-// shortcut: subjobs show for the first 10 active or paused projects (one hub read each); raise it when a lane runs more.
+// shortcut: subjobs, next step and running count show for the first 10 active or paused projects (one hub read each); raise it when a lane runs more.
 const MAX_SUBJOB_PROJECTS = 10;
 
 /** A project's jobs (not plan; closed ones too, the page hides them) under their section's title; the rest under "Project jobs". */
@@ -86,11 +90,17 @@ export async function fetchLaneProjects(c: PersonClient, lane: Lane): Promise<La
   const open = projects.filter((p) => p.state === "active" || p.state === "paused").slice(0, MAX_SUBJOB_PROJECTS);
   const loaded = await Promise.allSettled(open.map((p) => c.getProject(p.id)));
   const subjobs: Record<string, SubjobGroup[]> = {};
+  const next: Record<string, string> = {};
+  const running: Record<string, number> = {};
   loaded.forEach((r, i) => {
-    if (r.status === "fulfilled") subjobs[open[i].id] = subjobGroups(r.value);
-    else console.error(`project ${open[i].id}: subjobs not loaded`, r.reason);
+    const id = open[i].id;
+    if (r.status === "rejected") return console.error(`project ${id}: subjobs not loaded`, r.reason);
+    subjobs[id] = subjobGroups(r.value);
+    running[id] = runningJobs(r.value).length;
+    const s = nextSection(r.value.sections);
+    if (s) next[id] = s.title;
   });
-  return { lane, projects, ...cs, subjobs };
+  return { lane, projects, ...cs, subjobs, next, running };
 }
 
 export type ProjectPage = { project: Project; cap: number; share: WeeklyShare | null };
