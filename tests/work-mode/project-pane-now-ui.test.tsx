@@ -120,7 +120,7 @@ describe("calmer page order", () => {
     render(<ProjectPane initial={PAGE} />);
     for (const name of ["Proposal", "Doc", "Changes", "Usage"]) expect(toggle(name).getAttribute("aria-expanded"), name).toBe("false");
     for (const name of ["Sections", "Project jobs", "Repeating jobs"]) expect(toggle(name).getAttribute("aria-expanded"), name).toBe("true");
-    expect(screen.getByRole("region", { name: "Project console" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /console/i })).toBeNull();
   });
 
   it("a stored open choice still wins", () => {

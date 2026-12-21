@@ -45,12 +45,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const posted = (url: string) => calls.find((c) => c.url === url);
 const confirmWith = (answer: boolean) => vi.spyOn(window, "confirm").mockReturnValue(answer);
+/** Proposal, Doc, Changes and Usage start folded; these tests read inside them. */
+const openPanels = () => { for (const id of ["proposal", "doc", "changes", "usage"]) localStorage.setItem(`wm-panel:proj-2:${id}`, "open"); };
 
 describe("project page", () => {
   it("AC-4.1 the header shows the project's estimate from its open sized jobs", () => {
@@ -73,6 +76,7 @@ describe("project page", () => {
   });
 
   it("step 6: the doc renders markdown, keeps raw HTML as text and opens links safely", () => {
+    openPanels();
     render(<ProjectPane initial={PAGE} />);
     const doc = screen.getByRole("region", { name: "Doc" });
     expect(within(doc).getByRole("heading", { name: "Billing plan" })).toBeTruthy();
@@ -107,6 +111,7 @@ describe("project page", () => {
   });
 
   it("step 6: every project job, the changes log oldest first, counted and manual usage, the weekly share", () => {
+    openPanels();
     render(<ProjectPane initial={PAGE} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Show closed jobs" }));
     const jobs = within(screen.getByRole("list", { name: "Project jobs" })).getAllByRole("listitem");
