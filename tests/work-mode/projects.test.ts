@@ -30,7 +30,7 @@ describe("project data helper", () => {
   });
 
   it("step 1 (a): a 5% week with 51% on projects reads 2.6% and is under a 35% cap", () => {
-    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 5 });
+    const s = weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 5, resets_at: 0 });
     expect(s?.text).toBe("2.6% of the week (5% used × 51% on projects), cap 35%");
     expect(s?.over).toBe(false);
   });
@@ -42,29 +42,29 @@ describe("project data helper", () => {
   });
 
   it("step 1 (c, d): a cap of 0 is over with a weekly reading, not without one", () => {
-    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, { pct: 5 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, { pct: 5, resets_at: 0 })?.over).toBe(true);
     expect(weeklyShare({ totals: T(100), projects: T(51) }, 0, null)?.over).toBe(false);
   });
 
   it("step 1 (e): over when share >= cap (70% x 51% = 35.7 >= 35), not over just below", () => {
-    expect(weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 70 })).toMatchObject({ over: true, text: "35.7% of the week (70% used × 51% on projects), cap 35%" });
-    expect(weeklyShare({ totals: T(100), projects: T(50) }, 35, { pct: 70 })?.over).toBe(true);
-    expect(weeklyShare({ totals: T(100), projects: T(49) }, 35, { pct: 70 })?.over).toBe(false);
+    expect(weeklyShare({ totals: T(100), projects: T(51) }, 35, { pct: 70, resets_at: 0 })).toMatchObject({ over: true, text: "35.7% of the week (70% used × 51% on projects), cap 35%" });
+    expect(weeklyShare({ totals: T(100), projects: T(50) }, 35, { pct: 70, resets_at: 0 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(100), projects: T(49) }, 35, { pct: 70, resets_at: 0 })?.over).toBe(false);
   });
 
   it("step 1: no lane spend gives an unknown share, not over, like the listener", () => {
-    const s = weeklyShare({ totals: T(0), projects: T(0) }, 35, { pct: 5 });
+    const s = weeklyShare({ totals: T(0), projects: T(0) }, 35, { pct: 5, resets_at: 0 });
     expect(s?.over).toBe(false);
     expect(s?.text).toContain("unknown");
   });
 
   it("step 1 (c): a cap of 0 is over with a weekly reading even when the lane has no spend, like the listener", () => {
-    expect(weeklyShare({ totals: T(0), projects: T(0) }, 0, { pct: 5 })?.over).toBe(true);
+    expect(weeklyShare({ totals: T(0), projects: T(0) }, 0, { pct: 5, resets_at: 0 })?.over).toBe(true);
   });
 
   it("step 3: no summary or no projects field (older hub) gives no share", () => {
-    expect(weeklyShare(null, 50, { pct: 5 })).toBeNull();
-    expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5 })).toBeNull();
+    expect(weeklyShare(null, 50, { pct: 5, resets_at: 0 })).toBeNull();
+    expect(weeklyShare({ totals: T(10) } as never, 50, { pct: 5, resets_at: 0 })).toBeNull();
   });
 
   it("hub v3.77: an AUTO project at the done gate reads verifying, a verified one names when", () => {
