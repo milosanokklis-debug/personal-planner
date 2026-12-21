@@ -3,13 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { ProjectSummary } from "@ops-hub/client";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
-import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, sectionParts, sectionProgress } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
-import { BODY, H1, H2, MONO, StatusDot, stateLabel } from "./bits";
+import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
+import { StackedBar } from "./charts";
+import { StatusChip, WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
 import { LabelChip, LabelPicker } from "./project-label";
@@ -18,7 +21,7 @@ import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
 /** The lane's coding projects and its workspaces (hub v3.76), both under the owner's label filter, each with its New form, and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
+export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs, next, running }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
   const enter = enterCls(useEnter());
   const coding = all.filter((p) => p.kind !== "workspace");
   const [showClosed, setShowClosed] = React.useState(false);
@@ -26,40 +29,39 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
   const shown = all.filter((p) => labelShown(p.label, filter));
   const projects = shown.filter((p) => p.kind !== "workspace");
   const workspaces = shown.filter((p) => p.kind === "workspace");
+  const open = projects.filter((p) => !FINISHED.includes(p.state)).sort((a, b) => OPEN_ORDER.indexOf(a.state) - OPEN_ORDER.indexOf(b.state));
+  const finished = projects.filter((p) => FINISHED.includes(p.state));
+  const row = (p: ProjectSummary) => (
+    <li key={p.id}>
+      <ProjectRow project={p} next={next[p.id]} running={running[p.id]} />
+      <Subjobs title={p.title} groups={subjobs[p.id] ?? []} showClosed={showClosed} />
+    </li>
+  );
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="projects-title" className={H1}>Projects</h1>
+        {share?.over ? <StatusChip status="needs_you" label="Projects on hold" className="text-wm-red" /> : null}
         <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{lane} · {projects.length} project{projects.length === 1 ? "" : "s"}</span>
         <LabelFilterMenu options={labelOptions(all.map((p) => p.label))} filter={filter} onChange={setFilter} className="ml-auto" />
         <ShowClosedToggle checked={showClosed} onChange={setShowClosed} />
       </header>
-      <div style={stagger(0)} className={`border-b border-wm-border px-4 py-3 md:px-6 ${enter}`}>
-        <UsageCapField lane={lane} cap={cap} share={share} />
-      </div>
       {coding.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects in this lane yet.</p>
         : projects.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects with the chosen labels.</p> : null}
-      <ul aria-label={`Projects in the ${lane} lane`} style={stagger(1)} className={`divide-y divide-wm-border border-b border-wm-border ${enter}`}>
-        {projects.map((p) => {
-          const { done, total } = sectionProgress(p.sections);
-          return (
-            <li key={p.id}>
-              <div className="flex flex-wrap items-center gap-x-2 pr-4 hover:bg-wm-card md:pr-6">
-                <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-3 pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:pl-6">
-                  <StatusDot status={PROJECT_STATUS[p.state]} decorative />
-                  <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
-                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
-                  <LabelChip label={p.label} />
-                  <span className={`ml-auto text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} sections done</span>
-                  <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
-                </Link>
-                <LabelPicker id={p.id} title={p.title} label={p.label} />
-              </div>
-              <Subjobs title={p.title} groups={subjobs[p.id] ?? []} showClosed={showClosed} />
-            </li>
-          );
-        })}
+      <ul aria-label={`Projects in the ${lane} lane`} style={stagger(0)} className={`divide-y divide-wm-border border-b border-wm-border ${enter}`}>
+        {open.map(row)}
       </ul>
+      {finished.length ? (
+        <details style={stagger(1)} className={`border-b border-wm-border ${enter}`}>
+          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-[13px] leading-4 text-wm-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:px-6">
+            Finished ({finished.length})
+          </summary>
+          <ul aria-label={`Finished projects in the ${lane} lane`} className="divide-y divide-wm-border border-t border-wm-border">{finished.map(row)}</ul>
+        </details>
+      ) : null}
+      <div style={stagger(1)} className={`border-b border-wm-border px-4 py-3 md:px-6 ${enter}`}>
+        <UsageCapField lane={lane} cap={cap} share={share} />
+      </div>
       <div style={stagger(2)} className={`px-4 py-6 md:px-6 ${enter}`}>
         <NewProjectForm lane={lane} />
       </div>
@@ -87,6 +89,55 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
         </div>
       </section>
     </section>
+  );
+}
+
+const FINISHED: ProjectSummary["state"][] = ["done", "archived"];
+const OPEN_ORDER: ProjectSummary["state"][] = ["active", "planning", "paused"];
+
+/** The one-click step for each open state; the project page keeps the rest (drive, archive) behind a confirm. */
+const ROW_ACTION: Partial<Record<ProjectSummary["state"], { label: string; path: string; body: unknown }>> = {
+  planning: { label: "Start", path: "/start", body: {} },
+  active: { label: "Pause", path: "/state", body: { state: "paused" } },
+  paused: { label: "Resume", path: "/state", body: { state: "active" } },
+};
+
+/** A project's link (status, progress, next step, running jobs) with its one-click action and label picker outside it. */
+function ProjectRow({ project: p, next, running }: { project: ProjectSummary; next?: string; running?: number }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const { done, total } = sectionProgress(p.sections);
+  const action = ROW_ACTION[p.state];
+  const act = async () => {
+    if (!action) return;
+    setBusy(true);
+    setError(null);
+    const r = await postJson(`/api/ops/projects/${encodeURIComponent(p.id)}${action.path}`, action.body);
+    setBusy(false);
+    if (r.ok) router.refresh();
+    else setError(r.error);
+  };
+  const small = `text-xs leading-4 text-wm-muted tabular-nums ${MONO}`;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 pr-4 hover:bg-wm-card md:pr-6">
+      <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-3 pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:pl-6">
+        <StatusDot status={PROJECT_STATUS[p.state]} decorative />
+        <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
+        <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
+        <LabelChip label={p.label} />
+        <span className={`ml-auto ${small}`}>{done}/{total} done</span>
+        <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
+        <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-4.5">
+          {total ? <span className="w-24 shrink-0"><StackedBar label={`Sections of ${p.title}`} parts={sectionParts(p.sections)} legend={false} /></span> : null}
+          {running ? <span className={small}>{running} running</span> : null}
+          {next ? <span className="min-w-0 truncate text-[13px] leading-4 text-wm-muted" title={next}>Next: {next}</span> : null}
+        </span>
+      </Link>
+      {action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
+      <LabelPicker id={p.id} title={p.title} label={p.label} />
+      {error ? <p role="status" className="w-full pb-2 pl-4 text-[13px] text-wm-red md:pl-6">{error}</p> : null}
+    </div>
   );
 }
 
