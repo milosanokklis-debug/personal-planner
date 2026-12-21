@@ -43,12 +43,12 @@ export function useStored(key: string, fallback: string): [string, (v: string) =
   return [v, React.useCallback((next: string) => write(key, next), [key])];
 }
 
-/** A project page panel the owner folds; its state is localStorage["wm-panel:<projectId>:<id>"] ("open"/"closed"). */
-export function CollapsiblePanel({ projectId, id, title, children, className = "", style }: {
-  projectId: string; id: string; title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties;
+/** A project page panel the owner folds; its state is localStorage["wm-panel:<projectId>:<id>"] ("open"/"closed"), else `defaultOpen`. */
+export function CollapsiblePanel({ projectId, id, title, children, className = "", style, defaultOpen = true }: {
+  projectId: string; id: string; title: string; children: React.ReactNode; className?: string; style?: React.CSSProperties; defaultOpen?: boolean;
 }) {
   const key = `wm-panel:${projectId}:${id}`;
-  const [state, setState] = useStored(key, "open");
+  const [state, setState] = useStored(key, defaultOpen ? "open" : "closed");
   const open = state !== "closed";
   const uid = React.useId();
   return (

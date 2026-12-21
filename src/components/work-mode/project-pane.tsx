@@ -56,7 +56,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const { done, total } = projectProgress(p);
   const enter = useEnter();
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
-  const fold = (id: string, title: string, i: number) => ({ projectId: p.id, id, title, ...panel(i) });
+  const fold = (id: string, title: string, i: number, defaultOpen = true) => ({ projectId: p.id, id, title, defaultOpen, ...panel(i) });
   const sections = [...p.sections].sort((a, b) => a.position - b.position);
   const [showClosed, setShowClosed] = React.useState(false);
   const [showFinished, setShowFinished] = React.useState(false);
@@ -156,11 +156,11 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           <ProjectConsole projectId={p.id} lane={p.lane} />
           {coding ? (
             <>
-              <CollapsiblePanel {...fold("proposal", "Proposal", 1)}>
+              <CollapsiblePanel {...fold("proposal", "Proposal", 1, false)}>
                 <p className="whitespace-pre-wrap break-words text-wm-muted">{p.proposal}</p>
                 <p className={`text-xs leading-4 text-wm-subtle ${MONO}`} translate="no">{p.repos.join(" · ")}</p>
               </CollapsiblePanel>
-              <CollapsiblePanel {...fold("doc", "Doc", 2)}>
+              <CollapsiblePanel {...fold("doc", "Doc", 2, false)}>
                 <ProjectDoc doc={p.doc} />
               </CollapsiblePanel>
             </>
@@ -186,7 +186,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
               <ProjectSchedules projectId={p.id} closed={p.state === "done" || p.state === "archived"} schedules={schedules} />
             </CollapsiblePanel>
           ) : null}
-          <CollapsiblePanel {...fold("changes", coding ? "Changes" : "Log", 5)}>
+          <CollapsiblePanel {...fold("changes", coding ? "Changes" : "Log", 5, !coding)}>
             {p.changes.length === 0 ? <p className={EMPTY}>No changes yet.</p> : null}
             <ol aria-label="Changes" className="grid gap-2">
               {p.changes.map((c) => (
@@ -197,7 +197,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
               ))}
             </ol>
           </CollapsiblePanel>
-          <CollapsiblePanel {...fold("usage", "Usage", 6)}>
+          <CollapsiblePanel {...fold("usage", "Usage", 6, false)}>
             <UsageTable project={p} />
             {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
           </CollapsiblePanel>
@@ -285,7 +285,11 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
         <span className={CHIP}>{stateLabel(s.state)}</span>
         {s.start_requested_at ? <span className={CHIP}>starts together</span> : null}
         {s.tries > 0 ? <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{s.tries} tr{s.tries === 1 ? "y" : "ies"}</span> : null}
-        <WmButton aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className="ml-auto">
+        {picked === undefined ? null : (
+          <WmButton aria-label={`Start ${s.title}`} disabled={busy} busy={pending === actionKey("/sections/start", { keys: [s.key] })}
+            onClick={() => void run("/sections/start", { keys: [s.key] })} className="ml-auto">Start</WmButton>
+        )}
+        <WmButton aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)} className={picked === undefined ? "ml-auto" : ""}>
           {open ? "Hide" : "Details"}<span className="sr-only"> {s.title}</span>
         </WmButton>
       </div>
