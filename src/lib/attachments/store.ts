@@ -3,7 +3,10 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { dirname, join } from "node:path";
 import type { Db } from "@/lib/db";
 import { REPO_RE } from "@/lib/ops/work-mode-stats";
-import { type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_ATTACHMENT_BYTES, anyType, MIME_BY_EXT, SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName } from "./shared";
+import {
+  AGENT_IMAGE_EXTS, AGENT_TYPE_ERROR, type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_AGENT_IMAGES_PER_DAY, MAX_ATTACHMENT_BYTES, MAX_CAPTION, anyType, cleanCaption, MIME_BY_EXT,
+  SIZE_ERROR, TYPE_ERROR, disposition, extOf, humanSize, isAttachmentId, sanitizeName,
+} from "./shared";
 
 /**
  * Message attachments: bytes on disk under <data dir>/attachments/<user id>/<random id> (no user-controlled path part),
@@ -11,6 +14,7 @@ import { type Attachment, type AttachmentScope, IMAGE_ONLY_ERROR, MAX_ATTACHMENT
  * are swept. The concierge gets a "[Attachments: …]" note with names and sizes, plus each file's metadata and, for images
  * only, the bytes (conciergeFiles), so its model can see them. When the concierge gives a hub job a file, the link is
  * kept in ops_attachment_jobs (linkJobs) and the opsctl listener fetches the file by job id (jobAttachments).
+ * An agent's image (saveAgentImage) is a console-scope row with agent_target set: "console:<lane>" or "job:<job id>".
  */
 export class AttachmentError extends Error {
   constructor(message: string, public status = 400) {
@@ -20,7 +24,7 @@ export class AttachmentError extends Error {
 }
 
 export type Where = { scope: AttachmentScope; project: string | null };
-type Row = Attachment & { user_id: string; scope: AttachmentScope; project: string | null; message_id: string | null; created_at: string };
+type Row = Attachment & { user_id: string; scope: AttachmentScope; project: string | null; message_id: string | null; agent_target: string | null; created_at: string };
 
 const SAFE_SEGMENT = /^[A-Za-z0-9_-]{1,128}$/;
 export const attachmentsRoot = () => join(dirname(process.env.DATABASE_PATH || "./data/planner.db"), "attachments");
@@ -86,25 +90,59 @@ function anyMime(name: string, bytes: Uint8Array): string {
   }
 }
 
+const checkSize = (bytes: Uint8Array) => {
+  if (bytes.byteLength === 0) throw new AttachmentError("That file is empty.");
+  if (bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentError(SIZE_ERROR, 413);
+};
+
 /** Validates and stores one upload (unlinked). Throws AttachmentError with a clear message and status. */
 export function saveAttachment(db: Db, userId: string, file: { name: string; bytes: Uint8Array }, where: Where, now = new Date()): Attachment {
   const name = sanitizeName(file.name);
-  if (file.bytes.byteLength === 0) throw new AttachmentError("That file is empty.");
-  if (file.bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new AttachmentError(SIZE_ERROR, 413);
+  checkSize(file.bytes);
   const mime = anyType(where.scope) ? anyMime(name, file.bytes) : checkType(name, file.bytes);
+  return store(db, userId, { name, mime, bytes: file.bytes }, where, now);
+}
+
+/** Sweeps, then writes the checked file and its row. */
+function store(db: Db, userId: string, file: { name: string; mime: string; bytes: Uint8Array }, where: Where, now: Date, agent: { caption: string | null; target: string } | null = null): Attachment {
   sweepAttachments(db, now);
   const id = randomBytes(16).toString("hex");
   mkdirSync(userDir(userId), { recursive: true, mode: 0o700 });
   writeFileSync(filePath(userId, id), file.bytes, { flag: "wx", mode: 0o600 });
   const sha256 = createHash("sha256").update(file.bytes).digest("hex");
   try {
-    db.prepare("INSERT INTO ops_attachments(id,user_id,scope,project,name,mime,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-      .run(id, userId, where.scope, where.project, name, mime, file.bytes.byteLength, sha256, now.toISOString());
+    db.prepare("INSERT INTO ops_attachments(id,user_id,scope,project,name,mime,size,sha256,created_at,caption,agent_target) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+      .run(id, userId, where.scope, where.project, file.name, file.mime, file.bytes.byteLength, sha256, now.toISOString(), agent?.caption ?? null, agent?.target ?? null);
   } catch (e) {
     rmSync(filePath(userId, id), { force: true });
     throw e;
   }
-  return { id, name, size: file.bytes.byteLength, mime };
+  return { id, name: file.name, size: file.bytes.byteLength, mime: file.mime };
+}
+
+/**
+ * Stores an image an agent attaches to its reply in `target`, unlinked until confirmAgentImages. The bytes decide the
+ * type and the stored extension. Throws AttachmentError: 400, 413, 415, or 429 over the target's daily limit.
+ */
+export function saveAgentImage(db: Db, userId: string, file: { name: string; bytes: Uint8Array; caption: string | null }, target: string, now = new Date()): Attachment {
+  checkSize(file.bytes);
+  const ext = AGENT_IMAGE_EXTS.find((e) => anyMime(`image.${e}`, file.bytes) === MIME_BY_EXT[e]);
+  if (!ext) throw new AttachmentError(AGENT_TYPE_ERROR, 415);
+  const caption = cleanCaption(file.caption ?? "");
+  if (caption && caption.length > MAX_CAPTION) throw new AttachmentError(`caption must be at most ${MAX_CAPTION} characters`);
+  const { n } = db.prepare("SELECT count(*) AS n FROM ops_attachments WHERE agent_target=? AND user_id=? AND created_at > ?")
+    .get(target, userId, new Date(now.getTime() - DAY).toISOString()) as { n: number };
+  if (n >= MAX_AGENT_IMAGES_PER_DAY) throw new AttachmentError(`at most ${MAX_AGENT_IMAGES_PER_DAY} images per chat in 24 hours`, 429);
+  const name = sanitizeName(`${sanitizeName(file.name).replace(/\.[A-Za-z0-9]{1,10}$/, "")}.${ext}`);
+  return { ...store(db, userId, { name, mime: MIME_BY_EXT[ext], bytes: file.bytes }, CONSOLE_WHERE, now, { caption, target }), caption };
+}
+
+/** Marks a target's images as sent, so the sweep keeps them. All or nothing (404); a repeat is a no-op. */
+export function confirmAgentImages(db: Db, userId: string, ids: string[], target: string): void {
+  db.transaction(() => {
+    const link = db.prepare("UPDATE ops_attachments SET message_id=? WHERE id=? AND user_id=? AND agent_target=?");
+    for (const id of ids) if (!link.run(`agent:${target}`, id, userId, target).changes) throw new AttachmentError("not found", 404);
+  })();
 }
 
 const getRow = (db: Db, userId: string, id: string) =>
@@ -152,7 +190,7 @@ export function linkToMessage(db: Db, userId: string, ids: string[], messageId: 
 export function sendable(db: Db, userId: string, ids: string[], where: Where, messageId: string | null = null): Attachment[] {
   return ids.map((id) => {
     const row = getRow(db, userId, id);
-    if (!row) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
+    if (!row || row.agent_target) throw new AttachmentError("An attachment was not found. Remove it and attach the file again.", 404);
     if (row.scope !== where.scope || row.project !== where.project) throw new AttachmentError("That attachment belongs to another thread.", 403);
     if (row.message_id && row.message_id !== messageId) throw new AttachmentError("That attachment was already sent with another message.", 409);
     return { id: row.id, name: row.name, size: row.size, mime: row.mime };
@@ -307,7 +345,7 @@ export function linkJobs(db: Db, userId: string, attach: unknown, where: Where):
     const { attachment_id: id, job_id: job } = (e ?? {}) as Record<string, unknown>;
     if (!isAttachmentId(id) || !isJobId(job)) continue;
     const row = getRow(db, userId, id);
-    if (!row || !row.message_id || row.scope !== where.scope || row.project !== where.project) continue;
+    if (!row || !row.message_id || row.agent_target || row.scope !== where.scope || row.project !== where.project) continue;
     ins.run(id, job, new Date().toISOString());
     n++;
   }

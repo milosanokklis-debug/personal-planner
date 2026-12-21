@@ -7,7 +7,8 @@ export const MAX_NAME = 120;
 export type AttachmentScope = "concierge" | "personal" | "project" | "console";
 /** Only the concierge keeps the type allowlist; Work mode scopes take any file type. */
 export const anyType = (scope: AttachmentScope) => scope !== "concierge";
-export type Attachment = { id: string; name: string; size: number; mime: string };
+/** `caption`: only an agent's image has one (saveAgentImage). */
+export type Attachment = { id: string; name: string; size: number; mime: string; caption?: string | null };
 
 /** Allowed extensions and the Content-Type each is stored and served with. */
 export const MIME_BY_EXT: Record<string, string> = {
@@ -28,6 +29,12 @@ export const ACCEPT = Object.keys(MIME_BY_EXT).map((e) => `.${e}`).join(",");
 export const TYPE_ERROR = "Only images (PNG, JPG, GIF, WebP), PDF, TXT, MD, CSV, JSON, XLSX and DOCX files can be attached.";
 export const IMAGE_EXTS = Object.keys(MIME_BY_EXT).filter((e) => MIME_BY_EXT[e].startsWith("image/"));
 export const IMAGE_ONLY_ERROR = "Only images (PNG, JPG, GIF, WebP) can be attached to a job.";
+/** What an agent may attach to its reply, by the bytes: the extension each is stored with. */
+export const AGENT_IMAGE_EXTS = ["png", "jpg", "webp"];
+export const AGENT_TYPE_ERROR = "Only PNG, JPEG and WebP images can be attached.";
+export const MAX_CAPTION = 300;
+/** Agent images per console lane or job in 24 hours. */
+export const MAX_AGENT_IMAGES_PER_DAY = 100;
 export const SIZE_ERROR = "That file is too large (max 5 MB).";
 
 const ID = /^[a-f0-9]{32}$/;
@@ -36,11 +43,14 @@ export const isAttachmentId = (v: unknown): v is string => typeof v === "string"
 /** Lowercased extension of a file name, or "". */
 export const extOf = (name: string) => /\.([A-Za-z0-9]{1,10})$/.exec(name)?.[1].toLowerCase() ?? "";
 
+/** Control, zero-width and bidi characters. */
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g;
+
 /** A safe display/download name: no path parts, control or bidi characters, reserved characters or "..". */
 export function sanitizeName(raw: string): string {
   let n = String(raw ?? "").normalize("NFC");
   n = n.split(/[\\/]/).pop() ?? "";
-  n = n.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g, "");
+  n = n.replace(UNPRINTABLE, "");
   n = n.replace(/[<>:"|?*]/g, "").replace(/\.{2,}/g, ".").replace(/\s+/g, " ").trim();
   n = n.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
   const chars = Array.from(n);
@@ -51,6 +61,9 @@ export function sanitizeName(raw: string): string {
   }
   return n || "file";
 }
+
+/** An agent image's caption as one line of plain text, or null when nothing is left. */
+export const cleanCaption = (raw: string): string | null => raw.replace(/\s+/g, " ").replace(UNPRINTABLE, "").trim() || null;
 
 export function humanSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
