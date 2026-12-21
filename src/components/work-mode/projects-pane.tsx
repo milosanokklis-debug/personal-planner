@@ -8,7 +8,7 @@ import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
-import { PROJECT_STATUS, sectionParts, sectionProgress } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
@@ -107,7 +107,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const { done, total } = sectionProgress(p.sections);
+  const { done, total, unit } = jobCounter(p);
   const action = ROW_ACTION[p.state];
   const act = async () => {
     if (!action) return;
@@ -126,10 +126,10 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
         <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
         <LabelChip label={p.label} />
-        <span className={`ml-auto ${small}`}>{done}/{total} done</span>
+        <span className={`ml-auto ${small}`}>{done}/{total} {unit} done</span>
         <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
         <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-4.5">
-          {total ? <span className="w-24 shrink-0"><StackedBar label={`Sections of ${p.title}`} parts={sectionParts(p.sections)} legend={false} /></span> : null}
+          {p.sections.total ? <span className="w-24 shrink-0"><StackedBar label={`Sections of ${p.title}`} parts={sectionParts(p.sections)} legend={false} /></span> : null}
           {running ? <span className={small}>{running} running</span> : null}
           {next ? <span className="min-w-0 truncate text-[13px] leading-4 text-wm-muted" title={next}>Next: {next}</span> : null}
         </span>

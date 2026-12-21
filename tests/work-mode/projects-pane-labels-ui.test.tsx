@@ -127,7 +127,7 @@ describe("project labels on the Projects view (step 6)", () => {
   });
 
   it("the sidebar shows each project's label chip", () => {
-    const board = { lane: "work" as const, repos: [], projects: [{ id: "p-paused", title: "Billing", state: "active" as const, drive: "plan" as const, label: "paused", done: 0, total: 1 }] };
+    const board = { lane: "work" as const, repos: [], projects: [{ id: "p-paused", title: "Billing", state: "active" as const, drive: "plan" as const, label: "paused", done: 0, total: 1, unit: "sections" as const }] };
     render(<WorkShell lane="work" board={board} sidebarView="projects"><p>main</p></WorkShell>);
     const item = screen.getAllByRole("link", { name: /Billing/ })[0];
     expect(within(item).getByText("paused", { selector: "[data-slot=status-chip] span" })).toBeTruthy();

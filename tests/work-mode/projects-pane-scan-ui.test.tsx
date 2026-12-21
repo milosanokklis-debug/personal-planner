@@ -45,7 +45,7 @@ describe("Projects list rows you can scan and act on", () => {
     render(<ProjectsPane initial={DATA} labels={null} />);
     const row = within(openList().getAllByRole("listitem")[0]);
     expect(row.getByRole("img", { name: /^Sections of Payments: Done 2, Running 1, To do 2/ })).toBeTruthy();
-    expect(row.getByText("2/5 done")).toBeTruthy();
+    expect(row.getByText("2/5 sections done")).toBeTruthy();
     expect(row.getByText("1 running")).toBeTruthy();
     expect(row.getByText("Next: Billing API")).toBeTruthy();
     const pause = row.getByRole("button", { name: "Pause Payments" });

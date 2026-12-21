@@ -170,7 +170,7 @@ for (const width of [1440, 390]) {
     await page.goto("/ops/work-mode/projects?lane=work");
     const list = page.getByRole("list", { name: "Projects in the work lane" });
     await expect(list.getByRole("button", { name: "Pause Billing" })).toBeVisible();
-    await expect(list.getByRole("link", { name: /Billing/ })).toContainText(/\d+\/\d+ done/);
+    await expect(list.getByRole("link", { name: /Billing/ })).toContainText(/\d+\/\d+ (jobs|sections) done/);
     const finished = page.locator("details").filter({ hasText: /^Finished \(1\)/ });
     await expect(finished).not.toHaveAttribute("open", "");
     await expect(page.getByRole("list", { name: "Finished projects in the work lane" })).toBeHidden();

@@ -35,6 +35,17 @@ export function needsYou(p: Pick<Project, "sections" | "jobs">): ({ kind: "secti
   ];
 }
 
+/** The project's counter: the hub's v3.90 `jobs` (every non-plan job and those done), else (older hub) its sections. */
+export function jobCounter(p: Pick<ProjectSummary, "sections"> & { jobs?: { total: number; done: number } }): { done: number; total: number; unit: "jobs" | "sections" } {
+  return p.jobs ? { done: p.jobs.done, total: p.jobs.total, unit: "jobs" } : { ...sectionProgress(p.sections), unit: "sections" };
+}
+
+/** The same job counter from a project's own job list, as the hub counts it. */
+export function projectJobCount(p: Pick<Project, "jobs">): { done: number; total: number } {
+  const counted = p.jobs.filter((j) => j.project_role !== "plan");
+  return { done: counted.filter((j) => j.state === "done").length, total: counted.length };
+}
+
 /** Hub v3.74 adds `section_key` to project jobs; an older hub omits it. */
 type ProjectJob = Project["jobs"][number] & { section_key?: string | null };
 type StepEntry = { kind: "section"; key: string; section: ProjectSection } | { kind: "job"; key: string; job: ProjectJob; sectionKey: string | null };
