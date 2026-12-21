@@ -8,7 +8,7 @@ import type { ConsoleSnapshot } from "@/lib/ops/console";
 import type { ConciergeStatus } from "@/lib/ops/concierge-status";
 import { routeConcierge } from "@/lib/ops/concierge-route";
 import { pollDelay, type ConsoleEntry, type TranscriptMessage } from "@/lib/ops/console-view";
-import type { Lane } from "@/lib/ops/lane";
+import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { toSpoken } from "@/lib/ops/spoken";
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
 import { CONSOLE_MONO, hubError, postJson, stateLabel } from "./bits";
@@ -17,26 +17,27 @@ import { Composer, Transcript } from "./transcript";
 import { useDraft } from "./use-draft";
 import { useSpeech } from "./use-speech";
 
-type Entry = TranscriptMessage & { lane?: Lane };
 type Poll = { after: number; started: number; last: string | null; failures: number; timer?: ReturnType<typeof setTimeout> };
 
 const LOG_KEY = "wm_concierge_log";
+const TURN_KEY = "wm_concierge_turn";
 const MAX_LOG = 50;
 const TURN_CAP_MS = 600_000;
 const MAX_FAILURES = 5;
 const BUSY: ConsoleState[] = ["running", "queued", "stopping"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const nameOf = (k: ConsoleKey) => (k === "concierge" ? "Concierge" : `${k} console`);
 
-function readLog(): Entry[] {
+function readLog(): TranscriptMessage[] {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(LOG_KEY) ?? "[]");
-    return Array.isArray(v) ? (v as Entry[]).slice(-MAX_LOG) : [];
+    return Array.isArray(v) ? (v as TranscriptMessage[]).slice(-MAX_LOG) : [];
   } catch {
     return [];
   }
 }
 
-function writeLog(log: Entry[]) {
+function writeLog(log: TranscriptMessage[]) {
   try {
     localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-MAX_LOG)));
   } catch {
@@ -44,32 +45,43 @@ function writeLog(log: Entry[]) {
   }
 }
 
+/** The last message seen of the Concierge turn still being waited for: a page opened again picks its reply up from there. */
+function readTurn(): number | null {
+  try {
+    return Number(localStorage.getItem(TURN_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeTurn(after: number | null) {
+  try {
+    if (after === null) localStorage.removeItem(TURN_KEY);
+    else localStorage.setItem(TURN_KEY, String(after));
+  } catch {
+    // Blocked storage: a reply that lands after the page is left is then not picked up.
+  }
+}
+
 /**
- * The Concierge: one chat over every lane. Each request is routed by `routeConcierge`: a lane request goes to that
- * lane's console (terminal 1, `via: "concierge"`) and the pane polls only that lane until its turn ends (10 min cap);
- * a status question reads the cross-lane status route; a lane switch makes no call. Each reply shows its lane and is
- * read aloud in short form. The last 50 entries stay in localStorage.
+ * The Concierge: one chat over every lane. `routeConcierge` decides: a status question reads the cross-lane status
+ * route, "connect me to <lane>" makes the chat a direct line to that lane's console (terminal 1, `via: "concierge"`)
+ * until "back to concierge", and everything else goes to the Concierge's own console. The pane polls only a console it
+ * waits for, until its turn ends (10 min cap). Each reply shows who wrote it and is read aloud in short form. The last
+ * 50 entries stay in localStorage.
  */
-export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
-  const [log, setLog] = React.useState<Entry[] | null>(null);
-  const lastLane = React.useRef<Lane>(lane);
+export function ConciergePane() {
+  const [log, setLog] = React.useState<TranscriptMessage[] | null>(null);
+  const [connected, setConnected] = React.useState<Lane | null>(null);
   const [text, setText, clearText] = useDraft<string>("concierge", "");
   const [sending, setSending] = React.useState(false);
-  const [waiting, setWaiting] = React.useState<Lane[]>([]);
+  const [waiting, setWaiting] = React.useState<ConsoleKey[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<ConciergeStatus | null>(null);
   const [unheard, setUnheard] = React.useState<string | null>(null);
   const { enabled, setEnabled, speak } = useSpeech();
-  const polls = React.useRef(new Map<Lane, Poll>());
+  const polls = React.useRef(new Map<ConsoleKey, Poll>());
 
-  React.useEffect(() => {
-    const restore = () => {
-      const kept = readLog();
-      lastLane.current = kept.findLast((e) => e.lane)?.lane ?? lane;
-      setLog(kept);
-    };
-    restore();
-  }, [lane]);
   React.useEffect(() => {
     if (log) writeLog(log);
   }, [log]);
@@ -81,7 +93,7 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
     };
   }, []);
 
-  const add = React.useCallback((e: Omit<Entry, "seq" | "created_at">) => {
+  const add = React.useCallback((e: Omit<TranscriptMessage, "seq" | "created_at">) => {
     setLog((l) => [...(l ?? []), { ...e, seq: (l?.at(-1)?.seq ?? 0) + 1, created_at: new Date().toISOString() }].slice(-MAX_LOG));
   }, []);
 
@@ -94,50 +106,54 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
     latestSay.current = say;
   });
 
-  const reply = React.useCallback((textOut: string, tag: string, l?: Lane, kind = "text") => add({ role: "console", kind, body: { text: textOut }, tag, lane: l }), [add]);
+  const reply = React.useCallback((textOut: string, tag: string, kind = "text") => add({ role: "console", kind, body: { text: textOut }, tag }), [add]);
 
-  const poll = React.useCallback((l: Lane, after: number) => {
-    const existing = polls.current.get(l);
+  const poll = React.useCallback((k: ConsoleKey, after: number) => {
+    const existing = polls.current.get(k);
     if (existing) {
       existing.started = Date.now();
       return;
     }
     const p: Poll = { after, started: Date.now(), last: null, failures: 0 };
-    polls.current.set(l, p);
-    setWaiting((w) => [...w, l]);
-    const finish = (spoken: string) => {
-      polls.current.delete(l);
-      setWaiting((w) => w.filter((x) => x !== l));
-      void latestSay.current(`${cap(l)}: ${spoken}`);
+    polls.current.set(k, p);
+    setWaiting((w) => [...w.filter((x) => x !== k), k]);
+    const mark = (seq: number | null) => {
+      if (k === "concierge") writeTurn(seq);
+    };
+    mark(after);
+    const finish = (spoken: string | null) => {
+      polls.current.delete(k);
+      setWaiting((w) => w.filter((x) => x !== k));
+      if (spoken !== null) void latestSay.current(k === "concierge" ? spoken : `${cap(k)}: ${spoken}`);
     };
     const tick = async () => {
       let state: ConsoleState = "queued";
       if (!document.hidden) {
-        const res = await fetch(`/api/ops/console/${l}?after=${p.after}`).catch(() => null);
+        const res = await fetch(`/api/ops/${k === "concierge" ? "concierge/console" : `console/${k}`}?after=${p.after}`).catch(() => null);
         const s = res?.ok ? ((await res.json().catch(() => null)) as ConsoleSnapshot | null) : null;
-        if (polls.current.get(l) !== p) return;
+        if (polls.current.get(k) !== p) return;
         if (!s) {
           if (++p.failures >= MAX_FAILURES) {
-            reply(`The ${l} console could not be read. Open it to see the reply.`, "concierge", l, "error");
+            reply(k === "concierge" ? "The Concierge console could not be read. Reload the page to try again." : `The ${nameOf(k)} could not be read. Open it to see the reply.`, "concierge", "error");
             return finish("the console could not be read.");
           }
         } else {
           p.failures = 0;
           state = s.console.state;
           p.after = Math.max(p.after, s.messages.at(-1)?.seq ?? 0);
+          mark(p.after);
           const out = s.messages.filter((m: ConsoleEntry) => m.role === "console" && (m.kind === "text" || m.kind === "error"));
-          for (const m of out) reply(typeof m.body.text === "string" ? m.body.text : JSON.stringify(m.body), `${l} console`, l, m.kind);
-          p.last = out.filter((m) => m.kind === "text").map((m) => String(m.body.text ?? "")).at(-1) ?? p.last;
+          for (const m of out) reply(typeof m.body.text === "string" ? m.body.text : JSON.stringify(m.body), nameOf(k).toLowerCase(), m.kind);
+          const last = out.findLast((m) => m.kind === "text");
+          if (last) p.last = toSpoken(String(last.body.spoken ?? last.body.text ?? ""));
           if (!BUSY.includes(state)) {
-            if (p.last !== null) return finish(toSpoken(p.last));
-            if (state === "error") return finish("the console turn ended with an error.");
-            polls.current.delete(l);
-            return setWaiting((w) => w.filter((x) => x !== l));
+            mark(null);
+            return finish(p.last ?? (state === "error" ? "the console turn ended with an error." : null));
           }
         }
       }
       if (Date.now() - p.started > TURN_CAP_MS) {
-        reply(`No reply after 10 minutes. The ${l} console may still answer there.`, "concierge", l);
+        reply(`No reply after 10 minutes. The ${nameOf(k)} may still answer${k === "concierge" ? "" : " there"}.`, "concierge");
         return finish("no reply after 10 minutes.");
       }
       p.timer = setTimeout(tick, pollDelay(state));
@@ -145,20 +161,37 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
     p.timer = setTimeout(tick, 0);
   }, [reply]);
 
+  React.useEffect(() => {
+    const restore = () => {
+      setLog(readLog());
+      const turn = readTurn();
+      if (turn !== null) poll("concierge", turn);
+    };
+    restore();
+  }, [poll]);
+
+  function note(textOut: string) {
+    reply(textOut, "concierge");
+    void say(textOut);
+  }
+
   async function send() {
     const t = text.trim();
     if (!t || sending) return;
     setError(null);
-    const r = routeConcierge(t, lastLane.current);
-    add({ role: "owner", kind: "text", body: { text: t }, lane: r.kind === "status" ? undefined : r.lane });
+    const r = routeConcierge(t);
+    add({ role: "owner", kind: "text", body: { text: t } });
     clearText();
-    if (r.kind === "switch") {
-      lastLane.current = r.lane;
-      reply(`Switched to ${r.lane}.`, "concierge", r.lane);
-      return void say(`Switched to ${r.lane}.`);
+    if (r.kind === "connect") {
+      setConnected(r.lane);
+      return note(`You are on the ${r.lane} console. Say “back to concierge” to return.`);
+    }
+    if (r.kind === "detach") {
+      setConnected(null);
+      return note("You are back with the Concierge.");
     }
     setSending(true);
-    if (r.kind === "status") {
+    if (r.kind === "status" && !connected) {
       const q = new URLSearchParams({ lanes: r.lanes.join(",") });
       if (r.costs) q.set("costs", "1");
       const res = await fetch(`/api/ops/concierge/status?${q}`).catch(() => null);
@@ -170,19 +203,21 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
       reply(b.spoken, r.lanes.length === 1 ? `${r.lanes[0]} status` : "all lanes");
       return void say(b.spoken);
     }
-    lastLane.current = r.lane;
-    const res = await postJson<ConsoleEntry>(`/api/ops/console/${r.lane}/messages`, { text: r.text, via: "concierge" });
+    const to: ConsoleKey = connected ?? "concierge";
+    const res = await (connected
+      ? postJson<ConsoleEntry>(`/api/ops/console/${connected}/messages`, { text: t, via: "concierge" })
+      : postJson<ConsoleEntry>("/api/ops/concierge/messages", { text: t }));
     setSending(false);
     if (!res.ok) {
       setText(t);
-      return fail(`Not sent to the ${r.lane} console. ${res.error} Your text is back in the box.`);
+      return fail(`Not sent to the ${nameOf(to)}. ${res.error} Your text is back in the box.`);
     }
-    poll(r.lane, res.value.seq);
+    poll(to, res.value.seq);
   }
 
   function fail(msg: string) {
     setError(msg);
-    reply(msg, "concierge", undefined, "error");
+    reply(msg, "concierge", "error");
     void say(msg);
   }
 
@@ -193,14 +228,14 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
         <h1 id="concierge-title" className="font-wm-console-sans text-[15px] leading-6 font-semibold whitespace-nowrap">
           <span className="text-wm-subtle">❯</span> Concierge
         </h1>
-        <span className={`text-wm-subtle ${CONSOLE_MONO}`}>all lanes</span>
+        <span className={`${connected ? "text-wm-lane" : "text-wm-subtle"} ${CONSOLE_MONO}`}>{connected ? `Connected to ${connected} console` : "all lanes"}</span>
         <WmButton aria-pressed={enabled} onClick={() => setEnabled(!enabled)} title={enabled ? "Replies are read aloud" : "Replies are not read aloud"} className="ml-auto">
           {enabled ? <Volume2 aria-hidden className="size-3" /> : <VolumeX aria-hidden className="size-3" />} Speech
         </WmButton>
       </header>
 
       <Transcript variant="console" padded messages={log ?? []} label="Concierge transcript" loading={!log} unavailable={null}
-        empty="Ask about any lane: “what's blocked”, “costs in personal”, or “switch to work and retry the build”. Replies are read aloud." />
+        empty="Ask about any lane: “what's blocked”, “costs in personal”, “retry the build in work”, or “connect me to the hub console”. Replies are read aloud." />
 
       {status ? <StatusDetails status={status} onClose={() => setStatus(null)} /> : null}
 
@@ -211,7 +246,7 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
               {sending || waiting.length ? (
                 <>
                   <span aria-hidden className="wm-breathe text-wm-amber">✻</span>
-                  <span className="text-wm-amber">{waiting.length ? `Waiting for the ${waiting.join(" and ")} console…` : "Sending…"}</span>
+                  <span className="text-wm-amber">{waiting.length ? `Waiting for the ${waiting.map(nameOf).join(" and the ")}…` : "Sending…"}</span>
                 </>
               ) : null}
             </p>
@@ -223,7 +258,7 @@ export function ConciergePane({ lane = "work" }: { lane?: Lane }) {
           </div>
           <Composer variant="console" id="concierge-text" label="Message to the Concierge" mic="the Concierge message" value={text} onChange={setText}
             onSend={() => void send()} sending={sending} canSend={canSend} error={error}
-            placeholder="Ask about any lane, or say “switch to work and …” (Enter sends)…" />
+            placeholder={connected ? `Message the ${connected} console, or say “back to concierge” (Enter sends)…` : "Ask about any lane, or say “connect me to work” (Enter sends)…"} />
         </div>
       </div>
     </section>

@@ -67,6 +67,7 @@ Use the same Firebase project as the hub's `FCM_SERVICE_ACCOUNT`. The browser's 
 | personal | `Personal console replied` / `Personal job needs you` | first 140 chars of the reply (markdown stripped) / of the HELPMEE reason | `/ops/voice` / `/ops/jobs/<id>` |
 | hub | `Hub console replied` / `Hub job needs you` | same as personal | same |
 | work | `Work console replied` / `Work job needs you` | empty: no work text leaves the hub through Google | same |
+| the Concierge | `Concierge replied` | empty: a reply may name work jobs | `/ops/work-mode/concierge` |
 
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
@@ -165,6 +166,12 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
   `?after=<seq>` every 2 s while a turn is queued, running or stopping, and every 10 s otherwise. Enter sends,
   Shift+Enter adds a line. `?about=<job id>` pre-fills the composer with the job reference.
+- **Concierge** (`/ops/work-mode/concierge`, its own tab above the lanes, no `?lane=`): one chat over every lane, with
+  its own hub console. A status question is answered from `GET /api/ops/concierge/status`; everything else goes to the
+  Concierge's console, which acts in the right lane. "Connect me to the work console" or "talk to hub" makes the chat a
+  direct line to that lane's console. "Back to concierge", "back to the concierge" or "concierge, take over" returns.
+  The phrase is never sent. The page polls (2 s) only a console it waits for, for at most 10 min and only in a visible
+  tab. A page opened again while the Concierge still works picks the reply up. The log (last 50) stays in the browser.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
 - **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
   description and brief. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
@@ -178,6 +185,8 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 |---|---|
 | `GET /api/ops/console/:lane?after=<seq>` | `GET /v1/consoles/:lane` and `GET /v1/consoles/:lane/messages` (`after`, else the latest) |
 | `POST /api/ops/console/:lane/messages` `{text}` (1 to 20,000 chars) | `POST /v1/consoles/:lane/messages` |
+| `POST /api/ops/concierge/messages` `{text}` | `POST /v1/consoles/concierge/messages`, owner only |
+| `GET /api/ops/concierge/console?after=<seq>` | `GET /v1/consoles/concierge` and `GET /v1/consoles/concierge/messages` |
 | `POST /api/ops/console/:lane/stop`, `/reset` | `POST /v1/consoles/:lane/stop`, `/reset` |
 | `GET /api/ops/console/:lane/board` | `GET /v1/jobs`, grouped for the lane |
 | `GET /api/ops/console/:lane/dashboard` | `GET /v1/jobs`: the lane's statistics, active repos and needs-you list |
