@@ -61,16 +61,16 @@ export function usageRows(p: Pick<Project, "usage" | "usage_manual">): { counted
   ];
 }
 
-export type WeeklyShare = { pct: number | null; cap: number; over: boolean; text: string };
+export type WeeklyShare = { pct: number | null; cap: number; over: boolean; text: string; until: number | null };
 
 const pct1 = (n: number) => `${Math.round(n * 10) / 10}%`;
 
 /**
  * The lane's project share of the week, as the listener's cap check (ops-controller opsctl/projectcap.py) works it out:
  * weekly pct x projects' cost / all the lane's cost. Over when the cap is 0 or the share reaches it; never without a
- * weekly reading. Null when the hub's run summary has no projects field.
+ * weekly reading. Null when the hub's run summary has no projects field. `until` is the weekly reset while over.
  */
-export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number, weekly: { pct: number } | null): WeeklyShare | null {
+export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, cap: number, weekly: { pct: number; resets_at: number } | null): WeeklyShare | null {
   if (!s?.projects) return null;
   const total = s.totals.cost_usd;
   const share = weekly && total > 0 ? (weekly.pct * s.projects.cost_usd) / total : null;
@@ -78,8 +78,12 @@ export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, c
   const text = weekly && share !== null
     ? `${pct1(share)} of the week (${pct1(weekly.pct)} used × ${Math.round((s.projects.cost_usd / total) * 100)}% on projects), cap ${cap}%`
     : `unknown share of the week, cap ${cap}%`;
-  return { pct: share, cap, over, text };
+  return { pct: share, cap, over, text, until: over && weekly ? weekly.resets_at : null };
 }
+
+/** "Thu 9:00 AM ET": a unix time as a weekday and time in the hub's time zone. */
+export const etDayTime = (sec: number) =>
+  `${new Date(sec * 1000).toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit" })} ET`;
 
 /** The lane's newest seven_day reading whose reset is ahead (as the listener's Usage.weekly); null when there is none. */
 export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: number): { pct: number; resets_at: number } | null {

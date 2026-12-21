@@ -15,7 +15,7 @@ const DATA = {
   lane: "work" as const,
   projects: [summary("proj-2", "Billing", "active", "plan", 1, 3), summary("proj-1", "Search", "planning", "auto", 0, 2)],
   cap: 50,
-  share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" },
+  share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null },
   subjobs: {},
 };
 let calls: { url: string; method: string; body: Record<string, unknown> }[] = [];

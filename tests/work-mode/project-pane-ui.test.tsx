@@ -32,7 +32,7 @@ const PROJECT: Project = {
   usage: { runs: 7, cost_usd: 12.4, input_tokens: 70, output_tokens: 7 },
   usage_manual: { runs: 1, cost_usd: 0.9, input_tokens: 10, output_tokens: 1 },
 };
-const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%" } };
+const PAGE = { project: PROJECT, cap: 50, share: { pct: 30, cap: 50, over: false, text: "30% of the week, cap 50%", until: null } };
 let calls: { url: string; body: Record<string, unknown> }[] = [];
 
 beforeEach(() => {
