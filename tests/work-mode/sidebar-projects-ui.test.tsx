@@ -10,8 +10,8 @@ const BOARD: LaneBoard = {
   lane: "work",
   repos: [],
   projects: [
-    { id: "proj-2", title: "Billing", state: "active", drive: "plan", done: 1, total: 3 },
-    { id: "proj-1", title: "Search", state: "planning", drive: "auto", done: 0, total: 2 },
+    { id: "proj-2", title: "Billing", state: "active", drive: "plan", label: null, done: 1, total: 3 },
+    { id: "proj-1", title: "Search", state: "planning", drive: "auto", label: null, done: 0, total: 2 },
   ],
 };
 const aside = () => within(document.querySelector("aside") as HTMLElement);

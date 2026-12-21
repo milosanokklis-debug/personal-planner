@@ -14,7 +14,7 @@ const BOARD: LaneBoard = {
       { id: "j1", title: "Rate limits", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 1, lastActivity: null },
     ] },
   ],
-  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", done: 1, total: 2 }],
+  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", label: null, done: 1, total: 2 }],
 };
 const IDLE: LaneBoard = { lane: "personal", repos: [{ repo: "me/site", status: "idle", openQuestions: 0, lastActivity: null, jobs: [] }], projects: [] };
 const aside = () => within(document.querySelector("aside") as HTMLElement);

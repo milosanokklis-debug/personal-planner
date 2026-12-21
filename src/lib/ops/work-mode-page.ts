@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { Lane } from "./lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, resolveLane, resolveSidebarView } from "./console-view";
 import type { HubFailure } from "./hub";
+import { PROJECT_LABELS_COOKIE, parseLabelFilter } from "./project-labels";
 import { loadLaneBoard, type LaneBoard } from "./work-mode-board";
 
 /** Server-only helpers for the Work Mode pages. */
@@ -16,6 +17,11 @@ export async function pageSidebarView() {
   return resolveSidebarView((await cookies()).get(SIDEBAR_VIEW_COOKIE)?.value);
 }
 
+/** The Projects view's label filter, remembered in a cookie; null is the default (archived hidden). */
+export async function pageLabelFilter() {
+  return parseLabelFilter((await cookies()).get(PROJECT_LABELS_COOKIE)?.value);
+}
+
 export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {
   not_configured: "The hub is not configured (OPS_HUB_* in .env).",
   unavailable: "The hub is unavailable.",
@@ -25,6 +31,6 @@ export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {
 
 /** The sidebar board, or null with the reason. */
 export async function sidebarBoard(lane: Lane): Promise<{ board: LaneBoard | null; boardError?: string }> {
-  const r = await loadLaneBoard(lane);
+  const r = await loadLaneBoard(lane, await pageLabelFilter());
   return r.ok ? { board: r.value } : { board: null, boardError: FAILURE_TEXT[r.reason] };
 }

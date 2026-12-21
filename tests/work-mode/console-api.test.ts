@@ -5,7 +5,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Job } from "@ops-hub/client";
 import { getDb, migrate } from "@/lib/db";
 
-const h = vi.hoisted(() => ({ user: null as null | { id: string; email: string; name: string | null; picture: string | null } }));
+const h = vi.hoisted(() => ({
+  user: null as null | { id: string; email: string; name: string | null; picture: string | null },
+  cookies: {} as Record<string, string>,
+}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => (n in h.cookies ? { name: n, value: h.cookies[n] } : undefined) }) }));
 vi.mock("@/lib/auth/session", () => ({
   getCurrentUser: async () => h.user,
   requireApiUser: async () => h.user ?? Response.json({ error: "unauthorized" }, { status: 401 }),
@@ -24,6 +28,7 @@ type Call = { method: string; path: string; search: string; body: unknown; heade
 let calls: Call[] = [];
 let failWith: number | null = null;
 let msgs: unknown[] = [];
+let projects: unknown[] = [];
 
 beforeAll(() => migrate(getDb()));
 beforeEach(() => {
@@ -31,6 +36,8 @@ beforeEach(() => {
   db.prepare("DELETE FROM users").run();
   for (const u of ["u1", "u2"]) db.prepare("INSERT INTO users(id,google_sub,email) VALUES(?,?,?)").run(u, `sub-${u}`, `${u}@x.test`);
   msgs = [MSG];
+  projects = [];
+  h.cookies = {};
   h.user = { id: "u1", email: "u1@x.test", name: null, picture: null };
   Object.assign(process.env, ENV);
   calls = [];
@@ -51,7 +58,7 @@ beforeEach(() => {
     if (/\/messages$/.test(p)) return ok(msgs);
     if (/\/(stop|reset)$/.test(p) && p.startsWith("/v1/consoles/")) return ok({ ...CONSOLE, state: p.endsWith("stop") ? "stopping" : "running", session_id: p.endsWith("reset") ? null : "s1" });
     if (p === "/v1/jobs") return ok([JOB, { ...JOB, id: "w1", lane: "work", repo: "o/w" }]);
-    if (p === "/v1/projects") return ok([]);
+    if (p === "/v1/projects") return ok(projects);
     if (p === "/v1/jobs/j1") return ok(JOB);
     if (p === "/v1/jobs/j1/cancel") return ok({ ...JOB, state: "dead" });
     if (p === "/v1/projects/p1/console") return init?.method === "POST" ? ok({ ...CONSOLE, terminal: 7, project_id: "p1" }, 201) : ok({ error: "no_console", detail: "" }, 404);
@@ -307,6 +314,18 @@ describe("board, job and cancel", () => {
     expect(b.repos.map((r: { repo: string }) => r.repo)).toEqual(["o/r"]);
     expect(calls.find((c) => c.path === "/v1/projects")?.search).toBe("?lane=personal");
     expect((await (await boardRoute()).GET(get("/api/ops/console/x/board"), ctx({ lane: "x" }))).status).toBe(404);
+  });
+
+  it("project labels step 5: the sidebar board keeps the projects the wm-project-labels cookie shows, archived hidden by default", async () => {
+    const proj = (id: string, label: string | null) => ({
+      id, lane: "work", title: id, state: "active", drive: "plan", label, doc_version: 1, updated_at: "2026-11-29T00:00:00Z", change_seq: 0,
+      sections: { total: 0, done: 0, failed: 0, active: 0, ready: 0, blocked: 0, skipped: 0 },
+    });
+    projects = [proj("on", "ongoing"), proj("arch", "archived")];
+    const ids = async () => ((await (await (await boardRoute()).GET(get("/api/ops/console/work/board"), ctx({ lane: "work" }))).json()).projects as { id: string }[]).map((p) => p.id);
+    expect(await ids()).toEqual(["on"]);
+    h.cookies["wm-project-labels"] = '["archived"]';
+    expect(await ids()).toEqual(["arch"]);
   });
 
   it("the hub board answers", async () => {

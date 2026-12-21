@@ -39,7 +39,7 @@ afterEach(() => {
 describe("Projects list page", () => {
   it("AC-3.1 an active project's row shows its estimate; a row without sizes says No estimate yet", () => {
     const sized = { ...summary("proj-3", "Sized", "active", "auto", 0, 1), sections: { total: 1, done: 0, failed: 0, active: 1, ready: 0, blocked: 0, skipped: 0 }, estimate: null, remaining: { open_jobs: 1, sized_jobs: 1, min_minutes: 30, max_minutes: 60 } };
-    render(<ProjectsPane initial={{ ...DATA, projects: [sized, summary("proj-1", "Search", "active", "auto", 0, 2)] }} />);
+    render(<ProjectsPane initial={{ ...DATA, projects: [sized, summary("proj-1", "Search", "active", "auto", 0, 2)] }} labels={null} />);
     const eta = screen.getByTestId("project-eta-proj-3");
     expect(eta.textContent).toMatch(/^Est\. ~30-60 min left/);
     expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
@@ -47,7 +47,7 @@ describe("Projects list page", () => {
   });
 
   it("step 5: one entry per project with title, state, drive and section counts, linking to its page", () => {
-    render(<ProjectsPane initial={DATA} />);
+    render(<ProjectsPane initial={DATA} labels={null} />);
     const list = within(screen.getByRole("list", { name: "Projects in the work lane" }));
     const items = list.getAllByRole("listitem");
     expect(items).toHaveLength(2);
@@ -62,12 +62,12 @@ describe("Projects list page", () => {
   });
 
   it("step 5: an empty lane says so", () => {
-    render(<ProjectsPane initial={{ ...DATA, projects: [] }} />);
+    render(<ProjectsPane initial={{ ...DATA, projects: [] }} labels={null} />);
     expect(screen.getByText("No projects in this lane yet.")).toBeTruthy();
   });
 
   it("step 5: the New project form POSTs /api/ops/projects and opens the new project", async () => {
-    render(<ProjectsPane initial={DATA} />);
+    render(<ProjectsPane initial={DATA} labels={null} />);
     const form = within(screen.getByRole("form", { name: "New project" }));
     fireEvent.change(form.getByLabelText("Title"), { target: { value: "Payments" } });
     fireEvent.change(form.getByLabelText("Proposal"), { target: { value: "Take card payments." } });
@@ -81,7 +81,7 @@ describe("Projects list page", () => {
   });
 
   it("step 5: the work lane's cap field shows the share and saves project_usage_cap_pct_work", async () => {
-    render(<ProjectsPane initial={DATA} />);
+    render(<ProjectsPane initial={DATA} labels={null} />);
     expect(screen.getByText("30% of the week, cap 50%")).toBeTruthy();
     const cap = screen.getByLabelText(/Usage cap/);
     expect((cap as HTMLInputElement).value).toBe("50");
@@ -95,14 +95,14 @@ describe("Projects list page", () => {
   });
 
   it("step 5: the personal lane's cap field saves project_usage_cap_pct", async () => {
-    render(<ProjectsPane initial={{ ...DATA, lane: "personal" }} />);
+    render(<ProjectsPane initial={{ ...DATA, lane: "personal" }} labels={null} />);
     fireEvent.change(screen.getByLabelText(/Usage cap/), { target: { value: "40" } });
     fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
     await waitFor(() => expect(calls.find((c) => c.url === "/api/ops/settings")?.body).toEqual({ project_usage_cap_pct: 40 }));
   });
 
   it("the hub lane's cap field saves its own project_usage_cap_pct_hub", async () => {
-    render(<ProjectsPane initial={{ ...DATA, lane: "hub" }} />);
+    render(<ProjectsPane initial={{ ...DATA, lane: "hub" }} labels={null} />);
     fireEvent.change(screen.getByLabelText(/Usage cap/), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
     await waitFor(() => expect(calls.find((c) => c.url === "/api/ops/settings")?.body).toEqual({ project_usage_cap_pct_hub: 30 }));
@@ -113,7 +113,7 @@ describe("Projects list subjobs (step 9)", () => {
   it("nests a project's open jobs under it, grouped by section, each linking to its job with state and size", () => {
     const M = { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false };
     const subjobs = { "proj-2": [{ label: "API", jobs: [{ id: "j1", title: "Billing: API", state: "building" as const, estimate: M }] }] };
-    render(<ProjectsPane initial={{ ...DATA, subjobs }} />);
+    render(<ProjectsPane initial={{ ...DATA, subjobs }} labels={null} />);
     const projects = screen.getByRole("list", { name: "Projects in the work lane" });
     const billing = within(projects).getAllByRole("listitem")[0];
     const projectLink = within(billing).getAllByRole("link")[0];
@@ -133,7 +133,7 @@ describe("Projects list subjobs (step 9)", () => {
       { label: "Project jobs", jobs: [{ id: "j1", title: "New thing", state: "building" as const, estimate: null }, { id: "j2", title: "Old thing", state: "done" as const, estimate: null }] },
       { label: "Webhooks", jobs: [{ id: "j3", title: "Failed hook", state: "failed" as const, estimate: null }] },
     ] };
-    render(<ProjectsPane initial={{ ...DATA, subjobs }} />);
+    render(<ProjectsPane initial={{ ...DATA, subjobs }} labels={null} />);
     expect(screen.getByRole("link", { name: /New thing/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Old thing/ })).toBeNull();
     expect(screen.queryByRole("group", { name: "Webhooks" })).toBeNull();

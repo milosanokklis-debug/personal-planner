@@ -29,7 +29,7 @@ const BOARD: LaneBoard = {
     },
     { repo: "acme/web", status: "running", openQuestions: 0, lastActivity: null, jobs: [{ id: "j3", title: "Dark mode", repo: "acme/api", relatedRepos: [], state: "building", flags: [], openQuestions: 0, lastActivity: null }] },
   ],
-  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", done: 1, total: 2 }],
+  projects: [{ id: "proj-1", title: "Search", state: "active", drive: "plan", label: null, done: 1, total: 2 }],
 };
 const msg = (seq: number, over: Partial<ConsoleMessage>): ConsoleMessage => ({
   seq, lane: "work", terminal: 1, role: "console", kind: "text", body: { text: `m${seq}` }, created_at: "2026-11-29T00:00:00Z", ...over,

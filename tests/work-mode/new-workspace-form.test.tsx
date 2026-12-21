@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe("Workspaces on the Projects page (hub v3.76)", () => {
   it("lists workspaces under Workspaces, apart from coding projects", () => {
-    render(<ProjectsPane initial={DATA} />);
+    render(<ProjectsPane initial={DATA} labels={null} />);
     const projects = screen.getByRole("list", { name: "Projects in the work lane" });
     const workspaces = screen.getByRole("list", { name: "Workspaces in the work lane" });
     expect(within(workspaces).getByText("Trip research")).toBeTruthy();
@@ -45,7 +45,7 @@ describe("Workspaces on the Projects page (hub v3.76)", () => {
   });
 
   it("New workspace POSTs kind workspace with no repos and opens it", async () => {
-    render(<ProjectsPane initial={DATA} />);
+    render(<ProjectsPane initial={DATA} labels={null} />);
     const form = screen.getByRole("form", { name: "New workspace" });
     fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Thesis sources" } });
     fireEvent.change(within(form).getByLabelText("Brief"), { target: { value: "Collect papers on X" } });
