@@ -316,7 +316,7 @@ describe("board, job and cancel", () => {
     expect((await (await boardRoute()).GET(get("/api/ops/console/x/board"), ctx({ lane: "x" }))).status).toBe(404);
   });
 
-  it("project labels step 5: the sidebar board drops the projects whose label the wm-project-labels cookie hides, archived by default", async () => {
+  it("project labels step 5: the sidebar board keeps the projects the wm-project-labels cookie shows, archived hidden by default", async () => {
     const proj = (id: string, label: string | null) => ({
       id, lane: "work", title: id, state: "active", drive: "plan", label, doc_version: 1, updated_at: "2026-11-29T00:00:00Z", change_seq: 0,
       sections: { total: 0, done: 0, failed: 0, active: 0, ready: 0, blocked: 0, skipped: 0 },
@@ -324,7 +324,7 @@ describe("board, job and cancel", () => {
     projects = [proj("on", "ongoing"), proj("arch", "archived")];
     const ids = async () => ((await (await (await boardRoute()).GET(get("/api/ops/console/work/board"), ctx({ lane: "work" }))).json()).projects as { id: string }[]).map((p) => p.id);
     expect(await ids()).toEqual(["on"]);
-    h.cookies["wm-project-labels"] = '["ongoing"]';
+    h.cookies["wm-project-labels"] = '["archived"]';
     expect(await ids()).toEqual(["arch"]);
   });
 

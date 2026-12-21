@@ -89,26 +89,41 @@ describe("project labels on the Projects view (step 6)", () => {
     fireEvent.click(within(filter).getByRole("checkbox", { name: "archived" }));
     expect(titles()).toEqual(["Billing", "Old site", "Search"]);
     const saved = document.cookie.split("; ").find((c) => c.startsWith("wm-project-labels="))!;
-    expect(JSON.parse(decodeURIComponent(saved.split("=")[1]))).toEqual([]);
+    expect(JSON.parse(decodeURIComponent(saved.split("=")[1])).sort()).toEqual(["", "archived", "done", "ongoing", "paused"]);
     expect(nav.refresh).toHaveBeenCalled();
     fireEvent.click(within(filter).getByRole("checkbox", { name: "No label" }));
     expect(titles()).toEqual(["Billing", "Old site"]);
   });
 
-  it("(c) unticking a label saves it as hidden in the cookie", () => {
+  it("(c) unticking a label leaves it out of the cookie's chosen labels", () => {
     render(<ProjectsPane initial={DATA} labels={null} />);
     fireEvent.click(within(screen.getByRole("group", { name: "Filter by label" })).getByRole("checkbox", { name: "paused" }));
     const saved = document.cookie.split("; ").find((c) => c.startsWith("wm-project-labels="))!;
-    expect(JSON.parse(decodeURIComponent(saved.split("=")[1]))).toEqual(["archived", "paused"]);
+    expect(JSON.parse(decodeURIComponent(saved.split("=")[1]))).toEqual(["ongoing", "done", ""]);
     expect(titles()).toEqual(["Search"]);
   });
 
   it("(c) the remembered filter is used on the first render, and an all-hidden list says so", () => {
-    render(<ProjectsPane initial={DATA} labels={["paused", ""]} />);
+    render(<ProjectsPane initial={DATA} labels={["archived"]} />);
     expect(titles()).toEqual(["Old site"]);
     cleanup();
-    render(<ProjectsPane initial={DATA} labels={["paused", "archived", ""]} />);
+    render(<ProjectsPane initial={DATA} labels={[]} />);
     expect(screen.getByText("No projects with the chosen labels.")).toBeTruthy();
+  });
+
+  it("any project kind: a workspace card shows its label chip and its own picker beside the link, and the filter applies to it", async () => {
+    const trip = { ...summary("ws-trip", "Trip research", "paused"), kind: "workspace" as const };
+    render(<ProjectsPane initial={{ ...DATA, projects: [...DATA.projects, trip] }} labels={null} />);
+    const card = screen.getByRole("list", { name: "Workspaces in the work lane" });
+    const link = within(card).getByRole("link", { name: /Trip research/ });
+    expect(within(link).getByText("paused", { selector: "[data-slot=status-chip] span" })).toBeTruthy();
+    const picker = within(card).getByRole("combobox", { name: "Label of Trip research" });
+    expect(link.contains(picker)).toBe(false);
+    fireEvent.change(picker, { target: { value: "done" } });
+    await waitFor(() => expect(nav.refresh).toHaveBeenCalled());
+    expect(calls).toEqual([{ url: "/api/ops/projects/ws-trip", method: "PATCH", body: { label: "done" } }]);
+    fireEvent.click(within(screen.getByRole("group", { name: "Filter by label" })).getByRole("checkbox", { name: "paused" }));
+    expect(within(card).queryByRole("link", { name: /Trip research/ })).toBeNull();
   });
 
   it("the sidebar shows each project's label chip", () => {
