@@ -19,6 +19,8 @@ export type BoardJob = {
   flags: FlagKind[];
   openQuestions: number;
   lastActivity: string | null;
+  /** Hub v3.90: when the job was created; absent from an older hub. */
+  createdAt?: string | null;
   agent?: string | null;
   /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
   estimate?: Estimate | null;
@@ -96,18 +98,22 @@ const boardJob = (j: Job): BoardJob => {
     flags: activeFlags(j).map((f) => f.kind),
     openQuestions: ownerQuestions(j).length,
     lastActivity: j.last_activity_at ?? null,
+    createdAt: (j as Job & { created_at?: string }).created_at ?? null,
     agent: j.agent ?? null,
     estimate: estimateOf(j),
     lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
   };
 };
 
+/** Newest created first (hub v3.90); an older hub sends no creation time, so newest activity decides, then the id. */
+const newestFirst = (a: BoardJob, b: BoardJob) => ms(b.createdAt) - ms(a.createdAt) || ms(b.lastActivity) - ms(a.lastActivity) || a.id.localeCompare(b.id);
+
 /**
- * The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest first, and
- * the lane's projects the label filter shows, newest change first.
+ * The lane's repos (never merged with the other lane), newest activity first, each with its jobs newest created
+ * first, and the lane's projects the label filter shows, newest change first.
  */
 export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], labels: LabelFilter): LaneBoard {
-  const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j)).sort((a, b) => ms(b.last_activity_at) - ms(a.last_activity_at));
+  const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j));
   return {
     lane,
     repos: projectRows(inLane, lane).map((r) => ({
@@ -115,18 +121,18 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], 
       status: r.status,
       openQuestions: r.openQuestions,
       lastActivity: r.lastActivity,
-      jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob),
+      jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob).sort(newestFirst),
     })),
     projects: projects.filter((p) => p.lane === lane && labelShown(p.label, labels)).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
       .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...jobCounter(p) })),
   };
 }
 
-/** Every open job of the lane, newest activity first (no activity last). */
+/** Every open job of the lane, newest created first. */
 export function liveJobs(board: LaneBoard): BoardJob[] {
   const seen = new Map<string, BoardJob>();
   for (const r of board.repos) for (const j of r.jobs) if (!isClosed(j)) seen.set(j.id, j);
-  return [...seen.values()].sort((a, b) => ms(b.lastActivity) - ms(a.lastActivity));
+  return [...seen.values()].sort(newestFirst);
 }
 
 export const loadLaneBoard = (lane: Lane, labels: LabelFilter): Promise<HubResult<LaneBoard>> => withHub((c) => fetchLaneBoard(c, lane, labels));
