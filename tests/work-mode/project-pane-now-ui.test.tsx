@@ -111,3 +111,33 @@ describe("the Now strip", () => {
     expect(screen.getByRole("list", { name: "Project jobs" }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("calmer page order", () => {
+  const toggle = (name: string) => screen.getByRole("button", { name });
+
+  it("with nothing stored, Proposal, Doc, Changes and Usage start folded; Sections, Project jobs, Repeating jobs and the console start open", () => {
+    localStorage.clear();
+    render(<ProjectPane initial={PAGE} />);
+    for (const name of ["Proposal", "Doc", "Changes", "Usage"]) expect(toggle(name).getAttribute("aria-expanded"), name).toBe("false");
+    for (const name of ["Sections", "Project jobs", "Repeating jobs"]) expect(toggle(name).getAttribute("aria-expanded"), name).toBe("true");
+    expect(screen.getByRole("region", { name: "Project console" })).toBeTruthy();
+  });
+
+  it("a stored open choice still wins", () => {
+    localStorage.clear();
+    localStorage.setItem("wm-panel:proj-9:proposal", "open");
+    render(<ProjectPane initial={PAGE} />);
+    expect(toggle("Proposal").getAttribute("aria-expanded")).toBe("true");
+    localStorage.clear();
+  });
+
+  it("a ready section has its own Start with only its key; Start selected still works", async () => {
+    render(<ProjectPane initial={PAGE} />);
+    const sections = within(screen.getByRole("list", { name: "Sections" }));
+    fireEvent.click(sections.getByRole("button", { name: "Start Search" }));
+    await waitFor(() => expect(acts()[0]).toEqual({ url: "/api/ops/projects/proj-9/sections/start", body: { keys: ["search"] } }));
+    fireEvent.click(sections.getByRole("checkbox", { name: "Select Search" }));
+    fireEvent.click(screen.getByRole("button", { name: /Start selected/ }));
+    await waitFor(() => expect(acts()[1]).toEqual({ url: "/api/ops/projects/proj-9/sections/start", body: { keys: ["search"] } }));
+  });
+});
