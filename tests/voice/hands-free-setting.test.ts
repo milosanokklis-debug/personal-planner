@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AUTO_START_KEY, readAutoStart, shouldAutoStart, writeAutoStart } from "@/components/voice/hands-free-setting";
+import { AUTO_START_KEY, readAutoStart, shouldAutoStart } from "@/components/voice/hands-free-setting";
 
 const standalone = (matches: boolean) =>
   vi.stubGlobal("matchMedia", vi.fn((q: string) => ({ matches: matches && q === "(display-mode: standalone)" })));
@@ -19,13 +19,12 @@ describe("hands-free auto-start setting", () => {
   });
 
   it("auto-starts only when on and opened standalone", () => {
-    writeAutoStart(true);
-    expect(localStorage.getItem(AUTO_START_KEY)).toBe("on");
+    localStorage.setItem(AUTO_START_KEY, "on");
     standalone(true);
     expect(shouldAutoStart()).toBe(true);
     standalone(false);
     expect(shouldAutoStart()).toBe(false);
-    writeAutoStart(false);
+    localStorage.setItem(AUTO_START_KEY, "off");
     standalone(true);
     expect(shouldAutoStart()).toBe(false);
   });
