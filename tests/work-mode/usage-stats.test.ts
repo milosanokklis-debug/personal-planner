@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HubError, type AgentRun, type DeviceUsage, type JobPr, type RunSummary, type RunTotals } from "@ops-hub/client";
-import { agentsView, formatCost, formatReset, formatTokens, prCounts, tokenView, windowRows, windowTone } from "@/lib/ops/work-mode-usage-stats";
+import { agentsView, d1View, formatCost, formatReset, formatTokens, prCounts, tokenView, windowRows, windowTone } from "@/lib/ops/work-mode-usage-stats";
 import { fetchLaneUsage } from "@/lib/ops/work-mode-usage";
 import type { PersonClient } from "@/lib/ops/hub";
 
@@ -145,5 +145,26 @@ describe("loader", () => {
   it("other hub errors still fail the load", async () => {
     const c = { getUsageWindows: () => Promise.reject(new HubError(500, "internal", "x")), runSummary: async () => null, listRuns: async () => [], listPrs: async () => [] } as unknown as PersonClient;
     await expect(fetchLaneUsage(c, "work", NOW)).rejects.toThrow(HubError);
+  });
+});
+
+describe("a669afb0: hub D1 reads (admin usage d1, hub v3.91 d1.top)", () => {
+  const d1 = { day: "2026-11-30", rows_read: 1_000_000, rows_written: 5_000, limit: 5_000_000, guard_pct: 80, paused: false };
+  const top = [
+    { key: "loop:lease", rows_read: 600_000, rows_written: 0, calls: 1440 },
+    { key: "route:GET /d/v1/jobs", rows_read: 250_000, rows_written: 0, calls: 864 },
+  ];
+
+  it("gives today's total against the limit and each top key's share of the total in percent", () => {
+    expect(d1View({ ...d1, top })).toEqual({
+      rowsRead: 1_000_000, limit: 5_000_000, pct: 20, paused: false,
+      top: [{ key: "loop:lease", rowsRead: 600_000, share: 60 }, { key: "route:GET /d/v1/jobs", rowsRead: 250_000, share: 25 }],
+    });
+  });
+
+  it("an older hub: no top is null, no d1 at all is null; a zero total gives zero shares", () => {
+    expect(d1View(d1)?.top).toBeNull();
+    expect(d1View(undefined)).toBeNull();
+    expect(d1View({ ...d1, rows_read: 0, top: [{ ...top[0], rows_read: 0 }] })?.top).toEqual([{ key: "loop:lease", rowsRead: 0, share: 0 }]);
   });
 });
