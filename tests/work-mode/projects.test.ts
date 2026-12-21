@@ -137,6 +137,18 @@ describe("fetchLaneProjects subjobs (step 9)", () => {
     await fetchLaneProjects(c, "work");
     expect(c.getProject).toHaveBeenCalledTimes(10);
   });
+
+  it("scan line: the next section's title and the running count per open project, from the same reads", async () => {
+    const billing = { ...section("billing", "ready"), position: 1, title: "Billing API" };
+    const done = { ...section("auth", "done"), position: 0, title: "Auth" };
+    const c = client([summary("p1", "active"), summary("p2", "done")], async (id) =>
+      project(id, [pjob("j1", "building", "change"), pjob("j2", "done", "change")], [billing, done]));
+    const r = await fetchLaneProjects(c, "work");
+    expect(c.getProject).toHaveBeenCalledTimes(1);
+    expect(r.next.p1).toBe("Billing API");
+    expect(r.running.p1).toBe(1);
+    expect(r.next.p2).toBeUndefined();
+  });
 });
 
 describe("the lane's weekly reading (step 2)", () => {
