@@ -72,6 +72,15 @@ describe("shared dictation hook", () => {
     expect(result.current.error).toMatch(/Microphone access was refused/);
   });
 
+  it("passes raw error codes to onError", () => {
+    w.webkitSpeechRecognition = FakeRecognition;
+    const onError = vi.fn();
+    const { result } = renderHook(() => useDictation(() => {}, undefined, onError));
+    act(() => result.current.start());
+    act(() => FakeRecognition.last!.onerror!({ error: "not-allowed" }));
+    expect(onError).toHaveBeenCalledWith("not-allowed");
+  });
+
   it("AC-2.5 Escape stops listening", () => {
     const { result, rec } = started();
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
