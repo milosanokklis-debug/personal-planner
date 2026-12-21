@@ -7,7 +7,7 @@ let audio: HTMLAudioElement | null = null;
 let gen = 0;
 
 /** Stops what is being read aloud, and any read still fetching its audio. */
-function stopSpeech() {
+export function stopSpeech() {
   gen++;
   audio?.pause();
   audio = null;
@@ -16,9 +16,10 @@ function stopSpeech() {
 
 /**
  * Reads text aloud through the planner's speak route (the concierge's engine); when that is unreachable or the browser
- * blocks playback, the browser's own voice. A new read cancels the previous one. False when nothing could speak.
+ * blocks playback, the browser's own voice. A new read cancels the previous one. With `untilEnd`, resolves only when
+ * playback ends or is stopped. False when nothing could speak.
  */
-export async function playSpeech(text: string): Promise<boolean> {
+export async function playSpeech(text: string, { untilEnd = false } = {}): Promise<boolean> {
   stopSpeech();
   const mine = gen;
   try {
@@ -29,15 +30,30 @@ export async function playSpeech(text: string): Promise<boolean> {
       URL.revokeObjectURL(url);
       return true;
     }
-    audio = new Audio(url);
-    audio.onended = () => URL.revokeObjectURL(url);
-    await audio.play();
+    const el = new Audio(url);
+    audio = el;
+    const ended = new Promise<void>((resolve) => {
+      el.onended = () => {
+        URL.revokeObjectURL(url);
+        resolve();
+      };
+      el.onpause = () => resolve();
+      el.onerror = () => resolve();
+    });
+    await el.play();
+    if (untilEnd) await ended;
     return true;
   } catch {
     if (mine !== gen) return true;
     if (typeof speechSynthesis === "undefined") return false;
     speechSynthesis.cancel();
-    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    const utterance = new SpeechSynthesisUtterance(text);
+    const done = new Promise<void>((resolve) => {
+      utterance.onend = () => resolve();
+      utterance.onerror = () => resolve();
+    });
+    speechSynthesis.speak(utterance);
+    if (untilEnd) await done;
     return true;
   }
 }
