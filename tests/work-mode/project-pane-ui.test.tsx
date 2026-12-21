@@ -65,6 +65,16 @@ describe("project page", () => {
     expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
   });
 
+  it("26666eca: the header shows the job counter: every non-plan job and those done", () => {
+    const open = (j: ReturnType<typeof job>) => ({ ...j, state: "building" as const });
+    const jobs = [job("job-b0", "Plan Billing", "plan"), job("job-b1", "Schema", "section"), open(job("job-b2", "Webhooks", "section")), open(job("job-b3", "Rename table", "change"))];
+    const { unmount } = render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, jobs } }} />);
+    expect(screen.getByRole("banner").textContent).toMatch(/1\/3 jobs done/);
+    unmount();
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, jobs: [...jobs, open(job("job-b4", "From the console", "change"))] } }} />);
+    expect(screen.getByRole("banner").textContent).toMatch(/1\/4 jobs done/);
+  });
+
   it("step 6: shows the title, proposal and estimate", () => {
     render(<ProjectPane initial={PAGE} />);
     expect(screen.getByRole("heading", { level: 1, name: /Billing/ })).toBeTruthy();

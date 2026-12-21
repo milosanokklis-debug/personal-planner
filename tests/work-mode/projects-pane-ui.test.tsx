@@ -46,6 +46,15 @@ describe("Projects list page", () => {
     expect(screen.getByTestId("project-eta-proj-1").textContent).toBe("No estimate yet");
   });
 
+  it("26666eca: a row shows the hub's job counter, and the section count from an older hub", () => {
+    const withJobs = (id: string, total: number) => ({ ...summary(id, `P ${id}`, "active", "plan", 0, 2), jobs: { total, done: 1 } });
+    render(<ProjectsPane initial={{ ...DATA, projects: [withJobs("a", 3), withJobs("b", 4), summary("c", "Old hub", "active", "plan", 1, 2)] }} labels={null} />);
+    const items = within(screen.getByRole("list", { name: "Projects in the work lane" })).getAllByRole("listitem");
+    expect(items[0].textContent).toMatch(/1\/3 jobs done/);
+    expect(items[1].textContent).toMatch(/1\/4 jobs done/);
+    expect(items[2].textContent).toMatch(/1\/2 sections done/);
+  });
+
   it("step 5: one entry per project with title, state, drive and section counts, linking to its page", () => {
     render(<ProjectsPane initial={DATA} labels={null} />);
     const list = within(screen.getByRole("list", { name: "Projects in the work lane" }));

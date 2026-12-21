@@ -57,9 +57,16 @@ describe("lane board", () => {
   it("step 4: the board's projects are the lane's only, newest first, with done/total", () => {
     const board = buildBoard([], "work", [PROJ("old", "work", 90), PROJ("mine", "personal", 1), PROJ("new", "work", 5)], null);
     expect(board.projects).toEqual([
-      { id: "new", title: "Project new", state: "active", drive: "plan", label: null, done: 1, total: 3 },
-      { id: "old", title: "Project old", state: "active", drive: "plan", label: null, done: 1, total: 3 },
+      { id: "new", title: "Project new", state: "active", drive: "plan", label: null, done: 1, total: 3, unit: "sections" },
+      { id: "old", title: "Project old", state: "active", drive: "plan", label: null, done: 1, total: 3, unit: "sections" },
     ]);
+  });
+
+  it("26666eca: a project's counter is its job counter (v3.90): every non-plan job and those done, sections on an older hub", () => {
+    const counted = (jobs?: { total: number; done: number }) => buildBoard([], "work", [{ ...PROJ("p", "work", 1), ...(jobs ? { jobs } : {}) }], null).projects[0];
+    expect(counted({ total: 3, done: 1 })).toMatchObject({ done: 1, total: 3, unit: "jobs" });
+    expect(counted({ total: 4, done: 1 })).toMatchObject({ done: 1, total: 4, unit: "jobs" });
+    expect(counted()).toMatchObject({ done: 1, total: 3, unit: "sections" });
   });
 
   it("AC-3.2 lists the lane's repos, newest first, each with its status, questions and jobs", () => {
