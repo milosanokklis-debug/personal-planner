@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import type { Console } from "@ops-hub/client";
+import { isDetach } from "@/lib/ops/concierge-route";
 import type { Lane } from "@/lib/ops/lane";
 import { postJson } from "./bits";
 import { ConsolePane } from "./console-pane";
@@ -16,6 +18,7 @@ const NAME = "project console";
  */
 export function ProjectConsole({ projectId, lane }: { projectId: string; lane: Lane }) {
   const url = `/api/ops/projects/${encodeURIComponent(projectId)}/console`;
+  const router = useRouter();
   const [terminal, setTerminal] = React.useState<number | "none" | null>(null);
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -44,6 +47,10 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   async function first() {
     const t = text.trim();
     if (!t || sending) return;
+    if (isDetach(t)) {
+      setText("");
+      return router.push("/ops/work-mode/concierge");
+    }
     setSending(true);
     setError(null);
     const opened = await postJson<Console>(url);

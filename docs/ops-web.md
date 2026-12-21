@@ -170,7 +170,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   its own hub console. A status question is answered from `GET /api/ops/concierge/status`; everything else goes to the
   Concierge's console, which acts in the right lane. "Connect me to the work console" or "talk to hub" makes the chat a
   direct line to that lane's console. "Back to concierge", "back to the concierge" or "concierge, take over" returns.
-  The phrase is never sent. The page polls (2 s) only a console it waits for, for at most 10 min and only in a visible
+  The phrase is never sent; in a lane or project console it opens the Concierge. The page polls (2 s) only a console it waits for, for at most 10 min and only in a visible
   tab. A page opened again while the Concierge still works picks the reply up. The log (last 50) stays in the browser.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
 - **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
