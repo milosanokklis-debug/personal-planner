@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { playSpeech } from "@/components/work-mode/use-speech";
 
 /** Reads text aloud through the planner's speak route (the concierge's engine); when that is unreachable, the browser's own voice. */
 export function ReadAloud({ text, label = "Read aloud" }: { text: string; label?: string }) {
@@ -10,17 +11,7 @@ export function ReadAloud({ text, label = "Read aloud" }: { text: string; label?
   const run = async () => {
     setBusy(true);
     try {
-      const res = await fetch("/api/ops/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-      if (!res.ok) throw new Error("speech_unavailable");
-      const url = URL.createObjectURL(await res.blob());
-      const audio = new Audio(url);
-      audio.onended = () => URL.revokeObjectURL(url);
-      await audio.play();
-    } catch {
-      if (typeof speechSynthesis !== "undefined") {
-        speechSynthesis.cancel();
-        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-      }
+      await playSpeech(text);
     } finally {
       setBusy(false);
     }

@@ -353,6 +353,25 @@ describe("console typography", () => {
     expect(screen.getByText("Checking").closest("[data-role]")!.className).toContain("font-wm-console-mono");
   });
 
+  it("embedded: Expand then Esc keeps the same textarea, its draft and the messages", () => {
+    const { container } = render(<ConsolePane lane="work" initial={snapshot("idle", TWO)} embedded />);
+    const area = screen.getByRole("textbox", { name: /Message to the/ }) as HTMLTextAreaElement;
+    fireEvent.change(area, { target: { value: "half typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Expand work console to fullscreen" }));
+    expect(container.querySelector("section")!.className).toContain("fixed");
+    expect(screen.getByRole("textbox", { name: /Message to the/ })).toBe(area);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(container.querySelector("section")!.className).not.toContain("fixed");
+    expect(screen.getByRole("textbox", { name: /Message to the/ })).toBe(area);
+    expect(area.value).toBe("half typed");
+    expect(screen.getByRole("log").textContent).toContain(TWO[0].body.text as string);
+  });
+
+  it("the full-page console has no Expand button", () => {
+    render(<ConsolePane lane="work" initial={snapshot("idle", TWO)} />);
+    expect(screen.queryByRole("button", { name: /Expand/ })).toBeNull();
+  });
+
   it.each([false, true])("the section is a wm-console scope with a console sans heading (embedded: %s)", (embedded) => {
     const { container } = render(<ConsolePane lane="work" initial={snapshot("running", TWO)} embedded={embedded} />);
     expect(container.querySelector("section")!.className).toContain("wm-console");

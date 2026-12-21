@@ -53,9 +53,9 @@ export function WmSelect({ invalid, className, ...props }: React.ComponentProps<
   return <select aria-invalid={invalid || undefined} className={cn(FIELD, className)} {...props} />;
 }
 
-/** Mic toggle for one text input; renders nothing where the browser has no Web Speech. */
-export function MicButton({ onText, field }: { onText: (t: string) => void; field: string }) {
-  const d = useDictation(onText);
+/** Mic toggle for one text input; renders nothing where the browser has no Web Speech. `onSend` turns on the spoken send keyword and its hint. */
+export function MicButton({ onText, field, onSend }: { onText: (t: string) => void; field: string; onSend?: () => void }) {
+  const d = useDictation(onText, onSend);
   if (!d.supported) return null;
   return (
     <span className="inline-flex items-center gap-2">
@@ -65,6 +65,7 @@ export function MicButton({ onText, field }: { onText: (t: string) => void; fiel
         {d.listening ? <MicOff aria-hidden className="size-3.5" /> : <Mic aria-hidden className="size-3.5" />}
       </WmButton>
       <span className="max-w-48 truncate text-md text-wm-subtle italic" aria-live="polite">{d.interim}</span>
+      {onSend && d.listening ? <span className="text-md text-wm-subtle">say &quot;send that&quot; to send</span> : null}
       {d.error ? <span role="alert" className="text-md text-wm-red">{d.error}</span> : null}
     </span>
   );

@@ -1,6 +1,6 @@
 import type { Lane } from "@ops-hub/client";
 import { withHub } from "./hub";
-import { LANES } from "./labels";
+import { CANVAS_LABEL, LANES } from "./labels";
 
 /** Every device's logins, OAuth connections and personal agents, each with its account and owner fix step (hub contract v3.66, v3.71; person only). */
 export const loadConnections = () => withHub((c) => c.connections());
@@ -8,6 +8,11 @@ export const loadConnections = () => withHub((c) => c.connections());
 export const testConnections = (t: { lane: Lane; device?: string }) => withHub((c) => c.testConnections(t));
 
 export const askAboutConnection = (device: string, name: string) => withHub((c) => c.connectionHelpmee(device, name));
+
+/** Asks the ops-pc device to open its Canvas sign-in window for `label`, and reads that request (hub v3.75; person only). */
+export const startCanvasLogin = (device: string, label: string) => withHub((c) => c.canvasLogin(device, label));
+
+export const readCanvasLogin = (id: string) => withHub((c) => c.pcAgentRequest(id));
 
 const ref = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.length <= 200;
 
@@ -20,3 +25,6 @@ export function testBody(b: Record<string, unknown>): { ok: true; value: { lane:
 
 /** An Ask me body: {device, name}. */
 export const helpmeeBody = (b: Record<string, unknown>) => ref(b.device) && ref(b.name);
+
+/** A Canvas sign-in body: {device, label}. */
+export const canvasLoginBody = (b: Record<string, unknown>) => ref(b.device) && typeof b.label === "string" && CANVAS_LABEL.test(b.label);

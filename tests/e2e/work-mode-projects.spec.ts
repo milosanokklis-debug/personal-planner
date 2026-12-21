@@ -131,7 +131,7 @@ test("v3.39: on a phone the sections column stacks under the main content", asyn
 const hydrated = (page: Page, label: string) =>
   page.waitForFunction((l) => Object.keys(document.querySelector(`[aria-label="${l}"]`) ?? {}).some((k) => k.startsWith("__reactFiber")), label, { timeout: 60_000 });
 
-test("v3.76: archive a project's label from its card; the filter hides it, ticking archived brings it back after a reload", async ({ page }) => {
+test("v3.87: archive a project's label from its card; the filter hides it, ticking archived brings it back after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode/projects?lane=work");
   const list = page.getByRole("list", { name: "Projects in the work lane" });

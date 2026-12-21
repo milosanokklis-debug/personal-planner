@@ -13,7 +13,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   return r.ok ? json(r.value) : hubFailureResponse(r);
 }
 
-/** {label: string | null}; only a person labels a project (hub v3.76). */
+/** {label: string | null}; only a person labels a project (hub v3.87). */
 export async function PATCH(req: Request, { params }: Ctx) {
   if (!originOk(req)) return json({ error: "forbidden" }, 403);
   const user = await requireApiUser();

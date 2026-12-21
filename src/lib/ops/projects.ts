@@ -1,4 +1,4 @@
-import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectState, ProjectSummary } from "@ops-hub/client";
+import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectKind, ProjectState, ProjectSummary } from "@ops-hub/client";
 import type { Estimate } from "./estimate";
 import type { PersonClient } from "./hub";
 import { LANES } from "./labels";
@@ -17,7 +17,7 @@ const repoOf = (v: unknown) => (typeof v === "string" && v.length <= 200 && REPO
 export const OWNER_STATES = ["active", "paused", "archived"] as const satisfies readonly ProjectState[];
 export const parseOwnerState = (v: unknown) => (OWNER_STATES as readonly unknown[]).includes(v) ? (v as (typeof OWNER_STATES)[number]) : null;
 
-/** A label as the hub stores it (hub v3.76: the owner's own tag beside the state), trimmed and lowercased, or null to clear it. */
+/** A label as the hub stores it (hub v3.87: the owner's own tag beside the state), trimmed and lowercased, or null to clear it. */
 export function parseProjectLabel(v: unknown): Valid<string | null> {
   if (v === null) return { ok: true, value: null };
   const label = typeof v === "string" ? v.trim().toLowerCase() : "";
@@ -38,7 +38,10 @@ export function validateProject(b: Record<string, unknown>): Valid<ProjectInput>
   if (b.repos !== undefined && !Array.isArray(b.repos)) return { ok: false, error: "repos must be up to 10 owner/name" };
   const repos = (b.repos ?? []).map(repoOf);
   if (repos.length > 10 || repos.some((r) => r === null)) return { ok: false, error: "repos must be up to 10 owner/name" };
-  return { ok: true, value: { lane: b.lane as Lane, title, proposal, repos: repos as string[], idempotency_key: key } };
+  if (b.kind !== undefined && b.kind !== "coding" && b.kind !== "workspace") return { ok: false, error: "kind must be coding or workspace" };
+  if (b.kind === "workspace" && repos.length) return { ok: false, error: "a workspace has no repos" };
+  const kind = b.kind === undefined ? {} : { kind: b.kind as ProjectKind };
+  return { ok: true, value: { lane: b.lane as Lane, title, proposal, ...kind, repos: repos as string[], idempotency_key: key } };
 }
 
 export function validateProjectJob(b: Record<string, unknown>): Valid<ProjectJobInput> {

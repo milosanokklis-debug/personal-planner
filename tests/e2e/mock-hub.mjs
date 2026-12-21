@@ -348,6 +348,19 @@ async function handle(req, res) {
     }
     return send(res, 200, pr);
   }
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/proofs$/))) {
+    const id = decodeURIComponent(m[1]);
+    if (!findJob(id)) return err(res, 404, "not_found");
+    const sha = "4f2c9e1b7a6d5c3e2f1a0b9c8d7e6f5a4b3c2d1e";
+    const pr = (o) => ({ id: `${id}-${o.step}-${o.kind}`, job_id: id, repo: "acme/api", sha, command: null, exit_code: 0, excerpt: null, link: null, actor: "device:e2e", created_at: ago(40), ...o });
+    return send(res, 200, { proofs: id !== "job-w2" ? [] : [
+      pr({ step: "1", kind: "test-red", sha: "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b", command: "npx vitest run tests/redirect.test.ts", exit_code: 1, excerpt: "FAIL tests/redirect.test.ts > keeps the return path\nexpected '/' to be '/settings'" }),
+      pr({ step: "1", kind: "test-green", command: "npx vitest run tests/redirect.test.ts", excerpt: "Test Files  1 passed (1)" }),
+      pr({ step: "1", kind: "lint", command: "npm run lint", excerpt: "0 errors" }),
+      pr({ step: "done:1", kind: "ci", link: "https://github.com/acme/api/actions/runs/7" }),
+      pr({ step: "simplicity", kind: "simplicity", excerpt: "Checklist: pass" }),
+    ] });
+  }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)$/))) {
     const j = findJob(decodeURIComponent(m[1]));
     return j ? send(res, 200, j) : err(res, 404, "not_found");

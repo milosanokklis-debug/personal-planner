@@ -8,8 +8,10 @@ import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags, canApprove } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
 import { repoOrNone } from "@/lib/ops/work-mode-stats";
+import { PLAN_OPEN_STATES } from "@/lib/ops/work-mode-board";
 import { ProjectDoc } from "@/components/work-mode/project-doc";
 import { AnswerBox } from "./answer-box";
+import { JobProofs } from "./job-proofs";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
 import { usePoll } from "./use-poll";
@@ -152,6 +154,7 @@ export function JobDetail({ job }: { job: Job }) {
           </ol>
         )}
       </section>
+      {job.handoff && !PLAN_OPEN_STATES.includes(job.state) ? <JobProofs jobId={job.id} activity={job.last_activity_at} /> : null}
     </div>
   );
 }

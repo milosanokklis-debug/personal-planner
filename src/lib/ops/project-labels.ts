@@ -1,4 +1,4 @@
-/** The owner's project labels (hub v3.76) and the Projects view's label filter. Client-safe. */
+/** The owner's project labels (hub v3.87) and the Projects view's label filter. Client-safe. */
 export const LABEL_PRESETS = ["ongoing", "paused", "done", "archived"] as const;
 export const LABEL_RE = /^[a-z0-9][a-z0-9 -]{0,23}$/;
 /** The filter's "No label" entry; never a label (a label has at least one character). */

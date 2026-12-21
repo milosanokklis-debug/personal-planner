@@ -26,7 +26,7 @@ export type BoardJob = {
   lastProgress?: { text: string; at: string; step: number | null; of: number | null } | null;
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
-/** A project in the sidebar (hub v3.27): its state, the owner's label (v3.76) and finished sections. */
+/** A project in the sidebar (hub v3.27): its state, the owner's label (v3.87) and finished sections. */
 export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 

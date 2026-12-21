@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useDictation } from "@/components/work-mode/use-dictation";
+import { parseSendKeyword, useDictation } from "@/components/work-mode/use-dictation";
 
 type Res = { 0: { transcript: string }; length: 1; isFinal: boolean };
 class FakeRecognition {
@@ -89,5 +89,61 @@ describe("shared dictation hook", () => {
     const src = readFileSync("src/components/ops/chat-panel.tsx", "utf8");
     expect(src).toMatch(/from "@\/components\/work-mode\/use-dictation"/);
     expect(src).not.toMatch(/SpeechRecognition/);
+  });
+});
+
+describe("spoken send keyword", () => {
+  it("parseSendKeyword strips the keyword at the end, any case, punctuation ignored", () => {
+    expect(parseSendKeyword("hello send that")).toEqual({ text: "hello", send: true });
+    expect(parseSendKeyword("hello, Send That!")).toEqual({ text: "hello", send: true });
+    expect(parseSendKeyword("Enter That.")).toEqual({ text: "", send: true });
+    expect(parseSendKeyword("send that")).toEqual({ text: "", send: true });
+  });
+
+  it("parseSendKeyword ignores a keyword mid-sentence or inside a word", () => {
+    expect(parseSendKeyword("please send that to Bob")).toEqual({ text: "please send that to Bob", send: false });
+    expect(parseSendKeyword("resend that")).toEqual({ text: "resend that", send: false });
+  });
+
+  function withSend() {
+    w.webkitSpeechRecognition = FakeRecognition;
+    const onFinal = vi.fn();
+    const onSend = vi.fn();
+    const h = renderHook(() => useDictation(onFinal, onSend));
+    act(() => h.result.current.start());
+    return { ...h, onFinal, onSend, rec: FakeRecognition.last! };
+  }
+
+  it("a final phrase ending in the keyword appends the rest, then sends once, and keeps listening", () => {
+    const { result, rec, onFinal, onSend } = withSend();
+    act(() => rec.onresult!({ resultIndex: 0, results: [res("hello send that", true)] }));
+    expect(onFinal).toHaveBeenCalledWith("hello");
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(onFinal.mock.invocationCallOrder[0]).toBeLessThan(onSend.mock.invocationCallOrder[0]);
+    expect(result.current.listening).toBe(true);
+  });
+
+  it("both phrases send; the keyword alone appends nothing", () => {
+    const { rec, onFinal, onSend } = withSend();
+    act(() => rec.onresult!({ resultIndex: 0, results: [res("enter that", true)] }));
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(onFinal).not.toHaveBeenCalled();
+  });
+
+  it("interim text never sends or appends", () => {
+    const { rec, onFinal, onSend } = withSend();
+    act(() => rec.onresult!({ resultIndex: 0, results: [res("hello send that", false)] }));
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onFinal).not.toHaveBeenCalled();
+  });
+
+  it("a mid-sentence keyword does not send, and without onSend the keyword stays in the text", () => {
+    const { rec, onFinal, onSend } = withSend();
+    act(() => rec.onresult!({ resultIndex: 0, results: [res("send that later", true)] }));
+    expect(onFinal).toHaveBeenCalledWith("send that later");
+    expect(onSend).not.toHaveBeenCalled();
+    const plain = started();
+    act(() => plain.rec.onresult!({ resultIndex: 0, results: [res("hello send that", true)] }));
+    expect(plain.onFinal).toHaveBeenCalledWith("hello send that");
   });
 });

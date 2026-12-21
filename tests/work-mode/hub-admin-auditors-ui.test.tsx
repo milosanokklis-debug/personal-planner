@@ -62,6 +62,16 @@ describe("Auditors panel", () => {
     expect(killSwitch().getAttribute("aria-checked")).toBe("false");
   });
 
+  it("shows Target none for a stored target without an open run, and the linked target with one", () => {
+    const target = (running: string | null) => ({ ...fixture, auditors: fixture.auditors.map((a) => (a.key === "agent-improver" ? { ...a, current_target: "x", running_job_id: running } : a)) });
+    render(<AuditorsPanel initial={{ value: target(null) }} />);
+    const fact = () => within(item("agent-improver")).getByText("Target").nextElementSibling!;
+    expect(fact().textContent).toBe("none");
+    cleanup();
+    render(<AuditorsPanel initial={{ value: target("job-imp") }} />);
+    expect(within(item("agent-improver")).getByRole("link", { name: "x" }).getAttribute("href")).toBe("/ops/work-mode/job/job-imp?lane=hub");
+  });
+
   it("shows lane-sweep's sweep stats and no model cost; no runs yet without stats.sweep", () => {
     const lane = byKey("lane-sweep");
     render(<AuditorsPanel initial={{ value: fixture }} />);

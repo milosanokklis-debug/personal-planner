@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/session";
 import { ConsolePane } from "@/components/work-mode/console-pane";
 import { DashboardPane } from "@/components/work-mode/dashboard-pane";
 import { FeedHealthCard } from "@/components/work-mode/feed-health-card";
+import { PhoneDefault } from "@/components/work-mode/phone-default";
 import { UsagePanels } from "@/components/work-mode/usage-panels";
 import { WorkShell } from "@/components/work-mode/shell";
 import { loadConsoleSnapshot } from "@/lib/ops/console";
@@ -27,7 +28,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const user = await requireUser();
   const lane = await pageLane(searchParams);
   // Old "Ask the console" links: the full console has its own route now.
-  const about = (await searchParams).about;
+  const { about, view } = await searchParams;
   if (typeof about === "string" && about) redirect(`/ops/work-mode/console?lane=${lane}&about=${encodeURIComponent(about)}`);
   // One job list feeds both the sidebar and the dashboard.
   const now = requestTime();
@@ -46,6 +47,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
+      <PhoneDefault lane={lane} skip={view === "dashboard"} />
       <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}
         health={<FeedHealthCard health={health} />}
         usage={<UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />}>

@@ -9,7 +9,7 @@ describe("brand and manifest", () => {
     render(<Brand />);
     expect(screen.getByRole("link", { name: "Golem Planner" }).getAttribute("href")).toBe("/ops/work-mode");
   });
-  it("the manifest starts in work mode", () => {
-    expect(manifest().start_url).toBe("/ops/work-mode");
+  it("the manifest starts at the voice page", () => {
+    expect(manifest().start_url).toBe("/ops/voice");
   });
 });

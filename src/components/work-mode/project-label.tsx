@@ -8,7 +8,7 @@ import { StatusChip, WmSelect } from "./controls";
 
 const CUSTOM = "*custom";
 
-/** The owner's label (hub v3.76) as a neutral chip; nothing without one. */
+/** The owner's label (hub v3.87) as a neutral chip; nothing without one. */
 export function LabelChip({ label, className }: { label: string | null | undefined; className?: string }) {
   return label ? <StatusChip label={label} className={className} /> : null;
 }

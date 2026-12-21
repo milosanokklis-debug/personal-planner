@@ -9,31 +9,34 @@ import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/projec
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, toggleLabel, type LabelFilter } from "@/lib/ops/project-labels";
 import { PROJECT_STATUS, sectionProgress } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
-import { BODY, H1, MONO, StatusDot, stateLabel } from "./bits";
+import { BODY, H1, H2, MONO, StatusDot, stateLabel } from "./bits";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
 import { LabelChip, LabelPicker } from "./project-label";
+import { NewWorkspaceForm } from "./new-workspace-form";
 import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
-/** The lane's projects under the owner's label filter, a New project form and the lane's usage cap. */
+/** The lane's coding projects under the owner's label filter with a New project form, its workspaces (hub v3.76) with a New workspace form, and the lane's usage cap. */
 export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
   const enter = enterCls(useEnter());
+  const coding = all.filter((p) => p.kind !== "workspace");
+  const workspaces = all.filter((p) => p.kind === "workspace");
   const [showClosed, setShowClosed] = React.useState(false);
   const [filter, setFilter] = React.useState(labels);
-  const projects = all.filter((p) => labelShown(p.label, filter));
+  const projects = coding.filter((p) => labelShown(p.label, filter));
   return (
     <section aria-labelledby="projects-title" className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="projects-title" className={H1}>Projects</h1>
         <span className={`shrink-0 text-sm leading-4 text-wm-subtle ${MONO}`}>{lane} · {projects.length} project{projects.length === 1 ? "" : "s"}</span>
-        <LabelFilterMenu options={labelOptions(all.map((p) => p.label))} filter={filter} onChange={setFilter} className="ml-auto" />
+        <LabelFilterMenu options={labelOptions(coding.map((p) => p.label))} filter={filter} onChange={setFilter} className="ml-auto" />
         <ShowClosedToggle checked={showClosed} onChange={setShowClosed} />
       </header>
       <div style={stagger(0)} className={`border-b border-wm-border px-4 py-3 md:px-6 ${enter}`}>
         <UsageCapField lane={lane} cap={cap} share={share} />
       </div>
-      {all.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects in this lane yet.</p>
+      {coding.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects in this lane yet.</p>
         : projects.length === 0 ? <p className={`px-4 py-3 text-[13px] text-wm-subtle md:px-6 ${enter}`}>No projects with the chosen labels.</p> : null}
       <ul aria-label={`Projects in the ${lane} lane`} style={stagger(1)} className={`divide-y divide-wm-border border-b border-wm-border ${enter}`}>
         {projects.map((p) => {
@@ -59,6 +62,25 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
       <div style={stagger(2)} className={`px-4 py-6 md:px-6 ${enter}`}>
         <NewProjectForm lane={lane} />
       </div>
+      <section aria-labelledby="workspaces-title" style={stagger(3)} className={`border-t-4 border-wm-border ${enter}`}>
+        <h2 id="workspaces-title" className={`px-4 pt-6 pb-1 md:px-6 ${H2}`}>Workspaces</h2>
+        <p className="px-4 pb-3 text-[13px] text-wm-subtle md:px-6">Research, assignments and life tasks: no repo, no plan. Each opens on its console.</p>
+        {workspaces.length === 0 ? <p className="px-4 py-3 text-[13px] text-wm-subtle md:px-6">No workspaces in this lane yet.</p> : null}
+        <ul aria-label={`Workspaces in the ${lane} lane`} className="divide-y divide-wm-border border-y border-wm-border empty:hidden">
+          {workspaces.map((p) => (
+            <li key={p.id}>
+              <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 hover:bg-wm-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:px-6">
+                <StatusDot status={PROJECT_STATUS[p.state]} decorative />
+                <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
+                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="px-4 py-6 md:px-6">
+          <NewWorkspaceForm lane={lane} />
+        </div>
+      </section>
     </section>
   );
 }
