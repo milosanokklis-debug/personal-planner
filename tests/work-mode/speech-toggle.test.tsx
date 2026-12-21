@@ -41,3 +41,20 @@ describe("useSpeech", () => {
     expect(localStorage.getItem("wm_concierge_speech")).toBe("on");
   });
 });
+
+describe("playSpeech untilEnd / stopSpeech", () => {
+  it("resolves only after the utterance ends, and stopSpeech cancels", async () => {
+    const { playSpeech, stopSpeech } = await import("@/components/work-mode/use-speech");
+    let settled = false;
+    const p = playSpeech("Hi.", { untilEnd: true }).then(() => (settled = true));
+    await waitFor(() => expect(synth.speak).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    synth.speak.mock.calls[0][0].onend();
+    await p;
+    expect(settled).toBe(true);
+    synth.cancel.mockClear();
+    stopSpeech();
+    expect(synth.cancel).toHaveBeenCalled();
+  });
+});
