@@ -8,6 +8,7 @@ import { parseSpokenCommand, readMoreChunk, replyToSpeech } from "./spoken-text"
 const POLL_MS = 2_000;
 const TIMEOUT_MS = 120_000;
 const NOT_REPLY = new Set(["owner", "system", "event"]);
+const NOT_REPLY_KIND = new Set(["event", "tool", "status"]);
 
 type Message = { seq: number; role: string; kind: string; body?: { text?: unknown; spoken?: unknown } | null };
 
@@ -15,7 +16,7 @@ type Message = { seq: number; role: string; kind: string; body?: { text?: unknow
  * After a voice send, `watch(lane, afterSeq)` polls that lane's console every 2 s (2 min at most) for the first reply
  * (a message that is not owner/system/event) and speaks it. `handleCommand(utterance)` answers "repeat that", "stop
  * talking" and "read more" locally (true = handled, do not send). `speaking` is true from speech start to end or stop:
- * pass it to `useVoiceLoop` so the mic never hears the reply. Budget: at most 60 polls per voice send, none when idle.
+ * pass it to `useVoiceLoop` so the mic never hears the reply. Budget: at most 60 hub reads per voice send (none while the tab is hidden or idle), so N sends a day read at most 60*N rows' worth of console calls; a hands-free day of ~100 sends is under 6000 reads.
  */
 export function useSpokenReplies() {
   const [speaking, setSpeaking] = React.useState(false);
@@ -49,6 +50,7 @@ export function useSpokenReplies() {
       while (watchId.current === id && Date.now() < until) {
         await new Promise((r) => setTimeout(r, POLL_MS));
         if (watchId.current !== id) return;
+        if (document.hidden) continue;
         let messages: Message[] = [];
         try {
           const res = await fetch(`/api/ops/console/${lane}?after=${after}`, { cache: "no-store" });
@@ -57,7 +59,7 @@ export function useSpokenReplies() {
           continue;
         }
         for (const m of messages) after = Math.max(after, m.seq);
-        const reply = messages.find((m) => !NOT_REPLY.has(m.role) && m.kind !== "event" && typeof m.body?.text === "string");
+        const reply = messages.find((m) => !NOT_REPLY.has(m.role) && !NOT_REPLY_KIND.has(m.kind) && typeof m.body?.text === "string");
         if (!reply) continue;
         watchId.current++;
         const body = reply.body!.text as string;
