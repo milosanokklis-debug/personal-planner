@@ -7,6 +7,7 @@ import { Columns } from "./columns";
 import { DASH_H1 } from "./dash";
 import { AuditorsPanel, FindingsList, SweepHistory } from "./hub-admin-auditors";
 import { AgentsPanel, CostPanel, HealthPanel, PcPanel, getValue, type Got } from "./hub-admin-panels";
+import { D1Reads } from "./usage-panels";
 
 /** Resource budget: /admin/health is cached 60 s on the server, so one visible tab costs at most 1,440 hub reads a day. */
 const HEALTH_POLL_MS = 60_000;
@@ -14,7 +15,7 @@ const HEALTH_POLL_MS = 60_000;
 type Audit = { auditors: Got<AuditorsResponse>; findings: Got<FindingsResponse>; sweeps: Got<{ sweeps: SweepReport[] }> };
 
 /**
- * The Hub lane's admin dashboard: Agents and Cost on the left, PC and Health on the right, health refreshed every
+ * The Hub lane's admin dashboard: Agents and Cost on the left, PC, Health and D1 reads on the right, health refreshed every
  * minute; with `audit`, the Auditors panel full width below, then the findings and the sweep history.
  */
 export function HubAdminPane({ health: initialHealth, usage, windows, now: initialNow, audit }: {
@@ -45,7 +46,8 @@ export function HubAdminPane({ health: initialHealth, usage, windows, now: initi
       <div className="@container p-4 md:p-5">
         <Columns
           left={[<AgentsPanel key="agents" initial={usage} className="order-1" />, <CostPanel key="cost" initial={usage} className="order-2" />]}
-          right={[<PcPanel key="pc" health={health} windows={windows} now={now} className="order-3" />, <HealthPanel key="health" health={health} now={now} className="order-4" />]}
+          right={[<PcPanel key="pc" health={health} windows={windows} now={now} className="order-3" />, <HealthPanel key="health" health={health} now={now} className="order-4" />,
+            <D1Reads key="d1" d1={"value" in usage ? usage.value?.d1 : undefined} className="order-4" />]}
           after={audit && (
             <div className="order-5 grid min-w-0 gap-3 @4xl:grid-cols-12 @4xl:items-start">
               <AuditorsPanel initial={audit.auditors} className="@4xl:col-span-12" />
