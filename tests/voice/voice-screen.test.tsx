@@ -126,7 +126,16 @@ describe("VoiceScreen", () => {
     await flush();
     act(() => synth.speak.mock.calls[0][0].onend());
     await flush();
-    say(`${phrase} send that`);
+    say("what failed");
+    say(phrase);
+    await flush();
+    expect(nav.push.mock.calls).toEqual([["/ops/work-mode/concierge"]]);
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/messages"))).toBe(false);
+  });
+
+  it("a lane named before the phrase opens the Concierge too", async () => {
+    await on();
+    say("on work back to concierge send that");
     await flush();
     expect(nav.push.mock.calls).toEqual([["/ops/work-mode/concierge"]]);
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/messages"))).toBe(false);
