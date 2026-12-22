@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Bot, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
@@ -36,7 +36,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
+  activeView?: "dashboard" | "board" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -160,6 +160,7 @@ function Rail({ lane, activeView, view, onView, fold }: { lane: ConsoleKey; acti
   return (
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
       <RailLink href={at("/ops/work-mode")} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
+      <RailLink href={at("/ops/work-mode/board")} icon={Columns3} label="Board" current={activeView === "board"} />
       <RailLink href={at("/ops/work-mode/console")} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={at("/ops/work-mode/new")} icon={Plus} label="New job" current={activeView === "new"} />
       <RailLink href={at("/ops/work-mode/agents")} icon={Bot} label="Agents" current={activeView === "agents"} />

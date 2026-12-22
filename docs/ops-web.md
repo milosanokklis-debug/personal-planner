@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.44.0 (contract v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.46.0 (contract v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.44.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.44.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+`vendor/ops-hub-client-0.46.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.46.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
 builds first) from the ops-hub branch that adds v3.92. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.44.0` is cut. To update it:
+Replace it with the release asset once `client-v0.46.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -161,6 +161,15 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   - **Console window**: the lane console in a fixed-height box (same polling, Stop, New conversation and composer),
     with **Open full console**. When the hub is down the statistics say why and the console window shows offline.
   - `?about=<job id>` on this route redirects to the console route below, so old links keep working.
+- **Board** (`/ops/work-mode/board?lane=`): one lane's work, opened from the rail. Three views in the URL (`?view=`):
+  **Projects** (a card per hub project, then per repo outside a project: done, in progress and idea counts, the five
+  latest finished jobs), **Board** (Ideas, Planned, In progress, In review, Done; one column at a time on phones) and
+  **Done** (by project, then by week or month). Dates are the hub's `closed_at`; a job closed before the hub kept it is
+  under "Date not recorded", shown for All time only. Failed and dead jobs are not here. Auditor jobs, update notices and
+  cancelled jobs show only with **Show routine and cancelled jobs**.
+  **Add idea** saves a draft job that starts only when submitted from its job page. The page reads `GET /v1/jobs?open=1`
+  and `GET /v1/jobs/closed` (at most 5 pages of 200) on each load; it does not poll. Until the hub has them it says
+  "The hub needs an update before the Board works."
 - **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
