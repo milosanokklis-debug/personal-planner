@@ -13,6 +13,7 @@ import { NO_REPO, opsStats } from "@/lib/ops/work-mode-stats";
 import { estimateOf } from "@/lib/ops/estimate";
 import { CodingForm } from "./coding-form";
 import { EstimateBadge } from "./estimate-badge";
+import { QuestionText } from "./question-text";
 import { StatStrip } from "./stat-tiles";
 import { usePoll } from "./use-poll";
 
@@ -72,7 +73,7 @@ function JobRow({ job, onChange }: { job: Job; onChange: () => void }) {
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
       {open.map((q) => (
         <div key={q.id} className="mt-2 rounded-tile border border-border-strong bg-surface-2 p-3">
-          <p className="text-sm"><span className="font-semibold">Question:</span> {q.text}</p>
+          <p className="text-sm"><span className="font-semibold">Question:</span> <QuestionText jobId={job.id} text={q.text} /></p>
           <AnswerBox questionId={q.id} onAnswered={onChange} />
         </div>
       ))}
