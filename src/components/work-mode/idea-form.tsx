@@ -7,10 +7,8 @@ import { NO_REPO_YET } from "@/lib/ops/work-mode-overview";
 import { LABEL, postJson } from "./bits";
 import { DictationField, WmButton, WmSelect } from "./controls";
 
-export type IdeaTarget = { lane: Lane; /** The repos on offer; null when the hub's list did not load. */ repos: string[] | null };
-
 /** Notes an idea: a draft job the hub leaves alone until the owner submits it on its page. */
-export function IdeaForm({ lane, repos, repo: preset }: IdeaTarget & { repo: string | null }) {
+export function IdeaForm({ lane, repos, repo: preset }: { lane: Lane; /** The repos on offer; null when the hub's list did not load. */ repos: string[] | null; repo: string | null }) {
   const router = useRouter();
   const [title, setTitle] = React.useState("");
   const [note, setNote] = React.useState("");
@@ -18,20 +16,23 @@ export function IdeaForm({ lane, repos, repo: preset }: IdeaTarget & { repo: str
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [added, setAdded] = React.useState<string | null>(null);
-  // One key per idea, so a double send makes one draft.
-  const [key, setKey] = React.useState(() => crypto.randomUUID());
+  // One key per idea as written: a double send makes one draft, an edit after a failed send makes a new one.
+  const sent = React.useRef<{ text: string; key: string } | null>(null);
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setAdded(null);
-    const r = await postJson("/api/ops/coding", { lane, ...(repo ? { repo } : {}), title: title.trim(), description: note.trim() || title.trim(), idempotency_key: key });
+    const idea = { lane, ...(repo ? { repo } : {}), title: title.trim(), description: note.trim() || title.trim() };
+    const text = JSON.stringify(idea);
+    if (sent.current?.text !== text) sent.current = { text, key: crypto.randomUUID() };
+    const r = await postJson("/api/ops/coding", { ...idea, idempotency_key: sent.current.key });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setTitle("");
     setNote("");
-    setKey(crypto.randomUUID());
+    sent.current = null;
     setAdded(`Idea added: ${repo || NO_REPO_YET}.`);
     router.refresh();
   };

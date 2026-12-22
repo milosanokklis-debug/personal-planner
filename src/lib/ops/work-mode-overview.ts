@@ -1,4 +1,5 @@
 import type { ClosedJob, Lane, ProjectSummary } from "@ops-hub/client";
+import { mondayOf } from "@/components/streak/week";
 import type { Job, JobState } from "./job-state";
 import { withHub, type HubFailure, type HubResult, type PersonClient } from "./hub";
 import { safeHref } from "./labels";
@@ -122,10 +123,7 @@ export type ClosedGroup = { key: string; title: string; count: number; periods: 
 /** The Monday of the instant's New York week, or its month, as a day key. */
 function periodKey(iso: string, by: Grouping): string {
   const day = dayKey(iso, TZ);
-  if (by === "month") return `${day.slice(0, 7)}-01`;
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return d.toISOString().slice(0, 10);
+  return by === "month" ? `${day.slice(0, 7)}-01` : mondayOf(day);
 }
 
 const periodTitle = (key: string, by: Grouping) => {

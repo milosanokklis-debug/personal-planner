@@ -57,7 +57,8 @@ export function Repos({ card: c }: { card: Card }) {
 
 export function PrLinks({ card: c }: { card: Card }) {
   return c.prUrls.map((u) => {
-    const pr = `PR${/\/pull\/(\d+)/.exec(u)?.[1].replace(/^/, " #") ?? ""}`;
+    const n = /\/pull\/(\d+)/.exec(u)?.[1];
+    const pr = n ? `PR #${n}` : "PR";
     return <a key={u} href={u} target="_blank" rel="noreferrer" aria-label={`${pr} of ${c.title}`} className="text-wm-blue hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue">{pr}</a>;
   });
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { boardProjects, type Overview, type ProjectCard } from "@/lib/ops/work-mode-overview";
+import { boardProjects, type Card, type Overview, type ProjectCard } from "@/lib/ops/work-mode-overview";
 import { BODY, H2, MONO, shortDateTime } from "./bits";
 import { LabelChip } from "./project-label";
 import { IdeaForm } from "./idea-form";
@@ -11,12 +11,12 @@ import { jobHref } from "./shell";
 type DoneLink = (key: string) => Pick<React.ComponentProps<typeof Link>, "href" | "prefetch" | "onNavigate">;
 
 /** A card per hub project and per repo: what was added lately, how much runs, how many ideas wait. */
-export function BoardProjects({ ov, chosen, repos, doneLink }: { ov: Overview; chosen: string | null; repos: string[] | null; doneLink: DoneLink }) {
-  const cards = boardProjects(ov).filter((p) => chosen === null || p.key === chosen);
-  if (cards.length === 0) return <p className="px-4 py-5 text-[13px] text-wm-subtle md:px-6">No projects or repos with jobs for this choice.</p>;
+export function BoardProjects({ ov, cards, chosen, repos, doneLink }: { ov: Overview; /** The jobs of the chosen project or repo. */ cards: Card[]; chosen: string | null; repos: string[] | null; doneLink: DoneLink }) {
+  const tiles = boardProjects({ ...ov, cards }).filter((p) => chosen === null || p.key === chosen || cards.some((c) => c.group === p.key));
+  if (tiles.length === 0) return <p className="px-4 py-5 text-[13px] text-wm-subtle md:px-6">No projects or repos with jobs for this choice.</p>;
   return (
     <div className="grid gap-3 px-4 py-4 md:grid-cols-2 md:px-6 xl:grid-cols-3">
-      {cards.map((p) => (
+      {tiles.map((p) => (
         <ProjectTile key={p.key} card={p} doneLink={doneLink}>
           {p.kind === "repo" ? <IdeaForm lane={ov.lane} repos={repos} repo={p.key} /> : null}
         </ProjectTile>

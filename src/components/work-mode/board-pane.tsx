@@ -82,7 +82,7 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
         <ShowClosedToggle label="Show routine and cancelled jobs" checked={chosen.routine} onChange={(on) => load({ ...chosen, routine: on })} />
       </div>
       {ov.capped ? <p role="status" className="px-4 pt-3 text-[13px] text-wm-amber md:px-6">Showing the newest {MAX_CLOSED} finished jobs. Older ones are left out.</p> : null}
-      {view === "projects" ? <BoardProjects ov={ov} chosen={project} repos={repos} doneLink={(key) => viewLink({ view: "done", project: key })} />
+      {view === "projects" ? <BoardProjects ov={ov} cards={cards} chosen={project} repos={repos} doneLink={(key) => viewLink({ view: "done", project: key })} />
         : view === "board" ? <BoardColumns ov={ov} cards={cards} repos={repos} chosenRepo={project} />
         : <DoneView ov={ov} cards={cards} by={group} />}
     </section>
