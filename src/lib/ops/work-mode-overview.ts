@@ -17,7 +17,8 @@ export type ColumnKey = (typeof COLUMNS)[number]["key"];
 
 export const PERIODS = [{ key: "30", title: "30 days" }, { key: "90", title: "90 days" }, { key: "all", title: "All time" }] as const;
 export type Period = (typeof PERIODS)[number]["key"];
-export const parsePeriod = (v: unknown): Period => PERIODS.find((p) => p.key === v)?.key ?? "30";
+export const DEFAULT_PERIOD: Period = "30";
+export const parsePeriod = (v: unknown): Period => PERIODS.find((p) => p.key === v)?.key ?? DEFAULT_PERIOD;
 
 export type Card = {
   id: string;

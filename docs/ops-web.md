@@ -160,6 +160,15 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   - **Console window**: the lane console in a fixed-height box (same polling, Stop, New conversation and composer),
     with **Open full console**. When the hub is down the statistics say why and the console window shows offline.
   - `?about=<job id>` on this route redirects to the console route below, so old links keep working.
+- **Board** (`/ops/work-mode/board?lane=`): one lane's work, opened from the rail. Three views in the URL (`?view=`):
+  **Projects** (a card per hub project, then per repo outside a project: done, in progress and idea counts, the five
+  latest finished jobs), **Board** (Ideas, Planned, In progress, In review, Done; one column at a time on phones) and
+  **Done** (by project, then by week or month). Dates are the hub's `closed_at`; a job closed before the hub kept it is
+  under "Date not recorded", shown for All time only. Failed and dead jobs are not here. Auditor jobs, update notices and
+  cancelled jobs show only with **Show routine and cancelled jobs**.
+  **Add idea** saves a draft job that starts only when submitted from its job page. The page reads `GET /v1/jobs?open=1`
+  and `GET /v1/jobs/closed` (at most 5 pages of 200) on each load; it does not poll. Until the hub has them it says
+  "The hub needs an update before the Board works."
 - **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls

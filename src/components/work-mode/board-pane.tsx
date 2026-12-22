@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MAX_CLOSED, NO_REPO_KEY, PERIODS, closedGroups, groupTitle, onlyProject, type Card, type Grouping, type Overview, type Period } from "@/lib/ops/work-mode-overview";
+import { DEFAULT_PERIOD, MAX_CLOSED, NO_REPO_KEY, PERIODS, closedGroups, groupTitle, onlyProject, type Card, type Grouping, type Overview, type Period } from "@/lib/ops/work-mode-overview";
 import { BoardColumns, PrLinks, Repos } from "./board-columns";
 import { BoardProjects } from "./board-projects";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
@@ -11,31 +11,37 @@ import { StatusChip, WmButton, WmSelect } from "./controls";
 import { ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
-const PATH = "/ops/work-mode/board";
 const VIEWS = [{ key: "projects", title: "Projects" }, { key: "board", title: "Board" }, { key: "done", title: "Done" }] as const;
+
+type Patch = Record<string, string | null>;
+
+function boardHref(search: string, patch: Patch): string {
+  const q = new URLSearchParams(search);
+  for (const [k, v] of Object.entries(patch)) if (v) q.set(k, v); else q.delete(k);
+  return `/ops/work-mode/board?${q}`;
+}
 
 /** One lane's work: the view, project and grouping change in the browser; the period and routine jobs need a new hub read. */
 export function BoardPane({ overview: ov, period, routine, repos }: { overview: Overview; period: Period; routine: boolean; /** The repos an idea can go to; null when the hub list did not load. */ repos: string[] | null }) {
   const router = useRouter();
   const params = useSearchParams();
   const [pending, startTransition] = React.useTransition();
+  const [chosen, choose] = React.useOptimistic({ period, routine });
   const pane = React.useRef<HTMLElement>(null);
   const view = VIEWS.find((v) => v.key === params.get("view"))?.key ?? "projects";
   const project = params.get("project");
   const group: Grouping = params.get("group") === "month" ? "month" : "week";
   const cards = onlyProject(ov.cards, project);
 
-  const href = (patch: Record<string, string | null>) => {
-    const q = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(patch)) if (v) q.set(k, v); else q.delete(k);
-    return `${PATH}?${q}`;
-  };
-  const show = (patch: Record<string, string | null>) => window.history.pushState(null, "", href(patch));
-  const load = (patch: Record<string, string | null>) => startTransition(() => router.push(href(patch)));
-
+  /** Handlers read the address bar: the rendered params lag behind a quick second choice. */
+  const show = (patch: Patch) => window.history.pushState(null, "", boardHref(window.location.search, patch));
+  const load = (next: typeof chosen) => startTransition(() => {
+    choose(next);
+    router.push(boardHref(window.location.search, { period: next.period === DEFAULT_PERIOD ? null : next.period, routine: next.routine ? "1" : null }));
+  });
   /** A real link (it opens in a new tab too) that switches in place on a plain click, without reading the hub again. */
-  const viewLink = (patch: Record<string, string | null>) => ({
-    href: href(patch),
+  const viewLink = (patch: Patch) => ({
+    href: boardHref(params.toString(), patch),
     prefetch: false,
     onNavigate: (e: { preventDefault: () => void }) => {
       e.preventDefault();
@@ -64,7 +70,7 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
           <option value="">All</option>
           <ProjectOptions ov={ov} chosen={project} />
         </Choice>
-        <Choice label="Period" value={period} onChange={(v) => load({ period: v })}>
+        <Choice label="Period" value={chosen.period} onChange={(v) => load({ ...chosen, period: v as Period })}>
           {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}
         </Choice>
         {view === "done" ? (
@@ -73,7 +79,7 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
             <option value="month">Month</option>
           </Choice>
         ) : null}
-        <ShowClosedToggle label="Show routine and cancelled jobs" checked={routine} onChange={(on) => load({ routine: on ? "1" : null })} />
+        <ShowClosedToggle label="Show routine and cancelled jobs" checked={chosen.routine} onChange={(on) => load({ ...chosen, routine: on })} />
       </div>
       {ov.capped ? <p role="status" className="px-4 pt-3 text-[13px] text-wm-amber md:px-6">Showing the newest {MAX_CLOSED} finished jobs. Older ones are left out.</p> : null}
       {view === "projects" ? <BoardProjects ov={ov} chosen={project} repos={repos} doneLink={(key) => viewLink({ view: "done", project: key })} />

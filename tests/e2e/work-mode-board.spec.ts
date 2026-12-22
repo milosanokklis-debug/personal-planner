@@ -46,11 +46,11 @@ for (const width of [1440, 390]) {
     await views.getByRole("link", { name: "Board" }).click();
     await page.getByLabel("Project or repo").selectOption("acme/web");
     await expect(page.locator("#wm-main").getByRole("heading", { level: 2 })).toHaveCount(phone ? 1 : 5);
-    if (phone) await page.getByLabel("Column", { exact: true }).selectOption("ideas");
+    if (phone) await page.getByRole("combobox", { name: "Column" }).selectOption("ideas");
     const ideas = page.getByRole("region", { name: "Ideas" });
     await ideas.getByText("Add idea").click();
     await expect(ideas.getByLabel("Repo")).toHaveValue("acme/web");
-    await ideas.getByLabel("Title").fill("Search by voice");
+    await ideas.getByRole("textbox", { name: "Title" }).fill("Search by voice");
     await ideas.getByRole("button", { name: "Save idea" }).click();
     await expect(ideas.getByRole("link", { name: "Search by voice", exact: true })).toBeVisible();
     await noSidewaysScroll(page);
