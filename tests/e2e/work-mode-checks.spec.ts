@@ -22,7 +22,20 @@ async function tabTo(page: Page, target: Locator) {
 }
 
 /** The planner keeps a lane's marks for 60 s; any write to a to-do drops them, also one the hub refuses. */
-const dropMarks = (page: Page) => page.request.post("/api/ops/owner-todos/none/done", { headers: { origin: APP } });
+const dropMarks = (page: Page) => page.request.post(`${APP}/api/ops/owner-todos/none/done`, { headers: { origin: APP } });
+
+// The dev server compiles a page on its first visit and may reload it: visit each once, outside the tests.
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(240_000);
+  const page = await browser.newPage();
+  for (const path of ["board?lane=work", "job/job-c1", "checks?lane=work"]) {
+    await page.goto(`${APP}/ops/work-mode/${path}`, { timeout: 90_000 });
+    await page.locator("h1").first().waitFor({ timeout: 60_000 });
+    await page.waitForLoadState("networkidle");
+  }
+  await dropMarks(page);
+  await page.close();
+});
 
 test.beforeEach(async ({ page, context }) => {
   await page.request.post(`${HUB}/__mock/reset`);
