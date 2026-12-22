@@ -43,15 +43,18 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
     router.push(boardHref(window.location.search, { period: next.period === DEFAULT_PERIOD ? null : next.period, routine: next.routine ? "1" : null }));
   });
   /** A real link (it opens in a new tab too) that switches in place on a plain click, without reading the hub again. */
-  const viewLink = (patch: Patch) => ({
-    href: boardHref(params.toString(), patch),
-    prefetch: false,
-    onNavigate: (e: { preventDefault: () => void }) => {
-      e.preventDefault();
-      show(patch);
-      if (pane.current) pane.current.scrollTop = 0;
-    },
-  });
+  const viewLink = (to: Patch) => {
+    const patch = { job: null, ...to };
+    return {
+      href: boardHref(params.toString(), patch),
+      prefetch: false,
+      onNavigate: (e: { preventDefault: () => void }) => {
+        e.preventDefault();
+        show(patch);
+        if (pane.current) pane.current.scrollTop = 0;
+      },
+    };
+  };
 
   return (
     <section ref={pane} aria-labelledby="board-title" aria-busy={pending || undefined} className="h-full overflow-y-auto">
@@ -69,7 +72,7 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
         <WmButton busy={pending} onClick={() => startTransition(() => router.refresh())} className="ml-auto">Refresh</WmButton>
       </header>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-wm-border px-4 py-3 md:px-6">
-        <Choice label="Project or repo" value={project ?? ""} onChange={(v) => show({ project: v })}>
+        <Choice label="Project or repo" value={project ?? ""} onChange={(v) => show({ project: v, job: null })}>
           <option value="">All</option>
           <ProjectOptions ov={ov} chosen={project} />
         </Choice>
@@ -87,7 +90,7 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
         <ShowClosedToggle label="Show routine and cancelled jobs" checked={chosen.routine} onChange={(on) => load({ ...chosen, routine: on })} />
       </div>
       {ov.capped && !timeline ? <p role="status" className="px-4 pt-3 text-[13px] text-wm-amber md:px-6">Showing the newest {MAX_CLOSED} finished jobs. Older ones are left out.</p> : null}
-      {timeline ? <BoardTimeline ov={ov} project={timeline} routine={routine} back={viewLink({ project: null })} />
+      {timeline ? <BoardTimeline ov={ov} project={timeline} routine={routine} back={viewLink({ project: null })} job={params.get("job")} onJob={(job) => show({ job })} />
         : view === "projects" ? <BoardProjects ov={ov} repos={repos} timelineLink={(key) => viewLink({ view: null, project: key })} />
         : view === "board" ? <BoardColumns ov={ov} cards={cards} repos={repos} chosenRepo={project} />
         : <DoneView ov={ov} cards={cards} by={group} />}

@@ -1,8 +1,9 @@
+import { splitImages } from "@/lib/attachments/shared";
 import { withHub, type HubResult } from "./hub";
-import type { JobState } from "./job-state";
+import type { Job, JobState } from "./job-state";
 import type { Lane } from "./lane";
 import { closedPages, groupBy, isRoutine, toCard, type Card, type Overview } from "./work-mode-overview";
-import { dayKey } from "./work-mode-stats";
+import { buildStartAt, dayKey } from "./work-mode-stats";
 
 /** One project's jobs in time order, for the Board. Client-safe apart from loadEnded, which reads the hub. */
 export type EndedJobs = { cards: Card[]; /** The page cap cut the oldest jobs. */ capped: boolean };
@@ -31,6 +32,27 @@ export type Day = { key: string; title: string; cards: Card[] };
 /** Ended cards by their New York day, in the order given. */
 export const byDay = (ended: Card[]): Day[] =>
   [...groupBy(ended, (c) => (c.closedAt ? dayKey(c.closedAt) : "undated"))].map(([key, cards]) => ({ key, title: key === "undated" ? "Date not recorded" : dayTitle(key), cards }));
+
+const PROMPT_START = 600;
+
+/** The text under the handoff's "Goal" heading, its own subheadings included. */
+function goalOf(handoff: string): string | null {
+  const head = /^(#{1,6})[ \t]+goal:?[ \t]*$/im.exec(handoff);
+  if (!head) return null;
+  const rest = handoff.slice(head.index + head[0].length);
+  const end = rest.search(new RegExp(`^#{1,${head[1].length}}[ \\t]`, "m"));
+  return (end < 0 ? rest : rest.slice(0, end)).trim() || null;
+}
+
+/** What one job was for, what came of it and when its build began, in the job's own words. */
+export function jobStory(job: Job): { purpose: string; outcome: string; startedAt: string | null } {
+  const start = job.prompt.length > PROMPT_START ? `${job.prompt.slice(0, PROMPT_START)}…` : job.prompt;
+  return {
+    purpose: goalOf(job.handoff ?? "") ?? (job.brief || start),
+    outcome: splitImages(job.note || (job.progress?.at(-1)?.text ?? "")).text,
+    startedAt: buildStartAt(job),
+  };
+}
 
 /** Every ended job of one group, newest first, at most five pages. */
 export const loadEnded = (lane: Lane, group: string, routine: boolean): Promise<HubResult<EndedJobs>> =>
