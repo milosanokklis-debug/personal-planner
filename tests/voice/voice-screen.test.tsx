@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTO_START_KEY } from "@/components/voice/hands-free-setting";
 import { VoiceScreen } from "@/components/voice/voice-screen";
 
+const nav = { push: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => nav }));
+
 type Res = { 0: { transcript: string }; length: 1; isFinal: boolean };
 class FakeRecognition {
   static all: FakeRecognition[] = [];
@@ -32,6 +35,7 @@ let standalone = false;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  nav.push.mockClear();
   w.webkitSpeechRecognition = FakeRecognition;
   synth = { speak: vi.fn(), cancel: vi.fn() };
   vi.stubGlobal("speechSynthesis", synth);
@@ -114,6 +118,26 @@ describe("VoiceScreen", () => {
     await flush();
     expect(lane()).toContain("Hub console");
     expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/messages"))).toBe(false);
+  });
+
+  it.each(["back to concierge", "Back to the concierge.", "concierge, take over"])("'%s' opens the Concierge and posts nothing", async (phrase) => {
+    await on();
+    say("switch to work send that");
+    await flush();
+    act(() => synth.speak.mock.calls[0][0].onend());
+    await flush();
+    say(`${phrase} send that`);
+    await flush();
+    expect(nav.push.mock.calls).toEqual([["/ops/work-mode/concierge"]]);
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/messages"))).toBe(false);
+  });
+
+  it("speech that only mentions the concierge still goes to the lane", async () => {
+    await on();
+    say("ask when we go back to concierge mode send that");
+    await flush();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).endsWith("/messages"))).toBe(true);
   });
 
   it("mic stopped shows Mic stopped and a restart button", async () => {
