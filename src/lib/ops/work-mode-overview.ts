@@ -159,7 +159,7 @@ async function closedPages(c: PersonClient, filter: { lane: Lane; since?: string
 }
 
 /** One read of the lane's open jobs and projects and at most five pages of closed jobs; never throws for hub trouble. */
-export const loadOverview = (lane: Lane, { period, routine, labels, now }: { period: Period; routine: boolean; labels: LabelFilter; now: number }): Promise<HubResult<Overview>> =>
+export const loadOverview = (lane: Lane, { period, routine, labels, now = Date.now() }: { period: Period; routine: boolean; labels: LabelFilter; now?: number }): Promise<HubResult<Overview>> =>
   withHub(async (c) => {
     const since = period === "all" ? {} : { since: new Date(now - Number(period) * 86_400_000).toISOString() };
     const [open, closed, projects] = await Promise.all([
