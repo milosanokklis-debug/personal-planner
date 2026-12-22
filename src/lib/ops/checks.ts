@@ -87,7 +87,7 @@ export async function fetchJobCheck(c: PersonClient, id: string): Promise<JobChe
   const s = await c.jobCheck(id);
   return {
     checked: s.checked, checks: s.history.map(checkView),
-    fixes: s.fixes.map((f) => ({ checkId: f.check_id, jobId: f.fix_job_id, title: f.title })), 
+    fixes: s.fixes.map((f) => ({ checkId: f.check_id, jobId: f.fix_job_id, title: f.title })),
     todos: s.todos.filter((t) => t.state === "open").map((t) => ({ id: t.id, title: t.title })),
   };
 }
