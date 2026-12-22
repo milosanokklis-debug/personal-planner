@@ -9,7 +9,7 @@ const HUB_AGENTS: Record<HubAgent, true> = {
 };
 const JOB = ["agent-researcher", "agent-maker", "local-builder", "builder", "ui-tokens", "ui-components", "ui-layout", "ui-state", "ui-qa"];
 const AUDITORS = ["agent-audit", "hub-audit", "agent-improver", "hub-improver"];
-const NONE = ["qualifier", "bigbosssteven", "devops", "qa-kevin", "project-scribe", "project-manager", "ui-forge-critic", "agent-research-reader"];
+const NONE = ["qualifier", "bigbosssteven", "devops", "qa-kevin", "project-scribe", "project-manager", "ui-qa-checker", "agent-research-reader"];
 
 describe("runnable rule", () => {
   it("job agents start a hub job with their hub agent; builder is ops-builder", () => {
@@ -38,12 +38,12 @@ describe("runnable rule", () => {
       expect(r?.kind, id).toBe("none");
       expect(r?.kind === "none" && r.why.trim(), id).toBeTruthy();
     }
-    expect(runRule("ui-forge-critic")).toEqual({ kind: "none", why: "A helper started by ui-forge" });
+    expect(runRule("ui-qa-checker")).toEqual({ kind: "none", why: "A helper started by ui-qa" });
     expect(runRule("nope")).toBeNull();
   });
 
   it("helpers are their own group; each agent names its definition file, personal agents none", () => {
-    expect(AGENTS.find((a) => a.id === "ui-forge-critic")?.group).toBe("helpers");
+    expect(AGENTS.find((a) => a.id === "ui-qa-checker")?.group).toBe("helpers");
     expect(AGENTS.find((a) => a.id === "agent-maker")?.definition).toBe("agents/agent-maker.md");
     for (const id of ["canvas", "email", "scholarships"]) expect(AGENTS.find((a) => a.id === id)?.definition, id).toBeNull();
   });

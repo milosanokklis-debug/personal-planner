@@ -47,9 +47,15 @@ describe("AgentsPane", () => {
     expect(within(card).getByText(first)).toBeTruthy();
   });
 
-  it("ui-forge is badged Deprecated, the builder is not", () => {
-    render(<AgentsPane lane="hub" />);
-    expect(within(screen.getByRole("article", { name: "ui-forge" })).getByText("Deprecated")).toBeTruthy();
+  it("a deprecated agent is badged Deprecated, the builder is not", () => {
+    const old = AGENTS.find((a) => a.id === "local-builder")!;
+    old.deprecated = true;
+    try {
+      render(<AgentsPane lane="hub" />);
+    } finally {
+      delete old.deprecated;
+    }
+    expect(within(screen.getByRole("article", { name: "local-builder" })).getByText("Deprecated")).toBeTruthy();
     expect(within(screen.getByRole("article", { name: "builder" })).queryByText("Deprecated")).toBeNull();
   });
 
@@ -57,7 +63,7 @@ describe("AgentsPane", () => {
     render(<AgentsPane lane="hub" />);
     const talk = (name: string | RegExp) => within(screen.getByRole("article", { name })).queryByRole("link", { name: "Talk to this agent" });
     expect(talk("ui-tokens")?.getAttribute("href")).toBe("/ops/work-mode/new?lane=hub&agent=ui-tokens");
-    expect(talk(/^ui-builder/)).toBeNull();
+    expect(talk("local-builder")).toBeNull();
     expect(talk("agent-maker")).toBeNull();
   });
 
