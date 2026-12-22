@@ -15,7 +15,7 @@ import { jobHref } from "./shell";
 const CHECK_POLL_MS = 120_000;
 
 /** Each status in words; "It" is the Taskmaster. */
-export const STATUS_TEXT: Record<GroupKey, string> = {
+const STATUS_TEXT: Record<GroupKey, string> = {
   waiting: "Its next test of this job is waiting.",
   checking: "It is testing this job now.",
   confirmed: "Everything it tested works.",
@@ -24,9 +24,9 @@ export const STATUS_TEXT: Record<GroupKey, string> = {
   cannot_verify: "It could not test this job.",
 };
 
-export const todoHref = (lane: Lane, id: string) => `/ops/work-mode/checks?lane=${lane}#todo-${encodeURIComponent(id)}`;
+const todoHref = (lane: Lane, id: string) => `/ops/work-mode/checks?lane=${lane}#todo-${encodeURIComponent(id)}`;
 
-const LINK = "break-words text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue";
+export const LINK = "break-words text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue";
 
 type Loaded = { /** null until the first answer. */ view: JobCheckView | null; error: string | null; retry: () => void };
 
@@ -59,11 +59,10 @@ export function useJobCheck({ id, state }: { id: string; state: JobState }): Loa
   return finish && !oldHub ? { view, error, retry: () => void read() } : null;
 }
 
-/** What one check tested: its items with proof, and the versions. */
+/** What one check tested: each item with its proof, then the versions. */
 export function CheckEvidence({ check: c }: { check: CheckView }) {
   return (
     <div className="grid min-w-0 gap-2">
-      {c.reason ? <p className="break-words whitespace-pre-wrap text-wm-muted">{c.reason}</p> : null}
       {c.items.length ? <ul aria-label="Tested" className="grid gap-2">{c.items.map((i, n) => <Item key={n} item={i} />)}</ul> : null}
       {Object.entries(c.versions).map(([repo, sha]) => (
         <p key={repo} translate="no" className={`text-xs leading-4 break-all text-wm-subtle ${MONO}`}>{repo} {sha.slice(0, 7)}</p>
@@ -113,10 +112,13 @@ const isSettled = (c: CheckView) => c.status !== "waiting" && c.status !== "chec
 
 function Outcome({ check: c }: { check: CheckView }) {
   return (
-    <p className="flex flex-wrap items-baseline gap-x-2">
-      <span className="font-medium">{STATUS_TEXT[c.status]}</span>
-      {c.at ? <time dateTime={c.at} className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.at)}</time> : null}
-    </p>
+    <>
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium">{STATUS_TEXT[c.status]}</span>
+        {c.at ? <time dateTime={c.at} className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.at)}</time> : null}
+      </p>
+      {c.reason ? <p className="break-words whitespace-pre-wrap text-wm-muted">{c.reason}</p> : null}
+    </>
   );
 }
 
@@ -137,7 +139,7 @@ export function JobCheck({ lane, check: { view, error, retry }, className, style
         <details>
           <summary className="cursor-pointer text-[13px] leading-5 text-wm-muted focus-visible:outline-2 focus-visible:outline-wm-blue">Earlier checks ({earlier.length})</summary>
           <ul aria-label="Earlier checks" className="grid gap-2 pt-2">
-            {earlier.map((c) => <li key={c.id}><Outcome check={c} />{c.reason ? <p className="break-words text-wm-muted">{c.reason}</p> : null}</li>)}
+            {earlier.map((c) => <li key={c.id}><Outcome check={c} /></li>)}
           </ul>
         </details>
       ) : null}
