@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useStored } from "@/components/work-mode/collapsible-panel";
 import { playSpeech } from "@/components/work-mode/use-speech";
@@ -13,6 +14,7 @@ import { createWakeLock } from "./wake-lock";
 
 /** The phone's hands-free screen: voice loop -> spoken commands or lane routing -> spoken reply, screen kept awake while on. */
 export function VoiceScreen() {
+  const router = useRouter();
   const [lane, setLane] = React.useState<VoiceLane>(DEFAULT_LANE);
   const [note, setNote] = React.useState<string | null>(null);
   const [announcing, setAnnouncing] = React.useState(false);
@@ -35,6 +37,7 @@ export function VoiceScreen() {
   const onSend = async (utterance: string) => {
     if (replies.handleCommand(utterance)) return;
     const r = await routeUtterance(laneRef.current, utterance);
+    if (r.action === "detach") return router.push("/ops/work-mode/concierge");
     laneRef.current = r.lane;
     setLane(r.lane);
     if (r.action === "switched" || r.action === "local") return void announce(describeLane(r.lane));

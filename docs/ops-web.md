@@ -67,6 +67,7 @@ Use the same Firebase project as the hub's `FCM_SERVICE_ACCOUNT`. The browser's 
 | personal | `Personal console replied` / `Personal job needs you` | first 140 chars of the reply (markdown stripped) / of the HELPMEE reason | `/ops/voice` / `/ops/jobs/<id>` |
 | hub | `Hub console replied` / `Hub job needs you` | same as personal | same |
 | work | `Work console replied` / `Work job needs you` | empty: no work text leaves the hub through Google | same |
+| the Concierge | `Concierge replied` | empty: a reply may name work jobs | `/ops/work-mode/concierge` |
 
 The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending the token as
 `CF-Access-Client-Id` and `CF-Access-Client-Secret`. The browser never calls the hub.
@@ -88,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.45.0 (contract v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.46.0 (contract v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.45.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.45.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from the ops-hub branch that adds v3.95. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.45.0` is cut. To update it:
+`vendor/ops-hub-client-0.46.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.46.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch that adds v3.92. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.46.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -174,6 +175,16 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
   `?after=<seq>` every 2 s while a turn is queued, running or stopping, and every 10 s otherwise. Enter sends,
   Shift+Enter adds a line. `?about=<job id>` pre-fills the composer with the job reference.
+- **Concierge** (`/ops/work-mode/concierge`, its own tab above the lanes, no `?lane=`): one chat over every lane, with
+  its own hub console. A status question is answered from `GET /api/ops/concierge/status`; everything else goes to the
+  Concierge's console, which acts in the right lane. "Connect me to the work console" or "talk to hub" makes the chat a
+  direct line to that lane's console. "Back to concierge", "back to the concierge" or "concierge, take over" returns.
+  The phrase is never sent. In a lane or project console, a job's Qualifier chat or the hands-free voice screen
+  (`/ops/voice`) it opens the Concierge. Spoken, it needs no "send that". Unsent text is not sent: a lane console and
+  the Qualifier chat keep it as a draft, the voice screen drops it.
+  The page polls (2 s) only a console it waits for, for at most 10 min and only in a visible tab. A page opened again
+  while the Concierge still works picks the reply up.
+  The log (last 50) stays in the browser.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
 - **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes (an art-direction question shows one card per option: letter, note, image, Pick), progress log,
   description and brief. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
@@ -187,6 +198,8 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 |---|---|
 | `GET /api/ops/console/:lane?after=<seq>` | `GET /v1/consoles/:lane` and `GET /v1/consoles/:lane/messages` (`after`, else the latest) |
 | `POST /api/ops/console/:lane/messages` `{text}` (1 to 20,000 chars) | `POST /v1/consoles/:lane/messages` |
+| `POST /api/ops/concierge/messages` `{text}` | `POST /v1/consoles/concierge/messages`, owner only |
+| `GET /api/ops/concierge/console?after=<seq>` | `GET /v1/consoles/concierge` and `GET /v1/consoles/concierge/messages` |
 | `POST /api/ops/console/:lane/stop`, `/reset` | `POST /v1/consoles/:lane/stop`, `/reset` |
 | `GET /api/ops/console/:lane/board` | `GET /v1/jobs`, grouped for the lane |
 | `GET /api/ops/console/:lane/dashboard` | `GET /v1/jobs`: the lane's statistics, active repos and needs-you list |

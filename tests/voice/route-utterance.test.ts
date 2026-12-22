@@ -21,6 +21,12 @@ describe("routeUtterance", () => {
     expect(lane).toBe("hub");
   });
 
+  it.each(["back to concierge", "on work back to the concierge", "hub: concierge, take over"])("'%s' leaves for the Concierge: no post, same lane", async (u) => {
+    const post = vi.fn();
+    expect(await routeUtterance("personal", u, post)).toEqual({ lane: "personal", action: "detach" });
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("posts nothing for switch-only, which-lane or empty", async () => {
     const post = vi.fn();
     expect((await routeUtterance("personal", "on hub", post)).action).toBe("switched");

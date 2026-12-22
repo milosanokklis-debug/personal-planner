@@ -100,6 +100,7 @@ export function hubError(e: string | undefined, status: number): string {
   if (e === "hub_unavailable") return "The hub is unavailable.";
   if (e === "hub_unauthorized") return "The hub refused the planner.";
   if (e === "not_hub_repo") return "That repo is not on the hub repos list. The owner can add it under Hub repos.";
+  if (e === "not_owner") return "The hub could not verify you as the owner, so the Concierge took nothing. Sign in again; if it stays, the hub's OWNER_* settings are missing.";
   return e ? `Failed: ${e}` : `Failed (${status}).`;
 }
 

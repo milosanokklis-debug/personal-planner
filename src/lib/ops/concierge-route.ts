@@ -1,30 +1,33 @@
 import { LANES } from "./labels";
-import { parseLane, type Lane } from "./lane";
+import type { Lane } from "./lane";
 
-/** Where one Concierge request goes: a lane console turn, a cross-lane status read, or only a lane switch. */
+/** Where one Concierge request goes: a direct line to a lane console, back from it, a cross-lane status read, or the Concierge's own console. */
 export type ConciergeRoute =
-  | { kind: "lane"; lane: Lane; text: string }
+  | { kind: "connect"; lane: Lane }
+  | { kind: "detach" }
   | { kind: "status"; lanes: Lane[]; costs: boolean }
-  | { kind: "switch"; lane: Lane };
+  | { kind: "concierge" };
 
-const LANE_PHRASE = /^\s*(?:(?:(?:switch|go|change|move)\s+(?:over\s+)?to|in|on)\s+(?:the\s+)?(work|personal|hub)(?:\s+lane)?\b|(work|personal|hub)(?:\s+lane)?\s*:)/i;
-const JOINER = /^[\s,:;.!?-]*(?:(?:and\s+)?then\b|and\b)?\s*/i;
+const CONNECT = /^\s*(?:(?:connect(?:\s+me)?|talk|switch|go|change|move)\s+(?:over\s+)?to)\s+(?:the\s+)?(work|personal|hub)(?:\s+lane)?(?:\s+console)?[\s.,;!?]*$/i;
+const DETACH = /^\s*(?:back\s+to\s+(?:the\s+)?concierge|concierge,?\s+take\s+over)[\s.,;!?]*$/i;
 const STATUS = /\b(?:what(?:'s|’s| is| are)\s+(?:running|blocked|stuck|happening|going on|open|waiting)|status|costs?|how much|spen[dt]|blocked|blockers?|needs? me|anything for me)\b/i;
 const SCOPE = /\b(?:projects?|jobs?)\b/i;
 const ACTION = /\b(?:start|create|make|open (?:a|an|the)|run|rerun|retry|approve|reject|answer|cancel|stop|fix|build|add|submit|flag|clear|merge|restart|deploy|tell|set|send|reply)\b/i;
 const COSTS = /\b(?:costs?|spen[dt]|how much|usage|budget)\b/i;
 const LANE_WORD = /\b(work|personal|hub)\b/gi;
 
-/** Routes one Concierge request. Deterministic: an explicit lane phrase wins, then a status question (or a lane's projects or jobs) with no action verb, else the sticky last lane (work by default). */
-export function routeConcierge(text: string, lastLane: Lane = "work"): ConciergeRoute {
-  const m = LANE_PHRASE.exec(text);
-  const named = m ? parseLane((m[1] ?? m[2]).toLowerCase()) : null;
-  const rest = m ? text.slice(m[0].length).replace(JOINER, "").trim() : text.trim();
-  if (named && !rest) return { kind: "switch", lane: named };
-  const mentioned = [...rest.matchAll(LANE_WORD)].map((x) => x[1].toLowerCase());
-  if ((STATUS.test(rest) || (SCOPE.test(rest) && mentioned.length)) && !ACTION.test(rest)) {
-    const lanes = named ? [named] : LANES.filter((l) => mentioned.includes(l));
-    return { kind: "status", lanes: lanes.length ? lanes : LANES, costs: COSTS.test(rest) };
+/** True for the phrase that leaves a lane chat for the Concierge ("back to concierge", "concierge, take over"); case and end punctuation do not matter. */
+export const isDetach = (text: string): boolean => DETACH.test(text);
+
+/** Routes one Concierge request. Deterministic: a whole-message connect or detach phrase, then a status question (or a lane's projects or jobs) with no action verb, else the Concierge's own console. */
+export function routeConcierge(text: string): ConciergeRoute {
+  if (isDetach(text)) return { kind: "detach" };
+  const to = CONNECT.exec(text);
+  if (to) return { kind: "connect", lane: to[1].toLowerCase() as Lane };
+  const mentioned = [...text.matchAll(LANE_WORD)].map((x) => x[1].toLowerCase());
+  if ((STATUS.test(text) || (SCOPE.test(text) && mentioned.length)) && !ACTION.test(text)) {
+    const lanes = LANES.filter((l) => mentioned.includes(l));
+    return { kind: "status", lanes: lanes.length ? lanes : LANES, costs: COSTS.test(text) };
   }
-  return { kind: "lane", lane: named ?? lastLane, text: rest };
+  return { kind: "concierge" };
 }

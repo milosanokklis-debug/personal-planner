@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import type { Console } from "@ops-hub/client";
+import { isDetach } from "@/lib/ops/concierge-route";
 import type { Lane } from "@/lib/ops/lane";
 import { postJson } from "./bits";
 import { ConsolePane } from "./console-pane";
@@ -16,6 +18,7 @@ const NAME = "project console";
  */
 export function ProjectConsole({ projectId, lane }: { projectId: string; lane: Lane }) {
   const url = `/api/ops/projects/${encodeURIComponent(projectId)}/console`;
+  const router = useRouter();
   const [terminal, setTerminal] = React.useState<number | "none" | null>(null);
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
@@ -44,6 +47,10 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   async function first() {
     const t = text.trim();
     if (!t || sending) return;
+    if (isDetach(t)) {
+      setText("");
+      return router.push("/ops/work-mode/concierge");
+    }
     setSending(true);
     setError(null);
     const opened = await postJson<Console>(url);
@@ -61,7 +68,7 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   return (
     <section aria-label="Project console" className="wm-console rounded-tile border border-wm-border bg-wm-card px-4 py-3">
       <Composer variant="console" id="project-console-text" label={`Message to the ${NAME}`} mic={`the ${NAME} message`} value={text} onChange={setText}
-        onSend={() => void first()} sending={sending} canSend={text.trim() !== "" && !sending} error={error}
+        onSend={() => void first()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={text.trim() !== "" && !sending} error={error}
         placeholder="Ask about this project, or tell its console what to do (Enter sends)…" />
     </section>
   );

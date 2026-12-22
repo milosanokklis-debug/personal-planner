@@ -67,6 +67,16 @@ describe("useSpokenReplies", () => {
     expect(result.current.handleCommand("send that")).toBe(false);
   });
 
+  it("a send that lands after the screen is left is neither polled nor spoken", async () => {
+    const { result, unmount } = renderHook(() => useSpokenReplies());
+    unmount();
+    await act(async () => {
+      void result.current.watch("work", 4);
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("stops polling after the timeout when no reply comes", async () => {
     const { result } = renderHook(() => useSpokenReplies());
     act(() => void result.current.watch("personal", 0));

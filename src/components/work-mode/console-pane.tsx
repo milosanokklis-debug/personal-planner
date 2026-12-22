@@ -2,10 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Eraser, Maximize2, Plus, RotateCcw, Square, X } from "lucide-react";
 import type { Console } from "@ops-hub/client";
 import { useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
+import { isDetach } from "@/lib/ops/concierge-route";
 import type { ConsoleSnapshot } from "@/lib/ops/console";
 import { mergeMessages, pollDelay, type ConsoleEntry } from "@/lib/ops/console-view";
 import { CONSOLE_MONO, postJson } from "./bits";
@@ -94,11 +96,13 @@ export function ConsoleTerminals({ lane, terminals, initial, draft }: { lane: La
  * a reload too); and the composer. Polls ?after=<seq> about every 2 s while a turn is live, slower when idle; `initial`
  * undefined loads at once. Every message body is shown as text. `embedded`: a fixed-height window
  * under the dashboard's h1, with an h2 and a link to the full console (terminal 1 only). `name` replaces
- * "<lane> console" in the title and the composer's label (a project's console).
+ * "<lane> console" in the title and the composer's label (a project's console). "Back to concierge" is not sent: it
+ * opens the Concierge.
  */
 export function ConsolePane({ lane, terminal = 1, initial, draft, embedded, name = `${lane} console` }: {
   lane: Lane; terminal?: number; initial: ConsoleSnapshot | null | undefined; draft?: string; embedded?: boolean; name?: string;
 }) {
+  const router = useRouter();
   const [con, setCon] = React.useState<Console | null>(initial?.console ?? null);
   const [messages, setMessages] = React.useState<ConsoleEntry[]>(initial?.messages ?? []);
   const [text, setText, clearText] = useDraft(`console:${lane}:${terminal}`, draft ?? "");
@@ -168,6 +172,10 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded, name
   async function send() {
     const t = text.trim();
     if (!canSend) return;
+    if (isDetach(t)) {
+      clearText();
+      return router.push("/ops/work-mode/concierge");
+    }
     setSending(true);
     setError(null);
     const r = await postJson<ConsoleEntry>(url("/messages"), files.ids.length ? { text: t, attachments: files.ids } : { text: t });
@@ -267,7 +275,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded, name
             ) : null}
           </div>
           <Composer variant="console" id="console-text" label={`Message to the ${name}`} mic={`the ${name} message`} value={text} onChange={setText}
-            onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
+            onSend={() => void send()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={canSend} error={error} files={files}
             placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
         </div>
       </div>

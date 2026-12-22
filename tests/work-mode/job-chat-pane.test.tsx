@@ -49,6 +49,16 @@ describe("JobChatPane", () => {
     expect(screen.getByRole("textbox", { name: "Message to the Qualifier" }).className).toContain("font-wm-mono");
   });
 
+  it("'back to concierge' opens the Concierge and is not sent to the Qualifier", async () => {
+    render(<JobChatPane jobId="j1" state="awaiting_approval" canChat />);
+    const box = screen.getByRole("textbox", { name: "Message to the Qualifier" }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "Back to concierge." } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/concierge"));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(box.value).toBe("");
+  });
+
   it("needs_answers with two messages: both show and the composer is enabled", async () => {
     render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
     const log = screen.getByRole("log", { name: "Qualifier chat" });
