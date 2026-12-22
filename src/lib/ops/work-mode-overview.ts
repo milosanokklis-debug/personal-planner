@@ -107,7 +107,7 @@ export function boardProjects(ov: Overview): ProjectCard[] {
     const done = cards.filter((c) => c.state === "done");
     return {
       key, title: groupTitle(ov, key), kind, label, done: done.length, latest: done.slice(0, LATEST),
-      inProgress: cards.filter((c) => c.column === "in_progress" || c.column === "in_review").length, ideas: cards.filter((c) => c.column === "ideas").length,
+      inProgress: cards.filter((c) => c.column === "in_progress").length, ideas: cards.filter((c) => c.column === "ideas").length,
     };
   };
   const listed = new Set(ov.projects.map((p) => p.id));
