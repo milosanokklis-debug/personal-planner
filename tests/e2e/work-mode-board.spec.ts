@@ -15,7 +15,7 @@ for (const width of [1440, 390]) {
   test(`the owner reads the Board, adds an idea and opens it at ${width}`, async ({ page }) => {
     const phone = width === 390;
     await page.setViewportSize({ width, height: phone ? 844 : 900 });
-    await page.goto("/ops/work-mode?lane=work");
+    await page.goto("/ops/work-mode?lane=work&view=dashboard");
     if (phone) await page.getByRole("button", { name: "Open sidebar" }).click();
     await page.getByRole("link", { name: "Board", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
@@ -34,7 +34,7 @@ for (const width of [1440, 390]) {
     await expect(done.getByRole("heading", { level: 3 }).first()).toHaveText(/^Week of /);
     await expect(done.getByRole("link", { name: "PR #20 of Section: Invoice schema" })).toHaveAttribute("href", "https://github.com/acme/api/pull/20");
     await page.getByLabel("Project or repo").selectOption("");
-    await expect(page.getByRole("link", { name: "Fix the session cookie" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Fix the session cookie", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Audit cycle: dependencies" })).toHaveCount(0);
     await page.getByLabel("Show routine and cancelled jobs").check();
     await expect(page.getByRole("link", { name: "Audit cycle: dependencies" })).toBeVisible();
@@ -45,8 +45,7 @@ for (const width of [1440, 390]) {
 
     await views.getByRole("link", { name: "Board" }).click();
     await page.getByLabel("Project or repo").selectOption("acme/web");
-    const columns = page.getByRole("region").filter({ has: page.getByRole("heading", { level: 2 }) });
-    await expect(columns).toHaveCount(phone ? 1 : 5);
+    await expect(page.locator("#wm-main").getByRole("heading", { level: 2 })).toHaveCount(phone ? 1 : 5);
     if (phone) await page.getByLabel("Column", { exact: true }).selectOption("ideas");
     const ideas = page.getByRole("region", { name: "Ideas" });
     await ideas.getByText("Add idea").click();

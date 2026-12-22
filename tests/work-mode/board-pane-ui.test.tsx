@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import * as React from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card, Overview } from "@/lib/ops/work-mode-overview";
 
@@ -61,6 +62,16 @@ describe("the Board's Done view", () => {
     expect(nav.push).toHaveBeenLastCalledWith("/ops/work-mode/board?view=done&lane=work&routine=1");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(nav.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a new period or routine choice while the hub is still being read", async () => {
+    let arrived = () => {};
+    nav.push.mockImplementation(() => React.startTransition(() => new Promise<void>((r) => { arrived = r; })));
+    show("view=done");
+    fireEvent.click(screen.getByLabelText("Show routine and cancelled jobs"));
+    expect(screen.getByLabelText<HTMLInputElement>("Show routine and cancelled jobs").checked).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Refresh" }).disabled).toBe(true);
+    await act(async () => arrived());
   });
 
   it("says so when nothing is finished, and when the list is cut", () => {
