@@ -15,9 +15,9 @@ test.beforeEach(async ({ page, context }) => {
 });
 
 async function card(page: import("@playwright/test").Page) {
-  await page.goto("/ops/work-mode?lane=work");
+  await page.goto("/ops/work-mode?lane=personal");
   await page.locator("h1").first().waitFor({ timeout: 60_000 });
-  await page.goto("/ops/work-mode?lane=work");
+  await page.goto("/ops/work-mode?lane=personal");
   return page.getByRole("region", { name: "Canvas and email" });
 }
 
