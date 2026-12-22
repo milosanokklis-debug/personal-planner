@@ -70,6 +70,22 @@ describe("Add idea", () => {
     expect(nav.refresh).not.toHaveBeenCalled();
   });
 
+  it("after a failed send the same text keeps its key and an edited one gets a new key", async () => {
+    answer = () => Response.json({ error: "hub_unreachable" }, { status: 502 });
+    show();
+    const sendAndFail = async (text: string, nth: number) => {
+      fireEvent.change(title(), { target: { value: text } });
+      fireEvent.submit(form());
+      await waitFor(() => { expect(calls).toHaveLength(nth); expect(ideas().getByRole("alert")).toBeTruthy(); });
+    };
+    await sendAndFail("Faster search", 1);
+    await sendAndFail("Faster search", 2);
+    await sendAndFail("Faster search on phones", 3);
+    const keys = calls.map((c) => c.body.idempotency_key);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
   it("offers only the given repos, and says when the hub repos did not load", () => {
     show();
     expect([...ideas().getByLabelText<HTMLSelectElement>("Repo").options].map((o) => o.textContent)).toEqual(["No repo yet", "o/api", "o/web"]);
