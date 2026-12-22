@@ -54,26 +54,33 @@ function newestPerJob<T extends JobCheck>(checks: T[]): T[] {
 const confirmsFinish = (c: JobCheck, finishes: Finishes) =>
   c.outcome === "confirmed" && c.job_closed_at !== null && finishes.get(c.job_id) === c.job_closed_at;
 
-/** Each job in the group of its newest check, newest first; a confirmed job that was reopened since, or has an open to-do, is in none. */
-export function groupChecks(checks: Listed<JobCheck>[], finishes: Finishes): ChecksData["groups"] {
+const jobsWithOpenTodo = (todos: OwnerTodo[]) => new Set(todos.filter((t) => t.state === "open").map((t) => t.job_id));
+
+/** Each job in the group of its newest check, newest first; a confirmed job waits for the owner while a to-do is open, and is in none once it was reopened. */
+export function groupChecks(checks: Listed<JobCheck>[], finishes: Finishes, todos: OwnerTodo[]): ChecksData["groups"] {
   const groups: ChecksData["groups"] = { waiting: [], checking: [], problems: [], waits_owner: [], cannot_verify: [], confirmed: [] };
-  for (const c of newestPerJob(checks)) if (c.outcome !== "confirmed" || confirmsFinish(c, finishes)) groups[statusOf(c)].push({ ...checkView(c), jobTitle: c.job_title });
+  const asking = jobsWithOpenTodo(todos);
+  for (const c of newestPerJob(checks)) {
+    const confirmed = c.outcome === "confirmed";
+    if (confirmed && !confirmsFinish(c, finishes)) continue;
+    const status = confirmed && asking.has(c.job_id) ? "waits_owner" : statusOf(c);
+    groups[status].push({ ...checkView(c), status, jobTitle: c.job_title });
+  }
   for (const list of Object.values(groups)) list.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   return groups;
 }
 
-/** The finishes a confirmed check can confirm: a job with an open to-do has none. No read when no check is confirmed. */
-async function finishesOf(c: PersonClient, lane: Lane, checks: JobCheck[], todos: OwnerTodo[]): Promise<Finishes> {
+/** When the done jobs closed that a confirmed check can confirm. No read when no check is confirmed. */
+async function finishesOf(c: PersonClient, lane: Lane, checks: JobCheck[]): Promise<Finishes> {
   const since = checks.flatMap((x) => (x.outcome === "confirmed" && x.job_closed_at ? [x.job_closed_at] : [])).sort()[0];
   if (!since) return new Map();
   const { jobs } = await closedPages(c, { lane, since });
-  const waiting = new Set(todos.filter((t) => t.state === "open").map((t) => t.job_id));
-  return new Map(jobs.filter((j) => j.state === "done" && !waiting.has(j.id)).map((j) => [j.id, j.closed_at]));
+  return new Map(jobs.filter((j) => j.state === "done").map((j) => [j.id, j.closed_at]));
 }
 
 export async function fetchChecks(c: PersonClient, lane: Lane): Promise<ChecksData> {
   const [{ checks }, { todos }, settings] = await Promise.all([c.listChecks({ lane }), c.listOwnerTodos({ lane }), c.getSettings()]);
-  return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks, todos)), todos: todos.map(todoView) };
+  return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks), todos), todos: todos.map(todoView) };
 }
 
 /** One job's checks, newest first, with the fix jobs they led to and the to-dos still open. */
@@ -106,14 +113,15 @@ export type LaneMarks = { /** false: the hub has no checks yet. */ nav: boolean;
 
 async function readMarks(lane: Lane): Promise<LaneMarks> {
   const r = await withHub(async (c) => {
-    const [{ checks }, { todos }] = await Promise.all([c.listChecks({ lane, state: "settled" }), c.listOwnerTodos({ lane, state: "open" })]);
-    const finishes = await finishesOf(c, lane, checks, todos);
-    return { nav: true, checked: newestPerJob(checks).filter((x) => confirmsFinish(x, finishes)).map((x) => x.job_id), openTodos: todos.length };
+    const [{ checks }, { todos }] = await Promise.all([c.listChecks({ lane }), c.listOwnerTodos({ lane, state: "open" })]);
+    const finishes = await finishesOf(c, lane, checks);
+    const asking = jobsWithOpenTodo(todos);
+    return { nav: true, checked: newestPerJob(checks).filter((x) => confirmsFinish(x, finishes) && !asking.has(x.job_id)).map((x) => x.job_id), openTodos: todos.length };
   });
   return r.ok ? r.value : { nav: !isOldHub(r), checked: [], openTodos: null };
 }
 
-// Resource budget: at most one read a minute per lane, on page loads only: 200 check rows, 200 to-do rows and the
+// Resource budget: at most one read a minute per lane, on page loads only: about 400 check rows, 200 to-do rows and the
 // lane's closed jobs since the oldest confirmed finish (201 rows a page).
 const MARKS_EVERY_MS = 60_000;
 const MARKS_WAIT_MS = 2_000;

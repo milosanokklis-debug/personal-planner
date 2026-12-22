@@ -9,6 +9,7 @@ import type { Card } from "@/lib/ops/work-mode-overview";
 import { jobStory, statusOf } from "@/lib/ops/work-mode-timeline";
 import { H2, MONO, getJson, shortDateTime } from "./bits";
 import { PrLinks, Repos } from "./board-columns";
+import { JobMark } from "./checked-mark";
 import { HubFailure } from "./controls";
 import { ProjectDoc } from "./project-doc";
 import { jobHref } from "./shell";
@@ -88,7 +89,7 @@ function JobStory({ card, version }: { card: Card; version: unknown }) {
   return (
     <div className="grid gap-5">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] leading-5 [&_dt]:text-wm-subtle">
-        <Fact name="Status"><span className={`inline-flex items-center gap-1.5 ${cls}`}><Icon aria-hidden className="size-4" />{word}</span></Fact>
+        <Fact name="Status"><span className="flex flex-wrap items-center gap-x-3"><span className={`inline-flex items-center gap-1.5 ${cls}`}><Icon aria-hidden className="size-4" />{word}</span><JobMark job={card} /></span></Fact>
         {startedAt ? <Fact name="Started"><Time at={startedAt} /></Fact> : null}
         {added ? <Fact name="Added"><Time at={added} /></Fact> : null}
         {ended ? <Fact name={card.state === "done" ? "Finished" : "Ended"}>{card.closedAt ? <Time at={card.closedAt} /> : "Date not recorded"}</Fact> : null}

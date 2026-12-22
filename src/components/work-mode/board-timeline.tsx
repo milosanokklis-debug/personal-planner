@@ -6,6 +6,7 @@ import { MAX_CLOSED, groupBy, groupTitle, type Card, type Overview } from "@/lib
 import { OLD_HUB_TIMELINE_TEXT, buildTimeline, byDay, statusOf, type EndedJobs, type StatusKey } from "@/lib/ops/work-mode-timeline";
 import { BODY, H2, MONO, getJson, shortDateTime } from "./bits";
 import { BoardJobPanel } from "./board-job-panel";
+import { JobMark } from "./checked-mark";
 import { HubFailure, WmButton } from "./controls";
 import { TIMELINE_STATUS } from "./timeline-status";
 
@@ -140,6 +141,7 @@ function JobRow({ card: c, open, onOpen }: { card: Card; open: boolean; onOpen: 
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 pt-0.5 pr-2">
           <span className={`text-xs leading-4 md:w-44 md:shrink-0 ${cls}`}>{word}</span>
           <span className={`min-w-0 break-words max-md:w-full md:flex-1 ${BODY}`}>{c.title}</span>
+          <JobMark job={c} compact />
           {at ? <span className={`shrink-0 text-xs leading-4 text-wm-subtle ${MONO}`}>{c.column === "done" ? null : "Added "}<time dateTime={at}>{shortDateTime(at)}</time></span> : null}
         </span>
       </button>
