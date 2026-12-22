@@ -46,6 +46,15 @@ describe("the mark on a list", () => {
     expect(marks.checked.sort()).toEqual(["fixed", "ok"]);
   });
 
+  it("is not on a job with an open to-do, in the lists and in the Checked group, as the hub's own `checked`", async () => {
+    answers.checks = [settled("ok", "confirmed"), settled("asks-again", "confirmed")];
+    answers.closed = [closedJob("ok"), closedJob("asks-again")];
+    answers.todos = [todo("t1", "ok", { state: "done" }), todo("t2", "asks-again")];
+    expect((await laneMarks("work")).checked).toEqual(["ok"]);
+    const r = await loadChecks("work");
+    expect(r.ok && r.value !== "hidden" && ids(r.value).confirmed).toEqual(["ok"]);
+  });
+
   it("reads the closed jobs since the oldest confirmed finish, and none when no check is confirmed", async () => {
     answers.checks = [settled("a", "confirmed", { job_closed_at: T1 }), settled("b", "confirmed", { job_closed_at: T0 }), settled("c", "problems", { job_closed_at: "2026-01-01T00:00:00.000Z" })];
     await laneMarks("work");
@@ -108,7 +117,7 @@ describe("the six groups", () => {
 
   it("takes them from a fake client, one read of each list for the lane, without the fields the page does not show", async () => {
     const c = {
-      listChecks: vi.fn(async () => ({ checks: [settled("good", "confirmed")] })), listOwnerTodos: vi.fn(async () => ({ todos: [todo("t1", "good")] })),
+      listChecks: vi.fn(async () => ({ checks: [settled("good", "confirmed")] })), listOwnerTodos: vi.fn(async () => ({ todos: [todo("t1", "other")] })),
       closedJobs: vi.fn(async () => ({ jobs: [closedJob("good")], next_cursor: null })), getSettings: vi.fn(async () => ({ taskmaster_daily: 24, other: "never-shown" })),
     };
     const d = await fetchChecks(c as unknown as PersonClient, "work");
@@ -116,7 +125,7 @@ describe("the six groups", () => {
     expect(c.listOwnerTodos.mock.calls).toEqual([[{ lane: "work" }]]);
     expect(d.off).toBe(false);
     expect(ids(d).confirmed).toEqual(["good"]);
-    expect(d.todos).toEqual([{ id: "t1", jobId: "good", jobTitle: "Job good", title: "Step t1", steps: expect.stringContaining("1. Open"), blocks: "Alerts are not sent", state: "open", closedAt: null }]);
+    expect(d.todos).toEqual([{ id: "t1", jobId: "other", jobTitle: "Job other", title: "Step t1", steps: expect.stringContaining("1. Open"), blocks: "Alerts are not sent", state: "open", closedAt: null }]);
     expect(JSON.stringify(d)).not.toMatch(/dev-secret-name|never-shown|fingerprint/);
   });
 
