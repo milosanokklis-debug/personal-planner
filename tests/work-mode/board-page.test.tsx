@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), query: "view=done" }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/board", useRouter: () => nav, useSearchParams: () => new URLSearchParams(nav.query) }));
-const page = vi.hoisted(() => ({ requireUser: vi.fn(async () => ({ id: "owner" })) }));
+const page = vi.hoisted(() => ({ lane: "work", requireUser: vi.fn(async () => ({ id: "owner" })) }));
 vi.mock("@/lib/auth/session", () => ({ requireUser: page.requireUser }));
 vi.mock("@/lib/ops/work-mode-page", async (orig) => ({
   ...(await orig<typeof import("@/lib/ops/work-mode-page")>()),
-  pageLane: async () => "work",
+  pageLane: async () => page.lane,
   pageSidebarView: async () => "projects",
   pageLabelFilter: async () => null,
   sidebarBoard: async () => ({ board: { lane: "work", repos: [], projects: [] } }),
@@ -20,6 +20,8 @@ let urls: URL[];
 let closedAnswer: () => Response;
 beforeEach(() => {
   urls = [];
+  page.lane = "work";
+  nav.query = "view=done";
   closedAnswer = () => Response.json({ jobs: [closed("real"), closed("audit", { auditor: "deps" })], next_cursor: null });
   vi.stubEnv("OPS_HUB_URL", "https://hub.test");
   vi.stubEnv("OPS_HUB_ACCESS_CLIENT_ID", "cid");
@@ -28,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (u: string | URL) => {
     const url = new URL(String(u));
     urls.push(url);
-    return url.pathname === "/v1/jobs/closed" ? closedAnswer() : Response.json([]);
+    return url.pathname ? closedAnswer() : Response.json([]);
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
@@ -57,6 +59,13 @@ describe("the Board page", () => {
     expect(screen.getByRole("link", { name: "Job audit" })).toBeTruthy();
     const last = urls.filter((u) => u.pathname === "/v1/jobs/closed").at(-1)!;
     expect([last.searchParams.get("cancelled"), last.searchParams.get("since")]).toEqual(["1", null]);
+  });
+
+  it("offers only the hub repos for an idea on the hub lane", async () => {
+    page.lane = "hub";
+    nav.query = "view=board";
+    await open();
+    expect([...screen.getByLabelText<HTMLSelectElement>("Repo").options].map((o) => o.value)).toEqual(["", "o/hub"]);
   });
 
   it("shows an alert when the hub fails, and names the update an older hub needs", async () => {

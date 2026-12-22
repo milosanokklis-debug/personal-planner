@@ -21,7 +21,7 @@ const OV: Overview = {
 };
 const show = (query: string, over: Partial<Overview> = {}, props: Partial<React.ComponentProps<typeof BoardPane>> = {}) => {
   nav.query = query;
-  render(<BoardPane overview={{ ...OV, ...over }} period="30" routine={false} {...props} />);
+  render(<BoardPane overview={{ ...OV, ...over }} period="30" routine={false} repos={[]} {...props} />);
 };
 
 beforeEach(() => { nav.push.mockReset(); nav.refresh.mockReset(); window.history.replaceState(null, "", "/"); });

@@ -20,7 +20,7 @@ const OV: Overview = {
     ...[1, 2, 3, 4, 5, 6].map((n) => card(`d${n}`, "done", "done")), card("gone", "done", "cancelled"),
   ],
 };
-const show = (query: string) => { nav.query = query; render(<BoardPane overview={OV} period="30" routine={false} />); };
+const show = (query: string) => { nav.query = query; render(<BoardPane overview={OV} period="30" routine={false} repos={[]} />); };
 const column = (name: string) => screen.getByRole("region", { name });
 const titles = (el: HTMLElement) => within(el).queryAllByRole("link").map((a) => a.textContent).filter((t) => t?.startsWith("Job "));
 
@@ -37,7 +37,7 @@ describe("the Board view", () => {
     expect(column("Planned").textContent).toContain("needs answers");
     expect(column("In progress").textContent).toContain("Checkout");
     expect(within(column("Done")).getByText("cancelled")).toBeTruthy();
-    expect(screen.queryAllByRole("button").map((b) => b.textContent)).toEqual(["Refresh"]);
+    for (const n of ["Planned", "In progress", "In review", "Done"]) expect(within(column(n)).queryAllByRole("button")).toEqual([]);
   });
 
   it("shows the chosen column on a phone, with counts in the switch", () => {
