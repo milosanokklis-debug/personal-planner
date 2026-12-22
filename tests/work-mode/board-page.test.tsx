@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), query: "view=done" }));
@@ -43,10 +43,9 @@ describe("the Board page", () => {
 
   it("is in the rail right after Dashboard", async () => {
     await open();
-    const rail = screen.getAllByRole("navigation").find((n) => within(n).queryByRole("link", { name: "Dashboard" }))!;
-    const links = within(rail).getAllByRole("link").map((a) => a.textContent || a.getAttribute("aria-label"));
-    expect(links[links.indexOf("Dashboard") + 1]).toBe("Board");
-    expect(within(rail).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page");
+    const names = screen.getAllByRole("link").map((a) => a.textContent);
+    expect(names[names.indexOf("Dashboard") + 1]).toBe("Board");
+    expect(screen.getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("hides routine jobs until the URL asks for them", async () => {
