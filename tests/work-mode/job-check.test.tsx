@@ -42,7 +42,7 @@ beforeEach(() => {
     return Response.json({ proofs: [] });
   }));
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const show = () => render(<JobPane initial={jobNow} />);
 const section = () => screen.findByRole("region", { name: "Taskmaster check" });
@@ -117,7 +117,7 @@ describe("the job page's last check", () => {
   });
 
   it("says it is loading", async () => {
-    let answer = (_: Response) => {};
+    let answer: (r: Response) => void = () => {};
     vi.stubGlobal("fetch", vi.fn((u: string) => (u.endsWith("/check") ? new Promise<Response>((done) => { answer = done; }) : Promise.resolve(Response.json({ proofs: [] })))));
     show();
     expect(within(await section()).getByRole("status").textContent).toBe("Loading the last check…");
