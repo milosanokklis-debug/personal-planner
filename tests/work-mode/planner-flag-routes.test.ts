@@ -22,7 +22,7 @@ const KEPT_API = /^\/api\/(auth|health|ops|attachments)(\/|$)/;
 const PLANNER_APIS = apiPaths().filter((p) => !KEPT_API.test(p));
 const KEPT_APIS = apiPaths().filter((p) => KEPT_API.test(p));
 const PLANNER_PAGES = PLANNER_PAGE_PREFIXES.flatMap((p) => [p, `${p}/x`]);
-const KEPT_PAGES = ["/", "/login", "/privacy", "/terms", "/ops/work-mode", "/ops/work-mode/tasks", "/life", "/life/x"];
+const KEPT_PAGES = ["/", "/login", "/privacy", "/terms", "/ops/work-mode", "/ops/work-mode/tasks", "/ops/work-mode/board", "/life", "/life/x"];
 
 const matched = (path: string) => config.matcher.some((p: string) => new RegExp(`^${p.replace(/:path\*/g, ".*")}$`).test(path));
 const call = (path: string) => proxy(new NextRequest(`${ORIGIN}${path}`, { headers: { cookie: `session=${TOKEN}` } }));

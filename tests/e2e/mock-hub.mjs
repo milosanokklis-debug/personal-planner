@@ -146,7 +146,26 @@ function seed() {
   ];
   const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
     detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
-  return { jobs, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  // hub v3.95 closed jobs, newest first, undated last; kept apart from `jobs` so the dashboard counts stay as they are.
+  const DAY = 1440;
+  const done = (id, days, title, o = {}) => ({ id, lane: "work", repo: "acme/api", related_repos: [], title, state: "done", pr_url: null, pr_urls: [], project_id: null, project_role: null,
+    auditor: null, agent: "ops-builder", created_at: ago((days ?? 40) * DAY + 300), closed_at: days === null ? null : ago(days * DAY), ...o });
+  const merged = (repo, n) => ({ repo, pr_url: `https://github.com/${repo}/pull/${n}`, pr_urls: [`https://github.com/${repo}/pull/${n}`] });
+  const closed = [
+    done("job-c1", 1, "Fix the session cookie", merged("acme/api", 31)),
+    done("job-c2", 2, "Audit cycle: dependencies", { auditor: "deps" }),
+    done("job-c3", 3, "Rename the invoice table", { project_id: "proj-2", project_role: "change" }),
+    done("job-c4", 4, "Keyboard shortcuts for the editor", { ...merged("acme/web", 52), related_repos: ["acme/api"] }),
+    done("job-b1", 5, "Section: Invoice schema", { ...merged("acme/api", 20), project_id: "proj-2", project_role: "section" }),
+    done("job-c5", 8, "Drop the beta banner", { repo: "acme/web", state: "cancelled" }),
+    done("job-c6", 10, "Faster first load", merged("acme/web", 50)),
+    done("job-c7", 13, "Export orders as CSV", merged("acme/api", 27)),
+    done("job-c8", 17, "Empty states for the inbox", merged("acme/web", 47)),
+    done("job-c9", 22, "Retry failed webhooks", merged("acme/api", 24)),
+    done("job-c10", 60, "Move to Node 22", merged("acme/api", 11)),
+    done("job-c11", null, "First deploy"),
+  ];
+  return { jobs, closed, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -283,9 +302,13 @@ async function handle(req, res) {
   if (p === "/v1/admin/findings") return send(res, 200, findingsFixture(Date.now()));
   if (p === "/v1/admin/sweeps") return send(res, 200, sweepsFixture(Date.now()));
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
-  if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, db.jobs);
+  if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, url.searchParams.get("open") === "1" ? db.jobs.filter((j) => !["done", "failed", "dead"].includes(j.state)) : db.jobs);
+  if (p === "/v1/jobs/closed") {
+    const since = url.searchParams.get("since");
+    return send(res, 200, { next_cursor: null, jobs: inLane(db.closed).filter((j) => (url.searchParams.get("cancelled") === "1" || j.state === "done") && (!since || (j.closed_at !== null && j.closed_at >= since))) });
+  }
   if (p === "/v1/jobs" && req.method === "POST") {
-    const j = { requested_agent: null, ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
+    const j = { requested_agent: null, ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), created_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
     db.jobs.push(j);
     return send(res, 201, j);
   }
