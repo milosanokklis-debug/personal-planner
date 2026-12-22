@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign as rsaSign, type KeyObject } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
@@ -128,6 +128,23 @@ describe("Cloudflare Access sign-in", () => {
   it("AC-12.2 the hub's signed replan push is not behind the Access gate", async () => {
     const proxy = await proxyOf();
     expect((await proxy(page("/api/ops/replan"))).status).toBe(200);
+  });
+
+  it("d1a96931 only the static install files pass the gate without a JWT", async () => {
+    const proxy = await proxyOf();
+    const install = {
+      "/manifest.webmanifest": "public/manifest.webmanifest",
+      "/icons/icon-192.png": "public/icons/icon-192.png",
+      "/icons/icon-512.png": "public/icons/icon-512.png",
+      "/icons/maskable-512.png": "public/icons/maskable-512.png",
+      "/apple-icon.png": "src/app/apple-icon.png",
+    };
+    for (const [path, file] of Object.entries(install)) {
+      expect((await proxy(page(path))).status, path).not.toBe(403);
+      expect(existsSync(file), file).toBe(true);
+    }
+    const gated = ["/", "/login", "/ops/voice", "/sw.js", "/api/ops/chat", "/icons/other.png", "/icons/icon-192.png/x", "/manifest.webmanifest/x"];
+    for (const path of gated) expect((await proxy(page(path))).status, path).toBe(403);
   });
 
   it("AC-12.4 on a loopback host with LOCAL_USER_EMAIL local mode still applies; a request through the tunnel does not get it", async () => {

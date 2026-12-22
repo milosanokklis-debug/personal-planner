@@ -76,6 +76,11 @@ describe("VoiceScreen", () => {
     expect(wakeRequest).not.toHaveBeenCalled();
   });
 
+  it("d1a96931 links to work mode, the way into the rest of the hub", () => {
+    render(<VoiceScreen />);
+    expect(screen.getByRole("link", { name: "Open work mode" }).getAttribute("href")).toBe("/ops/work-mode");
+  });
+
   it("toggle on listens and holds the wake lock; off releases it", async () => {
     await on();
     expect(status()).toBe("Listening");
