@@ -62,6 +62,18 @@ export function Section({ title, children, className = "", style }: { title: str
     </section>
   );
 }
+/** A link in running text, without the punctuation that ends the sentence. */
+const URL_RE = /(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?])/;
+
+/** Text with its http(s) links clickable; the rest stays text. */
+export function LinkedText({ text }: { text: string }) {
+  return text.split(URL_RE).map((part, i) => i % 2 ? (
+    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">
+      {part}<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  ) : part);
+}
+
 export const LABEL = "text-xs leading-4 font-medium text-wm-muted";
 export const BODY = "text-body leading-[22px]";
 /** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */

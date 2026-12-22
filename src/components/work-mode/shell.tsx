@@ -148,13 +148,18 @@ const RAIL_ITEM = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-2 pb-1.5 md:min-h-11`
 const LANE_WORD = `${RAIL_BASE} min-h-10 md:min-h-8`;
 const ICON = { "aria-hidden": true, className: "size-3", strokeWidth: 1.75 } as const;
 
-function RailLink({ href, icon: Icon, label, current, narrow }: { href: string; icon: LucideIcon; label: string; current: boolean; narrow?: boolean }) {
+function RailLink({ href, icon: Icon, label, current, narrow, children }: { href: string; icon: LucideIcon; label: string; current: boolean; narrow?: boolean; children?: React.ReactNode }) {
   return (
     <Link href={href} aria-current={current ? "page" : undefined} className={RAIL_ITEM}>
       <Icon {...ICON} />
       <span className={narrow ? "font-stretch-[70%]" : undefined}>{label}</span>
+      {children}
     </Link>
   );
+}
+
+function TodoCount({ n }: { n: number }) {
+  return <span className={`absolute top-1 right-1.5 ${COUNT}`}>{n}<span className="sr-only"> open step{n === 1 ? "" : "s"} for you</span></span>;
 }
 
 /** The desktop sidebar's fold; the phone drawer has none. */
@@ -166,7 +171,7 @@ function Rail({ lane, marks, activeView, view, onView, fold }: { lane: ConsoleKe
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
       <RailLink href={at("/ops/work-mode")} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
       <RailLink href={at("/ops/work-mode/board")} icon={Columns3} label="Board" current={activeView === "board"} />
-      {marks?.nav ? <RailLink href={at("/ops/work-mode/checks")} icon={BadgeCheck} label="Checks" current={activeView === "checks"} /> : null}
+      {marks?.nav ? <RailLink href={at("/ops/work-mode/checks")} icon={BadgeCheck} label="Checks" current={activeView === "checks"}>{marks.openTodos ? <TodoCount n={marks.openTodos} /> : null}</RailLink> : null}
       <RailLink href={at("/ops/work-mode/console")} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={at("/ops/work-mode/new")} icon={Plus} label="New job" current={activeView === "new"} />
       <RailLink href={at("/ops/work-mode/agents")} icon={Bot} label="Agents" current={activeView === "agents"} />

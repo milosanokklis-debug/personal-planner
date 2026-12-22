@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { GROUPS, type ChecksData, type CheckView, type GroupKey, type JobCheckView } from "@/lib/ops/checks";
 import type { Lane } from "@/lib/ops/lane";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { BODY, H1, H2, MONO, getJson, shortDateTime } from "./bits";
 import { HubFailure, WmButton } from "./controls";
 import { CheckEvidence, FixJobs, LINK, TodoLinks } from "./job-check";
+import { OwnerTodos, closeTodo } from "./owner-todos";
 import { jobHref } from "./shell";
 
 // Resource budget: one read every two minutes, only while the tab shows.
@@ -21,11 +23,23 @@ type Row = ChecksData["groups"][GroupKey][number];
 
 /** The lane's finished jobs by what the Taskmaster found. `initial` null: the hub call failed (`initialError` says why). */
 export function ChecksPane({ lane, initial, initialError }: { lane: Lane; initial: ChecksData | "hidden" | null; initialError: string | null }) {
+  const router = useRouter();
   const [data, setData] = React.useState(initial);
   const [error, setError] = React.useState(initialError);
+  // A new server render (router.refresh) brings newer checks; a failed one keeps the last.
+  const [prev, setPrev] = React.useState(initial);
+  if (initial !== prev) {
+    setPrev(initial);
+    if (initial) setData(initial);
+    setError(initialError);
+  }
+  const writes = React.useRef(0);
 
   const reload = async () => {
+    const before = writes.current;
     const r = await getJson<ChecksData>(`/api/ops/checks?lane=${lane}`);
+    // Read before a to-do was closed: it would bring the to-do back.
+    if (writes.current !== before) return true;
     const hidden = !r.ok && r.status === 404;
     if (r.ok) setData(r.value);
     else if (hidden) setData("hidden");
@@ -33,6 +47,18 @@ export function ChecksPane({ lane, initial, initialError }: { lane: Lane; initia
     return r.ok || hidden;
   };
   useVisiblePoll(reload, POLL_MS);
+
+  const onClose: React.ComponentProps<typeof OwnerTodos>["onClose"] = async (id, how) => {
+    writes.current += 1;
+    const r = await closeTodo(id, how);
+    writes.current += 1;
+    if (r.ok) {
+      setData((d) => (d && d !== "hidden" ? { ...d, todos: d.todos.map((t) => (t.id === id ? { ...t, ...r.value } : t)) } : d));
+      // The groups and the count on the Checks item.
+      router.refresh();
+    }
+    return r;
+  };
 
   return (
     <section aria-labelledby="checks-title" className="h-full scroll-pt-14 overflow-y-auto">
@@ -43,7 +69,7 @@ export function ChecksPane({ lane, initial, initialError }: { lane: Lane; initia
       <div className={`grid max-w-4xl min-w-0 gap-6 px-4 py-5 md:px-6 ${BODY}`}>
         {error ? <HubFailure text={error} onRetry={() => void reload()} /> : null}
         {data === "hidden" ? <p className="text-wm-subtle">This hub does not check finished jobs yet.</p> : null}
-        {data && data !== "hidden" ? <Groups lane={lane} data={data} /> : null}
+        {data && data !== "hidden" ? <><OwnerTodos todos={data.todos} onClose={onClose} /><Groups lane={lane} data={data} /></> : null}
       </div>
     </section>
   );

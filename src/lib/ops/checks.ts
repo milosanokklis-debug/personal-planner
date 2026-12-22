@@ -25,6 +25,8 @@ export type CheckView = {
 };
 type ListedCheck = CheckView & { jobTitle: string };
 export type TodoView = { id: string; jobId: string; jobTitle: string; title: string; steps: string; blocks: string; state: OwnerTodoState; closedAt: string | null };
+/** How a to-do was closed: the answer of the tick and dismiss routes. */
+export type TodoClosed = Pick<TodoView, "state" | "closedAt">;
 export type ChecksData = { off: boolean; groups: Record<GroupKey, ListedCheck[]>; todos: TodoView[] };
 
 type Listed<T> = T & { job_title: string };
@@ -73,7 +75,7 @@ export async function fetchChecks(c: PersonClient, lane: Lane): Promise<ChecksDa
   return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks)), todos: todos.map(todoView) };
 }
 
-/** One job's checks, newest first, with the fix jobs and to-dos they led to. */
+/** One job's checks, newest first, with the fix jobs they led to and the to-dos still open. */
 export type JobCheckView = {
   checked: boolean;
   checks: CheckView[];
@@ -85,7 +87,8 @@ export async function fetchJobCheck(c: PersonClient, id: string): Promise<JobChe
   const s = await c.jobCheck(id);
   return {
     checked: s.checked, checks: s.history.map(checkView),
-    fixes: s.fixes.map((f) => ({ checkId: f.check_id, jobId: f.fix_job_id, title: f.title })), todos: s.todos.map((t) => ({ id: t.id, title: t.title })),
+    fixes: s.fixes.map((f) => ({ checkId: f.check_id, jobId: f.fix_job_id, title: f.title })), 
+    todos: s.todos.filter((t) => t.state === "open").map((t) => ({ id: t.id, title: t.title })),
   };
 }
 
