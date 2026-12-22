@@ -52,7 +52,7 @@ describe("board overview", () => {
   it("counts a job once: in its hub project, else its repo, else No repo yet", () => {
     const ov = build(
       [open("p1", { project_id: "mine" }), open("r1"), open("i1", { state: "draft" }), open("n1", { repo: null, state: "draft" })],
-      [closed("p2", { project_id: "mine" }), ...[1, 2, 3, 4, 5, 6].map((d) => closed(`d${d}`, { closed_at: `2026-12-0${d}T12:00:00Z` })), closed("x", { state: "cancelled" })],
+      [closed("p2", { project_id: "mine" }), ...[6, 5, 4, 3, 2, 1].map((d) => closed(`d${d}`, { closed_at: `2026-12-0${d}T12:00:00Z` })), closed("x", { state: "cancelled" })],
       [project("mine"), project("old", { label: "archived" })],
     );
     const cards = boardProjects(ov);
@@ -105,7 +105,7 @@ describe("loading the overview", () => {
       const u = new URL(String(input));
       urls.push(u);
       if (u.pathname === "/v1/jobs/closed") return pages(u.searchParams.get("cursor"));
-      return Response.json(u.pathname === "/v1/jobs" ? { jobs: [open("a")] } : { projects: [project("mine")] });
+      return Response.json(u.pathname === "/v1/jobs" ? [open("a")] : [project("mine")]);
     });
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
