@@ -88,6 +88,22 @@ describe("connect and detach in the Concierge pane", () => {
     expect(posts).toEqual([{ url: "/api/ops/concierge/messages", body: { text: "retry it in work" } }]);
   });
 
+  it.each([["back to concierge send that"], ["back to concierge", "send that"]])("the phrase dictated after unsent text (%s) returns and posts nothing; the text stays and can be sent", async (...chunks) => {
+    render(<ConciergePane />);
+    send("talk to hub");
+    await screen.findByText("Connected to hub console");
+    const box = screen.getByLabelText("Message to the Concierge") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "what failed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Dictate into the Concierge message" }));
+    for (const c of chunks) dictate(c);
+    await waitFor(() => expect(screen.queryByText("Connected to hub console")).toBeNull());
+    expect(posts).toEqual([]);
+    expect(box.value).toBe("what failed");
+
+    dictate("in work send that");
+    await waitFor(() => expect(posts).toEqual([{ url: "/api/ops/concierge/messages", body: { text: "what failed in work" } }]));
+  });
+
   it("naming another lane while connected moves the connection", async () => {
     render(<ConciergePane />);
     send("talk to hub");

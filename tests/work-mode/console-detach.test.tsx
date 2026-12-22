@@ -6,6 +6,7 @@ const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode", useRouter: () => nav, useSearchParams: () => new URLSearchParams() }));
 
 import { ConsolePane } from "@/components/work-mode/console-pane";
+import { JobChatPane } from "@/components/work-mode/job-chat-pane";
 import { ProjectConsole } from "@/components/work-mode/project-console";
 
 type Res = { 0: { transcript: string }; length: 1; isFinal: boolean };
@@ -39,6 +40,7 @@ beforeEach(() => {
       return Response.json({ seq: 1, lane: "work", terminal: 1, role: "owner", kind: "text", body: { text: "x" }, created_at: "2026-12-19T00:00:00Z" }, { status: 201 });
     }
     if (url.startsWith("/api/ops/projects/")) return Response.json(projectConsole.body, { status: projectConsole.status });
+    if (url.startsWith("/api/ops/jobs/")) return Response.json([]);
     return Response.json({ console: TERMINAL, messages: [] });
   }));
 });
@@ -68,6 +70,9 @@ describe.each([
     projectConsole = { status: 404, body: { error: "no_console" } };
     render(<ProjectConsole projectId="p1" lane="work" />);
   }, "/api/ops/console/work/messages?terminal=7"],
+  ["a job's Qualifier chat", () => {
+    render(<JobChatPane jobId="j1" state="needs_answers" canChat />);
+  }, "/api/ops/jobs/j1/chat"],
 ])("back to the Concierge from %s", (_name, open, url) => {
   it("the typed phrase posts nothing and goes to the Concierge", async () => {
     open();
@@ -84,6 +89,16 @@ describe.each([
     dictate("concierge, take over. send that");
     await waitFor(() => expect(nav.push.mock.calls).toEqual([["/ops/work-mode/concierge"]]));
     expect(posts).toEqual([]);
+  });
+
+  it.each(["back to concierge", "back to concierge send that"])("dictated after unsent text (%s): nothing is posted and the text stays", async (phrase) => {
+    open();
+    const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "what failed" } });
+    dictate(phrase);
+    await waitFor(() => expect(nav.push.mock.calls).toEqual([["/ops/work-mode/concierge"]]));
+    expect(posts).toEqual([]);
+    expect(box.value).toBe("what failed");
   });
 
   it("other text posts as before", async () => {
