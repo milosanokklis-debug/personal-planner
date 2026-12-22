@@ -2,7 +2,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@ops-hub/client";
 
@@ -80,6 +80,9 @@ describe("an art-direction question on the job page", () => {
     expect(document.body.textContent).not.toContain("[image:");
     fireEvent.click(screen.getByRole("button", { name: "Pick B" }));
     await waitFor(() => expect(posted).toEqual([{ url: "/api/ops/questions/q1/answer", body: { answer: "Pick B" } }]));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Pick A" }));
+    expect(posted).toHaveLength(1);
   });
 
   it("a tap enlarges the option's image", async () => {
