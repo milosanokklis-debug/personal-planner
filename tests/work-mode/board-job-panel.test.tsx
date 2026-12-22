@@ -150,6 +150,16 @@ describe("a job opened from the timeline", () => {
     await waitFor(() => expect(document.activeElement).toBe(row(/Add login/)));
   });
 
+  it("says that a job is not here on an empty timeline too, and closes", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ cards: [], capped: false }));
+    window.history.replaceState(null, "", "/ops/work-mode/board?lane=work&project=o%2Fempty&job=x");
+    render(<div className="wm-root"><BoardPane overview={OV} period="30" routine={false} repos={[]} /></div>);
+    expect(await screen.findByText("This job is not on this board.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    await waitFor(() => expect(screen.queryByText("This job is not on this board.")).toBeNull());
+    expect(window.location.search).not.toContain("job=");
+  });
+
   it("closes when the project or view changes", async () => {
     await open("lane=work&project=p1&job=login");
     await panel();

@@ -122,6 +122,10 @@ describe("a project's timeline on the Board", () => {
     cleanup();
     answer = () => Response.json({ cards: [], capped: false });
     open("lane=work&project=o%2Fempty");
+    expect(await screen.findByText("No jobs of this repo outside a project. A project's jobs are on its own timeline.")).toBeTruthy();
+    cleanup();
+    nav.query = "lane=work&project=p1";
+    render(pane({ overview: { ...OV, cards: [] } }));
     expect(await screen.findByText("No jobs in this project yet.")).toBeTruthy();
   });
 });
