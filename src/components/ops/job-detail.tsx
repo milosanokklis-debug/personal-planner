@@ -13,6 +13,7 @@ import { PLAN_OPEN_STATES } from "@/lib/ops/work-mode-board";
 import { ProjectDoc } from "@/components/work-mode/project-doc";
 import { AnswerBox } from "./answer-box";
 import { JobProofs } from "./job-proofs";
+import { QuestionText } from "./question-text";
 import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
 import { usePoll } from "./use-poll";
@@ -109,7 +110,7 @@ export function JobDetail({ job }: { job: Job }) {
           {flags.map((f) => (
             <li key={f.id} className="flex flex-wrap gap-2 text-sm">
               <span className="rounded-tile border border-danger/50 bg-danger/10 px-1.5 font-semibold uppercase text-danger">{f.kind}</span>
-              <span>{f.reason}</span>
+              <span>{splitImages(f.reason).text}</span>
             </li>
           ))}
         </ul>
@@ -124,14 +125,14 @@ export function JobDetail({ job }: { job: Job }) {
             {questions.map((q) => q.answer === null ? (
               <div key={q.id} className="rounded-tile border border-border-strong bg-surface p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm">{q.text}</p>
-                  <ReadAloud text={q.text} />
+                  <p className="text-sm"><QuestionText jobId={job.id} text={q.text} /></p>
+                  <ReadAloud text={splitImages(q.text).text} />
                 </div>
                 <AnswerBox questionId={q.id} />
               </div>
             ) : (
               <div key={q.id} className="rounded-tile border border-border bg-surface p-3 text-sm">
-                <p>{q.text}</p>
+                <p><QuestionText jobId={job.id} text={q.text} /></p>
                 <p>{q.answer}</p>
                 <p className="text-muted">Answered by {q.answered_by ?? "owner"}{q.audience ? ` (asked to ${q.audience})` : ""}</p>
               </div>

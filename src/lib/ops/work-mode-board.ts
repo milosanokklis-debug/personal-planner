@@ -33,6 +33,12 @@ export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: nu
 export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
+type Images = { imageIds?: string[]; images?: Attachment[] };
+const textAndImages = (raw: string) => {
+  const { text, ids } = splitImages(raw);
+  return { text, ...(ids.length ? { imageIds: ids } : {}) };
+};
+
 export type JobView = {
   id: string;
   lane: Lane;
@@ -49,9 +55,9 @@ export type JobView = {
   prUrl: string | null;
   lastActivity: string | null;
   step: { step: number; of: number } | null;
-  progress: { id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null; imageIds?: string[]; /** Filled in by withJobImages. */ images?: Attachment[] }[];
+  progress: ({ id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null } & Images)[];
   flags: { kind: FlagKind; reason: string; setAt: string }[];
-  questions: Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience">[];
+  questions: (Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience"> & Images)[];
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
   /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
   plan?: PlanView | null;
@@ -174,16 +180,12 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     prUrl: safeHref(prUrlOf(j)),
     lastActivity: j.last_activity_at ?? null,
     step: last ? { step: last.step!, of: last.of! } : null,
-    progress: progress.map((p) => {
-      const { text, ids } = splitImages(p.text);
-      return {
-        id: p.id, at: p.at, actor: p.actor, text, issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
-        ...(ids.length ? { imageIds: ids } : {}),
-      };
-    }),
-    flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: f.reason, setAt: f.set_at })),
+    progress: progress.map((p) => ({
+      id: p.id, at: p.at, actor: p.actor, ...textAndImages(p.text), issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
+    })),
+    flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: splitImages(f.reason).text, setAt: f.set_at })),
     questions: questions.map((q) => ({
-      id: q.id, text: q.text, asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",
+      id: q.id, ...textAndImages(q.text), asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",
     })),
     actions: { submit: j.state === "draft", approve: canApprove(j), reject: j.state === "awaiting_approval", cancel: open },
     plan: planView(j),

@@ -72,11 +72,12 @@ export async function consoleAttachmentCaller(req: Request, db: Db): Promise<{ u
   return { userId: c.userId, messageId: consoleMessageId(c.lane, Number(seq)) };
 }
 
-/** The job view with the images its progress entries name. */
-export const withJobImages = (db: Db, userId: string, job: JobView): JobView => ({
-  ...job,
-  progress: job.progress.map((p) => (p.imageIds ? { ...p, images: agentImages(db, userId, jobChatThread(job.id), p.imageIds) } : p)),
-});
+/** The job view with the images its progress entries and questions name. */
+export function withJobImages(db: Db, userId: string, job: JobView): JobView {
+  const withImages = <T extends { imageIds?: string[] }>(x: T) =>
+    (x.imageIds ? { ...x, images: agentImages(db, userId, jobChatThread(job.id), x.imageIds) } : x);
+  return { ...job, progress: job.progress.map(withImages), questions: job.questions.map(withImages) };
+}
 
 /** Multipart {file, caption?}: stores an agent's image for `target` ("console:<lane>", "job:<job id>") and answers {id}. */
 export async function uploadAgentImage(req: Request, db: Db, userId: string, target: string): Promise<Response> {

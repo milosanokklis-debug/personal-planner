@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
+import { parseDirection } from "@/lib/ops/art-direction";
 import { PLAN_OPEN_STATES, type JobView } from "@/lib/ops/work-mode-board";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { ChatImages } from "@/components/attachments/chat-images";
@@ -13,12 +14,15 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
 import { DictationField, StatusChip, WmButton } from "./controls";
+import { DirectionOptions } from "./direction-options";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobChatPane } from "./job-chat-pane";
 import { ProjectDoc } from "./project-doc";
 import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
+
+const directionOf = (q: JobView["questions"][number]) => parseDirection(q.text, q.imageIds ?? []);
 
 /**
  * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
@@ -86,7 +90,7 @@ export function JobPane({ initial }: { initial: JobView }) {
         </WmButton>
       </header>
 
-      <div className={`grid max-w-3xl min-w-0 gap-6 px-4 py-6 md:px-6 ${BODY}`}>
+      <div className={`grid max-w-6xl min-w-0 gap-6 px-4 py-6 *:not-has-data-wide:max-w-3xl md:px-6 ${BODY}`}>
         {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
@@ -169,7 +173,7 @@ export function JobPane({ initial }: { initial: JobView }) {
             <ul className="grid gap-2">
               {answered.map((q) => (
                 <li key={q.id} className="grid gap-0.5">
-                  <p className="break-words text-wm-muted">{q.text}</p>
+                  <QuestionBody question={q} className="text-wm-muted" />
                   <p className={`font-wm-mono text-[13px] leading-5 font-stretch-[87.5%] break-words`}><span aria-hidden className="text-wm-green">✓</span> {q.answer} <span className="text-wm-subtle">{q.answered_by ? `— ${q.answered_by}` : ""}</span></p>
                 </li>
               ))}
@@ -190,26 +194,50 @@ export function JobPane({ initial }: { initial: JobView }) {
   );
 }
 
+function QuestionBody({ question, className = "", disabled, onPick }: {
+  question: JobView["questions"][number]; className?: string; disabled?: boolean; onPick?: (answer: string) => void;
+}) {
+  const direction = directionOf(question);
+  if (!direction) {
+    return (
+      <>
+        <p className={`break-words whitespace-pre-wrap ${className}`}>
+          {question.audience === "steven" && question.answer === null ? <span className={`mr-2 text-xs text-wm-subtle ${MONO}`}>for steven</span> : null}
+          {question.text}
+        </p>
+        <ChatImages images={question.images} />
+      </>
+    );
+  }
+  return (
+    <div className={`grid gap-2 ${className}`}>
+      <p className={`text-xs text-wm-subtle ${MONO}`}>Art direction, round {direction.round}</p>
+      <p className="break-words">{direction.question}</p>
+      <DirectionOptions direction={direction} images={question.images} disabled={disabled} onPick={onPick} />
+    </div>
+  );
+}
+
 function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questions"][number]; disabled: boolean; onAnswer: (a: string) => Promise<boolean> }) {
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const direction = directionOf(question);
+  async function send(answer: string) {
+    setSending(true);
+    const ok = await onAnswer(answer);
+    if (ok) setText("");
+    else setSending(false);
+  }
   return (
     <form
       className="grid gap-2 rounded-tile border border-wm-amber/60 bg-wm-card p-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        if (!text.trim()) return;
-        setSending(true);
-        const ok = await onAnswer(text.trim());
-        setSending(false);
-        if (ok) setText("");
+        if (text.trim()) void send(text.trim());
       }}
     >
-      <p className="break-words whitespace-pre-wrap">
-        {question.audience === "steven" ? <span className={`mr-2 text-xs text-wm-subtle ${MONO}`}>for steven</span> : null}
-        {question.text}
-      </p>
-      <DictationField label={`Answer: ${question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder="Type or dictate the answer…" />
+      <QuestionBody question={question} disabled={disabled || sending} onPick={(a) => void send(a)} />
+      <DictationField label={`Answer: ${direction?.question ?? question.text}`} hideLabel value={text} onChange={setText} rows={2} maxLength={10_000} name="answer" placeholder={direction ? "Or say what to change, for a new round…" : "Type or dictate the answer…"} />
       <div>
         <WmButton type="submit" variant="primary" disabled={disabled || !text.trim()} busy={sending}>{sending ? "Sending…" : "Send answer"}</WmButton>
       </div>
