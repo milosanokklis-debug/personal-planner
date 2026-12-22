@@ -30,6 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (u: string | URL) => {
     const url = new URL(String(u));
     urls.push(url);
+    if (url.pathname === "/v1/settings/hub-repos") return Response.json({ repos: ["o/hub"] });
     return url.pathname === "/v1/jobs/closed" ? closedAnswer() : Response.json([]);
   }));
 });
