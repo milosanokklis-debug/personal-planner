@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import type { JobChatMessage } from "@ops-hub/client";
 import { useAttachments } from "@/components/attachments/attachment-picker";
+import { isDetach } from "@/lib/ops/concierge-route";
 import type { JobState } from "@/lib/ops/job-state";
 import { mergeMessages } from "@/lib/ops/console-view";
 import { H2, postJson } from "./bits";
@@ -28,6 +30,7 @@ const STATUS: Partial<Record<JobState, string>> = {
  * read-only. Every message body is shown as text. Images pasted, dropped or picked go with a message as job references.
  */
 export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: JobState; canChat: boolean }) {
+  const router = useRouter();
   const [messages, setMessages] = React.useState<JobChatMessage[]>([]);
   const [loaded, setLoaded] = React.useState<boolean | null>(null);
   const [text, setText, clearText] = useDraft<string>(`job-chat:${jobId}`, "");
@@ -82,6 +85,10 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
   async function send() {
     const t = text.trim();
     if (!canSend) return;
+    if (isDetach(t)) {
+      clearText();
+      return router.push("/ops/work-mode/concierge");
+    }
     setSending(true);
     setError(null);
     const r = await postJson<JobChatMessage>(url, files.ids.length ? { text: t, attachments: files.ids } : { text: t });
@@ -117,7 +124,7 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
           </p>
         ) : null}
         <Composer id="job-chat-text" label="Message to the Qualifier" mic="the message to the Qualifier" value={text} onChange={setText}
-          onSend={() => void send()} sending={sending} canSend={canSend} error={error} disabled={!canChat} files={canChat ? files : undefined}
+          onSend={() => void send()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={canSend} error={error} disabled={!canChat} files={canChat ? files : undefined}
           placeholder={canChat ? "Answer, steer or correct the Qualifier (Enter sends, Shift+Enter adds a line)…" : "Read-only"} />
       </div>
     </section>

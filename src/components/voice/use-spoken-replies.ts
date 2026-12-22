@@ -20,6 +20,7 @@ type Message = { seq: number; role: string; kind: string; body?: { text?: unknow
  */
 export function useSpokenReplies() {
   const [speaking, setSpeaking] = React.useState(false);
+  const mounted = React.useRef(false);
   const watchId = React.useRef(0);
   const speechId = React.useRef(0);
   const last = React.useRef("");
@@ -44,6 +45,7 @@ export function useSpokenReplies() {
 
   const watch = React.useCallback(
     async (lane: VoiceLane, afterSeq: number) => {
+      if (!mounted.current) return;
       const id = ++watchId.current;
       const until = Date.now() + TIMEOUT_MS;
       let after = afterSeq;
@@ -90,9 +92,13 @@ export function useSpokenReplies() {
     [say, stop],
   );
 
-  React.useEffect(() => () => {
-    watchId.current++;
-    stop();
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      watchId.current++;
+      stop();
+    };
   }, [stop]);
 
   return { speaking, watch, handleCommand };

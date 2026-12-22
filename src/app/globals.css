@@ -295,6 +295,16 @@
   --wm-bracket: var(--wm-amber-bracket);
   --wm-glow: var(--wm-amber-glow);
 }
+/* The Concierge is above the lanes: neutral tones. */
+[data-wm-frame][data-wm-lane="concierge"] {
+  --wm-lane: var(--wm-text);
+  --wm-lane-dim: var(--wm-card-2);
+  --wm-rail: var(--wm-border-strong);
+  --wm-tick: var(--wm-border-strong);
+  --wm-grid: var(--wm-border);
+  --wm-bracket: var(--wm-border-strong);
+  --wm-glow: transparent;
+}
 /* The loading skeleton has no lane: neutral tones where the lane would go. */
 .wm-loading {
   --wm-grid: var(--wm-border);

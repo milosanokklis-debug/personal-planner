@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createEarcon } from "@/components/voice/earcon";
 import { useDictation } from "@/components/work-mode/use-dictation";
+import { isDetach } from "@/lib/ops/concierge-route";
 
 const FIRST_BACKOFF = 250;
 const MAX_BACKOFF = 5000;
@@ -18,7 +19,7 @@ export type VoiceLoopState = "off" | "listening" | "paused" | "stopped";
  * Hands-free listening loop on top of `useDictation` (its `onSend` path applies `parseSendKeyword`). While `handsFree` is on, the mic restarts itself after each
  * end (backoff 250ms doubling to 5s, reset by a final result); 5 failures in a row, or a refused or missing mic, give
  * `stopped` until `restart()`. Spoken "send that"/"enter that" hands the draft to `onSend` with a beep, "scratch that"
- * clears it, "stop listening" turns hands-free off. While `speaking` is true the mic is off and results are dropped.
+ * clears it, "stop listening" turns hands-free off, "back to concierge" goes to `onSend` at once. While `speaking` is true the mic is off and results are dropped.
  */
 export function useVoiceLoop({ onSend, speaking = false }: { onSend: (utterance: string) => void; speaking?: boolean }) {
   const [handsFree, setHandsFreeState] = React.useState(false);
@@ -57,6 +58,10 @@ export function useVoiceLoop({ onSend, speaking = false }: { onSend: (utterance:
       failures.current = 0;
       if (SCRATCH.test(text)) setDraft("");
       else if (STOP.test(text)) setHandsFree(false);
+      else if (isDetach(text)) {
+        setDraft("");
+        sendRef.current(text);
+      }
       else setDraft(draftRef.current ? `${draftRef.current} ${text}` : text);
     },
     () => {
