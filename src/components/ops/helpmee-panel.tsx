@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { Job } from "@ops-hub/client";
+import { splitImages } from "@/lib/attachments/shared";
 import { helpmeeJobs } from "@/lib/ops/board";
 import { AnswerBox } from "./answer-box";
+import { QuestionText } from "./question-text";
 import { ReadAloud } from "./read-aloud";
 
 /** Jobs flagged HELPMEE, first in the inbox: the owner's answer goes to the hub, which clears the flag. */
@@ -15,10 +17,10 @@ export function HelpmeePanel({ jobs }: { jobs: Job[] }) {
         {items.map(({ job, flags, questions }) => (
           <li key={job.id} className="flex flex-col gap-2 rounded-xl border border-danger p-4">
             <Link href={`/ops/jobs/${encodeURIComponent(job.id)}`} className="font-semibold underline">{job.title}</Link>
-            {flags.map((f) => <p key={f.id} className="text-sm">{f.reason}</p>)}
+            {flags.map((f) => <p key={f.id} className="text-sm">{splitImages(f.reason).text}</p>)}
             {questions.map((q) => (
               <div key={q.id}>
-                <div className="flex flex-wrap items-center gap-2"><p>{q.text}</p><ReadAloud text={q.text} /></div>
+                <div className="flex flex-wrap items-center gap-2"><p><QuestionText jobId={job.id} text={q.text} /></p><ReadAloud text={splitImages(q.text).text} /></div>
                 <AnswerBox questionId={q.id} />
               </div>
             ))}

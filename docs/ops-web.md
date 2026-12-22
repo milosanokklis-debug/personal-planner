@@ -175,7 +175,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   `?after=<seq>` every 2 s while a turn is queued, running or stopping, and every 10 s otherwise. Enter sends,
   Shift+Enter adds a line. `?about=<job id>` pre-fills the composer with the job reference.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
-- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
+- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes (an art-direction question shows one card per option: letter, note, image, Pick), progress log,
   description and brief. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
   closed), and **Ask the console about this**. It refreshes every 10 s.
 - **New job** (`/ops/work-mode/new?lane=`): a v3 draft through `POST /api/ops/coding`.
