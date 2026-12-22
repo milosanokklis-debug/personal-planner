@@ -23,14 +23,14 @@ function seed() {
       ],
     }),
     job({
-      id: "job-w2", lane: "work", repo: "acme/api", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
+      id: "job-w2", lane: "work", repo: "acme/api", project_id: "proj-2", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
       estimate: { bucket: "M", reason: "Like the session cookie fix: one route and its tests", basis_job_ids: ["job-w4", "a1", "a2", "a3"], low_confidence: false },
       progress: [{ id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 }],
       pr_url: "https://github.com/acme/api/pull/12", handoff: "# Login redirect\n\n- Keep the return path", handoff_at: ago(60),
     }),
     job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60),
       estimate: { bucket: "S", reason: "A few deleted files", basis_job_ids: [], low_confidence: true } }),
-    job({ id: "job-w3", lane: "work", repo: "acme/web", title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme.",
+    job({ id: "job-w3", lane: "work", repo: "acme/web", project_id: "proj-2", created_at: ago(200), title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme.",
       agent: "ui-builder", tier: "sonnet", reasoning: "One theme file and a toggle",
       handoff: "# Dark mode\n\n- Add the theme file", handoff_at: ago(95),
       estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true } }),
@@ -39,7 +39,7 @@ function seed() {
       id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", requested_agent: "ui-tokens", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),
       questions: [{ id: "q-w5", job_id: "job-w5", text: "Search titles only, or bodies too?", answer: null, asked_at: ago(8), answered_at: null, audience: "owner" }],
     }),
-    job({ id: "job-w6", lane: "work", repo: "acme/web", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
+    job({ id: "job-w6", lane: "work", repo: "acme/web", project_id: "proj-2", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
     // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
     job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
@@ -146,23 +146,28 @@ function seed() {
   ];
   const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
     detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
-  // hub v3.95 closed jobs, newest first, undated last; kept apart from `jobs` so the dashboard counts stay as they are.
+  // hub v3.95 closed jobs, and v3.99 failed and dead ones, newest first, undated last; kept apart from `jobs` so the dashboard counts stay as they are.
   const DAY = 1440;
   const done = (id, days, title, o = {}) => ({ id, lane: "work", repo: "acme/api", related_repos: [], title, state: "done", pr_url: null, pr_urls: [], project_id: null, project_role: null,
-    auditor: null, agent: "ops-builder", created_at: ago((days ?? 40) * DAY + 300), closed_at: days === null ? null : ago(days * DAY), ...o });
+    auditor: null, agent: "ops-builder", prompt: title, created_at: ago((days ?? 40) * DAY + 300), closed_at: days === null ? null : ago(days * DAY), ...o });
   const merged = (repo, n) => ({ repo, pr_url: `https://github.com/${repo}/pull/${n}`, pr_urls: [`https://github.com/${repo}/pull/${n}`] });
   const closed = [
     done("job-c1", 1, "Fix the session cookie", merged("acme/api", 31)),
     done("job-c2", 2, "Audit cycle: dependencies", { auditor: "deps" }),
+    done("job-b2", 2, "Section: Provider webhooks", { project_id: "proj-2", project_role: "section", state: "failed" }),
     done("job-c3", 3, "Rename the invoice table", { project_id: "proj-2", project_role: "change" }),
     done("job-c4", 4, "Keyboard shortcuts for the editor", { ...merged("acme/web", 52), related_repos: ["acme/api"] }),
-    done("job-b1", 5, "Section: Invoice schema", { ...merged("acme/api", 20), project_id: "proj-2", project_role: "section" }),
+    done("job-b1", 5, "Section: Invoice schema", { ...merged("acme/api", 20), project_id: "proj-2", project_role: "section",
+      handoff: "# Invoice schema\n\n## Goal\nStore every invoice in the new shape.\n\n## Steps\n1. Add the tables", note: "The new tables are live. Old invoices were copied over.",
+      progress: [{ id: "p-b1", job_id: "job-b1", at: ago(5 * DAY + 200), actor: "ops-builder", text: "Builder started", issue_url: null, pr_url: null, step: null, of: null }] }),
+    done("job-b4", 6, "Invoice emails", { project_id: "proj-2", state: "dead", note: "The build stopped twice and was given up." }),
     done("job-c5", 8, "Drop the beta banner", { repo: "acme/web", state: "cancelled" }),
     done("job-c6", 10, "Faster first load", merged("acme/web", 50)),
     done("job-c7", 13, "Export orders as CSV", merged("acme/api", 27)),
     done("job-c8", 17, "Empty states for the inbox", merged("acme/web", 47)),
     done("job-c9", 22, "Retry failed webhooks", merged("acme/api", 24)),
     done("job-c10", 60, "Move to Node 22", merged("acme/api", 11)),
+    ...["Invoice numbers", "Tax rates per country", "Invoice PDF", "Refund notes", "Payment reminders", "Billing contacts", "Currency rounding", "First invoice page"].map((title, i) => done(`job-b1${i}`, 62 + i * 2, title, { project_id: "proj-2" })),
     done("job-c11", null, "First deploy"),
   ];
   return { jobs, closed, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
@@ -313,8 +318,12 @@ async function handle(req, res) {
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, url.searchParams.get("open") === "1" ? db.jobs.filter((j) => !["done", "failed", "dead"].includes(j.state)) : db.jobs);
   if (p === "/v1/jobs/closed") {
-    const since = url.searchParams.get("since");
-    return send(res, 200, { next_cursor: null, jobs: inLane(db.closed).filter((j) => (url.searchParams.get("cancelled") === "1" || j.state === "done") && (!since || (j.closed_at !== null && j.closed_at >= since))) });
+    const q = url.searchParams;
+    const since = q.get("since");
+    const group = q.get("group");
+    const states = ["done", ...(q.get("cancelled") === "1" ? ["cancelled"] : []), ...(q.get("failed") === "1" ? ["failed", "dead"] : [])];
+    return send(res, 200, { next_cursor: null, jobs: inLane(db.closed).filter((j) =>
+      states.includes(j.state) && (!since || (j.closed_at !== null && j.closed_at >= since)) && (!group || group === (j.project_id ?? j.repo ?? "none"))) });
   }
   if (p === "/v1/jobs" && req.method === "POST") {
     const j = { requested_agent: null, ...body, id: "job-new" + db.jobs.length, state: "draft", questions: [], flags: [], progress: [], last_activity_at: new Date().toISOString(), created_at: new Date().toISOString(), attempts: 0, pr_url: null, note: null, lease_expires_at: null };
@@ -420,7 +429,8 @@ async function handle(req, res) {
     ] });
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)$/))) {
-    const j = findJob(decodeURIComponent(m[1]));
+    const id = decodeURIComponent(m[1]);
+    const j = findJob(id) ?? db.closed.find((c) => c.id === id);
     return j ? send(res, 200, j) : err(res, 404, "not_found");
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(submit|approve|reject|cancel)$/))) {

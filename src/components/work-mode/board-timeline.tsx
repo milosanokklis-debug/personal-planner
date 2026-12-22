@@ -108,7 +108,7 @@ function SummaryBlock({ name, count, cards, usual, titles, onJump }: { name: str
   const others = [...groupBy(cards, statusOf)].filter(([k]) => k !== usual).map(([k, list]) => inWords(k, list.length)).join(", ");
   return (
     <li className="grid min-w-0 content-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3">
-      <button type="button" onClick={onJump} className="wm-hover flex min-h-11 items-baseline justify-between gap-3 rounded-tile text-left hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">
+      <button type="button" onClick={onJump} className="wm-hover flex min-h-11 items-center justify-between gap-3 rounded-tile text-left hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">
         <span className="text-sm leading-5 font-medium">{name}</span>
         <span className={`text-lg leading-6 tabular-nums ${MONO}`}>{count}</span>
       </button>

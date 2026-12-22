@@ -165,11 +165,19 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   **Projects** (a card per hub project, then per repo outside a project: done, in progress and idea counts, the five
   latest finished jobs), **Board** (Ideas, Planned, In progress, In review, Done; one column at a time on phones) and
   **Done** (by project, then by week or month). Dates are the hub's `closed_at`; a job closed before the hub kept it is
-  under "Date not recorded", shown for All time only. Failed and dead jobs are not here. Auditor jobs, update notices and
+  under "Date not recorded", shown for All time only. Failed and dead jobs show only on a project's timeline. Auditor jobs, update notices and
   cancelled jobs show only with **Show routine and cancelled jobs**.
   **Add idea** saves a draft job that starts only when submitted from its job page. The page reads `GET /v1/jobs?open=1`
   and `GET /v1/jobs/closed` (at most 5 pages of 200) on each load; it does not poll. Until the hub has them it says
   "The hub needs an update before the Board works."
+  **A project's timeline**: a project card (or the "Project or repo" filter in the Projects view, `?project=<id or repo>`)
+  opens one line of all its jobs, oldest first: finished and failed ones by day, then what happens now, then what is next.
+  A summary on top counts each part. A job inside a hub project shows only there, not under its repo. The newest 30 ended
+  jobs show first, the rest behind **Show older jobs**. Clicking a job adds `&job=<id>` and opens what it was for, what was
+  done, its dates, repos and PR links beside the timeline (a full-height sheet below 1024 px). Nothing can be changed there.
+  It reads `GET /v1/jobs/closed?group=&failed=1` (hub v3.99, all time, at most 5 pages of 200) when a project is opened
+  and on Refresh, and one job per click; it does not poll. On an older hub it says "The hub needs an update before the
+  timeline works." and the rest of the Board works.
 - **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
@@ -203,6 +211,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 | `POST /api/ops/console/:lane/stop`, `/reset` | `POST /v1/consoles/:lane/stop`, `/reset` |
 | `GET /api/ops/console/:lane/board` | `GET /v1/jobs`, grouped for the lane |
 | `GET /api/ops/console/:lane/dashboard` | `GET /v1/jobs`: the lane's statistics, active repos and needs-you list |
+| `GET /api/ops/board/timeline?lane=&project=&routine=1` | `GET /v1/jobs/closed?lane=&group=&failed=1`: one project's or repo's ended jobs |
 | `GET /api/ops/console/jobs/:id` | `GET /v1/jobs/:id` |
 | `POST /api/ops/console/jobs/:id/cancel` `{note?}` | `POST /v1/jobs/:id/cancel` |
 
