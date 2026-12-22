@@ -176,7 +176,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   job again; **Dismiss** makes its result "cannot verify". The rail item shows how many are open. When the hub setting
   `taskmaster_daily` is 0 the page says the Taskmaster is off. It refreshes every 2 minutes while the tab is visible.
   A job the Taskmaster confirmed shows **Checked by Taskmaster** in every job list, on the Board and on its page. The
-  mark goes away when the job reopens or finishes again; the website cannot set it. Lists read the marks on page load,
+  mark goes away when the job reopens, finishes again or gets an open step; the website cannot set it. Lists read the marks on page load,
   at most once a minute per lane. A hub before v3.97 shows none of this.
 - **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line

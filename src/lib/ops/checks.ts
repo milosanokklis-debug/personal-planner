@@ -54,7 +54,7 @@ function newestPerJob<T extends JobCheck>(checks: T[]): T[] {
 const confirmsFinish = (c: JobCheck, finishes: Finishes) =>
   c.outcome === "confirmed" && c.job_closed_at !== null && finishes.get(c.job_id) === c.job_closed_at;
 
-/** Each job in the group of its newest check, newest first; a confirmed job that was reopened since is in none. */
+/** Each job in the group of its newest check, newest first; a confirmed job that was reopened since, or has an open to-do, is in none. */
 export function groupChecks(checks: Listed<JobCheck>[], finishes: Finishes): ChecksData["groups"] {
   const groups: ChecksData["groups"] = { waiting: [], checking: [], problems: [], waits_owner: [], cannot_verify: [], confirmed: [] };
   for (const c of newestPerJob(checks)) if (c.outcome !== "confirmed" || confirmsFinish(c, finishes)) groups[statusOf(c)].push({ ...checkView(c), jobTitle: c.job_title });
@@ -62,17 +62,18 @@ export function groupChecks(checks: Listed<JobCheck>[], finishes: Finishes): Che
   return groups;
 }
 
-/** The finishes the confirmed checks need; no read when there is none. */
-async function finishesOf(c: PersonClient, lane: Lane, checks: JobCheck[]): Promise<Finishes> {
+/** The finishes a confirmed check can confirm: a job with an open to-do has none. No read when no check is confirmed. */
+async function finishesOf(c: PersonClient, lane: Lane, checks: JobCheck[], todos: OwnerTodo[]): Promise<Finishes> {
   const since = checks.flatMap((x) => (x.outcome === "confirmed" && x.job_closed_at ? [x.job_closed_at] : [])).sort()[0];
   if (!since) return new Map();
   const { jobs } = await closedPages(c, { lane, since });
-  return new Map(jobs.filter((j) => j.state === "done").map((j) => [j.id, j.closed_at]));
+  const waiting = new Set(todos.filter((t) => t.state === "open").map((t) => t.job_id));
+  return new Map(jobs.filter((j) => j.state === "done" && !waiting.has(j.id)).map((j) => [j.id, j.closed_at]));
 }
 
 export async function fetchChecks(c: PersonClient, lane: Lane): Promise<ChecksData> {
   const [{ checks }, { todos }, settings] = await Promise.all([c.listChecks({ lane }), c.listOwnerTodos({ lane }), c.getSettings()]);
-  return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks)), todos: todos.map(todoView) };
+  return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks, todos)), todos: todos.map(todoView) };
 }
 
 /** One job's checks, newest first, with the fix jobs they led to and the to-dos still open. */
@@ -106,7 +107,7 @@ export type LaneMarks = { /** false: the hub has no checks yet. */ nav: boolean;
 async function readMarks(lane: Lane): Promise<LaneMarks> {
   const r = await withHub(async (c) => {
     const [{ checks }, { todos }] = await Promise.all([c.listChecks({ lane, state: "settled" }), c.listOwnerTodos({ lane, state: "open" })]);
-    const finishes = await finishesOf(c, lane, checks);
+    const finishes = await finishesOf(c, lane, checks, todos);
     return { nav: true, checked: newestPerJob(checks).filter((x) => confirmsFinish(x, finishes)).map((x) => x.job_id), openTodos: todos.length };
   });
   return r.ok ? r.value : { nav: !isOldHub(r), checked: [], openTodos: null };
