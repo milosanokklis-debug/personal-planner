@@ -12,6 +12,7 @@ The spoken words the screen knows:
 | "scratch that" | clears what you said, sends nothing |
 | "stop listening" | turns hands-free off |
 | "switch to work" / "on hub" / "personal: ..." | changes the lane (and sends the rest, if any) |
+| "back to concierge" / "concierge, take over" | opens the Concierge; nothing is sent |
 | "which lane" | says the current lane |
 | "repeat that" / "stop talking" / "read more" | replays, stops or continues the last spoken reply |
 
