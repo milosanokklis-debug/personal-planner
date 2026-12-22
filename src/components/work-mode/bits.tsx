@@ -105,16 +105,16 @@ export const postJson = <T,>(url: string, body: unknown = {}, method = "POST") =
 /** GET JSON from a same-origin route; an unreadable answer is an error too. */
 export const getJson = <T,>(url: string, signal?: AbortSignal) => send<T>(url, { cache: "no-store", signal });
 
+const NO_ANSWER = "The planner did not answer.";
+
 async function send<T>(url: string, init: RequestInit): Promise<Answer<T>> {
   try {
     const res = await fetch(url, init);
-    const b = (await res.json().catch((e: unknown) => {
-      if (res.ok && !init.method) throw e;
-      return {};
-    })) as T & { error?: string };
+    const b = (await res.json().catch(() => (init.method ? {} : undefined))) as (T & { error?: string }) | undefined;
+    if (!b) return { ok: false, error: NO_ANSWER, status: res.status };
     return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status, code: b.error };
   } catch {
-    return { ok: false, error: "The planner did not answer." };
+    return { ok: false, error: NO_ANSWER };
   }
 }
 
