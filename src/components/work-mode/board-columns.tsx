@@ -5,10 +5,11 @@ import Link from "next/link";
 import { COLUMNS, groupTitle, type Card, type ColumnKey, type Overview } from "@/lib/ops/work-mode-overview";
 import { BODY, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { StatusChip, WmSelect } from "./controls";
+import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
 
 /** Five columns side by side on a wide screen; below that one at a time behind the Column switch. */
-export function BoardColumns({ ov, cards }: { ov: Overview; cards: Card[] }) {
+export function BoardColumns({ ov, cards, repos, chosenRepo }: { ov: Overview; cards: Card[]; repos: string[] | null; chosenRepo: string | null }) {
   const [chosen, setChosen] = React.useState<ColumnKey>("in_progress");
   const columns = COLUMNS.map((c) => ({ ...c, cards: cards.filter((x) => x.column === c.key) }));
   return (
@@ -23,6 +24,7 @@ export function BoardColumns({ ov, cards }: { ov: Overview; cards: Card[] }) {
         {columns.map((c) => (
           <section key={c.key} aria-label={c.title} className={`min-w-0 ${c.key === chosen ? "" : "max-lg:hidden"}`}>
             <h2 className={`pb-2 ${H2}`}>{c.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span></h2>
+            {c.key === "ideas" ? <div className="pb-2"><IdeaForm key={chosenRepo} lane={ov.lane} repos={repos} repo={chosenRepo} /></div> : null}
             {c.cards.length ? <ul className="grid gap-2">{c.cards.map((x) => <li key={x.id}><BoardCard ov={ov} card={x} /></li>)}</ul>
               : <p className="text-[13px] text-wm-subtle">No jobs here.</p>}
           </section>
@@ -44,6 +46,7 @@ function BoardCard({ ov, card: c }: { ov: Overview; card: Card }) {
         <PrLinks card={c} />
         {at ? <span>{c.column === "done" ? "Closed" : "Added"} <time dateTime={at}>{shortDateTime(at)}</time></span> : null}
       </span>
+      {c.column === "ideas" ? <Link href={jobHref(c.id)} aria-label={`Turn into a job: ${c.title}`} className="text-[13px] leading-5 text-wm-blue hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue">Turn into a job</Link> : null}
     </div>
   );
 }

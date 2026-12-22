@@ -15,7 +15,7 @@ const PATH = "/ops/work-mode/board";
 const VIEWS = [{ key: "projects", title: "Projects" }, { key: "board", title: "Board" }, { key: "done", title: "Done" }] as const;
 
 /** One lane's work: the view, project and grouping change in the browser; the period and routine jobs need a new hub read. */
-export function BoardPane({ overview: ov, period, routine }: { overview: Overview; period: Period; routine: boolean }) {
+export function BoardPane({ overview: ov, period, routine, repos }: { overview: Overview; period: Period; routine: boolean; /** The repos an idea can go to; null when the hub list did not load. */ repos: string[] | null }) {
   const router = useRouter();
   const params = useSearchParams();
   const [pending, startTransition] = React.useTransition();
@@ -76,8 +76,8 @@ export function BoardPane({ overview: ov, period, routine }: { overview: Overvie
         <ShowClosedToggle label="Show routine and cancelled jobs" checked={routine} onChange={(on) => load({ routine: on ? "1" : null })} />
       </div>
       {ov.capped ? <p role="status" className="px-4 pt-3 text-[13px] text-wm-amber md:px-6">Showing the newest {MAX_CLOSED} finished jobs. Older ones are left out.</p> : null}
-      {view === "projects" ? <BoardProjects ov={ov} chosen={project} doneLink={(key) => viewLink({ view: "done", project: key })} />
-        : view === "board" ? <BoardColumns ov={ov} cards={cards} />
+      {view === "projects" ? <BoardProjects ov={ov} chosen={project} repos={repos} doneLink={(key) => viewLink({ view: "done", project: key })} />
+        : view === "board" ? <BoardColumns ov={ov} cards={cards} repos={repos} chosenRepo={project} />
         : <DoneView ov={ov} cards={cards} by={group} />}
     </section>
   );

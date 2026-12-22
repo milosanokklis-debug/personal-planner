@@ -5,22 +5,27 @@ import Link from "next/link";
 import { boardProjects, type Overview, type ProjectCard } from "@/lib/ops/work-mode-overview";
 import { BODY, H2, MONO, shortDateTime } from "./bits";
 import { LabelChip } from "./project-label";
+import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
 
 type DoneLink = (key: string) => Pick<React.ComponentProps<typeof Link>, "href" | "prefetch" | "onNavigate">;
 
 /** A card per hub project and per repo: what was added lately, how much runs, how many ideas wait. */
-export function BoardProjects({ ov, chosen, doneLink }: { ov: Overview; chosen: string | null; doneLink: DoneLink }) {
+export function BoardProjects({ ov, chosen, repos, doneLink }: { ov: Overview; chosen: string | null; repos: string[] | null; doneLink: DoneLink }) {
   const cards = boardProjects(ov).filter((p) => chosen === null || p.key === chosen);
   if (cards.length === 0) return <p className="px-4 py-5 text-[13px] text-wm-subtle md:px-6">No projects or repos with jobs for this choice.</p>;
   return (
     <div className="grid gap-3 px-4 py-4 md:grid-cols-2 md:px-6 xl:grid-cols-3">
-      {cards.map((p) => <ProjectTile key={p.key} card={p} doneLink={doneLink} />)}
+      {cards.map((p) => (
+        <ProjectTile key={p.key} card={p} doneLink={doneLink}>
+          {p.kind === "repo" ? <IdeaForm lane={ov.lane} repos={repos} repo={p.key} /> : null}
+        </ProjectTile>
+      ))}
     </div>
   );
 }
 
-function ProjectTile({ card: p, doneLink }: { card: ProjectCard; doneLink: DoneLink }) {
+function ProjectTile({ card: p, doneLink, children }: { card: ProjectCard; doneLink: DoneLink; children: React.ReactNode }) {
   const counts = [[p.done, "done"], [p.inProgress, "in progress"], [p.ideas, p.ideas === 1 ? "idea" : "ideas"]] as const;
   return (
     <article aria-label={p.title} className="grid min-w-0 content-start gap-3 rounded-tile border border-wm-border bg-wm-card p-4">
@@ -43,6 +48,7 @@ function ProjectTile({ card: p, doneLink }: { card: ProjectCard; doneLink: DoneL
           ))}
         </ul>
       ) : <p className="text-[13px] text-wm-subtle">Nothing finished in this period.</p>}
+      {children}
     </article>
   );
 }
