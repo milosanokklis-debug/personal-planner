@@ -19,6 +19,12 @@ import { FAILURE_TEXT, pageLabelFilter, pageLane, pageSidebarView, type SearchPa
 
 export const dynamic = "force-dynamic";
 
+/** The feed-health card's data; null when a hub read for it fails. */
+async function loadFeedHealth(now: number) {
+  const [adminHealth, tasks] = await Promise.all([loadAdminHealth(now), loadPersonalTasks()]);
+  return adminHealth.ok && adminHealth.value && tasks.ok ? deriveFeedHealth(adminHealth.value.feeds, tasks.value, now) : null;
+}
+
 /** The request time, read once per server render (the last-7-days totals bucket days from it). */
 const requestTime = () => Date.now();
 
@@ -33,23 +39,22 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   // One job list feeds both the sidebar and the dashboard.
   const now = requestTime();
   const labels = await pageLabelFilter();
-  const [views, snap, usage, adminHealth, tasks] = await Promise.all([
+  const personal = lane === "personal";
+  const [views, snap, usage, health] = await Promise.all([
     withHub(async (c) => {
       const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
       return { board: buildBoard(jobs, lane, projects, labels), dash: buildDashboard(jobs, lane, now) };
     }),
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),
-    loadAdminHealth(now),
-    loadPersonalTasks(),
+    personal ? loadFeedHealth(now) : null,
   ]);
-  const health = adminHealth.ok && adminHealth.value && tasks.ok ? deriveFeedHealth(adminHealth.value.feeds, tasks.value, now) : null;
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
       <PhoneDefault lane={lane} skip={view === "dashboard"} />
       <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}
-        health={<FeedHealthCard health={health} />}
+        health={personal ? <FeedHealthCard health={health} /> : undefined}
         usage={<UsagePanels key={`usage-${lane}`} lane={lane} now={now} initial={usage.ok ? usage.value : null} error={usage.ok ? undefined : FAILURE_TEXT[usage.reason]} />}>
         <ConsolePane key={lane} lane={lane} initial={snap.ok ? snap.value : null} embedded />
       </DashboardPane>
