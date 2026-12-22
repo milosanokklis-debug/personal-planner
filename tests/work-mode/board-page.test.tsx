@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (u: string | URL) => {
     const url = new URL(String(u));
     urls.push(url);
-    return url.pathname ? closedAnswer() : Response.json([]);
+    return url.pathname === "/v1/jobs/closed" ? closedAnswer() : Response.json([]);
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
