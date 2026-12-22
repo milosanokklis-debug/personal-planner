@@ -35,24 +35,26 @@ const reads = (path: string) => urls.filter((u) => u.pathname === `/v1${path}`);
 const ids = (d: ChecksData) => Object.fromEntries(GROUPS.map((g) => [g.key, d.groups[g.key].map((c) => c.jobId)]));
 
 describe("the mark on a list", () => {
-  it("needs a confirmed newest settled check of the job's present finish", async () => {
+  it("needs the job's last check, waiting ones too, to confirm its present finish", async () => {
     answers.checks = [
       settled("ok", "confirmed"), settled("reopened", "confirmed"), settled("refinished", "confirmed"), settled("undated", "confirmed", { job_closed_at: null }),
       settled("regressed", "confirmed"), settled("regressed", "problems", { round: 2 }), settled("fixed", "problems"), settled("fixed", "confirmed", { round: 2 }),
       settled("cancelled", "confirmed"),
+      settled("ticked", "confirmed"), check("ticked", { round: 2, state: "waiting" }), settled("retested", "confirmed"), check("retested", { round: 2, state: "checking" }),
     ];
-    answers.closed = [closedJob("ok"), closedJob("refinished", T2), closedJob("undated", null), closedJob("regressed"), closedJob("fixed"), closedJob("cancelled", T0, { state: "cancelled" })];
+    answers.closed = [closedJob("ok"), closedJob("refinished", T2), closedJob("undated", null), closedJob("regressed"), closedJob("fixed"), closedJob("cancelled", T0, { state: "cancelled" }), closedJob("ticked"), closedJob("retested")];
     const marks = await laneMarks("work");
     expect(marks.checked.sort()).toEqual(["fixed", "ok"]);
   });
 
-  it("is not on a job with an open to-do, in the lists and in the Checked group, as the hub's own `checked`", async () => {
+  it("is not on a job with an open to-do, as the hub's own `checked`; that job waits for the owner", async () => {
     answers.checks = [settled("ok", "confirmed"), settled("asks-again", "confirmed")];
     answers.closed = [closedJob("ok"), closedJob("asks-again")];
     answers.todos = [todo("t1", "ok", { state: "done" }), todo("t2", "asks-again")];
     expect((await laneMarks("work")).checked).toEqual(["ok"]);
     const r = await loadChecks("work");
-    expect(r.ok && r.value !== "hidden" && ids(r.value).confirmed).toEqual(["ok"]);
+    expect(r.ok && r.value !== "hidden" && ids(r.value)).toMatchObject({ confirmed: ["ok"], waits_owner: ["asks-again"] });
+    expect(r.ok && r.value !== "hidden" && r.value.groups.waits_owner[0].status).toBe("waits_owner");
   });
 
   it("reads the closed jobs since the oldest confirmed finish, and none when no check is confirmed", async () => {
@@ -106,7 +108,7 @@ describe("the six groups", () => {
       settled("again", "confirmed"), check("again", { round: 2, state: "waiting", queued_at: at(3) }),
       check("busy", { state: "checking", claimed_at: at(1) }), settled("bad", "problems", { round: 2 }), settled("bad", "cannot_verify"),
       settled("asks", "waits_owner"), settled("unclear", "cannot_verify", { reason: "No test login" }), settled("good", "confirmed"), settled("reopened", "confirmed"),
-    ], new Map([["again", T0], ["good", T0], ["bad", T0]]));
+    ], new Map([["again", T0], ["good", T0], ["bad", T0]]), []);
     expect(ids({ groups } as ChecksData)).toEqual({
       waiting: ["again", "wait-new", "wait-old"], checking: ["busy"], problems: ["bad"], waits_owner: ["asks"], cannot_verify: ["unclear"], confirmed: ["good"],
     });

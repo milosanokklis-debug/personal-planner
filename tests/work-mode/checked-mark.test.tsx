@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, ProjectSummary } from "@ops-hub/client";
 import type { BoardJob, BoardRepo, LaneBoard } from "@/lib/ops/work-mode-board";
-import { closedJob, settled } from "../fixtures/checks";
+import type { Card } from "@/lib/ops/work-mode-overview";
+import { T0, closedJob, settled } from "../fixtures/checks";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), query: "" }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/board", useRouter: () => nav, useSearchParams: () => new URLSearchParams(nav.query) }));
@@ -25,6 +26,7 @@ const onlyTheFirstIsMarked = (list: HTMLElement = document.body) => {
   expect(marks(row("Job plain", list))).toEqual([]);
 };
 
+const timelineCard = (id: string): Card => ({ id, title: `Job ${id}`, state: "done", column: "done", group: "acme/api", repo: "acme/api", relatedRepos: [], prUrls: [], createdAt: T0, closedAt: T0 });
 const boardJob = (id: string, state: BoardJob["state"] = "done"): BoardJob => ({ id, title: `Job ${id}`, state, repo: "acme/api", relatedRepos: [], flags: [], openQuestions: 0, lastActivity: "2026-12-15T17:00:00Z" });
 const repo = (jobs: BoardJob[]): BoardRepo => ({ repo: "acme/api", status: "idle", openQuestions: 0, lastActivity: null, jobs });
 const board = (jobs: BoardJob[] = []): LaneBoard => ({ lane: "work", repos: [repo(jobs)], projects: [] });
@@ -47,6 +49,8 @@ beforeEach(() => {
     if (url.pathname === "/v1/jobs/closed") return Response.json({ jobs: [closedJob("ok"), closedJob("plain")], next_cursor: null });
     if (oldHub && /checks|owner-todos/.test(url.pathname)) return Response.json({ error: "not_found", detail: "" }, { status: 404 });
     if (url.pathname === "/v1/checks") return Response.json({ checks: [settled("ok", "confirmed"), settled("plain", "problems")] });
+    if (url.pathname === "/api/ops/board/timeline") return Response.json({ cards: [timelineCard("ok"), timelineCard("plain")], capped: false });
+    if (url.pathname.startsWith("/api/ops/jobs/")) return Response.json({ job: { id: "ok", prompt: "Do it", handoff: null, brief: null, note: null, created_at: T0, progress: [] } });
     if (url.pathname === "/v1/owner-todos") return Response.json({ todos: [] });
     return Response.json([]);
   }));
@@ -60,6 +64,15 @@ describe("the mark on the Board page", () => {
     await open(query);
     onlyTheFirstIsMarked();
     for (const chip of document.querySelectorAll("[data-slot=status-chip]")) expect(chip.textContent).not.toContain(TEXT);
+  });
+
+  it("a project's timeline: the confirmed job has it, in its row and in the opened job", async () => {
+    await open("lane=work&view=projects&project=acme/api&job=ok");
+    const rowOf = (name: RegExp) => screen.findByRole("button", { name });
+    expect(marks(await rowOf(/Job ok/))).toHaveLength(1);
+    expect(marks(await rowOf(/Job plain/))).toEqual([]);
+    const panel = await screen.findByRole("complementary", { name: "Job ok" });
+    expect(await within(panel).findByText(TEXT)).toBeTruthy();
   });
 
   it("reads the checks as one list, never per job", async () => {
