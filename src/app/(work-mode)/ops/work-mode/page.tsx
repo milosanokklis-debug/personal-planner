@@ -19,7 +19,6 @@ import { FAILURE_TEXT, pageLabelFilter, pageLane, pageSidebarView, type SearchPa
 
 export const dynamic = "force-dynamic";
 
-/** The feed-health card's data; null when a hub read for it fails. */
 async function loadFeedHealth(now: number) {
   const [adminHealth, tasks] = await Promise.all([loadAdminHealth(now), loadPersonalTasks()]);
   return adminHealth.ok && adminHealth.value && tasks.ok ? deriveFeedHealth(adminHealth.value.feeds, tasks.value, now) : null;
