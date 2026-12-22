@@ -93,7 +93,7 @@ the hub records `service:*` as before.
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.46.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+`vendor/ops-hub-client-0.49.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
 0.46.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
 builds first) from the ops-hub branch that adds v3.92. Treat a missing `handoff_at` or `label` as null (an older hub).
 Replace it with the release asset once `client-v0.46.0` is cut. To update it:
