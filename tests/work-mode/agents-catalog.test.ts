@@ -44,7 +44,7 @@ describe("project-console card (hub v3.76)", () => {
   });
 });
 
-describe("taskmaster card (hub v3.96)", () => {
+describe("taskmaster card (hub v3.97)", () => {
   it("is a coding agent the listener starts for a finished job, with its definition", () => {
     const a = AGENTS.find((x) => x.id === "taskmaster");
     expect(a).toMatchObject({ group: "coding", definition: "agents/taskmaster.md", run: { kind: "none" } });
