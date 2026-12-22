@@ -41,8 +41,8 @@ export const NO_REPO_KEY = "none";
 export const NO_REPO_YET = "No repo yet";
 
 /** Groups in first-seen order. */
-export function groupBy<T>(list: T[], key: (t: T) => string): Map<string, T[]> {
-  const by = new Map<string, T[]>();
+export function groupBy<T, K extends string>(list: T[], key: (t: T) => K): Map<K, T[]> {
+  const by = new Map<K, T[]>();
   for (const t of list) {
     const k = key(t);
     const have = by.get(k);

@@ -95,6 +95,17 @@ export async function postJson<T>(url: string, body: unknown = {}, method = "POS
   }
 }
 
+/** GET JSON from a same-origin route; the parsed body, or an error message with the route's own error as `code`. */
+export async function getJson<T>(url: string, signal: AbortSignal): Promise<{ ok: true; value: T } | { ok: false; error: string; code?: string }> {
+  try {
+    const res = await fetch(url, { signal });
+    const b = (await res.json()) as T & { error?: string };
+    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), code: b.error };
+  } catch {
+    return { ok: false, error: "The planner did not answer." };
+  }
+}
+
 export function hubError(e: string | undefined, status: number): string {
   if (e === "hub_not_configured") return "The hub is not configured.";
   if (e === "hub_unavailable") return "The hub is unavailable.";
