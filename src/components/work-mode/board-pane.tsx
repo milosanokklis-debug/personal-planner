@@ -4,18 +4,23 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MAX_CLOSED, NO_REPO_KEY, PERIODS, closedGroups, groupTitle, onlyProject, type Card, type Grouping, type Overview, type Period } from "@/lib/ops/work-mode-overview";
+import { BoardColumns, PrLinks, Repos } from "./board-columns";
+import { BoardProjects } from "./board-projects";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { StatusChip, WmButton, WmSelect } from "./controls";
 import { ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
 const PATH = "/ops/work-mode/board";
+const VIEWS = [{ key: "projects", title: "Projects" }, { key: "board", title: "Board" }, { key: "done", title: "Done" }] as const;
 
 /** One lane's work: the view, project and grouping change in the browser; the period and routine jobs need a new hub read. */
 export function BoardPane({ overview: ov, period, routine }: { overview: Overview; period: Period; routine: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const [pending, startTransition] = React.useTransition();
+  const pane = React.useRef<HTMLElement>(null);
+  const view = VIEWS.find((v) => v.key === params.get("view"))?.key ?? "projects";
   const project = params.get("project");
   const group: Grouping = params.get("group") === "month" ? "month" : "week";
   const cards = onlyProject(ov.cards, project);
@@ -28,11 +33,30 @@ export function BoardPane({ overview: ov, period, routine }: { overview: Overvie
   const show = (patch: Record<string, string | null>) => window.history.pushState(null, "", href(patch));
   const load = (patch: Record<string, string | null>) => startTransition(() => router.push(href(patch)));
 
+  /** A real link (it opens in a new tab too) that switches in place on a plain click, without reading the hub again. */
+  const viewLink = (patch: Record<string, string | null>) => ({
+    href: href(patch),
+    prefetch: false,
+    onNavigate: (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      show(patch);
+      if (pane.current) pane.current.scrollTop = 0;
+    },
+  });
+
   return (
-    <section aria-labelledby="board-title" aria-busy={pending || undefined} className="h-full overflow-y-auto">
+    <section ref={pane} aria-labelledby="board-title" aria-busy={pending || undefined} className="h-full overflow-y-auto">
       <header className="sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="board-title" className={H1}>Board</h1>
         <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{ov.lane}</span>
+        <nav aria-label="Board views" className="flex">
+          {VIEWS.map((v) => (
+            <Link key={v.key} {...viewLink({ view: v.key })} aria-current={v.key === view ? "page" : undefined}
+              className="wm-hover flex min-h-11 items-center px-2 text-[13px] leading-4 text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue aria-[current=page]:font-semibold aria-[current=page]:text-wm-text aria-[current=page]:underline aria-[current=page]:underline-offset-4">
+              {v.title}
+            </Link>
+          ))}
+        </nav>
         <WmButton busy={pending} onClick={() => startTransition(() => router.refresh())} className="ml-auto">Refresh</WmButton>
       </header>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-wm-border px-4 py-3 md:px-6">
@@ -43,14 +67,18 @@ export function BoardPane({ overview: ov, period, routine }: { overview: Overvie
         <Choice label="Period" value={period} onChange={(v) => load({ period: v })}>
           {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}
         </Choice>
-        <Choice label="Group by" value={group} onChange={(v) => show({ group: v })}>
-          <option value="week">Week</option>
-          <option value="month">Month</option>
-        </Choice>
+        {view === "done" ? (
+          <Choice label="Group by" value={group} onChange={(v) => show({ group: v })}>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+          </Choice>
+        ) : null}
         <ShowClosedToggle label="Show routine and cancelled jobs" checked={routine} onChange={(on) => load({ routine: on ? "1" : null })} />
       </div>
       {ov.capped ? <p role="status" className="px-4 pt-3 text-[13px] text-wm-amber md:px-6">Showing the newest {MAX_CLOSED} finished jobs. Older ones are left out.</p> : null}
-      <DoneView ov={ov} cards={cards} by={group} />
+      {view === "projects" ? <BoardProjects ov={ov} chosen={project} doneLink={(key) => viewLink({ view: "done", project: key })} />
+        : view === "board" ? <BoardColumns ov={ov} cards={cards} />
+        : <DoneView ov={ov} cards={cards} by={group} />}
     </section>
   );
 }
@@ -107,15 +135,4 @@ function DoneRow({ card: c }: { card: Card }) {
       </span>
     </li>
   );
-}
-
-export function Repos({ card: c }: { card: Card }) {
-  return [c.repo, ...c.relatedRepos].filter((r) => r !== null).map((r) => <span key={r} className="break-all">{r}</span>);
-}
-
-export function PrLinks({ card: c }: { card: Card }) {
-  return c.prUrls.map((u) => {
-    const pr = `PR${/\/pull\/(\d+)/.exec(u)?.[1].replace(/^/, " #") ?? ""}`;
-    return <a key={u} href={u} target="_blank" rel="noreferrer" aria-label={`${pr} of ${c.title}`} className="text-wm-blue hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue">{pr}</a>;
-  });
 }
