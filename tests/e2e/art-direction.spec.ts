@@ -34,8 +34,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y + boxes[0].height);
       expect(boxes[0].width).toBeGreaterThan(300);
     }
-    await round.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `test-results/art-direction-${width}.png`, fullPage: true });
+    await round.screenshot({ path: `test-results/art-direction-${width}.png` });
 
     const thumb = cards[1].getByRole("button", { name: /^Enlarge/ });
     const small = (await thumb.boundingBox())!;

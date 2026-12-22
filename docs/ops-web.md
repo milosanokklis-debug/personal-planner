@@ -186,8 +186,8 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   while the Concierge still works picks the reply up.
   The log (last 50) stays in the browser.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
-- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes (an art-direction question shows one card per option: letter, note, image, Pick), progress log,
-  description and brief. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
+- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
+  description and brief. An art-direction question shows one card per option: letter, note, image and Pick. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
   closed), and **Ask the console about this**. It refreshes every 10 s.
 - **New job** (`/ops/work-mode/new?lane=`): a v3 draft through `POST /api/ops/coding`.
 - **Dictation.** One hook, `src/components/work-mode/use-dictation.ts` (Web Speech, no dependency). The concierge

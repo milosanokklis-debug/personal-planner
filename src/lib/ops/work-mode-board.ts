@@ -33,7 +33,6 @@ export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: nu
 export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
-/** The images a text names: the ids from its [image:<id>] lines, and the files withJobImages finds for them. */
 type Images = { imageIds?: string[]; images?: Attachment[] };
 const textAndImages = (raw: string) => {
   const { text, ids } = splitImages(raw);

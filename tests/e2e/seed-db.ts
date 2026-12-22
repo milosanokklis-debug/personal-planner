@@ -52,7 +52,6 @@ for (const [i, target] of ["console:work", "job:job-w2", "job:job-w5"].entries()
     img.run(id, `agent:${target}`, name, bytes.length, caption, target);
   }
 }
-// The options of job-w1's two art-direction rounds (art-direction.spec.ts); POST /__mock/art-direction asks the questions.
 for (const [round, shades] of [["a", 150], ["b", 200]] as const) {
   for (const n of [0, 1, 2]) {
     const id = `${round}${n}`.repeat(16);

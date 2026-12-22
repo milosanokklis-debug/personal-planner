@@ -23,8 +23,6 @@ import { repoHref } from "./shell";
 const POLL_MS = 10_000;
 
 const directionOf = (q: JobView["questions"][number]) => parseDirection(q.text, q.imageIds ?? []);
-/** A section with art-direction options is wider than the text column, so the images are large enough to compare. */
-const widthFor = (questions: JobView["questions"]) => (questions.some(directionOf) ? "max-w-none!" : "");
 
 /**
  * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
@@ -92,7 +90,7 @@ export function JobPane({ initial }: { initial: JobView }) {
         </WmButton>
       </header>
 
-      <div className={`grid max-w-6xl min-w-0 gap-6 px-4 py-6 *:max-w-3xl md:px-6 ${BODY}`}>
+      <div className={`grid max-w-6xl min-w-0 gap-6 px-4 py-6 *:not-has-data-wide:max-w-3xl md:px-6 ${BODY}`}>
         {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
 
         {job.flags.length || job.prUrl ? (
@@ -126,7 +124,7 @@ export function JobPane({ initial }: { initial: JobView }) {
           </Section>
         ) : null}
 
-        <Section title={open.length ? `Questions (${open.length})` : "Questions"} style={stagger(1)} className={`${enterCls(enter)} ${widthFor(open)}`}>
+        <Section title={open.length ? `Questions (${open.length})` : "Questions"} {...panel(1)}>
           {open.length ? (
             <ul className="grid gap-3">
               {open.map((q) => (
@@ -171,7 +169,7 @@ export function JobPane({ initial }: { initial: JobView }) {
         {job.handoff && !PLAN_OPEN_STATES.includes(job.state) ? <JobProofs jobId={job.id} activity={job.lastActivity} /> : null}
 
         {answered.length ? (
-          <Section title="Answered" style={stagger(4)} className={`${enterCls(enter)} ${widthFor(answered)}`}>
+          <Section title="Answered" {...panel(4)}>
             <ul className="grid gap-2">
               {answered.map((q) => (
                 <li key={q.id} className="grid gap-0.5">
@@ -196,7 +194,6 @@ export function JobPane({ initial }: { initial: JobView }) {
   );
 }
 
-/** What was asked: art-direction options as cards (with `onPick`, pickable), any other question as text and its images. */
 function QuestionBody({ question, className = "", disabled, onPick }: {
   question: JobView["questions"][number]; className?: string; disabled?: boolean; onPick?: (answer: string) => void;
 }) {
@@ -228,8 +225,8 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
   async function send(answer: string) {
     setSending(true);
     const ok = await onAnswer(answer);
-    setSending(false);
     if (ok) setText("");
+    else setSending(false);
   }
   return (
     <form

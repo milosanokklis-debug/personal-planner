@@ -12,7 +12,7 @@ export function DirectionOptions({ direction, images = [], disabled, onPick }: {
   direction: Direction; images?: Attachment[]; disabled?: boolean; onPick?: (answer: string) => void;
 }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
+    <ul data-wide className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
       {direction.options.map((o) => (
         <OptionCard key={o.imageId} option={o} available={images.some((a) => a.id === o.imageId)} disabled={disabled} onPick={onPick} />
       ))}
