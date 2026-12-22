@@ -34,7 +34,7 @@ const HUB_JOBS: Record<string, Partial<Job>> = {
 let reads: string[];
 let jobAnswer: (id: string) => Response | Promise<Response>;
 const jobReads = () => reads.filter((u) => u.startsWith("/api/ops/jobs/"));
-const hubJob = (id: string) => Response.json({ job: { id, ...HUB_JOBS[id] } });
+const hubJob = (id: string) => Response.json({ job: { id, prompt: "The prompt", ...HUB_JOBS[id] } });
 const open = async (query = "lane=work&project=p1") => {
   window.history.replaceState(null, "", `/ops/work-mode/board?${query}`);
   const view = render(<div className="wm-root"><BoardPane overview={OV} period="30" routine={false} repos={[]} /></div>);
