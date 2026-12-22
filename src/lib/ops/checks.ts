@@ -16,7 +16,6 @@ export type GroupKey = (typeof GROUPS)[number]["key"];
 export type CheckView = {
   id: string;
   jobId: string;
-  jobTitle: string;
   status: GroupKey;
   reason: string | null;
   /** When it was queued, claimed or settled, by its status. */
@@ -24,8 +23,9 @@ export type CheckView = {
   versions: Record<string, string>;
   items: CheckItem[];
 };
+type ListedCheck = CheckView & { jobTitle: string };
 export type TodoView = { id: string; jobId: string; jobTitle: string; title: string; steps: string; blocks: string; state: OwnerTodoState; closedAt: string | null };
-export type ChecksData = { off: boolean; groups: Record<GroupKey, CheckView[]>; todos: TodoView[] };
+export type ChecksData = { off: boolean; groups: Record<GroupKey, ListedCheck[]>; todos: TodoView[] };
 
 type Listed<T> = T & { job_title: string };
 /** When each done job closed, by job id. */
@@ -33,12 +33,12 @@ type Finishes = Map<string, string | null>;
 
 const statusOf = (c: JobCheck): GroupKey => (c.state === "settled" ? c.outcome ?? "cannot_verify" : c.state);
 
-export function checkView(c: Listed<JobCheck>): CheckView {
+function checkView(c: JobCheck): CheckView {
   const at = { waiting: c.queued_at, checking: c.claimed_at, settled: c.settled_at }[c.state];
-  return { id: c.id, jobId: c.job_id, jobTitle: c.job_title, status: statusOf(c), reason: c.reason, at, versions: c.versions, items: c.items };
+  return { id: c.id, jobId: c.job_id, status: statusOf(c), reason: c.reason, at, versions: c.versions, items: c.items };
 }
 
-export const todoView = (t: Listed<OwnerTodo>): TodoView =>
+const todoView = (t: Listed<OwnerTodo>): TodoView =>
   ({ id: t.id, jobId: t.job_id, jobTitle: t.job_title, title: t.title, steps: t.steps, blocks: t.blocks, state: t.state, closedAt: t.closed_at });
 
 /** Each job's check of the highest round. */
@@ -55,7 +55,7 @@ const confirmsFinish = (c: JobCheck, finishes: Finishes) =>
 /** Each job in the group of its newest check, newest first; a confirmed job that was reopened since is in none. */
 export function groupChecks(checks: Listed<JobCheck>[], finishes: Finishes): ChecksData["groups"] {
   const groups: ChecksData["groups"] = { waiting: [], checking: [], problems: [], waits_owner: [], cannot_verify: [], confirmed: [] };
-  for (const c of newestPerJob(checks)) if (c.outcome !== "confirmed" || confirmsFinish(c, finishes)) groups[statusOf(c)].push(checkView(c));
+  for (const c of newestPerJob(checks)) if (c.outcome !== "confirmed" || confirmsFinish(c, finishes)) groups[statusOf(c)].push({ ...checkView(c), jobTitle: c.job_title });
   for (const list of Object.values(groups)) list.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
   return groups;
 }
@@ -71,6 +71,22 @@ async function finishesOf(c: PersonClient, lane: Lane, checks: JobCheck[]): Prom
 export async function fetchChecks(c: PersonClient, lane: Lane): Promise<ChecksData> {
   const [{ checks }, { todos }, settings] = await Promise.all([c.listChecks({ lane }), c.listOwnerTodos({ lane }), c.getSettings()]);
   return { off: settings.taskmaster_daily === 0, groups: groupChecks(checks, await finishesOf(c, lane, checks)), todos: todos.map(todoView) };
+}
+
+/** One job's checks, newest first, with the fix jobs and to-dos they led to. */
+export type JobCheckView = {
+  checked: boolean;
+  checks: CheckView[];
+  fixes: { checkId: string; jobId: string; title: string }[];
+  todos: Pick<TodoView, "id" | "title">[];
+};
+
+export async function fetchJobCheck(c: PersonClient, id: string): Promise<JobCheckView> {
+  const s = await c.jobCheck(id);
+  return {
+    checked: s.checked, checks: s.history.map(checkView),
+    fixes: s.fixes.map((f) => ({ checkId: f.check_id, jobId: f.fix_job_id, title: f.title })), todos: s.todos.map((t) => ({ id: t.id, title: t.title })),
+  };
 }
 
 const isOldHub = (f: HubFailure) => f.reason === "hub_error" && f.status === 404;

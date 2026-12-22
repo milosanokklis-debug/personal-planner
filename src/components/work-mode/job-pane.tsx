@@ -13,9 +13,11 @@ import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { CheckedMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton } from "./controls";
 import { DirectionOptions } from "./direction-options";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { JobCheck, useJobCheck } from "./job-check";
 import { JobChatPane } from "./job-chat-pane";
 import { ProjectDoc } from "./project-doc";
 import { repoHref } from "./shell";
@@ -46,6 +48,8 @@ export function JobPane({ initial }: { initial: JobView }) {
     if (res.ok) setJob((await res.json()) as JobView);
     return res.ok;
   }, POLL_MS);
+
+  const check = useJobCheck(job);
 
   /** Runs one action, then refreshes this job and the sidebar. */
   async function run(url: string, body: unknown = {}): Promise<boolean> {
@@ -79,6 +83,7 @@ export function JobPane({ initial }: { initial: JobView }) {
         <span aria-hidden className="text-wm-subtle">/</span>
         <h1 id="job-title" title={job.title} className={`line-clamp-3 min-w-0 break-words text-pretty ${H1}`}>{job.title}</h1>
         <StatusChip state={job.state} />
+        {check?.view?.checked ? <CheckedMark /> : null}
         <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
         {eta ? <span data-testid={`eta-${job.id}`} className={`text-sm leading-4 text-wm-muted ${MONO}`}>{eta}</span> : null}
         {job.step ? <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>step {job.step.step} of {job.step.of}</span> : null}
@@ -109,6 +114,8 @@ export function JobPane({ initial }: { initial: JobView }) {
             ))}
           </div>
         ) : null}
+
+        {check ? <JobCheck lane={job.lane} check={check} {...panel(0)} /> : null}
 
         {job.plan?.drive === "plan" ? <JobChatPane jobId={job.id} state={job.state} canChat={job.plan.canChat} /> : null}
 
