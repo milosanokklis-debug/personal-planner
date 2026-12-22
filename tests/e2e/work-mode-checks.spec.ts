@@ -31,7 +31,6 @@ test.beforeAll(async ({ browser }) => {
   for (const path of ["board?lane=work", "job/job-c1", "checks?lane=work"]) {
     await page.goto(`${APP}/ops/work-mode/${path}`, { timeout: 90_000 });
     await page.locator("h1").first().waitFor({ timeout: 60_000 });
-    await page.waitForLoadState("networkidle");
   }
   await dropMarks(page);
   await page.close();
