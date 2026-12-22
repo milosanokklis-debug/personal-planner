@@ -33,7 +33,6 @@ export function BoardPane({ overview: ov, period, routine, repos }: { overview: 
   const project = params.get("project");
   const group: Grouping = params.get("group") === "month" ? "month" : "week";
   const cards = onlyProject(ov.cards, project);
-  /** A project's timeline is all time and reads its own jobs, so the Period and the Board's cut do not apply. */
   const timeline = view === "projects" ? project : null;
 
   /** Handlers read the address bar: the rendered params lag behind a quick second choice. */

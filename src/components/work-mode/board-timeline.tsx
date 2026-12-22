@@ -31,7 +31,7 @@ function useEndedJobs(ov: Overview, project: string, routine: boolean) {
   return { answer: answer?.key === key ? answer : null, retry: () => { setAnswer(null); retry(); } };
 }
 
-type OpenJob = { /** The id in the URL. */ job: string | null; onJob: (id: string | null) => void };
+type OpenJob = { job: string | null; onJob: (id: string | null) => void };
 
 /** One project's jobs on one line: what ended by date, what happens now, what is next, with a summary on top. Reads only. */
 export function BoardTimeline({ ov, project, routine, back, ...open }: { ov: Overview; project: string; routine: boolean; back: React.ComponentProps<typeof Link> } & OpenJob) {
@@ -103,7 +103,6 @@ function TimelineBody({ ov, project, title, ended, job, onJob }: { ov: Overview;
 
 const inWords = (key: StatusKey, n: number) => `${n} ${key === "idea" && n > 1 ? "ideas" : TIMELINE_STATUS[key].word.toLowerCase()}`;
 
-/** One summary block; statuses other than the block's usual one are counted in words. */
 function SummaryBlock({ name, count, cards, usual, titles, onJump }: { name: string; count: number; cards: Card[]; usual: StatusKey; titles: Card[]; onJump: () => void }) {
   const others = [...groupBy(cards, statusOf)].filter(([k]) => k !== usual).map(([k, list]) => inWords(k, list.length)).join(", ");
   return (

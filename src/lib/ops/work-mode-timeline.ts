@@ -35,7 +35,6 @@ export const byDay = (ended: Card[]): Day[] =>
 
 const PROMPT_START = 600;
 
-/** The text under the handoff's "Goal" heading, its own subheadings included. */
 function goalOf(handoff: string): string | null {
   const head = /^(#{1,6})[ \t]+goal:?[ \t]*$/im.exec(handoff);
   if (!head) return null;
