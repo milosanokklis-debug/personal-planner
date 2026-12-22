@@ -146,7 +146,7 @@ function seed() {
   ];
   const proposals = [{ id: "pr-1", kind: "add", title: "Study group", state: "pending", created_at: ago(30), created_by: "device:zeepo", decided_at: null, decided_by: null,
     detail: { start_at: ahead(48), end_at: ahead(49), location: "Library room 2", mailbox: "owner@school.example.test" } }];
-  // hub v3.94 closed jobs, newest first, undated last; kept apart from `jobs` so the dashboard counts stay as they are.
+  // hub v3.95 closed jobs, newest first, undated last; kept apart from `jobs` so the dashboard counts stay as they are.
   const DAY = 1440;
   const done = (id, days, title, o = {}) => ({ id, lane: "work", repo: "acme/api", related_repos: [], title, state: "done", pr_url: null, pr_urls: [], project_id: null, project_role: null,
     auditor: null, agent: "ops-builder", created_at: ago((days ?? 40) * DAY + 300), closed_at: days === null ? null : ago(days * DAY), ...o });
