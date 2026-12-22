@@ -6,6 +6,7 @@ import { FeedHealthCard } from "@/components/work-mode/feed-health-card";
 import { PhoneDefault } from "@/components/work-mode/phone-default";
 import { UsagePanels } from "@/components/work-mode/usage-panels";
 import { WorkShell } from "@/components/work-mode/shell";
+import { laneMarks } from "@/lib/ops/checks";
 import { loadConsoleSnapshot } from "@/lib/ops/console";
 import { deriveFeedHealth } from "@/lib/ops/feed-health";
 import { loadAdminHealth } from "@/lib/ops/hub-admin";
@@ -39,7 +40,7 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   const now = requestTime();
   const labels = await pageLabelFilter();
   const personal = lane === "personal";
-  const [views, snap, usage, health] = await Promise.all([
+  const [views, snap, usage, health, marks] = await Promise.all([
     withHub(async (c) => {
       const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
       return { board: buildBoard(jobs, lane, projects, labels), dash: buildDashboard(jobs, lane, now) };
@@ -47,10 +48,11 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),
     personal ? loadFeedHealth(now) : null,
+    laneMarks(lane),
   ]);
   const error = views.ok ? undefined : FAILURE_TEXT[views.reason];
   return (
-    <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} activeView="dashboard">
+    <WorkShell lane={lane} sidebarView={await pageSidebarView()} board={views.ok ? views.value.board : null} boardError={error} marks={marks} activeView="dashboard">
       <PhoneDefault lane={lane} skip={view === "dashboard"} />
       <DashboardPane key={lane} lane={lane} initial={views.ok ? views.value.dash : null} error={error}
         health={personal ? <FeedHealthCard health={health} /> : undefined}

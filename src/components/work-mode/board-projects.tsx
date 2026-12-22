@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { boardProjects, type Card, type Overview, type ProjectCard } from "@/lib/ops/work-mode-overview";
 import { BODY, H2, MONO, shortDateTime } from "./bits";
+import { JobMark } from "./checked-mark";
 import { LabelChip } from "./project-label";
 import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
@@ -43,7 +44,10 @@ function ProjectTile({ card: p, doneLink, children }: { card: ProjectCard; doneL
           {p.latest.map((c) => (
             <li key={c.id} className="flex items-baseline justify-between gap-3">
               <Link href={jobHref(c.id)} className={`min-w-0 break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue ${BODY}`}>{c.title}</Link>
-              {c.closedAt ? <time dateTime={c.closedAt} className={`shrink-0 text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.closedAt)}</time> : null}
+              <span className="flex shrink-0 items-center gap-1.5">
+                <JobMark job={c} compact />
+                {c.closedAt ? <time dateTime={c.closedAt} className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.closedAt)}</time> : null}
+              </span>
             </li>
           ))}
         </ul>

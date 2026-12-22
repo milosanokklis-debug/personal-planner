@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { COLUMNS, groupTitle, type Card, type ColumnKey, type Overview } from "@/lib/ops/work-mode-overview";
 import { BODY, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { JobMark } from "./checked-mark";
 import { StatusChip, WmSelect } from "./controls";
 import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
@@ -40,6 +41,7 @@ function BoardCard({ ov, card: c }: { ov: Overview; card: Card }) {
     <div className="grid justify-items-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3">
       <Link href={jobHref(c.id)} className={`min-w-0 max-w-full break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue ${BODY}`}>{c.title}</Link>
       <StatusChip state={c.state} />
+      <JobMark job={c} />
       <span className={`grid gap-0.5 text-xs leading-4 text-wm-subtle ${MONO}`}>
         {c.group !== c.repo ? <span className="break-words">{groupTitle(ov, c.group)}</span> : null}
         <Repos card={c} />

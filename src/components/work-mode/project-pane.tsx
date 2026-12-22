@@ -13,6 +13,7 @@ import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
+import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -176,6 +177,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                     <StatusDot state={j.state} decorative />
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
+                    <JobMark job={j} compact />
                   </Link>
                   <PrLinks job={j} />
                 </li>
@@ -307,6 +309,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
               <StatusDot state={s.job.state} decorative />
               <span title={s.job.title} className="min-w-0 flex-1 truncate font-medium">{s.job.title}</span>
               <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
+              <JobMark job={s.job} compact />
               <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
             </Link>
           ) : null}
@@ -339,6 +342,7 @@ function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; section
         <StatusDot state={j.state} decorative />
         <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+        <JobMark job={j} compact />
       </Link>
       {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
       <PrLinks job={j} />

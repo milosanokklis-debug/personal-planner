@@ -5,11 +5,13 @@ import Link from "next/link";
 import { Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
+import type { LaneMarks } from "@/lib/ops/checks";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
+import { CheckedJobs } from "./checked-mark";
 import { WmButton } from "./controls";
 import { LabelChip } from "./project-label";
 import { KitUpdated } from "./kit-updated";
@@ -33,6 +35,8 @@ type Props = {
   /** null: the hub call failed (`boardError` says why), or no lane. */
   board: LaneBoard | null;
   boardError?: string;
+  /** The jobs the Taskmaster confirmed. */
+  marks?: LaneMarks;
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
@@ -47,7 +51,7 @@ type Props = {
  * main pane on its lane grid. `data-wm-lane` recolours the frame; `data-wm-live` runs the rail pulse while an agent
  * works. On phone width the sidebar is a drawer.
  */
-export function WorkShell({ lane, board: initial, boardError, activeProject, activeJob, activeView, sidebarView = "projects", children }: Props) {
+export function WorkShell({ lane, board: initial, boardError, marks, activeProject, activeJob, activeView, sidebarView = "projects", children }: Props) {
   const [view, setView] = React.useState(sidebarView);
   const chooseView = (v: SidebarView) => {
     setView(v);
@@ -84,6 +88,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
     return res.ok;
   }, BOARD_POLL_MS);
 
+  const checked = React.useMemo(() => new Set(marks?.checked), [marks]);
   const railOnly = !inLane || layout.collapsed;
   const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebarProps = { lane, board, boardError, activeProject, activeJob, activeView, view, onView: chooseView };
@@ -106,7 +111,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
           <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
         {inLane ? <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" /> : null}
-        <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
+        <main id="wm-main" className="relative z-[1] min-h-0 flex-1"><CheckedJobs value={checked}>{children}</CheckedJobs></main>
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
     </div>

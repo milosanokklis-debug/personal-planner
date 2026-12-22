@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { laneMarks, type LaneMarks } from "./checks";
 import type { Lane } from "./lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, resolveLane, resolveSidebarView } from "./console-view";
 import type { HubFailure } from "./hub";
@@ -29,8 +30,8 @@ export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {
   hub_error: "The hub answered with an error.",
 };
 
-/** The sidebar board, or null with the reason. */
-export async function sidebarBoard(lane: Lane): Promise<{ board: LaneBoard | null; boardError?: string }> {
-  const r = await loadLaneBoard(lane, await pageLabelFilter());
-  return r.ok ? { board: r.value } : { board: null, boardError: FAILURE_TEXT[r.reason] };
+/** The sidebar board, or null with the reason, and the lane's Taskmaster marks. */
+export async function sidebarBoard(lane: Lane): Promise<{ board: LaneBoard | null; boardError?: string; marks: LaneMarks }> {
+  const [r, marks] = await Promise.all([pageLabelFilter().then((labels) => loadLaneBoard(lane, labels)), laneMarks(lane)]);
+  return r.ok ? { board: r.value, marks } : { board: null, boardError: FAILURE_TEXT[r.reason], marks };
 }
