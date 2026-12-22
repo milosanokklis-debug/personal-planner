@@ -43,3 +43,11 @@ describe("project-console card (hub v3.76)", () => {
     expect(a).toMatchObject({ group: "coding", startedBy: "Your message in a project's console", definition: "agents/project-console.md" });
   });
 });
+
+describe("taskmaster card (hub v3.97)", () => {
+  it("is a coding agent the listener starts for a finished job, with its definition", () => {
+    const a = AGENTS.find((x) => x.id === "taskmaster");
+    expect(a).toMatchObject({ group: "coding", definition: "agents/taskmaster.md", run: { kind: "none" } });
+    expect(a?.startedBy).toMatch(/finished/i);
+  });
+});
