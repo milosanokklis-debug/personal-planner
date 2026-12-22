@@ -79,4 +79,14 @@ describe("the Projects view", () => {
     show("project=p1");
     expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["Checkout"]);
   });
+
+  it("a repo keeps every card with a job that touches it, counting only those jobs", () => {
+    show("project=o%2Fweb");
+    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["Checkout", "o/api", "o/web"]);
+    expect(screen.getByRole("article", { name: "Checkout" }).textContent).toMatch(/1\s*in progress/);
+    expect(screen.getByRole("article", { name: "o/api" }).textContent).toMatch(/0\s*in progress/);
+    cleanup();
+    show("project=o%2Fapi");
+    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["o/api"]);
+  });
 });
