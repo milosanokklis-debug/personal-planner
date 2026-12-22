@@ -67,6 +67,7 @@ function TimelineBody({ ov, project, title, ended, job, onJob }: { ov: Overview;
     return () => [...rows.querySelectorAll<HTMLElement>("[data-job]")].find((el) => el.dataset.job === job)?.focus({ preventScroll: true });
   }, [job]);
   const row = (c: Card) => <JobRow key={c.id} card={c} open={c.id === job} onOpen={() => onJob(c.id)} />;
+  const empty = t.ended.length + t.now.length + t.next.length === 0;
   const finished = t.ended.filter((c) => c.state === "done");
   return (
     <>
@@ -76,27 +77,29 @@ function TimelineBody({ ov, project, title, ended, job, onJob }: { ov: Overview;
         <SummaryBlock name="Next" count={t.next.length} cards={t.next} usual="planned" titles={t.next.slice(0, TITLES)} onJump={() => goTo(nextHead)} />
       </ul>
       {ended.capped ? <p role="status" className="pt-3 text-[13px] text-wm-amber">Showing the newest {MAX_CLOSED} ended jobs. Older ones are left out.</p> : null}
-      {t.ended.length + t.now.length + t.next.length === 0 ? <p className="pt-4 text-[13px] text-wm-subtle">No jobs in this project yet.</p> : (
-        <div className="gap-6 pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem]">
-          <div ref={list} className="min-w-0">
-            <Part name="Finished" head={endedHead} empty="Nothing finished yet.">
-              {hidden ? <li className="pb-3 pl-10"><WmButton onClick={() => { showOlder(true); endedHead.current?.focus({ preventScroll: true }); }}>Show older jobs ({hidden})</WmButton></li> : null}
-              {byDay(t.ended.slice(hidden)).map((d) => (
-                <li key={d.key}>
-                  <h4 className={`pt-2 pb-1 pl-10 text-xs leading-4 text-wm-muted ${MONO}`}>{d.title}</h4>
-                  <ol>{d.cards.map(row)}</ol>
-                </li>
-              ))}
-            </Part>
-            <Part name="Happening now" head={nowHead} empty="Nothing is running right now.">{t.now.map(row)}</Part>
-            <Part name="Next" head={nextHead} empty="Nothing is planned yet.">{t.next.map(row)}</Part>
-          </div>
-          <div className="lg:sticky lg:top-18 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
-            {job ? <BoardJobPanel key={job} card={[...t.ended, ...t.now, ...t.next].find((c) => c.id === job) ?? null} version={ended} onClose={() => onJob(null)} />
-              : <p className="hidden rounded-tile border border-dashed border-wm-border-strong p-4 text-[13px] leading-5 text-wm-subtle lg:block">Click a job to read what it was for and what was done.</p>}
-          </div>
+      <div className="gap-6 pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <div ref={list} className="min-w-0">
+          {empty ? <p className="text-[13px] text-wm-subtle">{ov.projects.some((p) => p.id === project) ? "No jobs in this project yet." : "No jobs of this repo outside a project. A project's jobs are on its own timeline."}</p> : (
+            <>
+              <Part name="Finished" head={endedHead} empty="Nothing finished yet.">
+                {hidden ? <li className="pb-3 pl-10"><WmButton onClick={() => { showOlder(true); endedHead.current?.focus({ preventScroll: true }); }}>Show older jobs ({hidden})</WmButton></li> : null}
+                {byDay(t.ended.slice(hidden)).map((d) => (
+                  <li key={d.key}>
+                    <h4 className={`pt-2 pb-1 pl-10 text-xs leading-4 text-wm-muted ${MONO}`}>{d.title}</h4>
+                    <ol>{d.cards.map(row)}</ol>
+                  </li>
+                ))}
+              </Part>
+              <Part name="Happening now" head={nowHead} empty="Nothing is running right now.">{t.now.map(row)}</Part>
+              <Part name="Next" head={nextHead} empty="Nothing is planned yet.">{t.next.map(row)}</Part>
+            </>
+          )}
         </div>
-      )}
+        <div className="lg:sticky lg:top-18 lg:max-h-[calc(100dvh-6rem)] lg:self-start lg:overflow-y-auto">
+          {job ? <BoardJobPanel key={job} card={[...t.ended, ...t.now, ...t.next].find((c) => c.id === job) ?? null} version={ended} onClose={() => onJob(null)} />
+            : empty ? null : <p className="hidden rounded-tile border border-dashed border-wm-border-strong p-4 text-[13px] leading-5 text-wm-subtle lg:block">Click a job to read what it was for and what was done.</p>}
+        </div>
+      </div>
     </>
   );
 }
