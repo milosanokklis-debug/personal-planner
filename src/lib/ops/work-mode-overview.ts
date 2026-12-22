@@ -145,7 +145,7 @@ const MAX_PAGES = 5;
 /** The most closed jobs one page load reads. */
 export const MAX_CLOSED = PAGE * MAX_PAGES;
 
-async function closedPages(c: PersonClient, filter: { lane: Lane; since?: string; cancelled?: "1" }): Promise<{ jobs: ClosedJob[]; capped: boolean }> {
+export async function closedPages(c: PersonClient, filter: { lane: Lane; since?: string; cancelled?: "1" }): Promise<{ jobs: ClosedJob[]; capped: boolean }> {
   const jobs: ClosedJob[] = [];
   let cursor: string | null = null;
   for (let i = 0; i < MAX_PAGES; i++) {
