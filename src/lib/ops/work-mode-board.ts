@@ -1,4 +1,5 @@
 import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
+import { type Attachment, splitImages } from "@/lib/attachments/shared";
 import type { Job, JobState } from "./job-state";
 import { activeFlags, canApprove } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
@@ -48,7 +49,7 @@ export type JobView = {
   prUrl: string | null;
   lastActivity: string | null;
   step: { step: number; of: number } | null;
-  progress: { id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null }[];
+  progress: { id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null; imageIds?: string[]; /** Filled in by withJobImages. */ images?: Attachment[] }[];
   flags: { kind: FlagKind; reason: string; setAt: string }[];
   questions: Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience">[];
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
@@ -101,7 +102,7 @@ const boardJob = (j: Job): BoardJob => {
     createdAt: (j as Job & { created_at?: string }).created_at ?? null,
     agent: j.agent ?? null,
     estimate: estimateOf(j),
-    lastProgress: p ? { text: p.text, at: p.at, step: p.step, of: p.of } : null,
+    lastProgress: p ? { text: splitImages(p.text).text, at: p.at, step: p.step, of: p.of } : null,
   };
 };
 
@@ -173,9 +174,13 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     prUrl: safeHref(prUrlOf(j)),
     lastActivity: j.last_activity_at ?? null,
     step: last ? { step: last.step!, of: last.of! } : null,
-    progress: progress.map((p) => ({
-      id: p.id, at: p.at, actor: p.actor, text: p.text, issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
-    })),
+    progress: progress.map((p) => {
+      const { text, ids } = splitImages(p.text);
+      return {
+        id: p.id, at: p.at, actor: p.actor, text, issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
+        ...(ids.length ? { imageIds: ids } : {}),
+      };
+    }),
     flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: f.reason, setAt: f.set_at })),
     questions: questions.map((q) => ({
       id: q.id, text: q.text, asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",

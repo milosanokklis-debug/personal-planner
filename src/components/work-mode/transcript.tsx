@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
+import { ChatImages } from "@/components/attachments/chat-images";
 import type { Attachment } from "@/lib/attachments/shared";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
 import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
@@ -99,7 +100,10 @@ function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Atta
       return (
         <div data-role="text" className="flex gap-2 pl-1">
           <span aria-hidden className={`text-wm-text ${body}`}>⏺</span>
-          <p className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
+          <div className="min-w-0 flex-1">
+            <p className={`break-words whitespace-pre-wrap ${body}`}>{d.text}</p>
+            <ChatImages images={files} />
+          </div>
           <Stamp at={at} className={`shrink-0 text-xs ${c ? "" : "leading-[22px] "}text-wm-subtle ${mono}`} />
         </div>
       );
