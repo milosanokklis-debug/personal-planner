@@ -1,4 +1,4 @@
-import type { ClosedJob, Lane, ProjectSummary } from "@ops-hub/client";
+import type { ClosedJob, ClosedJobFilter, Lane, ProjectSummary } from "@ops-hub/client";
 import { mondayOf } from "@/components/streak/week";
 import type { Job, JobState } from "./job-state";
 import { withHub, type HubFailure, type HubResult, type PersonClient } from "./hub";
@@ -41,8 +41,8 @@ export const NO_REPO_KEY = "none";
 export const NO_REPO_YET = "No repo yet";
 
 /** Groups in first-seen order. */
-function groupBy<T>(list: T[], key: (t: T) => string): Map<string, T[]> {
-  const by = new Map<string, T[]>();
+export function groupBy<T, K extends string>(list: T[], key: (t: T) => K): Map<K, T[]> {
+  const by = new Map<K, T[]>();
   for (const t of list) {
     const k = key(t);
     const have = by.get(k);
@@ -59,12 +59,12 @@ const COLUMN_OF: Partial<Record<JobState, ColumnKey>> = {
   review: "in_review",
 };
 
-const isRoutine = (j: { title: string; state: JobState; auditor?: string | null }) =>
+export const isRoutine = (j: { title: string; state: JobState; auditor?: string | null }) =>
   !!j.auditor || j.state === "cancelled" || isUpdateNotice(j) || j.title.startsWith("Audit cycle: ") || (j.title.startsWith("update: ") && j.title.endsWith("needs attention"));
 
 const groupOf = (j: { project_id?: string | null; repo: string | null }) => j.project_id ?? (j.repo || NO_REPO_KEY);
 
-function toCard(j: Job | ClosedJob, column: ColumnKey, closedAt: string | null): Card {
+export function toCard(j: Job | ClosedJob, column: ColumnKey, closedAt: string | null): Card {
   const prs = j.pr_urls?.length ? j.pr_urls : ["progress" in j ? prUrlOf(j) : j.pr_url];
   return {
     id: j.id, title: j.title, state: j.state, column, group: groupOf(j), repo: j.repo || null, relatedRepos: j.related_repos ?? [],
@@ -145,7 +145,7 @@ const MAX_PAGES = 5;
 /** The most closed jobs one page load reads. */
 export const MAX_CLOSED = PAGE * MAX_PAGES;
 
-async function closedPages(c: PersonClient, filter: { lane: Lane; since?: string; cancelled?: "1" }): Promise<{ jobs: ClosedJob[]; capped: boolean }> {
+export async function closedPages(c: PersonClient, filter: Omit<ClosedJobFilter, "limit" | "cursor">): Promise<{ jobs: ClosedJob[]; capped: boolean }> {
   const jobs: ClosedJob[] = [];
   let cursor: string | null = null;
   for (let i = 0; i < MAX_PAGES; i++) {
