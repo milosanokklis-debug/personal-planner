@@ -58,7 +58,7 @@ export function OwnerTodos({ todos, onClose }: { todos: TodoView[]; onClose: (id
       )}
       {closed.length ? (
         <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-[13px] leading-5 text-wm-muted focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">Closed ({closed.length})</summary>
+          <summary className="cursor-pointer py-3 text-[13px] leading-5 text-wm-muted focus-visible:outline-2 focus-visible:outline-wm-blue md:py-1.5">Closed ({closed.length})</summary>
           <ul aria-label="Closed steps" className="divide-y divide-wm-border">
             {closed.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">

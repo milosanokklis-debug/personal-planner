@@ -110,7 +110,7 @@ function CheckRow({ lane, check: c, readFixes, todos }: { lane: Lane; check: Row
       {problems && !readFixes ? <Link href={jobHref(c.jobId)} aria-label={`Fix jobs of ${c.jobTitle}`} className={LINK}>Fix jobs</Link> : null}
       {problems || c.items.length || Object.keys(c.versions).length ? (
         <details onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
-          <summary className="flex min-h-11 cursor-pointer items-center text-[13px] leading-5 text-wm-muted focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">
+          <summary className="cursor-pointer py-3 text-[13px] leading-5 text-wm-muted focus-visible:outline-2 focus-visible:outline-wm-blue md:py-1.5">
             What was tested<span className="sr-only"> in {c.jobTitle}</span>
           </summary>
           <div className="grid gap-3 pt-1 pb-2">
