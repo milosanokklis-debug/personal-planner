@@ -9,7 +9,7 @@ const SIZES = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390
 
 const calls = async (page: Page) => (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string }[];
 const noSidewaysScroll = async (page: Page) =>
-  expect(await page.evaluate(() => [document.documentElement, document.querySelector("#wm-main > section")!].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0, 0]);
+  expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll("#wm-main, #wm-main > *")].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.outerHTML.slice(0, 120)))).toEqual([]);
 
 /** Moves the keyboard focus to the element with Tab alone. */
 async function tabTo(page: Page, target: Locator) {
