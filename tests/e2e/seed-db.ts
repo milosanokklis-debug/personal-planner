@@ -1,5 +1,8 @@
 // Fresh SQLite file for the e2e server: all migrations plus the one local owner account (LOCAL_USER_EMAIL).
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
+import { attachmentsRoot } from "../../src/lib/attachments/store";
 import { getDb, migrate } from "../../src/lib/db";
 import { addDays } from "../../src/lib/life/calendar";
 
@@ -19,3 +22,33 @@ db.prepare(`INSERT INTO planned_sessions (id, user_id, title, "start", "end") VA
   .run(`${today}T15:00:00.000Z`, `${today}T16:00:00.000Z`);
 db.prepare("INSERT INTO todos (id, user_id, title, due, priority) VALUES ('e2e-todo-1', 'u-e2e', 'E2E due today', ?, 2), ('e2e-todo-2', 'u-e2e', 'E2E reschedule me', NULL, NULL)")
   .run(today);
+
+/** A plain-colour PNG of the given size (8-bit RGB). */
+function png(width: number, height: number, rgb: number[]): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2], 8);
+  const row = Buffer.concat([Buffer.from([0]), ...Array.from({ length: width }, () => Buffer.from(rgb))]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", head),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk("IEND", Buffer.alloc(0))]);
+}
+// Agent images for agent-images.spec.ts; POST /__mock/agent-images (mock-hub.mjs) posts the messages that name these ids.
+const dir = join(attachmentsRoot(), "u-e2e");
+mkdirSync(dir, { recursive: true });
+const img = db.prepare("INSERT INTO ops_attachments(id,user_id,scope,message_id,name,mime,size,sha256,caption,agent_target) VALUES(?,'u-e2e','console',?,?,'image/png',?,'e2e',?,?)");
+for (const [i, target] of ["console:work", "job:job-w2", "job:job-w5"].entries()) {
+  for (const [j, [name, caption, bytes]] of ([["desk.png", "Search page, desktop", png(1600, 1000, [52, 94, 140])], ["phone.png", null, png(390, 1600, [140, 82, 52])]] as const).entries()) {
+    const id = `${i}${j}`.repeat(16);
+    writeFileSync(join(dir, id), bytes);
+    img.run(id, `agent:${target}`, name, bytes.length, caption, target);
+  }
+}

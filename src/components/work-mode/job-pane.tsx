@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import { PLAN_OPEN_STATES, type JobView } from "@/lib/ops/work-mode-board";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
+import { ChatImages } from "@/components/attachments/chat-images";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
@@ -152,6 +153,7 @@ export function JobPane({ initial }: { initial: JobView }) {
                     {p.prUrl ? <a href={p.prUrl} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">pull request</a> : null}
                   </div>
                   <p className="break-words whitespace-pre-wrap">{p.text}</p>
+                  <ChatImages images={p.images} />
                 </li>
               ))}
             </ol>

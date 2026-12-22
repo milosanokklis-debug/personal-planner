@@ -92,6 +92,15 @@ describe("useSpokenReplies polling rules", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the reply after an image message", async () => {
+    polls = [[{ ...reply({ text: "The new page" }), attachments: [{ id: "a" }] }], [{ ...reply({ text: "It is done." }), seq: 7 }]];
+    const { result } = renderHook(() => useSpokenReplies());
+    act(() => void result.current.watch("work", 4));
+    await flush();
+    await flush();
+    expect(spoken()).toEqual(["Work console: It is done."]);
+  });
+
   it("skips status and tool messages as replies", async () => {
     polls = [[{ seq: 6, role: "assistant", kind: "status", body: { text: "Working." } }, { seq: 7, role: "assistant", kind: "tool", body: { text: "ls" } }, { seq: 8, role: "assistant", kind: "text", body: { text: "Real." } }]];
     const { result } = renderHook(() => useSpokenReplies());
