@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useStored } from "@/components/work-mode/collapsible-panel";
 import { playSpeech } from "@/components/work-mode/use-speech";
-import { isDetach } from "@/lib/ops/concierge-route";
 import { AUTO_START_KEY, shouldAutoStart } from "./hands-free-setting";
 import { DEFAULT_LANE, describeLane, type VoiceLane } from "./lane-router";
 import { routeUtterance } from "./route-utterance";
@@ -36,9 +35,9 @@ export function VoiceScreen() {
   };
 
   const onSend = async (utterance: string) => {
-    if (isDetach(utterance)) return router.push("/ops/work-mode/concierge");
     if (replies.handleCommand(utterance)) return;
     const r = await routeUtterance(laneRef.current, utterance);
+    if (r.action === "detach") return router.push("/ops/work-mode/concierge");
     laneRef.current = r.lane;
     setLane(r.lane);
     if (r.action === "switched" || r.action === "local") return void announce(describeLane(r.lane));
