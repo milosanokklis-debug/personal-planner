@@ -5,7 +5,7 @@ import { repoOrNone } from "./work-mode-stats";
 
 /** Client-safe helpers for Work Mode's console transcript. Every body is data: shown as text, never as markup. */
 
-/** A console message as the planner serves it: an owner message carries its files. */
+/** A console message as the planner serves it: an owner message carries its files, a console message its images. */
 export type ConsoleEntry = ConsoleMessage & { attachments?: Attachment[] };
 
 /** A lane console entry or a PLAN job's chat message (hub v3.25): both render through the same transcript. */

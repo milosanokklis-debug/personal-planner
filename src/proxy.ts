@@ -6,8 +6,12 @@ import { isPlannerApi, isPlannerPage, plannerEnabled } from "@/lib/planner-flag"
 const PROTECTED = ["calendar", "todo", "goals", "accounts", "assistant", "memory", "settings", "documents", "ops", "life"];
 const MAX_AGE = 30 * 86_400;
 
-// Signed by the hub with REPLAN_SECRET; it cannot pass Access.
-const ACCESS_EXEMPT = ["/api/ops/replan"];
+const ACCESS_EXEMPT = [
+  // Signed by the hub with REPLAN_SECRET; it cannot pass Access.
+  "/api/ops/replan",
+  // Static public files the phone may fetch without the Access cookie while installing.
+  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/apple-icon.png",
+];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

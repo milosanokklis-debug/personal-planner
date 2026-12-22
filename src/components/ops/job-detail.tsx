@@ -4,6 +4,7 @@ import * as React from "react";
 import type { Job } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { splitImages } from "@/lib/attachments/shared";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags, canApprove } from "@/lib/ops/board";
 import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
@@ -146,7 +147,7 @@ export function JobDetail({ job }: { job: Job }) {
               <li key={p.id} className="flex flex-wrap items-baseline gap-2 text-sm">
                 <span className="text-muted">{formatDue(p.at)}</span>
                 {p.step !== null && p.of !== null ? <span className="font-medium">Step {p.step} of {p.of}</span> : null}
-                <span>{p.text}</span>
+                <span>{splitImages(p.text).text}</span>
                 {safeHref(p.issue_url) ? <a href={safeHref(p.issue_url)!} target="_blank" rel="noreferrer" className="underline">Issue</a> : null}
                 {safeHref(p.pr_url) ? <a href={safeHref(p.pr_url)!} target="_blank" rel="noreferrer" className="underline">PR</a> : null}
               </li>

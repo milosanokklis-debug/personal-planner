@@ -34,6 +34,7 @@ Every route checks the session. Every state-changing route also checks the Origi
 | `POST /api/ops/replan` | None from the browser: the hub's optional signed replan push (below). |
 | `GET /api/ops/job-attachments?job=<id>` | None: the files the concierge gave a hub job, `[{id, name, mime, size, sha256}]`, for the opsctl listener (below). |
 | `GET /api/ops/job-attachments/<attachment id>?job=<id>` | None: that file's bytes (forced download, `nosniff`, sandbox CSP); 404 unless it is linked to that job. |
+| `POST, PUT /api/ops/job-attachments?job=<id>&lane=<lane>`, `POST, PUT /api/ops/console-attachments?lane=<lane>` | `GET /v1/jobs/<id>` for a job (its lane). An agent's images for its own reply (below). |
 
 ## Background loops
 
@@ -82,9 +83,9 @@ Contract v2 has no concierge route. The route is the one the concierge in ops-pc
 
 The opsctl listener fetches a job's files before its qualifier or builder starts:
 `GET /api/ops/job-attachments?job=<id>`, then each file at `/api/ops/job-attachments/<attachment id>?job=<id>`.
-These two routes, and no other, accept a Cloudflare Access **service token**: the JWT must verify as usual, carry no
+These routes, their `console-attachments` twins and the uploads below, and no other, accept a Cloudflare Access **service token**: the JWT must verify as usual, carry no
 email and an empty `sub`, and its `common_name` (the token's Client ID, per Cloudflare's application-token docs) must
-be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use them too. With Access or the allowlist unset, service
+be in `ACCESS_SERVICE_CLIENT_IDS`. The signed-in owner may use the `GET` routes too. With Access or the allowlist unset, service
 tokens are refused. ops-controller's setup creates the token (`opsctl-planner`), attaches it to this site's Access
 application and adds its client id to `ACCESS_SERVICE_CLIENT_IDS`.
 
@@ -95,6 +96,21 @@ naming another lane gets a 404. An unbound client id may use any lane it names, 
 can still ask for any lane until it is bound: give each device its own token and bind it. Deploy ops-controller
 (which sends `lane`) before this site version, since the site now refuses a service request without a lane.
 - `speech_engine` is `kokoro` (self-hosted) or `hosted`. It is sent only when the owner picked one.
+
+## Images from an agent
+
+`opsctl console attach` and `opsctl job attach` show the owner an image in a chat, in three steps:
+1. `POST` multipart `{file, caption?}` to `/api/ops/console-attachments?lane=<lane>` or
+   `/api/ops/job-attachments?job=<id>&lane=<lane>` answers `{id}`. The bytes decide the type: PNG, JPEG or WebP (else
+   415), at most 5 MB (413), 100 images per lane console or job in 24 hours (429), a caption of at most 300 characters.
+2. opsctl posts a normal hub message or progress entry whose last lines are `[image:<id>]`, one per image.
+3. `PUT {ids}` to the same address confirms them, all or nothing. An image never confirmed is swept after a day, like an
+   owner upload that was never sent.
+
+Only a service token may call these, never a signed-in browser, under the lane rule above. An unbound token may name
+any lane, so bind each device's token with `ACCESS_SERVICE_CLIENT_LANES`. The site shows an image only in the console or
+job it was uploaded for, and serves its bytes to the signed-in owner only (`/api/attachments/<id>`). The files live in
+`ops_attachments` with the owner's, but are never sent as an owner upload nor listed by the `GET` routes.
 
 ## Sign-in: Cloudflare Access
 
@@ -120,7 +136,7 @@ The owner puts these in the planner's `.env`. Agents never read or write that fi
 | `CONCIERGE_ACCESS_CLIENT_ID`, `CONCIERGE_ACCESS_CLIENT_SECRET` | Chat | The Access service token for the concierge application |
 | `WORK_CONCIERGE_URL` | Work Mode, work lane (optional) | A separate concierge for work threads (same https or localhost rule). Unset or invalid: work threads use `CONCIERGE_URL` with `lane: "work"` in the body |
 | `WORK_CONCIERGE_ACCESS_CLIENT_ID`, `WORK_CONCIERGE_ACCESS_CLIENT_SECRET` | Work Mode, work lane (optional) | The Access service token for the work concierge. The default `CONCIERGE_ACCESS_*` token is never sent to `WORK_CONCIERGE_URL` |
-| `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` and `/api/ops/console-attachments` only; set by ops-controller's setup |
+| `ACCESS_SERVICE_CLIENT_IDS` | Job attachments for the listener | Comma list of Access service-token client ids (`<id>.access`) allowed on `/api/ops/job-attachments` and `/api/ops/console-attachments` only (read the owner's files, upload an agent's images); set by ops-controller's setup |
 | `ACCESS_SERVICE_CLIENT_LANES` | Lane binding of those tokens (optional) | `<client id>=<lane>[\|<lane>],...`; a bound client may only name its lanes on the machine routes; unbound: any lane it names |
 | `REPLAN_SECRET` | Optional replan push | The same value as the hub Worker's `REPLAN_SECRET` |
 | `LOCAL_USER_EMAIL` | The loops' owner | Already set for local mode |

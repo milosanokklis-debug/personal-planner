@@ -71,6 +71,21 @@ describe("latestKitUpdates (514dc962)", () => {
     expect(h.calls).toBe(2);
   });
 
+  it.each(["personal", "work", "hub"] as const)("test_a09ac6d9 the %s lane moves off the stale date once a newer result lands and the cache expires", async (lane) => {
+    const stale = row(result("agent@zeepo", "2026-12-17T18:23:00Z"));
+    h.client.listUpdates = vi.fn(async () => [stale]);
+    h.client.listCommands = vi.fn(async () => []);
+    const { latestKitUpdates } = await import("@/lib/ops/kit-updates");
+    const at = async (now: number) => {
+      const r = await latestKitUpdates(lane, now);
+      return r.ok && r.value.map((d) => d.at);
+    };
+    expect(await at(1_000)).toEqual(["2026-12-17T18:23:00Z"]);
+    h.client.listUpdates = vi.fn(async () => [row(result("agent@zeepo", "2026-12-21T20:03:35Z")), stale]);
+    expect(await at(62_000)).toEqual(["2026-12-21T20:03:35Z"]);
+    expect(h.client.listUpdates).toHaveBeenCalledWith({ lane });
+  });
+
   it("formats a time in US Eastern time", async () => {
     const { formatEastern } = await import("@/lib/ops/kit-updates-shape");
     expect(formatEastern("2026-12-09T21:56:00Z")).toBe("Dec 9, 4:56 PM EST");

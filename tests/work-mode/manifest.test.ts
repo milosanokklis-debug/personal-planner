@@ -1,27 +1,37 @@
-import { existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import manifest from "@/app/manifest";
+import RootLayout, { viewport } from "@/app/layout";
 
-const m = manifest();
-const icons = m.icons ?? [];
+type Icon = { src: string; sizes: string; type: string; purpose?: string };
+
+const pub = (path: string) => readFileSync(join(process.cwd(), "public", path));
+const manifest = () => JSON.parse(pub("manifest.webmanifest").toString()) as Record<string, string> & { icons: Icon[] };
 
 describe("PWA manifest", () => {
-  it("starts standalone at /ops/voice with theme and background colours", () => {
-    expect(m.start_url).toBe("/ops/voice");
-    expect(m.display).toBe("standalone");
-    expect(m.theme_color).toBeTruthy();
-    expect(m.background_color).toBeTruthy();
-  });
-
-  it("has 192 and 512 PNG icons for purpose any, and a 512 maskable PNG", () => {
-    for (const sizes of ["192x192", "512x512"]) {
-      expect(icons.some((i) => i.sizes === sizes && i.type === "image/png" && (i.purpose ?? "any") === "any")).toBe(true);
+  it("test_d1a96931_manifest", () => {
+    const m = manifest();
+    expect(m).toMatchObject({ name: "Golem", short_name: "Golem", start_url: "/ops/voice", display: "standalone" });
+    expect([m.theme_color, m.background_color]).toEqual([viewport.themeColor, viewport.themeColor]);
+    for (const [sizes, purpose] of [["192x192", "any"], ["512x512", "any"], ["512x512", "maskable"]]) {
+      expect(m.icons).toContainEqual(expect.objectContaining({ sizes, purpose, type: "image/png" }));
     }
-    expect(icons.some((i) => i.sizes === "512x512" && i.type === "image/png" && i.purpose === "maskable")).toBe(true);
   });
 
-  it("points every icon at a file under public/", () => {
-    for (const i of icons) expect(existsSync(join(process.cwd(), "public", i.src))).toBe(true);
+  it("points every icon at a PNG of the size it declares", () => {
+    for (const icon of manifest().icons) {
+      const png = pub(icon.src);
+      expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, icon.src).toBe(icon.sizes);
+    }
+  });
+
+  it("is linked exactly once, with the login cookie", () => {
+    const html = renderToStaticMarkup(createElement(RootLayout, null, "page"));
+    const links = html.match(/<link[^>]*rel="manifest"[^>]*>/g) ?? [];
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain('href="/manifest.webmanifest"');
+    expect(links[0]).toContain('crossorigin="use-credentials"');
   });
 });

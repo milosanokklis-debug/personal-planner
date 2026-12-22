@@ -1,6 +1,6 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
@@ -230,6 +230,13 @@ async function handle(req, res) {
   }
   if (p === "/__mock/old-hub") {
     db.oldHub = true;
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/agent-images") {
+    const text = (i) => ["Here is the search page.", ...[0, 1].map((j) => `[image:${`${i}${j}`.repeat(16)}]`)].join("\n");
+    addMessage("work", "console", "text", { text: text(0) });
+    db.jobs.find((j) => j.id === "job-w2").progress.push({ id: "p-img", job_id: "job-w2", at: new Date().toISOString(), actor: "ui-builder", text: text(1), issue_url: null, pr_url: null, step: null, of: null });
+    addChat("job-w5", "qualifier", "text", { text: text(2) });
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/down") {

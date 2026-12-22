@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 import { useStored } from "@/components/work-mode/collapsible-panel";
 import { playSpeech } from "@/components/work-mode/use-speech";
@@ -94,6 +95,9 @@ export function VoiceScreen() {
         />
         Turn on automatically when opened from the home screen (this device)
       </label>
+      <Link href="/ops/work-mode" className="wm-hover flex min-h-11 items-center justify-center rounded-lg border border-wm-border-strong bg-wm-card px-6 focus-visible:outline-2 focus-visible:outline-wm-blue">
+        Open work mode
+      </Link>
     </main>
   );
 }

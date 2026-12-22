@@ -1,6 +1,7 @@
 # Phone hands-free voice: test script
 
-The owner's step-by-step check of the hands-free screen at `/ops/voice` on an Android phone with Chrome.
+The owner's step-by-step check of the hands-free screen at `/ops/voice` on an Android phone with Chrome
+(section 1 also covers installing on an iPhone).
 Do the sections in order. Each step names what you should see; note any step that does not match.
 
 The spoken words the screen knows:
@@ -16,16 +17,35 @@ The spoken words the screen knows:
 
 ## 1. Install the app
 
-1. Open the live planner site in Android Chrome and sign in.
+### Android (Chrome)
+
+1. Open the live planner site in Chrome and sign in.
    Expected: the planner loads normally.
-2. Chrome menu (three dots) -> **Install app** (or **Add to home screen**).
-   Expected: Chrome offers to install "Golem"; the icon lands on the home screen.
-3. If Chrome only offers a plain shortcut, or the install fails, Cloudflare Access is probably blocking
-   `/manifest.webmanifest`, `/sw.js` or `/icons/*` (Chrome fetches them without your login cookie).
-   Expected fix: add an Access bypass for those three paths, reload, try step 2 again.
-4. Open Golem from the home screen.
-   Expected: it opens full screen (standalone, no address bar) on the Voice screen: "Lane: Personal console",
-   the big status line says **Hands-free off**.
+2. Chrome menu (three dots) -> **Install app** (it may sit under **Add to home screen**).
+   Expected: Chrome offers to install "Golem"; the Golem icon lands on the home screen.
+3. Open Golem from the home screen.
+   Expected: full screen with no address bar, on the Voice screen: "Lane: Personal console", the big status line
+   says **Hands-free off**, and **Open work mode** leads to the rest of the hub.
+
+### iPhone (Safari)
+
+1. Open the live planner site in Safari and sign in.
+2. **Share** button -> **Add to Home Screen** -> **Add**.
+   Expected: the name is "Golem" with the Golem icon.
+3. Open Golem from the home screen. Sign in once more if asked (the home-screen app can keep its own cookies).
+   Expected: full screen with no Safari bars, on the Voice screen. The top and bottom of the page are clear of the
+   notch and the home indicator. If it says there is no speech recognition, use **Open work mode**.
+
+### If the icon is missing or Install app is not offered
+
+Only then: the phone may be fetching the install files without your Cloudflare Access login.
+
+1. Cloudflare Zero Trust -> **Access** -> **Applications** -> add a **Self-hosted** application for exactly these
+   paths on the site's hostname:
+   `/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/icon-512.png`, `/icons/maskable-512.png`,
+   `/apple-icon.png`
+2. Give it one policy: action **Bypass**, include **Everyone**. Never bypass the whole hostname, `/ops` or `/api`.
+3. Remove the old home-screen icon, reload the site and install again.
 
 ## 2. Hands-free toggle
 
