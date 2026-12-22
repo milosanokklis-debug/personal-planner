@@ -124,7 +124,7 @@ export function JobChatPane({ jobId, state, canChat }: { jobId: string; state: J
           </p>
         ) : null}
         <Composer id="job-chat-text" label="Message to the Qualifier" mic="the message to the Qualifier" value={text} onChange={setText}
-          onSend={() => void send()} sending={sending} canSend={canSend} error={error} disabled={!canChat} files={canChat ? files : undefined}
+          onSend={() => void send()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={canSend} error={error} disabled={!canChat} files={canChat ? files : undefined}
           placeholder={canChat ? "Answer, steer or correct the Qualifier (Enter sends, Shift+Enter adds a line)…" : "Read-only"} />
       </div>
     </section>

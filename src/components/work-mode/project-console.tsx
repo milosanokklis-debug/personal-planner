@@ -68,7 +68,7 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
   return (
     <section aria-label="Project console" className="wm-console rounded-tile border border-wm-border bg-wm-card px-4 py-3">
       <Composer variant="console" id="project-console-text" label={`Message to the ${NAME}`} mic={`the ${NAME} message`} value={text} onChange={setText}
-        onSend={() => void first()} sending={sending} canSend={text.trim() !== "" && !sending} error={error}
+        onSend={() => void first()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={text.trim() !== "" && !sending} error={error}
         placeholder="Ask about this project, or tell its console what to do (Enter sends)…" />
     </section>
   );

@@ -175,6 +175,11 @@ export function ConciergePane() {
     void say(textOut);
   }
 
+  function detach() {
+    setConnected(null);
+    note("You are back with the Concierge.");
+  }
+
   async function send() {
     const t = text.trim();
     if (!t || sending) return;
@@ -186,10 +191,7 @@ export function ConciergePane() {
       setConnected(r.lane);
       return note(`You are on the ${r.lane} console. Say “back to concierge” to return.`);
     }
-    if (r.kind === "detach") {
-      setConnected(null);
-      return note("You are back with the Concierge.");
-    }
+    if (r.kind === "detach") return detach();
     setSending(true);
     if (r.kind === "status" && !connected) {
       const q = new URLSearchParams({ lanes: r.lanes.join(",") });
@@ -257,7 +259,7 @@ export function ConciergePane() {
             ) : null}
           </div>
           <Composer variant="console" id="concierge-text" label="Message to the Concierge" mic="the Concierge message" value={text} onChange={setText}
-            onSend={() => void send()} sending={sending} canSend={canSend} error={error}
+            onSend={() => void send()} onDetach={detach} sending={sending} canSend={canSend} error={error}
             placeholder={connected ? `Message the ${connected} console, or say “back to concierge” (Enter sends)…` : "Ask about any lane, or say “connect me to work” (Enter sends)…"} />
         </div>
       </div>

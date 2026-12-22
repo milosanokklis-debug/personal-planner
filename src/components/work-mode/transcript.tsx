@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { AttachmentDropZone, AttachmentLinks, AttachmentPicker, type Attachments } from "@/components/attachments/attachment-picker";
 import { ChatImages } from "@/components/attachments/chat-images";
 import type { Attachment } from "@/lib/attachments/shared";
+import { isDetach } from "@/lib/ops/concierge-route";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
 import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
 import { MicButton, WmButton } from "./controls";
@@ -148,24 +149,26 @@ function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Atta
 
 /**
  * The composer: Enter sends, Shift+Enter adds a line; dictation appends. `canSend` is the caller's (text or files,
- * nothing pending). `files`: attachments, with a picker and a drop zone. `disabled` makes it read-only.
+ * nothing pending). `files`: attachments, with a picker and a drop zone. `disabled` makes it read-only. `onDetach`
+ * runs when "back to concierge" is dictated: the phrase stays out of the text and unsent text is not sent.
  */
-export function Composer({ id, label, mic, value, onChange, onSend, sending, canSend, error, placeholder, files, disabled, variant = "default" }: {
+export function Composer({ id, label, mic, value, onChange, onSend, sending, canSend, error, placeholder, files, disabled, onDetach, variant = "default" }: {
   id: string; label: string; mic: string; value: string; onChange: React.Dispatch<React.SetStateAction<string>>; onSend: () => void; sending: boolean;
-  canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean; variant?: Variant;
+  canSend: boolean; error: string | null; placeholder: string; files?: Attachments; disabled?: boolean; onDetach?: () => void; variant?: Variant;
 }) {
   const c = variant === "console";
-  const appended = React.useRef(false);
+  const heard = React.useRef<"text" | "detach" | null>(null);
   const wantSend = React.useRef(false);
   // A spoken send waits for the dictated text to reach `value`, then sends like the button.
   React.useEffect(() => {
-    appended.current = false;
+    heard.current = null;
     if (!wantSend.current) return;
     wantSend.current = false;
     if (canSend) onSend();
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the text may trigger the send
   const spokenSend = () => {
-    if (appended.current) wantSend.current = true;
+    if (heard.current === "text") wantSend.current = true;
+    else if (heard.current === "detach") heard.current = null;
     else if (canSend) onSend();
   };
   const form = (
@@ -192,7 +195,11 @@ export function Composer({ id, label, mic, value, onChange, onSend, sending, can
       <div className="flex items-center gap-2 border-t border-wm-border px-2 py-2">
         {files ? <AttachmentPicker attachments={files} tone="wm" /> : null}
         {disabled ? null : <MicButton field={mic} onSend={spokenSend} onText={(t) => {
-          appended.current = true;
+          if (onDetach && isDetach(t)) {
+            heard.current = "detach";
+            return onDetach();
+          }
+          heard.current = "text";
           onChange((v) => appendPhrase(v, t));
         }} />}
         {error ? <p role="alert" className="min-w-0 text-[13px] break-words text-wm-red">{error}</p> : null}

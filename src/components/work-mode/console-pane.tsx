@@ -275,7 +275,7 @@ export function ConsolePane({ lane, terminal = 1, initial, draft, embedded, name
             ) : null}
           </div>
           <Composer variant="console" id="console-text" label={`Message to the ${name}`} mic={`the ${name} message`} value={text} onChange={setText}
-            onSend={() => void send()} sending={sending} canSend={canSend} error={error} files={files}
+            onSend={() => void send()} onDetach={() => router.push("/ops/work-mode/concierge")} sending={sending} canSend={canSend} error={error} files={files}
             placeholder="Ask about a job, or tell the console what to do (Enter sends, Shift+Enter adds a line)…" />
         </div>
       </div>
