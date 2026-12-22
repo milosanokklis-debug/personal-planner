@@ -22,10 +22,11 @@ const OV: Overview = {
 };
 const show = (query: string, over: Partial<Overview> = {}, props: Partial<React.ComponentProps<typeof BoardPane>> = {}) => {
   nav.query = query;
+  window.history.replaceState(null, "", `/ops/work-mode/board?${query}`);
   render(<BoardPane overview={{ ...OV, ...over }} period="30" routine={false} repos={[]} {...props} />);
 };
 
-beforeEach(() => { nav.push.mockReset(); nav.refresh.mockReset(); window.history.replaceState(null, "", "/"); });
+beforeEach(() => { nav.push.mockReset(); nav.refresh.mockReset(); });
 afterEach(cleanup);
 
 describe("the Board's Done view", () => {
@@ -49,17 +50,17 @@ describe("the Board's Done view", () => {
     expect(within(screen.getByRole("region", { name: "Checkout" })).getByRole("heading", { level: 3 }).textContent).toBe("December 2026");
   });
 
-  it("keeps the choice in the URL: project and group in place, period and routine through the server", () => {
+  it("keeps every choice in the URL, quick ones too: project and group in place, period and routine through the server", () => {
     show("view=done&lane=work");
     fireEvent.change(screen.getByLabelText("Project or repo"), { target: { value: "p1" } });
     expect(window.location.search).toBe("?view=done&lane=work&project=p1");
     fireEvent.change(screen.getByLabelText("Group by"), { target: { value: "month" } });
-    expect(window.location.search).toBe("?view=done&lane=work&group=month");
+    expect(window.location.search).toBe("?view=done&lane=work&project=p1&group=month");
     expect(nav.push).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Period"), { target: { value: "all" } });
-    expect(nav.push).toHaveBeenLastCalledWith("/ops/work-mode/board?view=done&lane=work&period=all");
+    expect(nav.push).toHaveBeenLastCalledWith("/ops/work-mode/board?view=done&lane=work&project=p1&group=month&period=all");
     fireEvent.click(screen.getByLabelText("Show routine and cancelled jobs"));
-    expect(nav.push).toHaveBeenLastCalledWith("/ops/work-mode/board?view=done&lane=work&routine=1");
+    expect(nav.push).toHaveBeenLastCalledWith("/ops/work-mode/board?view=done&lane=work&project=p1&group=month&routine=1");
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(nav.refresh).toHaveBeenCalledTimes(1);
   });
