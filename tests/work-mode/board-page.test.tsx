@@ -45,7 +45,7 @@ describe("the Board page", () => {
     await open();
     const names = screen.getAllByRole("link").map((a) => a.textContent);
     expect(names[names.indexOf("Dashboard") + 1]).toBe("Board");
-    expect(screen.getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getAllByRole("link", { name: "Board" })[0].getAttribute("aria-current")).toBe("page");
   });
 
   it("hides routine jobs until the URL asks for them", async () => {
