@@ -96,19 +96,23 @@ export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
 export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
 
-export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /** Absent when no answer came. */ status?: number };
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /** Absent when no answer came. */ status?: number; /** The route's own error. */ code?: string };
 
 /** POST (or `method`) JSON to a same-origin route; the parsed body, or an error message. */
 export const postJson = <T,>(url: string, body: unknown = {}, method = "POST") =>
   send<T>(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-export const getJson = <T,>(url: string) => send<T>(url, { cache: "no-store" });
+/** GET JSON from a same-origin route; an unreadable answer is an error too. */
+export const getJson = <T,>(url: string, signal?: AbortSignal) => send<T>(url, { cache: "no-store", signal });
 
 async function send<T>(url: string, init: RequestInit): Promise<Answer<T>> {
   try {
     const res = await fetch(url, init);
-    const b = (await res.json().catch(() => ({}))) as T & { error?: string };
-    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status };
+    const b = (await res.json().catch((e: unknown) => {
+      if (res.ok && !init.method) throw e;
+      return {};
+    })) as T & { error?: string };
+    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status, code: b.error };
   } catch {
     return { ok: false, error: "The planner did not answer." };
   }

@@ -69,24 +69,15 @@ describe("the Projects view", () => {
     expect(screen.getByRole("article", { name: "Checkout" }).textContent).toContain("ongoing");
   });
 
-  it("opens the Done view filtered to the card", () => {
+  it("opens a card as that project's timeline, in place of the cards", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ cards: [], capped: false }));
     show("lane=work");
     const link = within(screen.getByRole("article", { name: "Checkout" })).getByRole("link", { name: "Checkout" });
-    expect(link.getAttribute("href")).toBe("/ops/work-mode/board?lane=work&view=done&project=p1");
-  });
-
-  it("follows the project filter", () => {
-    show("project=p1");
-    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["Checkout"]);
-  });
-
-  it("a repo keeps every card with a job that touches it, counting only those jobs", () => {
-    show("project=o%2Fweb");
-    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["Checkout", "o/api", "o/web"]);
-    expect(screen.getByRole("article", { name: "Checkout" }).textContent).toMatch(/1\s*in progress/);
-    expect(screen.getByRole("article", { name: "o/api" }).textContent).toMatch(/0\s*in progress/);
+    expect(link.getAttribute("href")).toBe("/ops/work-mode/board?lane=work&project=p1");
     cleanup();
-    show("project=o%2Fapi");
-    expect(screen.getAllByRole("article").map((a) => within(a).getByRole("heading").textContent)).toEqual(["o/api"]);
+    show("lane=work&project=p1");
+    expect(await screen.findByRole("list", { name: "Summary of Checkout" })).toBeTruthy();
+    expect(screen.queryAllByRole("article")).toEqual([]);
+    vi.unstubAllGlobals();
   });
 });
