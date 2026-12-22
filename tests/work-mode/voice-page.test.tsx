@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import VoicePage from "@/app/(work-mode)/ops/voice/page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 describe("/ops/voice", () => {
   it("renders the hands-free screen, off, with the lane display", () => {
