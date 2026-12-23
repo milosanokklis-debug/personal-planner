@@ -44,7 +44,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         <h1 className="text-lg font-semibold">Calendar</h1>
       </header>
       <main id="main-content" tabIndex={-1} className="flex-1">
-        <CalendarView key={`${view}:${date}`} state={state} view={view} date={date} today={today} tz={tz} items={items} />
+        <CalendarView state={state} view={view} date={date} today={today} tz={tz} items={items} />
       </main>
     </>
   );
