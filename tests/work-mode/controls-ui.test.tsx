@@ -99,3 +99,12 @@ describe("StatusChip (step 1)", () => {
     expect(container.textContent).toBe("active");
   });
 });
+
+it.each(["text", "number", "time"])("test_dbf884bb_wm_input_focus_ring: %s draws a solid outline and a wm border, not the ui/ ring", (type) => {
+  const { container } = render(<WmInput type={type} aria-label="f" />);
+  const classes = container.querySelector("input")!.className.split(" ");
+  expect(classes).toEqual(expect.arrayContaining([
+    "focus-visible:outline-solid", "focus-visible:border-wm-field-border", "aria-invalid:border-wm-red",
+  ]));
+  expect(classes).not.toContain("focus-visible:border-ring");
+});
