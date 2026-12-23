@@ -11,6 +11,10 @@ Spec: `tests/e2e/life-qa.spec.ts` (6 screens x 1440, 390, 320 = 18 cases). Each 
 
 Failed before the fix: 9 calendar cases (day/week/month x 3 widths). All 18 pass after.
 
+## Keyboard focus on view and date changes (job 1a53bacf)
+
+`/life/calendar` dropped focus to the page body after every view or date change, so arrow keys worked once. Fixed: `CalendarView` stays mounted and follows its props. Covered at 1440 and 390 by `tests/e2e/life-calendar.spec.ts` (failed before the fix); shots `docs/screenshots/life-qa/calendar-focus-{desktop,phone}.png`.
+
 ## Known gaps left (not fixed, out of scope)
 - Event detail on chip click, the session look, the todos index.
 - Year 9999 month view errors (not a trivial clamp; untouched).
