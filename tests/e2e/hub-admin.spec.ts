@@ -35,12 +35,12 @@ for (const [vp, size] of SIZES) {
   test(`the Admin page shows the four panels from the hub (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
     // The dev server compiles on the first visit and may reload the page: visit once, then check the second visit.
-    await page.goto("/ops/work-mode?lane=hub");
+    await page.goto("/ops/work-mode?lane=hub&view=dashboard");
     await page.locator("h1").first().waitFor({ timeout: 60_000 });
     await page.goto("/ops/work-mode/hub-admin?lane=hub");
     await page.locator("h1").first().waitFor({ timeout: 60_000 });
     const health = watch(page);
-    await page.goto("/ops/work-mode?lane=hub");
+    await page.goto("/ops/work-mode?lane=hub&view=dashboard");
     await expect(page.getByRole("heading", { level: 1, name: "hub dashboard" })).toBeVisible();
     await page.screenshot({ path: `test-results/hub-admin/after-hub-dashboard-${vp}.png`, caret: "initial" });
     if (vp === "phone") await page.getByRole("button", { name: "Open sidebar" }).click();
