@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// The computed focus ring of every Work Mode field: class names alone missed an outline that stayed `none`.
 const HUB = "http://127.0.0.1:4010";
 const BLUE = "rgb(79, 155, 255)";
 const BORDER = "rgb(110, 122, 138)";
