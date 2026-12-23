@@ -50,7 +50,7 @@ for (const lane of ["work", "personal"] as const) {
   for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
     test(`ledger dashboard: ${lane} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
-      await page.goto(`/ops/work-mode?lane=${lane}`);
+      await page.goto(`/ops/work-mode?lane=${lane}&view=dashboard`);
       const stats = page.getByRole("region", { name: "Lane statistics" });
       for (const kpi of ["Open jobs", "Needs you", "Running", "Review", "PR pass rate", "Build time", "Done 7d"]) {
         await expect(stats.getByRole("img", { name: new RegExp(`^${kpi}`) })).toHaveAttribute("aria-label", /today/);
@@ -161,7 +161,7 @@ test("an old /ops/work-mode?about= link redirects to the full console", async ({
 
 test("phone width: the sidebar is a drawer", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/ops/work-mode?lane=work");
+  await page.goto("/ops/work-mode?lane=work&view=dashboard");
   await expect(page.getByRole("navigation", { name: "Projects" }).first()).toBeHidden();
   await page.getByRole("button", { name: "Open sidebar" }).click();
   await expect(page.getByRole("dialog", { name: "Sidebar" }).getByText("Billing")).toBeVisible();
@@ -220,7 +220,7 @@ test("sidebar text is compact", async ({ page }) => {
 });
 
 for (const [vp, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-  for (const path of ["/ops/work-mode?lane=work", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new", "/ops/work-mode/projects?lane=work", "/ops/work-mode/project/proj-2"]) {
+  for (const path of ["/ops/work-mode?lane=work&view=dashboard", "/ops/work-mode/console?lane=work", "/ops/work-mode/repo/acme%2Fapi?lane=work", "/ops/work-mode/job/job-w1", "/ops/work-mode/new", "/ops/work-mode/projects?lane=work", "/ops/work-mode/project/proj-2"]) {
     test(`no horizontal overflow: ${path} ${vp}`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.goto(path);
