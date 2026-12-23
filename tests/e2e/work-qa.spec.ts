@@ -13,6 +13,7 @@ const screens = [
   ["hub-repos", "/ops/work-mode/hub-repos?lane=hub"],
   ["new", "/ops/work-mode/new"],
   ["projects", "/ops/work-mode/projects"],
+  ["checks", "/ops/work-mode/checks?lane=work"],
   ["tasks", "/ops/work-mode/tasks"],
   ["job", "/ops/work-mode/job/job-w2"],
   ["project", "/ops/work-mode/project/proj-2"],

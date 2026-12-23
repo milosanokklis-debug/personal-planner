@@ -2,6 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
 // POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
+import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
@@ -128,7 +129,7 @@ function seed() {
   };
   const settings = { timezone: "America/New_York", summary_time: "07:30", checkin_time: "21:00", quiet_hours: { start: "22:00", end: "07:00" },
     warn_due_within_hours: 24, intake_stale_hours: 12, heartbeat_stale_min: 5, replan_url: null, email_to: null,
-    device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50 };
+    device_answer_personal: false, device_self_approve: false, project_usage_cap_pct: 50, project_usage_cap_pct_work: 50, taskmaster_daily: 20 };
   // v3.59 terminals n >= 2 per lane (terminal 1 is consoles[lane]); a closed one keeps closed_at.
   const terminals = { personal: [], work: [] };
   const ahead = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -170,7 +171,25 @@ function seed() {
     ...["Invoice numbers", "Tax rates per country", "Invoice PDF", "Refund notes", "Payment reminders", "Billing contacts", "Currency rounding", "First invoice page"].map((title, i) => done(`job-b1${i}`, 62 + i * 2, title, { project_id: "proj-2" })),
     done("job-c11", null, "First deploy"),
   ];
-  return { jobs, closed, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  // hub v3.97: a check in each of the six states, and a to-do of two jobs that wait for the owner.
+  const of = (id) => {
+    const j = closed.find((c) => c.id === id);
+    return { job_title: j.title, job_closed_at: j.closed_at };
+  };
+  const checks = [
+    { ...settled("job-c1", "confirmed"), ...of("job-c1"), settled_at: ago(1300) },
+    { ...settled("job-c4", "problems", { reason: "The report does not open on a phone." }), ...of("job-c4"), settled_at: ago(1200) },
+    { ...settled("job-c6", "waits_owner", { reason: "The CDN is off." }), ...of("job-c6"), settled_at: ago(1100) },
+    { ...settled("job-c7", "waits_owner", { reason: "The export has no folder to write to." }), ...of("job-c7"), settled_at: ago(1000) },
+    { ...settled("job-c8", "cannot_verify", { reason: "The inbox needs a real mailbox." }), ...of("job-c8"), settled_at: ago(900) },
+    { ...check("job-c9", { state: "waiting" }), ...of("job-c9"), queued_at: ago(800) },
+    { ...check("job-c10", { state: "checking" }), ...of("job-c10"), claimed_at: ago(3) },
+  ];
+  const ownerTodos = [
+    todo("todo-1", "job-c6", { job_title: of("job-c6").job_title, title: "Turn on the CDN", blocks: "Pages load from one server only" }),
+    todo("todo-2", "job-c7", { job_title: of("job-c7").job_title, title: "Give the export its folder", blocks: "The nightly export is not saved" }),
+  ];
+  return { jobs, closed, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -229,7 +248,7 @@ const readJson = (req) =>
       try { ok(s ? JSON.parse(s) : {}); } catch { ok({}); }
     });
   });
-const findJob = (id) => db.jobs.find((j) => j.id === id);
+const findJob = (id) => db.jobs.find((j) => j.id === id) ?? db.closedPages.find((j) => j.id === id);
 
 async function handle(req, res) {
   const url = new URL(req.url, "http://x");
@@ -317,6 +336,29 @@ async function handle(req, res) {
   if (p === "/v1/admin/sweeps") return send(res, 200, sweepsFixture(Date.now()));
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
   if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, url.searchParams.get("open") === "1" ? db.jobs.filter((j) => !["done", "failed", "dead"].includes(j.state)) : db.jobs);
+  // v3.97 the Taskmaster's checks and the owner's to-dos.
+  if ((/^\/v1\/(checks|owner-todos)(\/|$)/.test(p) || /^\/v1\/jobs\/[^/]+\/check$/.test(p)) && db.oldHub) return err(res, 404, "not_found");
+  const inState = (r) => !url.searchParams.get("state") || r.state === url.searchParams.get("state");
+  if (p === "/v1/checks") return send(res, 200, { checks: inLane(db.checks).filter(inState) });
+  if (p === "/v1/owner-todos") return send(res, 200, { todos: inLane(db.ownerTodos).filter(inState) });
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/check$/))) {
+    const id = decodeURIComponent(m[1]);
+    const history = db.checks.filter((c) => c.job_id === id).sort((a, b) => b.round - a.round);
+    const current = history[0] ?? null;
+    return send(res, 200, { job_id: id, checked: current?.outcome === "confirmed", current, history, todos: db.ownerTodos.filter((t) => t.job_id === id),
+      fixes: current?.outcome === "problems" ? [{ check_id: current.id, fix_job_id: "job-w2", fingerprint: "report:phone", created: true, created_at: ago(1190), title: "Fix login redirect", state: "building" }] : [] });
+  }
+  if ((m = p.match(/^\/v1\/owner-todos\/([^/]+)\/(done|dismiss)$/)) && req.method === "POST") {
+    const t = db.ownerTodos.find((x) => x.id === m[1]);
+    if (!t) return err(res, 404, "not_found");
+    if (t.state === "done" || (m[2] === "dismiss" && t.state !== "open")) return err(res, 409, "bad_state");
+    const at = new Date().toISOString();
+    Object.assign(t, { state: m[2] === "done" ? "done" : "dismissed", closed_by: "person:owner", closed_at: at });
+    const last = db.checks.filter((c) => c.job_id === t.job_id).at(-1);
+    if (m[2] === "done") db.checks.push({ ...check(t.job_id, { round: last.round + 1, state: "waiting", queued_at: at, job_closed_at: last.job_closed_at }), job_title: last.job_title });
+    else Object.assign(last, { outcome: "cannot_verify", settled_at: at });
+    return send(res, 200, t);
+  }
   if (p === "/v1/jobs/closed") {
     const q = url.searchParams;
     const since = q.get("since");
@@ -429,8 +471,7 @@ async function handle(req, res) {
     ] });
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)$/))) {
-    const id = decodeURIComponent(m[1]);
-    const j = findJob(id) ?? db.closed.find((c) => c.id === id);
+    const j = findJob(decodeURIComponent(m[1]));
     return j ? send(res, 200, j) : err(res, 404, "not_found");
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(submit|approve|reject|cancel)$/))) {

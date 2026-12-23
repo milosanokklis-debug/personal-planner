@@ -89,7 +89,7 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.49.0 (contract v3.99: `closedJobs` filters `group` and `failed`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.49.0 (contract v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
@@ -178,6 +178,14 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   It reads `GET /v1/jobs/closed?group=&failed=1` (hub v3.99, all time, at most 5 pages of 200) when a project is opened
   and on Refresh, and one job per click; it does not poll. On an older hub it says "The hub needs an update before the
   timeline works." and the rest of the Board works.
+- **Checks** (`/ops/work-mode/checks?lane=`): the lane's finished jobs by what the Taskmaster found: Waiting, Being checked,
+  With problems, Waits for you, Cannot verify, Checked. A row opens to what was tested; a problem row also lists its fix
+  jobs. First on the page is **Owner to-do**, the steps only the owner can do. **Done** makes the Taskmaster test the
+  job again; **Dismiss** makes its result "cannot verify". The rail item shows how many are open. When the hub setting
+  `taskmaster_daily` is 0 the page says the Taskmaster is off. It refreshes every 2 minutes while the tab is visible.
+  A job the Taskmaster confirmed shows **Checked by Taskmaster** in every job list, on the Board and on its page. The
+  mark goes away when the job reopens, finishes again or gets an open step; the website cannot set it. Lists read the marks on page load,
+  at most once a minute per lane. A hub before v3.97 shows none of this.
 - **Console** (`/ops/work-mode/console?lane=`): the full-page console, opened from the sidebar. The transcript of owner prompts, console output, collapsed tool calls, status
   lines, hub events (linked to their job) and system notes. While a turn is queued or running it shows a running line
   with the device's status text and **Stop**. **New conversation** resets the session after a confirm. It polls
@@ -196,7 +204,8 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
 - **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
   description and brief. An art-direction question shows one card per option: letter, note, image and Pick. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
-  closed), and **Ask the console about this**. It refreshes every 10 s.
+  closed), and **Ask the console about this**. It refreshes every 10 s. A done job shows what the Taskmaster's last check
+  tested, its fix jobs and the owner's open steps, read at load and every 2 minutes.
 - **New job** (`/ops/work-mode/new?lane=`): a v3 draft through `POST /api/ops/coding`.
 - **Dictation.** One hook, `src/components/work-mode/use-dictation.ts` (Web Speech, no dependency). The concierge
   chat panel uses it too. Every Work Mode text input has a mic button, hidden where the browser has no Web Speech.
@@ -214,13 +223,16 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 | `GET /api/ops/board/timeline?lane=&project=&routine=1` | `GET /v1/jobs/closed?lane=&group=&failed=1`: one project's or repo's ended jobs |
 | `GET /api/ops/console/jobs/:id` | `GET /v1/jobs/:id` |
 | `POST /api/ops/console/jobs/:id/cancel` `{note?}` | `POST /v1/jobs/:id/cancel` |
+| `GET /api/ops/console/jobs/:id/check` | `GET /v1/jobs/:id/check` |
+| `GET /api/ops/checks?lane=` | `GET /v1/checks`, `/v1/owner-todos`, `/v1/settings`, `/v1/jobs/closed` |
+| `POST /api/ops/owner-todos/:id/done`, `/dismiss` | `POST /v1/owner-todos/:id/done`, `/dismiss` |
 
 Answers, submit, approve and reject use the existing routes above. Each route checks the session, every POST checks
 the Origin, and the hub's error detail stays in the server log.
 
 **End-to-end tests.** `npm run e2e` runs Playwright against `tests/e2e/mock-hub.mjs`. It covers switching the lane,
 both lane dashboards, opening a job, answering a question, sending a console message, Ask the console and the phone
-drawer. It starts
+drawer, and the Checks page with its to-dos at both widths. It starts
 `next dev` on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
 user. CI does not run it (no browsers there); run it locally after `npx playwright install chromium`.
 `SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.

@@ -12,6 +12,7 @@ import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-sha
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
+import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
@@ -191,6 +192,7 @@ function Subjobs({ title, groups: all, showClosed }: { title: string; groups: Su
                     <StatusDot state={j.state} decorative />
                     <span className="min-w-0 text-[13px] break-words">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                    <JobMark job={j} compact />
                     <EstimateBadge jobId={j.id} estimate={j.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
                   </Link>
                 </li>

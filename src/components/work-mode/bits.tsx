@@ -62,6 +62,18 @@ export function Section({ title, children, className = "", style }: { title: str
     </section>
   );
 }
+/** A link in running text, without the punctuation that ends the sentence. */
+const URL_RE = /(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?])/;
+
+/** Text with its http(s) links clickable; the rest stays text. */
+export function LinkedText({ text }: { text: string }) {
+  return text.split(URL_RE).map((part, i) => i % 2 ? (
+    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">
+      {part}<span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  ) : part);
+}
+
 export const LABEL = "text-xs leading-4 font-medium text-wm-muted";
 export const BODY = "text-body leading-[22px]";
 /** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */
@@ -84,25 +96,25 @@ export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
 export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
 
-/** POST (or `method`) JSON to a same-origin route; the parsed body, or an error message. */
-export async function postJson<T>(url: string, body: unknown = {}, method = "POST"): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-  try {
-    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const b = (await res.json().catch(() => ({}))) as T & { error?: string };
-    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status) };
-  } catch {
-    return { ok: false, error: "The planner did not answer." };
-  }
-}
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /** Absent when no answer came. */ status?: number; /** The route's own error. */ code?: string };
 
-/** GET JSON from a same-origin route; the parsed body, or an error message with the route's own error as `code`. */
-export async function getJson<T>(url: string, signal: AbortSignal): Promise<{ ok: true; value: T } | { ok: false; error: string; code?: string }> {
+/** POST (or `method`) JSON to a same-origin route; the parsed body, or an error message. */
+export const postJson = <T,>(url: string, body: unknown = {}, method = "POST") =>
+  send<T>(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** GET JSON from a same-origin route; an unreadable answer is an error too. */
+export const getJson = <T,>(url: string, signal?: AbortSignal) => send<T>(url, { cache: "no-store", signal });
+
+const NO_ANSWER = "The planner did not answer.";
+
+async function send<T>(url: string, init: RequestInit): Promise<Answer<T>> {
   try {
-    const res = await fetch(url, { signal });
-    const b = (await res.json()) as T & { error?: string };
-    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), code: b.error };
+    const res = await fetch(url, init);
+    const b = (await res.json().catch(() => (init.method ? {} : undefined))) as (T & { error?: string }) | undefined;
+    if (!b) return { ok: false, error: NO_ANSWER, status: res.status };
+    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status, code: b.error };
   } catch {
-    return { ok: false, error: "The planner did not answer." };
+    return { ok: false, error: NO_ANSWER };
   }
 }
 

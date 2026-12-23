@@ -8,6 +8,7 @@ import { BoardColumns, PrLinks, Repos } from "./board-columns";
 import { BoardProjects } from "./board-projects";
 import { BoardTimeline } from "./board-timeline";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton, WmSelect } from "./controls";
 import { ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
@@ -142,6 +143,7 @@ function DoneRow({ card: c }: { card: Card }) {
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <Link href={jobHref(c.id)} className={`min-w-0 break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue ${BODY}`}>{c.title}</Link>
       {c.state === "cancelled" ? <StatusChip state="cancelled" /> : null}
+      <JobMark job={c} />
       <span className={`flex min-w-0 flex-wrap items-center gap-x-3 text-xs leading-4 text-wm-subtle md:ml-auto ${MONO}`}>
         <Repos card={c} />
         <PrLinks card={c} />

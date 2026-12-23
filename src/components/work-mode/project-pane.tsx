@@ -11,8 +11,9 @@ import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectJobC
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, H1, LABEL, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, H1, LABEL, LinkedText, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
+import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -176,6 +177,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                     <StatusDot state={j.state} decorative />
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
+                    <JobMark job={j} compact />
                   </Link>
                   <PrLinks job={j} />
                 </li>
@@ -228,17 +230,6 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
       </div>
     </article>
   );
-}
-
-const URL_RE = /(https?:\/\/[^\s<>"']+)/;
-
-/** A log line with its http(s) links clickable; the rest stays text. */
-function LinkedText({ text }: { text: string }) {
-  return text.split(URL_RE).map((part, i) => i % 2 ? (
-    <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">
-      {part}<span className="sr-only"> (opens in a new tab)</span>
-    </a>
-  ) : part);
 }
 
 /** The one-click state step in the header; Archive and the drive switch stay in More actions behind a confirm. */
@@ -307,6 +298,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
               <StatusDot state={s.job.state} decorative />
               <span title={s.job.title} className="min-w-0 flex-1 truncate font-medium">{s.job.title}</span>
               <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(s.job.state)}</span>
+              <JobMark job={s.job} compact />
               <EstimateBadge jobId={s.job.id} estimate={estimate} className="border border-wm-border py-0.5 text-wm-muted" />
             </Link>
           ) : null}
@@ -339,6 +331,7 @@ function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; section
         <StatusDot state={j.state} decorative />
         <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+        <JobMark job={j} compact />
       </Link>
       {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
       <PrLinks job={j} />

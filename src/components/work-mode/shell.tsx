@@ -2,14 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
+import type { LaneMarks } from "@/lib/ops/checks";
 import { liveJobs, type BoardJob, type BoardProject, type LaneBoard } from "@/lib/ops/work-mode-board";
 import { PROJECT_STATUS } from "@/lib/ops/projects-shape";
 import { repoToSlug } from "@/lib/ops/work-mode-stats";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
+import { CheckedJobs } from "./checked-mark";
 import { WmButton } from "./controls";
 import { LabelChip } from "./project-label";
 import { KitUpdated } from "./kit-updated";
@@ -33,10 +35,12 @@ type Props = {
   /** null: the hub call failed (`boardError` says why), or no lane. */
   board: LaneBoard | null;
   boardError?: string;
+  /** The jobs the Taskmaster confirmed, and whether the hub has checks at all. */
+  marks?: LaneMarks;
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "board" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
+  activeView?: "dashboard" | "board" | "checks" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -47,7 +51,7 @@ type Props = {
  * main pane on its lane grid. `data-wm-lane` recolours the frame; `data-wm-live` runs the rail pulse while an agent
  * works. On phone width the sidebar is a drawer.
  */
-export function WorkShell({ lane, board: initial, boardError, activeProject, activeJob, activeView, sidebarView = "projects", children }: Props) {
+export function WorkShell({ lane, board: initial, boardError, marks, activeProject, activeJob, activeView, sidebarView = "projects", children }: Props) {
   const [view, setView] = React.useState(sidebarView);
   const chooseView = (v: SidebarView) => {
     setView(v);
@@ -84,9 +88,10 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
     return res.ok;
   }, BOARD_POLL_MS);
 
+  const checked = React.useMemo(() => new Set(marks?.checked), [marks]);
   const railOnly = !inLane || layout.collapsed;
   const live = board?.repos.some((r) => r.status === "running") ?? false;
-  const sidebarProps = { lane, board, boardError, activeProject, activeJob, activeView, view, onView: chooseView };
+  const sidebarProps = { lane, board, boardError, marks, activeProject, activeJob, activeView, view, onView: chooseView };
   return (
     <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
@@ -106,7 +111,7 @@ export function WorkShell({ lane, board: initial, boardError, activeProject, act
           <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
         </header>
         {inLane ? <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" /> : null}
-        <main id="wm-main" className="relative z-[1] min-h-0 flex-1">{children}</main>
+        <main id="wm-main" className="relative z-[1] min-h-0 flex-1"><CheckedJobs value={checked}>{children}</CheckedJobs></main>
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
     </div>
@@ -143,24 +148,30 @@ const RAIL_ITEM = `${RAIL_BASE} min-h-13 flex-col gap-1 pt-2 pb-1.5 md:min-h-11`
 const LANE_WORD = `${RAIL_BASE} min-h-10 md:min-h-8`;
 const ICON = { "aria-hidden": true, className: "size-3", strokeWidth: 1.75 } as const;
 
-function RailLink({ href, icon: Icon, label, current, narrow }: { href: string; icon: LucideIcon; label: string; current: boolean; narrow?: boolean }) {
+function RailLink({ href, icon: Icon, label, current, narrow, children }: { href: string; icon: LucideIcon; label: string; current: boolean; narrow?: boolean; children?: React.ReactNode }) {
   return (
     <Link href={href} aria-current={current ? "page" : undefined} className={RAIL_ITEM}>
       <Icon {...ICON} />
       <span className={narrow ? "font-stretch-[70%]" : undefined}>{label}</span>
+      {children}
     </Link>
   );
+}
+
+function TodoCount({ n }: { n: number }) {
+  return <span className={`absolute top-1 right-1.5 ${COUNT}`}>{n}<span className="sr-only"> open step{n === 1 ? "" : "s"} for you</span></span>;
 }
 
 /** The desktop sidebar's fold; the phone drawer has none. */
 type Fold = { collapsed: boolean; onToggle: () => void };
 
-function Rail({ lane, activeView, view, onView, fold }: { lane: ConsoleKey; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
+function Rail({ lane, marks, activeView, view, onView, fold }: { lane: ConsoleKey; marks?: LaneMarks; activeView: Props["activeView"]; view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   const at = (path: string) => (lane === "concierge" ? path : `${path}?lane=${lane}`);
   return (
     <div className="flex w-14 shrink-0 flex-col overflow-y-auto border-r border-wm-border bg-wm-backdrop [scrollbar-width:none]">
       <RailLink href={at("/ops/work-mode")} icon={LayoutDashboard} label="Dashboard" current={activeView === "dashboard"} narrow />
       <RailLink href={at("/ops/work-mode/board")} icon={Columns3} label="Board" current={activeView === "board"} />
+      {marks?.nav ? <RailLink href={at("/ops/work-mode/checks")} icon={BadgeCheck} label="Checks" current={activeView === "checks"}>{marks.openTodos ? <TodoCount n={marks.openTodos} /> : null}</RailLink> : null}
       <RailLink href={at("/ops/work-mode/console")} icon={SquareTerminal} label="Console" current={activeView === "console"} />
       <RailLink href={at("/ops/work-mode/new")} icon={Plus} label="New job" current={activeView === "new"} />
       <RailLink href={at("/ops/work-mode/agents")} icon={Bot} label="Agents" current={activeView === "agents"} />
@@ -209,10 +220,10 @@ const NOTE = "px-2 py-2 text-[13px] leading-4";
 /** The list column's scroll box; its scrollbar sits on the left so the rows' taps still meet the signal rail. */
 const LIST = "min-h-0 flex-1 overflow-y-auto py-1 pl-2 [direction:rtl] *:[direction:ltr]";
 
-function Sidebar({ lane, board, boardError, activeProject, activeJob, activeView, view, onView, fold }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
+function Sidebar({ lane, board, boardError, marks, activeProject, activeJob, activeView, view, onView, fold }: Omit<Props, "children" | "sidebarView"> & { view: SidebarView; onView: (v: SidebarView) => void; fold?: Fold }) {
   return (
     <div className="flex h-full min-h-0 w-full bg-wm-frame">
-      <Rail lane={lane} activeView={activeView} view={view} onView={onView} fold={fold} />
+      <Rail lane={lane} marks={marks} activeView={activeView} view={view} onView={onView} fold={fold} />
       {lane === "concierge" ? null : <div id={fold ? "wm-sidebar-list" : undefined} hidden={fold?.collapsed} className="relative flex min-w-0 flex-1 flex-col bg-wm-frame">
         <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-wm-border px-3 pr-12 md:h-10 md:pr-3">
           <span className="text-[14px] leading-4 font-bold font-stretch-75%">golem</span>
