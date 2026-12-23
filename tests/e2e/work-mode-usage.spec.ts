@@ -19,7 +19,12 @@ test("each lane's dashboard shows only that lane's PCs, token use, agents and PR
   await expect(windows.getByText("home-pc")).toHaveCount(0);
   await expect(tokens.getByText(/cost-equivalent, not billed/)).toBeVisible();
   await expect(tokens.getByRole("table", { name: "By role" }).getByRole("rowheader")).toHaveText(["Builder", "Qualifier", "Lane console"]);
-  await tokens.getByRole("button", { name: "7 days" }).click();
+  const week = tokens.getByRole("button", { name: "7 days" });
+  // Retry: a click before React hydrates is lost.
+  await expect(async () => {
+    await week.click();
+    await expect(week).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
+  }).toPass();
   await expect(tokens.getByText("$45.50")).toBeVisible();
   await expect(agents.getByRole("link", { name: "Fix login redirect" })).toHaveAttribute("href", "/ops/work-mode/job/job-w2");
   await expect(agents.getByText("home-pc")).toHaveCount(0);
@@ -38,8 +43,12 @@ test("each lane's dashboard shows only that lane's PCs, token use, agents and PR
 test("an old hub without the v3.18 routes shows 'No data yet', not an error page", async ({ page }) => {
   await page.request.post(`${HUB}/__mock/old-hub`);
   await page.goto("/ops/work-mode?lane=work");
-  for (const name of ["Claude usage per PC", "Token use", "Agents", "Pull requests"]) {
+  for (const name of ["Claude usage per PC", "Agents", "Pull requests"]) {
     await expect(page.getByRole("region", { name }).getByText("No data yet.").first()).toBeVisible();
   }
+  // The planner may still cache the token summary from an earlier test; usage-panels-ui.test.tsx covers its empty text.
+  const tokens = page.getByRole("region", { name: "Token use" });
+  await expect(tokens).toBeVisible();
+  await expect(tokens.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
 });
