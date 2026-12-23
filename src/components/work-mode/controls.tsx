@@ -37,7 +37,7 @@ export function WmButton({ variant = "secondary", size = "default", busy, disabl
   );
 }
 
-const FIELD = cn(INPUT, "h-auto min-h-11 md:min-h-8 focus-visible:ring-0");
+const FIELD = cn(INPUT, "h-auto min-h-11 md:min-h-8 focus-visible:ring-0 focus-visible:outline-solid focus-visible:border-wm-field-border");
 type Invalid = { invalid?: boolean };
 
 /** A Work Mode text input (ui/Input underneath); `invalid` marks it for assistive tech and draws a red edge. */
