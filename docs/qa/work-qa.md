@@ -17,7 +17,7 @@ Both need `PLANNER_ENABLED=1` (`/accounts` and `/api/questions` are planner rout
 - **Email**: a seeded email item and open question are answered; the answer is stored (`answered`, `required`) and the card shows the `school` mailbox ok with no console errors. The answer goes through `POST /api/questions/:id`, the route the question cards call, because no screen mounts them.
 
 ## Known gaps (not fixed)
-- No screen mounts `QuestionStack`; `/questions` redirects to `/calendar` (since the calendar merge), so triage questions are answerable only in the assistant chat. Layout stage decision.
+- By decision, not a gap: the planner never asks triage questions (owner, 2026-11-13, [calendar-merge.md](../handoff/calendar-merge.md)). No screen and no chat answers questions; `/questions` redirects to `/calendar` and `QuestionStack` is unused.
 - Sync health reaches the card only through the hub; the planner's own sync is not tied to it in e2e (mock stands in).
 - Axe does not check hover/focus contrast; no manual screen-reader pass. `check-page` not run: React app, no static html.
 - Guarded phase-2 library files untouched.
