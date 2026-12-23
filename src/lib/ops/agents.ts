@@ -16,7 +16,6 @@ const job = (agent: HubAgent, repo: "required" | "optional" = "optional", defaul
 const auditor = (key: string): RunRule => ({ kind: "auditor", key });
 const none = (why: string): RunRule => ({ kind: "none", why });
 const helper = (parent: string) => none(`A helper started by ${parent}`);
-const DEPRECATED = none("Deprecated: use the UI stage agents");
 const ON_PC: RunRule = { kind: "timer" };
 
 /** The new-job form with a stage agent requested (PLAN drive); only `talk` agents. */
@@ -30,12 +29,6 @@ export const AGENTS: Agent[] = [
   { id: "builder", group: "coding", chat: JOBS, run: job("ops-builder"), definition: "agents/builder.md", startedBy: "An approved coding job",
     does: "Builds one approved coding job end to end and opens the PR.",
     how: ["Works in its own git worktree, test first.", "Opens a GitHub issue and posts progress to the hub.", "Opens the PR and watches CI.", "Never asks you; questions go to BigBossSteven."] },
-  { id: "ui-builder", group: "coding", chat: JOBS, run: DEPRECATED, definition: "agents/ui-builder.md", deprecated: true, startedBy: "An approved job that changes part of an existing UI",
-    does: "Makes small UI changes that fit the existing screens.",
-    how: ["Reuses the project's tokens and components.", "Shoots before and after screens on desktop and phone.", "Checks console errors, overflow and accessibility.", "Puts the screenshots in the PR."] },
-  { id: "ui-forge", group: "coding", chat: JOBS, run: DEPRECATED, definition: "agents/ui-forge.md", deprecated: true, startedBy: "An approved job for a new site, a new page or a redesign",
-    does: "Builds new pages or redesigns with a new visual direction.",
-    how: ["Runs five helpers in turn: director, assets, builder, critic and fx.", "Each helper works in a fresh context.", "Stops once for you to pick an art direction.", "Generated art needs Figma."] },
   { id: "agent-researcher", group: "coding", chat: JOBS, run: job("agent-researcher"), definition: "agents/agent-researcher.md", startedBy: "A job that needs research before it is built",
     does: "Researches a question for a job and writes down what it found.",
     how: ["Reads the job, its repos and the web.", "Writes findings with their sources.", "Never changes code.", "Hands the findings back to the job."] },
@@ -117,21 +110,6 @@ export const AGENTS: Agent[] = [
   { id: "ui-qa-checker", group: "helpers", chat: JOBS, run: helper("ui-qa"), definition: "agents/ui-qa-checker.md", startedBy: "ui-qa",
     does: "Checks the files ui-qa gives it against the QA catalog.",
     how: ["Reads only the files and check ids it is given.", "Returns up to 300 words of findings.", "Read-only."] },
-  { id: "ui-forge-director", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-director.md", startedBy: "ui-forge",
-    does: "ui-forge role 1: turns the handoff and references into DESIGN.md.",
-    how: ["Writes a spec a builder can follow without the references.", "Writes three direction briefs for you to pick from.", "The only ui-forge role with web tools."] },
-  { id: "ui-forge-assets", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-assets.md", startedBy: "ui-forge",
-    does: "ui-forge role 2: makes every asset DESIGN.md asks for.",
-    how: ["Writes the style-frame requests before your pick.", "Makes code-native art, generation requests and fonts after it.", "Logs each asset in the manifest.", "Never sees references."] },
-  { id: "ui-forge-builder", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-builder.md", startedBy: "ui-forge",
-    does: "ui-forge role 3: builds the pages from DESIGN.md and the assets.",
-    how: ["Builds in the repo's own stack.", "Runs the gates and reads its screenshots at 1440 and 390.", "Runs the fix passes from a critique."] },
-  { id: "ui-forge-critic", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-critic.md", startedBy: "ui-forge",
-    does: "ui-forge role 4: scores a round's screenshots.",
-    how: ["Scores against the ui-forge rubric.", "Returns SHIP, FIX or PIVOT.", "At most six concrete fixes.", "Read-only."] },
-  { id: "ui-forge-fx", group: "helpers", chat: JOBS, run: helper("ui-forge"), definition: "agents/ui-forge-fx.md", startedBy: "ui-forge, when the spec asks for effects",
-    does: "ui-forge role 5: adds live visual effects.",
-    how: ["Adds the layers DESIGN.md asks for.", "Writes them in the site's own JS.", "Keeps text legible and respects reduced motion."] },
   { id: "canvas", group: "life", chat: TIMER, run: ON_PC, definition: null, startedBy: "A daily timer (05:30)",
     does: "Turns Canvas assignments into homework tasks.",
     how: ["Reads Canvas in a dedicated Chrome profile.", "Makes one task per assignment.", "A failed or empty run becomes one important feed-health task.", "The next good run closes it."] },
