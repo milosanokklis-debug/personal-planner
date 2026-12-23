@@ -31,4 +31,47 @@ for (const [name, size] of [["desktop", { width: 1440, height: 900 }], ["phone",
       expect(overflow, `${view} overflows horizontally at ${size.width}`).toBeLessThanOrEqual(0);
     }
   });
+
+  test(`/life/calendar keeps keyboard focus across view and date changes on ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/life/calendar?view=day", { waitUntil: "networkidle" });
+    const cal = page.getByRole("region", { name: "Calendar" });
+    const settled = async (param: RegExp) => {
+      await expect(page).toHaveURL(param);
+      await expect(cal).not.toHaveAttribute("data-state", "loading");
+    };
+
+    await page.getByRole("tab", { name: "Day" }).focus();
+    for (const [tab, view] of [["Week", "week"], ["Month", "month"]] as const) {
+      await page.keyboard.press("ArrowRight");
+      await settled(new RegExp(`view=${view}`));
+      await expect(page.getByRole("tab", { name: tab })).toBeFocused();
+    }
+
+    await page.goto("/life/calendar?view=week&date=2026-01-15", { waitUntil: "networkidle" });
+    const heading = cal.getByRole("heading", { level: 2 });
+    for (const [button, date] of [["Next", "2026-01-22"], ["Previous", "2026-01-15"], ["Today", new Date().toISOString().slice(0, 10)]]) {
+      const before = await heading.textContent();
+      await page.getByRole("button", { name: button }).focus();
+      await page.keyboard.press("Enter");
+      await settled(new RegExp(`date=${date}`));
+      await expect(heading).not.toHaveText(before!);
+      await expect(page.getByRole("button", { name: button })).toBeFocused();
+    }
+  });
+
+  test(`/life/calendar follows browser back on ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/life/calendar?view=month", { waitUntil: "networkidle" });
+    const cal = page.getByRole("region", { name: "Calendar" });
+    for (const [tab, view] of [["Day", "day"], ["Week", "week"]] as const) {
+      await page.getByRole("tab", { name: tab }).click();
+      await expect(page).toHaveURL(new RegExp(`view=${view}`));
+      await expect(cal).toHaveAttribute("data-state", "success");
+    }
+    await page.goBack();
+    await expect(page.getByRole("tab", { name: "Day" })).toHaveAttribute("aria-selected", "true");
+    await expect(cal).toHaveAttribute("data-view", "day");
+    await expect(cal.getByRole("heading", { level: 2 })).toHaveText(/^[A-Z][a-z]+day, /);
+  });
 }

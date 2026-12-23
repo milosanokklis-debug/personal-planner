@@ -86,6 +86,13 @@ describe("CalendarView navigation", () => {
     expect(label()).toBe("Feb 1 – 7, 2026");
   });
 
+  it("follows new view and date props, as after browser back", () => {
+    const { rerender } = render(<CalendarView {...base} state="success" items={items} />);
+    rerender(<CalendarView {...base} view="month" date="2026-03-10" state="success" items={items} />);
+    expect(root().getAttribute("data-view")).toBe("month");
+    expect(label()).toBe("March 2026");
+  });
+
   it("month view has a 7-column table and a phone agenda list of days with items", () => {
     render(<CalendarView {...base} view="month" state="success" items={items} />);
     expect(screen.getByRole("table", { name: "February 2026" })).toBeTruthy();

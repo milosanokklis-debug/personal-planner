@@ -56,6 +56,12 @@ export function CalendarView({ state, view: initialView, date: initialDate, toda
   const router = useRouter();
   const [view, setView] = useState(initialView);
   const [date, setDate] = useState(initialDate);
+  const [seen, setSeen] = useState({ view: initialView, date: initialDate });
+  if (seen.view !== initialView || seen.date !== initialDate) {
+    setSeen({ view: initialView, date: initialDate });
+    setView(initialView);
+    setDate(initialDate);
+  }
   const [pending, startTransition] = useTransition();
 
   function go(nextView: View, nextDate: string) {
