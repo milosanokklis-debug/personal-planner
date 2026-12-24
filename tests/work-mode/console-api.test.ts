@@ -382,15 +382,21 @@ describe("project console route (hub v3.76)", () => {
   const route = () => import("@/app/api/ops/projects/[id]/console/route");
   const p = ctx({ id: "p1" });
 
-  it("GET passes the hub's no_console 404 through and POST opens the console", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it("GET answers 200 with a null terminal for no_console and POST opens the console", async () => {
     const got = await (await route()).GET(get("/api/ops/projects/p1/console"), p);
-    expect(got.status).toBe(404);
-    expect(await got.json()).toEqual({ error: "no_console" });
+    expect(got.status).toBe(200);
+    expect(await got.json()).toEqual({ terminal: null });
     const opened = await (await route()).POST(post("/api/ops/projects/p1/console"), p);
     expect(opened.status).toBe(201);
     expect((await opened.json()).terminal).toBe(7);
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/projects/p1/console", "POST /v1/projects/p1/console"]);
+  });
+
+  it("GET keeps a not_found (older hub, unknown project) a 404", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const got = await (await route()).GET(get("/api/ops/projects/p2/console"), ctx({ id: "p2" }));
+    expect(got.status).toBe(404);
+    expect(await got.json()).toEqual({ error: "not_found" });
   });
 
   it("refuses a signed-out user and a foreign origin with no hub call", async () => {

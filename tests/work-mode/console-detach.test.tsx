@@ -67,7 +67,7 @@ describe.each([
     render(<ProjectConsole projectId="p1" lane="work" />);
   }, "/api/ops/console/work/messages?terminal=7"],
   ["a project console not opened yet", () => {
-    projectConsole = { status: 404, body: { error: "no_console" } };
+    projectConsole = { status: 200, body: { terminal: null } };
     render(<ProjectConsole projectId="p1" lane="work" />);
   }, "/api/ops/console/work/messages?terminal=7"],
   ["a job's Qualifier chat", () => {

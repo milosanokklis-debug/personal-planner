@@ -63,7 +63,7 @@ describe("project console on the project page (hub v3.76)", () => {
   });
 
   it("with no console yet, the first message opens it and goes to its terminal", async () => {
-    consoleReply = { status: 404, body: { error: "no_console" } };
+    consoleReply = { status: 200, body: { terminal: null } };
     render(<ProjectPane initial={PAGE} />);
     const text = await box();
     fireEvent.change(text, { target: { value: "start" } });
