@@ -176,6 +176,7 @@ test("sidebar is 320px wide and the rail stays 56px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode?lane=work");
   const aside = page.locator("aside").first();
+  await expect(aside).toBeVisible();
   expect(Math.abs((await aside.boundingBox())!.width - 320)).toBeLessThanOrEqual(1);
   expect(Math.abs((await aside.locator("> * > *").first().boundingBox())!.width - 56)).toBeLessThanOrEqual(1);
 });
