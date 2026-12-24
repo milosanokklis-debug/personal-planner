@@ -34,8 +34,6 @@ export default defineConfig({
       env,
       timeout: 180_000,
       reuseExistingServer: false,
-      // Not the default SIGKILL: next dev saves a cache in .next/dev that the next run reads.
-      gracefulShutdown: { signal: "SIGINT", timeout: 10_000 },
     },
   ],
 });
