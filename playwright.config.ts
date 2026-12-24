@@ -13,6 +13,7 @@ const env = {
   OPS_HUB_ACCESS_CLIENT_ID: "e2e",
   OPS_HUB_ACCESS_CLIENT_SECRET: "e2e",
   DISABLE_SCHEDULER: "1",
+  PLANNER_CLAUDE_BIN: "/bin/false", // no model call: the planner falls back to its built-in rules
   NEXT_TELEMETRY_DISABLED: "1",
   TOKEN_ENCRYPTION_KEY: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=", // e2e-only dummy key
   NODE_OPTIONS: "--require ./tests/e2e/stub-net.cjs",
