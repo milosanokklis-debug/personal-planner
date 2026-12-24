@@ -1,4 +1,4 @@
-// Preloaded into the e2e dev server (NODE_OPTIONS): answers the Canvas fixture feed, no network. Only this host is stubbed.
+// Preloaded into the e2e build and server (NODE_OPTIONS): answers the Canvas fixture feed, no network. Only this host is stubbed.
 const HOST = "198.51.100.7";
 const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10).replaceAll("-", "");
 const ics = [
