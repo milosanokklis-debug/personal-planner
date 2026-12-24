@@ -124,6 +124,8 @@ test("v3.39: tick two ready sections, Start selected, see them as subjobs; a pan
 test("v3.39: on a phone the sections column stacks under the main content", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/ops/work-mode/project/proj-3");
+  // The console composer loads after the page and pushes the content down: measure once it is there.
+  await expect(page.getByRole("region", { name: "Project console" })).toBeVisible();
   const side = await page.getByTestId("project-side").boundingBox();
   const usage = await page.getByRole("button", { name: "Usage" }).boundingBox();
   expect(side!.y).toBeGreaterThan(usage!.y);

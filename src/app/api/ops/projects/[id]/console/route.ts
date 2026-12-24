@@ -4,13 +4,17 @@ import { hubFailureResponse, withHub } from "@/lib/ops/hub";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** The project's console terminal (hub v3.76); 404 no_console before it is opened, 404 not_found on an older hub. */
+/**
+ * The project's console terminal (hub v3.76); `{terminal: null}` before it is opened (a normal state, and the browser
+ * logs every failed request), 404 not_found on an older hub.
+ */
 export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;
   const { id } = await params;
   const r = await withHub((c) => c.getProjectConsole(id));
-  return r.ok ? json(r.value) : hubFailureResponse(r);
+  if (r.ok) return json(r.value);
+  return r.reason === "hub_error" && r.error === "no_console" ? json({ terminal: null }) : hubFailureResponse(r);
 }
 
 /** Opens the project's console once: 201 when new, 200 with the open one. */
