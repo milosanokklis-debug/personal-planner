@@ -30,10 +30,10 @@ export function ProjectConsole({ projectId, lane }: { projectId: string; lane: L
     void (async () => {
       try {
         const res = await fetch(url);
-        const b = (await res.json().catch(() => ({}))) as Partial<Console> & { error?: string };
+        const b = (await res.json().catch(() => ({}))) as { terminal?: number | null; error?: string };
         if (!alive) return;
         if (res.ok && typeof b.terminal === "number") setTerminal(b.terminal);
-        else if (res.status === 404 && b.error === "no_console") setTerminal("none");
+        else if (res.ok && b.terminal === null) setTerminal("none");
         else if (res.status !== 404) setLoadError(b.error ?? `HTTP ${res.status}`);
       } catch (e) {
         if (alive) setLoadError(e instanceof Error ? e.message : String(e));
