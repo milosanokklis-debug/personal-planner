@@ -14,14 +14,14 @@ from last week's recurring sessions, copying only sessions that start in the fut
 Each run goes: extract, place, validate, review, apply. Code is in `src/lib/planner/index.ts`.
 The model never places blocks. Placement is plain, deterministic code.
 
-1. Extract. Rules in `src/lib/triage/index.ts` run first. The extractor agent (`src/lib/agent/extractor.ts`) then classifies new or changed events, turns emails and Canvas assignments into to-dos with estimates, and may ask questions.
+1. Extract. Rules in `src/lib/triage/index.ts` run first. The extractor agent (`src/lib/agent/extractor.ts`) then classifies new or changed events, turns emails and Canvas assignments into to-dos with estimates. It never asks the user anything.
 2. Place. `src/lib/planner/place/place.ts` puts blocks in free time. `src/lib/planner/inputs.ts` builds its input.
 3. Validate. `src/lib/planner/place/validate.ts` checks: no overlaps, every task before its deadline, routines present, a free block after each task block. A real error stops the run: nothing is written and the summary has the error.
-4. Review. The reviewer agent (`src/lib/agent/reviewer.ts`) adds warnings and questions. It never edits blocks.
+4. Review. The reviewer agent (`src/lib/agent/reviewer.ts`) adds warnings. It never edits blocks, and any question it returns is discarded.
 5. Apply. `src/lib/planner/apply.ts` writes the sessions, then they are pushed to the calendar.
 
 If a fixed commitment leaves no room for a routine, its window end moves back 2 h, up to twice. Sleep is never widened.
-Overflow cut order (`src/lib/planner/place/overflow.ts`): free time above the floor, project time above the weekly minimum, routines down to their minimums, then soft commitments, only after an `overflow` question is answered.
+Overflow cut order (`src/lib/planner/place/overflow.ts`): free time above the floor, project time above the weekly minimum, routines down to their minimums, then the fewest soft commitments that save a deadline, each with a note on it.
 
 ## The six categories
 
@@ -34,8 +34,8 @@ Defined in `src/lib/planner/place/types.ts` (`SessionCategory`). Full rules are 
 - project: has a weekly minimum and can be deferred.
 - free: a protected daily minimum (default 60 min).
 
-Triage maps `essential` to fixed, `optional` to soft, `noise` to hidden and `ask` to a tentative soft event plus a question.
-An `essential` below 0.6 confidence becomes `ask`.
+Triage maps `essential` to fixed, `optional` to soft, `noise` to hidden.
+An event the extractor marks `ask`, an `essential` below 0.6 confidence or an `essential` from email becomes fixed with an "Assumed fixed" note.
 
 ## Instruction files
 
@@ -57,7 +57,7 @@ Both agents run through `runJudgment` in `src/lib/agent/extractor.ts`: no tools,
 
 ## Fallback
 
-- Extractor fails (missing instruction file, timeout, bad output): `fallbackClassify` in `src/lib/triage/index.ts` classifies by rules. Anything unsure becomes `ask`. Email to-dos come from regex candidates, and Canvas assignments become tasks. The summary says `agent: fallback` and `fallback: true`, and a warning explains why.
+- Extractor fails (missing instruction file, timeout, bad output): `fallbackClassify` in `src/lib/triage/index.ts` classifies by rules. Anything unsure becomes fixed with an "Assumed fixed" note. Email to-dos come from regex candidates, and Canvas assignments become tasks. The summary says `agent: fallback` and `fallback: true`, and a warning explains why.
 - Reviewer fails: the run goes on. The summary says `review: failed` and a warning says the plan was not reviewed.
 - Placement is the same engine in both cases.
 
@@ -72,15 +72,15 @@ Both agents run through `runJudgment` in `src/lib/agent/extractor.ts`: no tools,
 
 ## Questions loop
 
-Questions are stored by `src/lib/triage/questions.ts`. They show as question cards in the app.
-One open question exists per kind and item. Kinds: event, email, estimate, overflow, commitment, other.
-Answers (`ANSWER_CLASS` in `src/lib/triage/actions.ts`):
+The planner never asks the user questions (owner decision 2026-11-13, [calendar-merge.md](handoff/calendar-merge.md)).
+Emails become to-dos. A doubtful event becomes fixed with an "Assumed fixed" note, and the owner corrects it in the calendar event's details:
 
-- required: class essential.
-- optional: class optional.
-- skip: class noise.
-- skip_all: noise, plus a rule for all events like this one (calendar and title) or for the email sender.
-- Free text with any answer becomes an active `preference` memory (`src/lib/memory/index.ts`).
+- Always required: class essential.
+- Skip this: class noise.
+- Skip all like this: noise, plus a rule for all events like this one (calendar and title).
+
+The `questions` table, its API routes and `QuestionStack` are legacy: nothing creates questions and no screen shows them.
+Answers stored earlier are still read (`ANSWER_CLASS` in `src/lib/triage/actions.ts`): required, optional, skip and skip_all.
 
 After an answer, the affected dates are replanned. An answer stays valid until the item changes.
 Memories and the profile (`src/lib/memory/profile.ts`) are given to both agents.

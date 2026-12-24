@@ -168,6 +168,16 @@ describe("calendar merge: no questions", () => {
     expect(spec).not.toMatch(/after asking you/i);
     expect(spec).not.toMatch(/confirm this/i);
   });
+
+  it("AC-2.10 agent and work QA docs say the planner never asks and promise no question screen or chat", () => {
+    for (const f of ["docs/agent.md", "docs/qa/work-qa.md"]) {
+      const doc = readFileSync(join(process.cwd(), f), "utf8");
+      expect(doc, f).not.toMatch(/show as question cards/i);
+      expect(doc, f).not.toMatch(/answerable only in the assistant chat/i);
+      expect(doc, f).toContain("never asks");
+      expect(doc, f).toContain("calendar-merge.md");
+    }
+  });
 });
 
 // Calendar merge follow-ups: series inheritance, soft commitments kept unless needed, stale overflow notes.
