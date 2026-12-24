@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 // with Retry when the mock hub is down. Screens go to docs/screenshots/work-layout-state/.
 const HUB = "http://127.0.0.1:4010";
 const SCREENS = [
-  ["dashboard", "/ops/work-mode?lane=work", { name: /work dashboard/ }],
+  ["dashboard", "/ops/work-mode?lane=work&view=dashboard", { name: /work dashboard/ }],
   ["job", "/ops/work-mode/job/job-w1", { name: "Add rate limiting" }],
   ["project", "/ops/work-mode/project/proj-1", { level: 1 }],
   ["console", "/ops/work-mode/console?lane=work", { name: /work console/ }],

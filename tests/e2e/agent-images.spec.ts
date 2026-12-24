@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const HUB = "http://127.0.0.1:4010";
 
@@ -8,12 +8,14 @@ test.beforeEach(async ({ page, context }) => {
   await context.clearCookies();
 });
 
+const loaded = (img: Locator) => expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+
 async function check(page: Page, shot: string) {
   const alts = ["Search page, desktop", "phone.png"];
   for (const alt of alts) {
     const img = page.getByRole("img", { name: alt });
     await img.scrollIntoViewIfNeeded();
-    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+    await loaded(img);
   }
   await expect(page.getByText("[image:")).toHaveCount(0);
   const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -24,6 +26,7 @@ async function check(page: Page, shot: string) {
   const small = (await thumb.boundingBox())!;
   await thumb.click();
   const dialog = page.getByRole("dialog", { name: alts[0] });
+  await loaded(dialog.getByRole("img"));
   const big = (await dialog.getByRole("img").boundingBox())!;
   const vp = page.viewportSize()!;
   expect(big.width).toBeGreaterThan(small.width);

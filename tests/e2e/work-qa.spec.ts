@@ -5,7 +5,7 @@ test.use({ timezoneId: "UTC" });
 
 const screens = [
   ["home", "/"],
-  ["dashboard", "/ops/work-mode"],
+  ["dashboard", "/ops/work-mode?view=dashboard"],
   ["agents", "/ops/work-mode/agents"],
   ["connections", "/ops/work-mode/connections"],
   ["console", "/ops/work-mode/console"],

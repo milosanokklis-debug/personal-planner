@@ -42,6 +42,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const small = (await thumb.boundingBox())!;
     await thumb.click();
     const dialog = page.getByRole("dialog", { name: /^Option B/ });
+    await expect.poll(() => dialog.getByRole("img").evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
     const big = (await dialog.getByRole("img").boundingBox())!;
     expect(big.width).toBeGreaterThan(small.width);
     expect(big.x + big.width).toBeLessThanOrEqual(width);

@@ -48,7 +48,7 @@ export function useFullscreen(name: string, base: string, height: string) {
   return {
     fs,
     className: fs
-      ? `${base} fixed inset-0 z-50 h-dvh w-screen rounded-none border-0 [&>*]:px-[max(1rem,calc((100%-960px)/2))]! [&_[role=log]_*]:text-base [&_textarea]:text-base pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]`
+      ? `${base} fixed inset-0 z-50 h-dvh w-screen max-w-none! rounded-none border-0 [&>*]:px-[max(1rem,calc((100%-960px)/2))]! [&_[role=log]_*]:text-base [&_textarea]:text-base pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]`
       : `${base} ${height}`,
     placeholder: fs ? <div aria-hidden className={height} /> : null,
     toggle: (

@@ -233,7 +233,7 @@ the Origin, and the hub's error detail stays in the server log.
 **End-to-end tests.** `npm run e2e` runs Playwright against `tests/e2e/mock-hub.mjs`. It covers switching the lane,
 both lane dashboards, opening a job, answering a question, sending a console message, Ask the console and the phone
 drawer, and the Checks page with its to-dos at both widths. It starts
-`next dev` on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
+a production build of the site (`next build`, `next start`) on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
 user. CI does not run it (no browsers there); run it locally after `npx playwright install chromium`.
 `SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.
 

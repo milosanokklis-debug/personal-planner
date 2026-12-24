@@ -413,6 +413,8 @@ async function handle(req, res) {
     if (req.method === "PATCH") return send(res, 200, Object.assign(x, body));
     if (req.method === "DELETE") return send(res, 200, Object.assign(x, { ended_at: new Date().toISOString() }));
   }
+  // v3.76: proj-2 has an open project console (the work lane's terminal 1 stands in for it).
+  if (p === "/v1/projects/proj-2/console" && req.method === "GET") return send(res, 200, db.consoles.work);
   if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs|sections\/start)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");

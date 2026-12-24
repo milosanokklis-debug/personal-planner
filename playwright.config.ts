@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// npm run e2e: the planner (next dev) against tests/e2e/mock-hub.mjs, signed in as the local owner. Not part of
+// npm run e2e: a production build of the planner (next dev reloads pages mid-test on a busy machine) against tests/e2e/mock-hub.mjs, signed in as the local owner. Not part of
 // scripts/verify.sh (CI has no browsers); run it locally (docs/ops-web.md).
 const APP_PORT = 3100;
 const HUB_PORT = 4010;
@@ -30,10 +30,10 @@ export default defineConfig({
   webServer: [
     { command: `node tests/e2e/mock-hub.mjs ${HUB_PORT}`, url: `http://127.0.0.1:${HUB_PORT}/health`, reuseExistingServer: false },
     {
-      command: `npx tsx tests/e2e/seed-db.ts && npx next dev -p ${APP_PORT}`,
+      command: `npx tsx tests/e2e/seed-db.ts && npx next build && npx next start -p ${APP_PORT}`,
       url: `${env.APP_URL}/api/ops/status`,
       env,
-      timeout: 180_000,
+      timeout: 600_000,
       reuseExistingServer: false,
     },
   ],

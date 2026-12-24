@@ -31,6 +31,15 @@ describe("useFullscreen", () => {
     expect(section.className).not.toContain("fixed");
   });
 
+  it("lifts an outer width cap only while expanded", () => {
+    render(<Panel />);
+    const section = screen.getByRole("region", { name: "demo" });
+    fireEvent.click(screen.getByRole("button", { name: /Expand/ }));
+    expect(section.className).toContain("max-w-none!");
+    fireEvent.click(screen.getByRole("button", { name: /Collapse/ }));
+    expect(section.className).not.toContain("max-w-none!");
+  });
+
   it("stops an animating ancestor while open and restores it", () => {
     render(<div data-testid="anim" style={{ animationName: "wm-enter" }}><Panel /></div>);
     const anim = screen.getByTestId("anim");
