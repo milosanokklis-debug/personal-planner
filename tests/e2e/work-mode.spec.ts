@@ -280,6 +280,7 @@ test("repo filter: phone shows the selects behind Filters and does not scroll si
 
 test("attach a file of any type to a console message on the Work page and download it", async ({ page }) => {
   await page.goto("/ops/work-mode?lane=work");
+  await page.waitForLoadState("networkidle");
   await page.getByTestId("attachment-input").setInputFiles({ name: "data.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 3, 255]) });
   await expect(page.getByRole("list", { name: "Attachments" }).getByText("data.bin")).toBeVisible();
   await page.getByRole("textbox", { name: "Message to the work console" }).fill("Here is the dump");
