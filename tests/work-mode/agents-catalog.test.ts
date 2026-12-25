@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS, talkHref } from "@/lib/ops/agents";
 
-const IDS = ["qualifier", "builder", "ui-builder", "ui-forge", "local-builder", "bigbosssteven", "lane-console", "concierge-console", "project-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "agent-improver", "hub-audit", "qa-kevin", "devops", "agent-researcher", "agent-maker", "ui-tokens", "ui-components", "ui-layout", "ui-state", "ui-qa", "canvas", "email", "scholarships", "speech", "concierge"];
+const IDS = ["qualifier", "builder", "local-builder", "bigbosssteven", "lane-console", "concierge-console", "project-console", "project-planner", "project-qualifier", "project-scribe", "agent-audit", "agent-improver", "hub-audit", "qa-kevin", "devops", "agent-researcher", "agent-maker", "ui-tokens", "ui-components", "ui-layout", "ui-state", "ui-qa", "canvas", "email", "scholarships", "speech", "concierge"];
 
 describe("agent catalog", () => {
   it("lists every known agent once", () => {
@@ -24,8 +24,8 @@ describe("agent catalog", () => {
     expect(chatty[0].chat).toEqual({ kind: "link", href: "/ops/chat" });
   });
 
-  it("only ui-builder and ui-forge are deprecated", () => {
-    expect(AGENTS.filter((a) => a.deprecated).map((a) => a.id)).toEqual(["ui-builder", "ui-forge"]);
+  it("has no retired UI agent and nothing deprecated", () => {
+    expect(AGENTS.filter((a) => a.deprecated || a.id === "ui-builder" || a.id.startsWith("ui-forge")).map((a) => a.id)).toEqual([]);
   });
 
   it("only the five ui stage agents can be talked to", () => {
