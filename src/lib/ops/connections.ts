@@ -14,6 +14,12 @@ export const startCanvasLogin = (device: string, label: string) => withHub((c) =
 
 export const readCanvasLogin = (id: string) => withHub((c) => c.pcAgentRequest(id));
 
+/** A Claude sign-in of one device (hub v3.105; person only): the PC's link comes to the owner, the owner's one-time code goes back. */
+export const startClaudeLogin = (device: string) => withHub((c) => c.startClaudeLogin(device));
+export const readClaudeLogin = (id: string) => withHub((c) => c.claudeLogin(id));
+export const sendClaudeLoginCode = (id: string, code: string) => withHub((c) => c.sendClaudeLoginCode(id, code));
+export const cancelClaudeLogin = (id: string) => withHub((c) => c.cancelClaudeLogin(id));
+
 const ref = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.length <= 200;
 
 /** A re-test body: {lane, device?}, or an error. */
