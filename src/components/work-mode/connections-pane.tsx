@@ -5,6 +5,7 @@ import type { Connection, ConnectionState, ConnectionTestResult, Lane, PcAgentRu
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { CANVAS_LABEL } from "@/lib/ops/labels";
 import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime } from "./bits";
+import { ClaudeSignIn } from "./claude-sign-in";
 import { WmButton, WmInput } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
@@ -161,6 +162,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                           </p>
                           {r.source === "ops-pc" ? <p className="text-xs text-wm-subtle">To refresh it, run <code className={MONO}>ops-pc connections --report</code> on {r.device_name}.</p> : null}
                           {login ? <LoginLine login={login} /> : null}
+                          {isOwner && r.kind === "claude_login" ? <ClaudeSignIn deviceId={r.device_id} deviceName={r.device_name} onDone={reload} /> : null}
                         </div>
                         {isOwner ? (
                           <div className="flex gap-2">

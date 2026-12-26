@@ -44,6 +44,7 @@ beforeEach(() => {
     if (url.pathname === "/v1/connections") return Response.json([ROW]);
     if (url.pathname === "/v1/connections/test") return Response.json({ queued: ["zeepo"], skipped: [] });
     if (url.pathname.endsWith("/helpmee")) return Response.json({ ok: true, queued: true });
+    if (url.pathname.startsWith("/v1/claude-logins")) return Response.json({ id: "l1", state: "waiting" });
     if (url.pathname.endsWith("/canvas/login")) return Response.json(LOGIN_ROW);
     if (url.pathname.startsWith("/v1/pc-agents/requests/")) return Response.json({ ...LOGIN_ROW, state: "done", result: { ok: true, note: "signed in" } });
     return Response.json({ error: "not_found", detail: "" }, { status: 404 });
@@ -174,5 +175,35 @@ describe("/api/ops/connections/canvas-login (hub v3.75)", () => {
     status = 409;
     const busy = await (await canvasLogin()).POST(post("/canvas-login", { device: "d-1", label: "school2" }));
     expect(busy.status).toBe(409);
+  });
+});
+
+describe("/api/ops/connections/claude-login (hub v3.105)", () => {
+  const route = () => import("@/app/api/ops/connections/claude-login/route");
+  const read = (q: string, origin = ORIGIN) => new Request(`${ORIGIN}/api/ops/connections/claude-login${q}`, { headers: { origin } });
+
+  it("the owner starts, reads, sends the code and cancels through the hub", async () => {
+    const r = await route();
+    for (const b of [{ device: "d-1" }, { id: "l1", code: " abc#def " }, { id: "l1", cancel: true }]) expect((await r.POST(post("/claude-login", b))).status).toBe(200);
+    expect((await r.GET(read("?id=l1"))).status).toBe(200);
+    expect(calls).toEqual([
+      { method: "POST", path: "/v1/claude-logins", body: { device: "d-1" } },
+      { method: "POST", path: "/v1/claude-logins/l1/code", body: { code: "abc#def" } },
+      { method: "POST", path: "/v1/claude-logins/l1/cancel", body: {} },
+      { method: "GET", path: "/v1/claude-logins/l1", body: undefined },
+    ]);
+  });
+
+  it("nobody else, no other origin and no bad body reaches the hub", async () => {
+    const r = await route();
+    expect((await r.POST(post("/claude-login", { device: "d-1" }, "https://evil.example"))).status).toBe(403);
+    for (const b of [{}, { id: "l1" }, { id: "l1", code: "" }, { id: "l1", cancel: "yes" }]) expect((await r.POST(post("/claude-login", b))).status).toBe(400);
+    expect((await r.GET(read(""))).status).toBe(400);
+    h.user = user("guest");
+    expect((await r.POST(post("/claude-login", { device: "d-1" }))).status).toBe(403);
+    expect((await r.GET(read("?id=l1"))).status).toBe(403);
+    h.user = null;
+    expect((await r.POST(post("/claude-login", { device: "d-1" }))).status).toBe(401);
+    expect(calls).toHaveLength(0);
   });
 });
