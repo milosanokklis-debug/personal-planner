@@ -45,6 +45,7 @@ beforeEach(() => {
     if (url.pathname === "/v1/connections/test") return Response.json({ queued: ["zeepo"], skipped: [] });
     if (url.pathname.endsWith("/helpmee")) return Response.json({ ok: true, queued: true });
     if (url.pathname.startsWith("/v1/claude-logins")) return Response.json({ id: "l1", state: "waiting" });
+    if (url.pathname.startsWith("/v1/credentials")) return Response.json({ id: "c1", state: "waiting" });
     if (url.pathname.endsWith("/canvas/login")) return Response.json(LOGIN_ROW);
     if (url.pathname.startsWith("/v1/pc-agents/requests/")) return Response.json({ ...LOGIN_ROW, state: "done", result: { ok: true, note: "signed in" } });
     return Response.json({ error: "not_found", detail: "" }, { status: 404 });
@@ -126,6 +127,42 @@ describe("/api/ops/connections", () => {
     const res = await (await helpmee()).POST(post("/helpmee", { device: "zeepo", name: "x" }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "wrong_lane" });
+  });
+});
+
+describe("/api/ops/connections/credential (hub v3.110)", () => {
+  const credential = () => import("@/app/api/ops/connections/credential/route");
+  const SEALED = `B${"QUJD".repeat(40)}`;
+  const send = async (body: unknown, origin = ORIGIN) => (await credential()).POST(post("/credential", body, origin));
+
+  it("the owner starts one, reads it, sends the sealed text and cancels", async () => {
+    for (const b of [{ device: "d-1", name: "planner-access" }, { id: "c1", sealed: SEALED }, { id: "c1", cancel: true }]) expect((await send(b)).status).toBe(200);
+    expect((await (await credential()).GET(getReq("?id=c1"))).status).toBe(200);
+    expect(calls).toEqual([
+      { method: "POST", path: "/v1/credentials", body: { device: "d-1", name: "planner-access" } },
+      { method: "POST", path: "/v1/credentials/c1/sealed", body: { sealed: SEALED } },
+      { method: "POST", path: "/v1/credentials/c1/cancel", body: {} },
+      { method: "GET", path: "/v1/credentials/c1", body: undefined },
+    ]);
+  });
+
+  it("another user is 403 and another origin too, with no hub call", async () => {
+    h.user = user("guest");
+    expect((await send({ device: "d-1", name: "planner-access" })).status).toBe(403);
+    expect((await (await credential()).GET(getReq("?id=c1"))).status).toBe(403);
+    h.user = user("owner");
+    expect((await send({ id: "c1", sealed: SEALED }, "https://evil.example")).status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a plain-text field is 400 and never reaches the hub or the answer", async () => {
+    for (const b of [{ id: "c1", client_secret: "made-up" }, { id: "c1", sealed: SEALED, value: "made-up" }, { id: "c1", sealed: "made-up secret" }, { device: "d-1", name: "planner-access", key: "made-up" }, { id: "c1" }]) {
+      const res = await send(b);
+      expect(res.status).toBe(400);
+      expect(await res.text()).not.toContain("made-up");
+    }
+    expect((await (await credential()).GET(getReq(""))).status).toBe(400);
+    expect(calls).toHaveLength(0);
   });
 });
 
