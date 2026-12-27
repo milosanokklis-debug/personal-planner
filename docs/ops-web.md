@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.57.0 (contract v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.60.0 (contract v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.57.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.57.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from the ops-hub branch that adds v3.107. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.57.0` is cut. To update it:
+`vendor/ops-hub-client-0.60.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.60.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch that adds v3.110. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.60.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -125,6 +125,15 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
 
 No hub route was missing from contract v1.
+
+## Steps the owner finishes here (hub v3.110)
+
+**A credential for a device** (`credential-form.tsx`, `POST, GET /api/ops/connections/credential`). A `planner-access` row
+and the row of a lane server that takes a key have "Add credential" (or "Replace"). The device makes a one-time key pair
+first; then the form shows. The browser encrypts the value to that key (`@ops-hub/client/seal`), empties the fields and
+sends only the sealed text; the route refuses a body with any other field. "Also store on" starts a request of its own for
+each ticked device. The page reads the state every 3 s only while a device gets ready or checks the value and the tab is
+visible. `?device=<id>&name=<connection>` scrolls to one row.
 
 When the hub is down, the hub pages say "Hub unavailable". The ops API routes answer 503 `{"error":"hub_unavailable"}`
 (or `hub_not_configured` / `hub_unauthorized`), and Plan my week changes nothing. Other hub errors pass through as 400, 404,
