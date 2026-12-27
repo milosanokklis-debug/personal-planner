@@ -5,7 +5,7 @@ import type { Connection, ConnectionState, ConnectionTestResult, Lane, PcAgentRu
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { CANVAS_LABEL } from "@/lib/ops/labels";
 import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime } from "./bits";
-import { ClaudeSignIn } from "./claude-sign-in";
+import { SignIn } from "./claude-sign-in";
 import { WmButton, WmInput } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
@@ -37,6 +37,9 @@ function grouped(rows: Connection[]) {
 const agentLabel = (r: Connection) => (r.kind === "personal_agent" ? `Personal agent: ${r.name.startsWith("canvas:") ? "Canvas" : "email"}` : null);
 
 const canvasLabel = (r: Connection) => (r.source === "ops-pc" && r.name.startsWith("canvas:") ? r.name.slice("canvas:".length) : null);
+/** opsctl marks the servers it attached to a lane in `detail`; `lane login:` is one the owner signs in to here (hub v3.107). */
+const isLaneServer = (r: Connection) => r.kind === "mcp_server" && /^lane (login|key|open): /.test(r.detail ?? "");
+const signsInHere = (r: Connection) => r.kind === "claude_login" || (isLaneServer(r) && r.detail!.startsWith("lane login: ") && r.state !== "connected");
 const manualStep = (deviceName: string, label: string) => `On ${deviceName}, as the lane user, run \`ops-pc canvas login ${label}\` and sign in to Canvas in the window that opens.`;
 
 /** A sign-in's line under its row: `ok` null while it runs; `fix` is the manual step shown after a failure. */
@@ -153,7 +156,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                           <div className="flex flex-wrap items-center gap-2">
                             <span translate="no" className={`break-all ${BODY} ${MONO}`}>{r.name}</span>
                             {agentLabel(r) ? <span className="text-xs text-wm-muted">{agentLabel(r)}</span> : null}
-                            <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium ${BADGE[r.state]}`}>{r.state}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium ${BADGE[r.state]}`}>{r.state === "expired" && isLaneServer(r) ? "needs login" : r.state}</span>
                             <span className="text-xs text-wm-subtle">checked {shortDateTime(r.checked_at)}</span>
                           </div>
                           {r.last_error ? <p className={`break-words text-[13px] text-wm-muted ${MONO}`}>{r.last_error}</p> : null}
@@ -162,7 +165,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                           </p>
                           {r.source === "ops-pc" ? <p className="text-xs text-wm-subtle">To refresh it, run <code className={MONO}>ops-pc connections --report</code> on {r.device_name}.</p> : null}
                           {login ? <LoginLine login={login} /> : null}
-                          {isOwner && r.kind === "claude_login" ? <ClaudeSignIn deviceId={r.device_id} deviceName={r.device_name} onDone={reload} /> : null}
+                          {isOwner && signsInHere(r) ? <SignIn deviceId={r.device_id} deviceName={r.device_name} server={r.kind === "mcp_server" ? r.name : undefined} onDone={reload} /> : null}
                         </div>
                         {isOwner ? (
                           <div className="flex gap-2">

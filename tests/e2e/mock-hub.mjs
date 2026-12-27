@@ -260,6 +260,7 @@ async function handle(req, res) {
   if (p === "/__mock/calls") return send(res, 200, db.calls);
   if (p === "/__mock/reset") {
     reset();
+    signIn = null;
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/handoff") {
@@ -563,6 +564,10 @@ async function handle(req, res) {
   if (p === "/v1/commands") return send(res, 200, [{ id: "c1", kind: "update", device_id: "d2", device_name: "everydev@zeepo", state: "done", created_at: "", created_by: "", started_at: null, finished_at: "2026-12-09T22:10:00Z", result: kitUpdate("everydev@zeepo", "2026-12-09T22:10:00Z", "failed") }]);
   // The old Work Mode dashboards (before screenshots) also read these.
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
+  if (p === "/v1/claude-logins") return send(res, 200, (signIn = { id: "l1", device_id: body.device, device_name: "agent@hubbox", connection: body.connection ?? null, state: "open", url: "https://www.figma.com/oauth/mcp?state=e2e", created_at: new Date().toISOString(), result: null }));
+  if (p === "/v1/claude-logins/l1/code") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: true, note: `signed in to ${signIn.connection}` } }));
+  if (p === "/v1/claude-logins/l1/cancel") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: false, note: "cancelled" } }));
+  if (p === "/v1/claude-logins/l1") return send(res, 200, signIn);
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
   // v3.73 PC timer agents: versioned settings, schedule and pause; an edit or a revert writes the next version.
@@ -649,6 +654,8 @@ function pcAgentRow(r) {
   return { ...latest, ...r, status: { ...r.status, applied_version: latest.version } };
 }
 
+/** Hub v3.107: the one sign-in to a lane's MCP server. */
+let signIn = null;
 /** Hub v3.71 connections: by lane, device and account, a mix of states, personal agents, fix steps as the hub words them. */
 function connectionsFixture() {
   const at = "2026-12-16T14:05:00Z";
@@ -663,6 +670,8 @@ function connectionsFixture() {
   return [
     login("d3", "agent@hubbox", "hub", "connected", { account: "agent@example.test" }),
     gh("d3", "agent@hubbox", "hub", "milosanokklis-debug", "connected"),
+    row("d3", "agent@hubbox", "hub", "hub-figma", "mcp_server", signIn?.state === "done" ? "connected" : "expired", { text: "Sign in to hub-figma from the site's Connections page." }, { detail: "lane login: mcp.figma.com", last_error: signIn?.state === "done" ? null : "needs authentication" }),
+    row("d3", "agent@hubbox", "hub", "hub-search", "mcp_server", "expired", { text: "On agent@hubbox, run `OPSCTL_INSTANCE=hub opsctl connections key hub-search` and paste the key." }, { detail: "lane key: mcp.search.example", last_error: "needs a key" }),
     login("d1", "agent@zeepo", "personal", "connected", owner),
     ai("d1", "agent@zeepo", "personal", "Figma", "expired", { ...owner, last_error: "needs authentication" }),
     ai("d1", "agent@zeepo", "personal", "Gmail", "connected", owner),

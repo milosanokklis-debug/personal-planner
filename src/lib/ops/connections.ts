@@ -14,8 +14,9 @@ export const startCanvasLogin = (device: string, label: string) => withHub((c) =
 
 export const readCanvasLogin = (id: string) => withHub((c) => c.pcAgentRequest(id));
 
-/** A Claude sign-in of one device (hub v3.105; person only): the PC's link comes to the owner, the owner's one-time code goes back. */
+/** A sign-in of one device to Claude (hub v3.105) or to a lane's MCP server (v3.107), person only: the PC's link comes to the owner, the owner's one-time code or address goes back. */
 export const startClaudeLogin = (device: string) => withHub((c) => c.startClaudeLogin(device));
+export const startMcpLogin = (device: string, connection: string) => withHub((c) => c.startMcpLogin(device, connection));
 export const readClaudeLogin = (id: string) => withHub((c) => c.claudeLogin(id));
 export const sendClaudeLoginCode = (id: string, code: string) => withHub((c) => c.sendClaudeLoginCode(id, code));
 export const cancelClaudeLogin = (id: string) => withHub((c) => c.cancelClaudeLogin(id));
