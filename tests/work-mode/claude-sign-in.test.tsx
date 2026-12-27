@@ -10,7 +10,7 @@ const ROW: Connection = {
   device_id: "d-1", device_name: "zeepo", lane: "personal", name: "claude-login", kind: "claude_login", state: "expired", detail: null, account: null,
   source: "opsctl", last_error: "not logged in", checked_at: "2026-12-26T10:00:00Z", changed_at: "2026-12-26T09:00:00Z", fix: { text: "Sign in", owner_only: true },
 };
-const login = (over: Partial<ClaudeLogin> = {}): ClaudeLogin => ({ id: "l1", device_id: "d-1", device_name: "zeepo", state: "waiting", url: null, created_at: "2026-12-26T10:00:00Z", result: null, ...over });
+const login = (over: Partial<ClaudeLogin> = {}): ClaudeLogin => ({ id: "l1", device_id: "d-1", device_name: "zeepo", connection: null, state: "waiting", url: null, created_at: "2026-12-26T10:00:00Z", result: null, ...over });
 
 let polled: ClaudeLogin;
 let refuse: string | null;
