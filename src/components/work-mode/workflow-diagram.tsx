@@ -12,7 +12,7 @@ type Tone = "owner" | "planned" | "plain";
 /** A drawn connection: x in percent of the width, `level` 0 nearest the main row. */
 type Wire = { x1: number; x2: number; level: number; atStart: boolean; atEnd: boolean; tone: Tone };
 
-const overlaps = (a: Wire, b: Wire) => Math.min(a.x1, a.x2) < Math.max(b.x1, b.x2) && Math.min(b.x1, b.x2) < Math.max(a.x1, a.x2);
+const overlaps = (a: Wire, b: Wire) => Math.min(a.x1, a.x2) <= Math.max(b.x1, b.x2) && Math.min(b.x1, b.x2) <= Math.max(a.x1, a.x2);
 
 /** Gives each wire the lowest level where it touches no other, the shortest first. */
 function levelled(wires: Omit<Wire, "level">[]): Wire[] {
@@ -90,14 +90,15 @@ function StepCard({ step, role, from, onRole }: { step: WorkflowStep; role?: Wor
   const owner = step.actor === "owner";
   return (
     <div className={cn("flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-tile border bg-wm-card p-2.5 font-stretch-75%",
-      owner ? "border-wm-amber bg-wm-amber-dim" : "border-wm-border-strong", step.status === "planned" && "border-dashed")}>
+      step.status === "planned" ? "border-dashed border-wm-subtle" : "border-wm-border-strong",
+      owner && "border-wm-amber bg-linear-to-r from-wm-amber-dim to-wm-amber-dim")}>
       <span className="text-[14px] leading-[18px] font-semibold text-wm-text">{step.name}</span>
       {from ? <span className="text-[13px] leading-4 text-wm-muted">From: {from}</span> : null}
       <span className="mt-auto flex flex-wrap items-center gap-1.5">
         {owner ? <YouTag /> : null}
         {step.actor === "system" ? <span className="text-[13px] leading-5 text-wm-muted">Automatic</span> : null}
         {role ? (
-          <WmButton onClick={(e) => onRole(role, e.currentTarget)} aria-haspopup="dialog" className="h-auto px-2 whitespace-normal md:min-h-7">
+          <WmButton onClick={(e) => onRole(role, e.currentTarget)} aria-haspopup="dialog" className="h-auto shrink px-2 text-left whitespace-normal md:min-h-7">
             {role.name}<span className="sr-only">: details</span>
           </WmButton>
         ) : null}
@@ -112,8 +113,8 @@ const cols = (n: number) => ({ "--wm-cols": n }) as React.CSSProperties;
 
 function Arrow({ dashed }: { dashed: boolean }) {
   return (
-    <span aria-hidden className="grid place-items-center text-wm-muted xl:absolute xl:top-1/2 xl:-right-1.5 xl:z-[1] xl:-translate-y-1/2">
-      <svg viewBox="0 0 12 20" width="12" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" className="xl:-rotate-90">
+    <span aria-hidden className="grid place-items-center text-wm-muted xl:absolute xl:top-1/2 xl:-right-2 xl:z-[1] xl:-translate-y-1/2">
+      <svg viewBox="0 0 12 20" width="12" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" className="xl:h-4 xl:w-4 xl:-rotate-90">
         <path d="M6 1V18" strokeDasharray={dashed ? "3 2" : undefined} /><path d="M2 14 6 18.5 10 14" />
       </svg>
     </span>
@@ -132,7 +133,7 @@ export function WorkflowDiagram({ view, onRole }: { view: WorkflowView; onRole: 
   const row = (list: WorkflowStep[]) => (
     <ol className={GRID} style={cols(list.length)}>
       {list.map((s, i) => (
-        <li key={s.id} className="relative flex min-w-0 flex-col xl:px-1.5">
+        <li key={s.id} className="relative flex min-w-0 flex-col xl:px-2">
           <StepCard step={s} role={roles.get(s.actor)} onRole={onRole}
             from={s.lane === "side" ? view.steps.filter((f) => view.arrows.some((a) => a.from === f.id && a.to === s.id)).map((f) => f.name).join(", ") : undefined} />
           {follows(list, i) ? <Arrow dashed={s.status === "planned" || list[i + 1].status === "planned"} /> : s.lane === "side" ? <span aria-hidden className="h-3 xl:hidden" /> : null}

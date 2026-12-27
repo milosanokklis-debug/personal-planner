@@ -56,7 +56,7 @@ export function WorkflowPane({ views, initialView }: { views: WorkflowView[] | n
       )}
       <Sheet open={role !== null} onOpenChange={(open) => { if (!open) setRole(null); }}>
         {role ? (
-          <SheetContent className="w-[min(26rem,92vw)] gap-3 overflow-y-auto border-wm-border-strong bg-wm-card p-5 font-wm-sans text-wm-text sm:max-w-none"
+          <SheetContent container={document.querySelector<HTMLElement>(".wm-root")} className="w-[min(26rem,92vw)] gap-3 overflow-y-auto border-wm-border-strong bg-wm-card p-5 text-wm-text sm:max-w-none"
             onCloseAutoFocus={(e) => { e.preventDefault(); opener.current?.focus(); }}>
             <RoleDetails role={role} />
           </SheetContent>

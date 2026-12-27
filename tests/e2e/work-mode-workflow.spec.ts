@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // The Workflow page against tests/fixtures/workflow.json, which tests/e2e/stub-net.cjs serves in place of GitHub.
 const noSidewaysScroll = async (page: Page) =>
-  expect(await page.evaluate(() => [document.documentElement, document.querySelector("#wm-main > section")!].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0, 0]);
+  expect(await page.evaluate(() => [document.documentElement, document.querySelector("#wm-main > div")!].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0, 0]);
 const diagram = (page: Page) => page.getByRole("group", { name: "Diagram" });
 const builder = (page: Page) => diagram(page).getByRole("button", { name: /^Builder/ }).first();
 

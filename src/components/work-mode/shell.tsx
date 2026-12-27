@@ -108,7 +108,7 @@ export function WorkShell({ lane, board: initial, boardError, marks, activeProje
           <WmButton ref={openButton} variant="ghost" size="icon" aria-label="Open sidebar" aria-expanded={drawer} onClick={() => setDrawer(true)}>
             <Menu aria-hidden className="size-3.5" />
           </WmButton>
-          <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{lane}</span></span>
+          <span className="font-wm-mono text-sm leading-4 font-stretch-[87.5%] text-wm-muted">work-mode / <span className="text-wm-lane">{inLane ? lane : activeView}</span></span>
         </header>
         {inLane ? <KitUpdated lane={lane} className="relative z-[1] flex shrink-0 flex-wrap justify-end gap-x-3 px-3 pt-1" /> : null}
         <main id="wm-main" className="relative z-[1] min-h-0 flex-1"><CheckedJobs value={checked}>{children}</CheckedJobs></main>
