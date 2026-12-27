@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { definitionHref } from "@/lib/ops/agent-definition";
@@ -19,14 +20,11 @@ function OutsideLink({ path, children }: { path: string; children: React.ReactNo
 }
 
 /** The agent setup as a diagram with two views; `views` null: the file could not be read. */
-export function WorkflowPane({ views, initialView }: { views: WorkflowView[] | null; initialView: ViewId }) {
-  const [active, setActive] = React.useState(initialView);
+export function WorkflowPane({ views }: { views: WorkflowView[] | null }) {
+  const active: ViewId = useSearchParams().get("view") === "managed" ? "managed" : "today";
   const [role, setRole] = React.useState<WorkflowRole | null>(null);
   const opener = React.useRef<HTMLElement>(null);
-  const choose = (id: ViewId) => {
-    setActive(id);
-    window.history.replaceState(null, "", id === "today" ? window.location.pathname : `?view=${id}`);
-  };
+  const choose = (id: ViewId) => window.history.replaceState(null, "", id === "today" ? window.location.pathname : `?view=${id}`);
   return (
     <div className="h-full overflow-y-auto px-4 py-5 md:px-6">
       <h1 className={H1}>Workflow</h1>
