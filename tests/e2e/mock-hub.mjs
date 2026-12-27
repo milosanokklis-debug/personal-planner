@@ -260,6 +260,7 @@ async function handle(req, res) {
   if (p === "/__mock/calls") return send(res, 200, db.calls);
   if (p === "/__mock/reset") {
     reset();
+    signIn = null;
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/handoff") {
