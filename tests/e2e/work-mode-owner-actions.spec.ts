@@ -19,10 +19,10 @@ test.beforeEach(async ({ page }) => {
 for (const [vp, size] of SIZES) {
   const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/owner-actions/${name}-${vp}.png`, caret: "initial" });
 
-  test(`the owner moves a job's branch back, from the inbox, with the keyboard (${vp})`, async ({ page }) => {
+  test(`the owner moves a job's branch back with the keyboard (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto(`${APP}/ops/inbox`);
-    await page.getByRole("link", { name: /^branch repair acme\/api/ }).click();
+    await page.goto(`${APP}/ops/work-mode/job/job-w2?lane=work`);
+    await page.getByRole("link", { name: /^helpmee — branch repair acme\/api/ }).click();
     const card = page.getByRole("region", { name: "Branch repair" });
     await expect(card).toBeInViewport();
     for (const t of ["ops/job-w2", "aaaaaaaaaaaa", "bbbbbbbbbbbb", "Remove the key from the config", "Add the config for the login redirect", "A made-up key was committed."]) await expect(card).toContainText(t);
