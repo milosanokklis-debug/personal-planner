@@ -1,6 +1,6 @@
 // Preloaded into the e2e build and server (NODE_OPTIONS): answers the Canvas fixture feed and ops-controller's workflow file, no network. Everything else is real.
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
+const { readFileSync } = process.getBuiltinModule("node:fs");
+const { join } = process.getBuiltinModule("node:path");
 const HOST = "198.51.100.7";
 const WORKFLOW_URL = "https://raw.githubusercontent.com/milosanokklis-debug/ops-controller/main/docs/workflow.json";
 const workflow = readFileSync(join(__dirname, "../fixtures/workflow.json"), "utf8");
