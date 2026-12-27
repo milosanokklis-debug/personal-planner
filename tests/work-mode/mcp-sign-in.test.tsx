@@ -13,7 +13,8 @@ const row = (over: Partial<Connection> = {}): Connection => ({
   fix: { text: "Sign in to hub-fake from the site's Connections page.", owner_only: true }, ...over,
 });
 const FAKE = row();
-const PERSONAL = row({ device_id: "d-1", device_name: "zeepo", lane: "personal", name: "github:me", kind: "github", state: "connected", detail: "me", last_error: null });
+const PERSONAL = row({ device_id: "d-1", device_name: "zeepo", lane: "personal", name: "github:me", kind: "github", state: "connected", detail: "me", last_error: null,
+  fix: { text: "On zeepo, run `gh auth login`.", owner_only: true } });
 const login = (over: Partial<ClaudeLogin> = {}): ClaudeLogin =>
   ({ id: "l1", device_id: "d-3", device_name: "zeepo-hub", connection: "hub-fake", state: "waiting", url: null, created_at: "2026-12-27T10:00:00Z", result: null, ...over });
 const SIGN_IN = "Sign in to hub-fake on zeepo-hub";
