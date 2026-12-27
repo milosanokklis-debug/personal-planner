@@ -17,15 +17,21 @@ function parse(text: string): AgentDefinition {
   return { text, tools, model: field("model") };
 }
 
-/** Server only: the agent's file from ops-controller main, cached an hour; null when it cannot be read. */
-export async function loadDefinition(path: string): Promise<AgentDefinition | null> {
+/** Server only: a file from ops-controller main, cached an hour; null with a warning when it cannot be read. */
+export async function readOpsFile(path: string): Promise<string | null> {
   const url = `https://raw.githubusercontent.com/${REPO}/main/${path}`;
   try {
     const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(5000) });
-    if (res.ok) return parse(await res.text());
-    console.warn(`agent definition ${path}: GitHub answered ${res.status}`);
+    if (res.ok) return await res.text();
+    console.warn(`ops-controller ${path}: GitHub answered ${res.status}`);
   } catch (e) {
-    console.warn(`agent definition ${path}: ${e instanceof Error ? e.message : String(e)}`);
+    console.warn(`ops-controller ${path}: ${e instanceof Error ? e.message : String(e)}`);
   }
   return null;
+}
+
+/** Server only: the agent's file, or null when it cannot be read. */
+export async function loadDefinition(path: string): Promise<AgentDefinition | null> {
+  const text = await readOpsFile(path);
+  return text === null ? null : parse(text);
 }
