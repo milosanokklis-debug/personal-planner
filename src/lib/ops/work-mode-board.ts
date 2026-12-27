@@ -1,7 +1,7 @@
 import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
 import { type Attachment, splitImages } from "@/lib/attachments/shared";
 import type { Job, JobState } from "./job-state";
-import { activeFlags, canApprove } from "./board";
+import { activeFlags, canApprove, flagHref } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
@@ -56,7 +56,8 @@ export type JobView = {
   lastActivity: string | null;
   step: { step: number; of: number } | null;
   progress: ({ id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null } & Images)[];
-  flags: { kind: FlagKind; reason: string; setAt: string }[];
+  /** `href`: where the owner finishes what the flag asks for. */
+  flags: { kind: FlagKind; reason: string; setAt: string; href?: string }[];
   questions: (Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience"> & Images)[];
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
   /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
@@ -183,7 +184,7 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     progress: progress.map((p) => ({
       id: p.id, at: p.at, actor: p.actor, ...textAndImages(p.text), issueUrl: safeHref(p.issue_url), prUrl: safeHref(p.pr_url), step: p.step, of: p.of,
     })),
-    flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: splitImages(f.reason).text, setAt: f.set_at })),
+    flags: activeFlags(j).map((f) => ({ kind: f.kind, reason: splitImages(f.reason).text, setAt: f.set_at, href: flagHref(j, f) ?? undefined })),
     questions: questions.map((q) => ({
       id: q.id, ...textAndImages(q.text), asked_at: q.asked_at, answer: q.answer, answered_at: q.answered_at, answered_by: q.answered_by ?? null, audience: q.audience ?? "owner",
     })),

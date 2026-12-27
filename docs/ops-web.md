@@ -135,6 +135,16 @@ sends only the sealed text; the route refuses a body with any other field. "Also
 each ticked device. The page reads the state every 3 s only while a device gets ready or checks the value and the tab is
 visible. `?device=<id>&name=<connection>` scrolls to one row.
 
+**A job's branch moved back** (`branch-repair.tsx`, `POST, GET /api/ops/branch-repairs/[id]`). The job page shows a card per
+repair: repo, branch, current and target commit, the commits that go, and why. "Move the branch back" sends the shown tip
+and target, and the hub refuses when they are no longer the request's. "Don't do it" declines. The page loads the repairs
+once and reads one every 3 s only while it runs and the tab is visible. The commits stay on GitHub, so a leaked secret must
+still be replaced.
+
+**Links.** A `helpmee` that starts `branch repair <repo>:` links to that card, one that starts `connection <name>:` links to
+that row of the device that set it (`flagHref` in `src/lib/ops/board.ts`), on the job page and in the inbox. Every route here
+takes only the ops owner's own-site requests (`ownerCheck`). From a hub before v3.110 the page says "Not available yet".
+
 When the hub is down, the hub pages say "Hub unavailable". The ops API routes answer 503 `{"error":"hub_unavailable"}`
 (or `hub_not_configured` / `hub_unauthorized`), and Plan my week changes nothing. Other hub errors pass through as 400, 404,
 409 or 422, or become 502; the hub's detail text stays in the server log. A redirect or 401/403 from Cloudflare Access is never followed, so the token never leaves for

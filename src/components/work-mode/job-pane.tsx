@@ -14,6 +14,7 @@ import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { BranchRepairs } from "./branch-repair";
 import { CheckedMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton } from "./controls";
 import { DirectionOptions } from "./direction-options";
@@ -25,13 +26,14 @@ import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
 
+const asksRepair = (job: JobView) => job.flags.some((f) => f.href?.endsWith("#branch-repair"));
 const directionOf = (q: JobView["questions"][number]) => parseDirection(q.text, q.imageIds ?? []);
 
 /**
  * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
  * allows. "Ask the console about this" opens the lane console with the job reference in the composer.
  */
-export function JobPane({ initial }: { initial: JobView; repairs?: BranchRepair[]; isOwner?: boolean }) {
+export function JobPane({ initial, repairs = [], isOwner = false }: { initial: JobView; repairs?: BranchRepair[]; isOwner?: boolean }) {
   const router = useRouter();
   const [job, setJob] = React.useState(initial);
   const [error, setError] = React.useState<string | null>(null);
@@ -46,8 +48,12 @@ export function JobPane({ initial }: { initial: JobView; repairs?: BranchRepair[
 
   useVisiblePoll(async () => {
     const res = await fetch(`/api/ops/console/jobs/${encodeURIComponent(initial.id)}`);
-    if (res.ok) setJob((await res.json()) as JobView);
-    return res.ok;
+    if (!res.ok) return false;
+    const next = (await res.json()) as JobView;
+    // The server render brings the cards of a repair filed since.
+    if (asksRepair(next) && !asksRepair(job)) router.refresh();
+    setJob(next);
+    return true;
   }, POLL_MS);
 
   const check = useJobCheck(job);
@@ -110,11 +116,13 @@ export function JobPane({ initial }: { initial: JobView; repairs?: BranchRepair[
             ) : null}
             {job.flags.map((f) => (
               <span key={f.kind} className={`rounded-tile px-2 py-0.5 text-xs leading-4 ${MONO} ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
-                {`${f.kind} — ${f.reason}`}
+                {f.href ? <Link href={f.href} className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">{`${f.kind} — ${f.reason}`}</Link> : `${f.kind} — ${f.reason}`}
               </span>
             ))}
           </div>
         ) : null}
+
+        <BranchRepairs repairs={repairs} isOwner={isOwner} />
 
         {check ? <JobCheck lane={job.lane} check={check} {...panel(0)} /> : null}
 
