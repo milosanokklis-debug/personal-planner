@@ -42,6 +42,9 @@ for (const width of [1440, 390]) {
       await noSidewaysScroll(page);
       await page.reload();
       await expect(page.getByRole("tab", { name: "AI-managed projects" })).toHaveAttribute("aria-selected", "true");
+      if (phone) await page.getByRole("button", { name: "Open sidebar" }).click();
+      await page.getByRole("link", { name: "Workflow", exact: true }).click();
+      await expect(page.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
     });
 
     test("the keyboard alone does the same", async ({ page }) => {

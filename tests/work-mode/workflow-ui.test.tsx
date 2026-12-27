@@ -1,10 +1,21 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/ops/work-mode/workflow", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+// useSearchParams follows history.replaceState, as Next's does.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  const replaceState = window.history.replaceState.bind(window.history);
+  window.history.replaceState = (...args) => { replaceState(...args); listeners.forEach((l) => l()); };
+  const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
+  return {
+    usePathname: () => "/ops/work-mode/workflow", useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 const auth = vi.hoisted(() => ({ requireUser: vi.fn(async () => ({ id: "owner", email: "x@x.test", name: null, picture: null })) }));
 vi.mock("@/lib/auth/session", () => auth);
@@ -12,7 +23,7 @@ vi.mock("@/lib/auth/session", () => auth);
 import WorkflowPage from "@/app/(work-mode)/ops/work-mode/workflow/page";
 import { WorkflowPane } from "@/components/work-mode/workflow-pane";
 import { WorkShell } from "@/components/work-mode/shell";
-import { loadWorkflow, type WorkflowView } from "@/lib/ops/workflow";
+import { loadWorkflow, type ViewId, type WorkflowView } from "@/lib/ops/workflow";
 
 const FILE = readFileSync(join(process.cwd(), "tests/fixtures/workflow.json"), "utf8");
 const RAW = "https://raw.githubusercontent.com/";
@@ -34,13 +45,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const open = (view: ViewId, data: WorkflowView[] | null = views) => {
+  window.history.replaceState(null, "", view === "today" ? "/ops/work-mode/workflow" : `/ops/work-mode/workflow?view=${view}`);
+  return render(<WorkflowPane views={data} />);
+};
 const diagram = () => screen.getByRole("group", { name: "Diagram" });
 const words = () => screen.getByRole("region", { name: "The same in words" });
 const card = (name: string) => within(diagram()).getByText(name).closest("li")!;
 
 describe("WorkflowPane", () => {
   it("shows today first and switches to the managed view, kept in the URL", () => {
-    render(<WorkflowPane views={views} initialView="today" />);
+    open("today");
     expect(screen.getByRole("tab", { name: "Today" }).getAttribute("aria-selected")).toBe("true");
     for (const s of views[0].steps) expect(card(s.name)).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "AI-managed projects" }), { button: 0 });
@@ -50,9 +65,16 @@ describe("WorkflowPane", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("follows the URL, so the rail's link leads back to today", () => {
+    open("managed");
+    expect(screen.getByRole("tab", { name: "AI-managed projects" }).getAttribute("aria-selected")).toBe("true");
+    act(() => window.history.replaceState(null, "", "/ops/work-mode/workflow"));
+    expect(screen.getByRole("tab", { name: "Today" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("marks exactly your steps with You and the unbuilt ones with Planned", () => {
     for (const view of views) {
-      render(<WorkflowPane views={views} initialView={view.id} />);
+      open(view.id);
       for (const s of view.steps) {
         expect(Boolean(within(card(s.name)).queryByText("You")), s.name).toBe(s.actor === "owner");
         expect(Boolean(within(card(s.name)).queryByText("Planned")), s.name).toBe(s.status === "planned");
@@ -63,7 +85,7 @@ describe("WorkflowPane", () => {
 
   it("says every step and arrow in words, with who acts and where it leads", () => {
     for (const view of views) {
-      render(<WorkflowPane views={views} initialView={view.id} />);
+      open(view.id);
       const name = (id: string) => view.steps.find((s) => s.id === id)!.name;
       const items = within(words()).getAllByRole("listitem").map((li) => li.textContent ?? "");
       for (const s of view.steps) {
@@ -76,14 +98,14 @@ describe("WorkflowPane", () => {
   });
 
   it("hides the drawn lines from assistive tech", () => {
-    const { container } = render(<WorkflowPane views={views} initialView="today" />);
+    const { container } = open("today");
     const svgs = [...container.querySelectorAll("svg")].filter((s) => !s.parentElement?.closest("svg"));
     expect(svgs.length).toBeGreaterThan(0);
     for (const s of svgs) expect(s.closest("[aria-hidden]")).not.toBeNull();
   });
 
   it("opens a role with its facts, and Escape closes it and returns to the button", async () => {
-    render(<WorkflowPane views={views} initialView="today" />);
+    open("today");
     const devops = views[0].roles.find((r) => r.id === "devops")!;
     const button = within(diagram()).getByRole("button", { name: /^Devops/ });
     button.focus();
@@ -102,18 +124,18 @@ describe("WorkflowPane", () => {
   });
 
   it("a planned role without data says it is not built yet; one with data says it is not in use yet", () => {
-    render(<WorkflowPane views={views} initialView="managed" />);
+    open("managed");
     fireEvent.click(within(diagram()).getAllByRole("button", { name: /^PM/ })[0]);
     expect(within(screen.getByRole("dialog", { name: "PM" })).getByText(/not built yet/)).toBeTruthy();
     expect(screen.queryByText("May not")).toBeNull();
     cleanup();
-    render(<WorkflowPane views={views} initialView="managed" />);
+    open("managed");
     fireEvent.click(within(diagram()).getByRole("button", { name: /^QA Kevin/ }));
     expect(within(screen.getByRole("dialog", { name: "QA Kevin" })).getByText(/not in use yet/)).toBeTruthy();
   });
 
   it("without data shows a message and the file on GitHub", () => {
-    render(<WorkflowPane views={null} initialView="today" />);
+    open("today", null);
     expect(screen.getByText(/could not be read/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /GitHub/ }).getAttribute("href")).toBe("https://github.com/milosanokklis-debug/ops-controller/blob/main/docs/workflow.json");
   });
@@ -121,7 +143,8 @@ describe("WorkflowPane", () => {
 
 describe("the page and its link", () => {
   it("checks the user, reads only the file and opens the view in the URL", async () => {
-    render(await WorkflowPage({ searchParams: Promise.resolve({ view: "managed" }) }));
+    window.history.replaceState(null, "", "/ops/work-mode/workflow?view=managed");
+    render(await WorkflowPage());
     expect(auth.requireUser).toHaveBeenCalled();
     expect(urls.length).toBe(1);
     expect(urls[0].startsWith(RAW)).toBe(true);
