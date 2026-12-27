@@ -30,7 +30,7 @@ export default defineConfig({
   webServer: [
     { command: `node tests/e2e/mock-hub.mjs ${HUB_PORT}`, url: `http://127.0.0.1:${HUB_PORT}/health`, reuseExistingServer: false },
     {
-      command: `npx tsx tests/e2e/seed-db.ts && npx next build && npx next start -p ${APP_PORT}`,
+      command: `npx tsx tests/e2e/seed-db.ts && rm -rf .next/cache/fetch-cache && npx next build && npx next start -p ${APP_PORT}`,
       url: `${env.APP_URL}/api/ops/status`,
       env,
       timeout: 600_000,
