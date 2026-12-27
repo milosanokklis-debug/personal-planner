@@ -56,7 +56,18 @@ afterEach(() => {
 });
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** Web Crypto answers on another thread, so time moves in small steps until `check` passes. */
-const until = (check: () => void) => act(() => vi.waitFor(check, { timeout: 20_000, interval: 50 }));
+const realTimeout = globalThis.setTimeout;
+const until = async (check: () => void) => {
+  for (let left = 400; ; left--) {
+    try {
+      return check();
+    } catch (e) {
+      if (!left) throw e;
+    }
+    await settle(50);
+    await new Promise((r) => realTimeout(r, 1));
+  }
+};
 const press = async (name: string | RegExp) => { fireEvent.click(screen.getByRole("button", { name })); await settle(); };
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
