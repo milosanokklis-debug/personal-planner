@@ -113,6 +113,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `/ops/tasks` (Hub tasks) | Open and in-progress hub tasks grouped by kind, sorted by due date, with the importance star and the source link. Mark done, change the estimate, add a manual task. |
 | `/ops/jobs` (Jobs) | Two tabs, Personal (green, the default) and Work (blue), set by `?lane=`; a missing or unknown lane is Personal. Each tab shows only its lane's jobs, stats and devices. New coding task (a v3 draft through `POST /api/ops/coding`) starts on the tab's lane; there is no direct v1 job form. The job list refreshes every 10 s and shows each job's state and a coloured lane badge. Open questions have an answer box. The devices panel registers a device (name, lane, starting on the tab's lane, pasted public key) and lists devices with their last heartbeat, marked stale after 5 minutes. |
 | `/ops/schedule` (Work plan) | "Plan my week", "Preview (writes nothing)", and the schedule goals form. |
+| `/ops/work-mode/workflow` (Workflow) | How a request becomes finished work, as a diagram and in words: today, and in AI-managed projects (`?view=managed`). It never calls the hub: the text, roles, models and permissions come from ops-controller's generated `docs/workflow.json` on GitHub, kept for an hour. To change what it says, change `scripts/gen_workflow.py` there. |
 | `/calendar` | The existing view. It also shows the Plan my week blocks as items on the Planner calendar, read from the local table `ops_blocks`. It never calls the hub. |
 
 | Route | Hub call |
