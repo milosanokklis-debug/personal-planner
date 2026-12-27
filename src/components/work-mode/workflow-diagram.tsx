@@ -9,27 +9,24 @@ const EDGE = 8;
 type OnRole = (role: WorkflowRole, opener: HTMLElement) => void;
 
 type Tone = "owner" | "planned" | "plain";
-/** A drawn connection: x in percent of the width, `level` 0 nearest the main row. */
 type Wire = { x1: number; x2: number; level: number; atStart: boolean; atEnd: boolean; tone: Tone };
 
-const overlaps = (a: Wire, b: Wire) => Math.min(a.x1, a.x2) <= Math.max(b.x1, b.x2) && Math.min(b.x1, b.x2) <= Math.max(a.x1, a.x2);
+const touches = (a: Wire, b: Wire) => Math.min(a.x1, a.x2) <= Math.max(b.x1, b.x2) && Math.min(b.x1, b.x2) <= Math.max(a.x1, a.x2);
 
-/** Gives each wire the lowest level where it touches no other, the shortest first. */
-function levelled(wires: Omit<Wire, "level">[]): Wire[] {
+function withoutTouching(wires: Omit<Wire, "level">[]): Wire[] {
   const out: Wire[] = [];
   for (const w of [...wires].sort((a, b) => Math.abs(a.x1 - a.x2) - Math.abs(b.x1 - b.x2))) {
     const wire = { ...w, level: 0 };
-    while (out.some((o) => o.level === wire.level && overlaps(o, wire))) wire.level++;
+    while (out.some((o) => o.level === wire.level && touches(o, wire))) wire.level++;
     out.push(wire);
   }
   return out;
 }
 
-/** The main steps that do not simply follow each other: loops back and shortcuts, drawn over the row. */
-export function loopWires({ steps, arrows }: WorkflowView): Wire[] {
+function loopWires({ steps, arrows }: WorkflowView): Wire[] {
   const main = steps.filter((s) => s.lane === "main");
   const at = new Map(main.map((s, i) => [s.id, i]));
-  return levelled(arrows.flatMap((a) => {
+  return withoutTouching(arrows.flatMap((a) => {
     const from = at.get(a.from), to = at.get(a.to);
     if (from === undefined || to === undefined || to === from + 1) return [];
     const planned = main[from].status === "planned" || main[to].status === "planned";
@@ -37,14 +34,13 @@ export function loopWires({ steps, arrows }: WorkflowView): Wire[] {
   }));
 }
 
-/** One wire per main step and side step that lead to each other, whichever way. */
-export function branchWires({ steps, arrows }: WorkflowView): Wire[] {
+function branchWires({ steps, arrows }: WorkflowView): Wire[] {
   const main = steps.filter((s) => s.lane === "main");
   const side = steps.filter((s) => s.lane === "side");
   const leads = (from: string, to: string) => arrows.some((a) => a.from === from && a.to === to);
   const pairs = main.flatMap((m, i) => side.map((s, j) => ({ m, s, i, j, out: leads(m.id, s.id), back: leads(s.id, m.id) }))).filter((p) => p.out || p.back);
   const port = (cell: number, cells: number, mine: typeof pairs, me: (typeof pairs)[number]) => ((cell + (mine.indexOf(me) + 1) / (mine.length + 1)) / cells) * 100;
-  return levelled(pairs.map((p) => ({
+  return withoutTouching(pairs.map((p) => ({
     x1: port(p.i, main.length, pairs.filter((o) => o.i === p.i), p),
     x2: port(p.j, side.length, pairs.filter((o) => o.j === p.j), p),
     atStart: p.back, atEnd: p.out,
@@ -58,7 +54,6 @@ function Head({ x, y, up }: { x: number; y: number; up?: boolean }) {
   return <svg x={`${x}%`} y={y} overflow="visible"><path d={up ? "M-3.5 5 0 0 3.5 5" : "M-3.5 -5 0 0 3.5 -5"} fill="none" stroke="currentColor" strokeWidth="1.25" /></svg>;
 }
 
-/** The band of wires over (`loops`) or under the main row. */
 function Wires({ wires, loops }: { wires: Wire[]; loops?: boolean }) {
   if (!wires.length) return null;
   const height = Math.max(...wires.map((w) => w.level)) * LEVEL + 2 * EDGE;

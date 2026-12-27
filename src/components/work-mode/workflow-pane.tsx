@@ -92,7 +92,6 @@ function RoleDetails({ role }: { role: WorkflowRole }) {
   );
 }
 
-/** The whole flow as text: every step with who acts, and every arrow with its label and where it leads. */
 function WorkflowWords({ view }: { view: WorkflowView }) {
   const heading = React.useId();
   const names = new Map(view.steps.map((s) => [s.id, s.name]));
