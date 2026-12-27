@@ -194,6 +194,19 @@ describe("/api/ops/connections/claude-login (hub v3.105)", () => {
     ]);
   });
 
+  it("an MCP server's sign-in names the server and takes the whole address the browser ended on (hub v3.107)", async () => {
+    const r = await route();
+    const back = `http://localhost:3118/callback?code=${"c".repeat(3000)}`;
+    for (const b of [{ device: "d-1", connection: "personal-fake" }, { id: "l1", code: back }]) expect((await r.POST(post("/claude-login", b))).status).toBe(200);
+    expect(calls).toEqual([
+      { method: "POST", path: "/v1/claude-logins", body: { device: "d-1", connection: "personal-fake" } },
+      { method: "POST", path: "/v1/claude-logins/l1/code", body: { code: back } },
+    ]);
+    for (const connection of ["", 7, null, "x".repeat(201)]) expect((await r.POST(post("/claude-login", { device: "d-1", connection }))).status).toBe(400);
+    expect((await r.POST(post("/claude-login", { id: "l1", code: "c".repeat(4001) }))).status).toBe(400);
+    expect(calls).toHaveLength(2);
+  });
+
   it("nobody else, no other origin and no bad body reaches the hub", async () => {
     const r = await route();
     expect((await r.POST(post("/claude-login", { device: "d-1" }, "https://evil.example"))).status).toBe(403);
