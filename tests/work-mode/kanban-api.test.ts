@@ -128,7 +128,7 @@ describe("POST /api/ops/jobs/:id/priority", () => {
   });
 
   it("a read that started before a change does not fill the cache", async () => {
-    let answer = (_: Response) => {};
+    let answer: (r: Response) => void = () => {};
     answers["/v1/boards/proj-2"] = () => new Promise<Response>((ok) => { answer = ok; });
     const early = read();
     await vi.waitFor(() => expect(count("/v1/boards/proj-2")).toBe(1));

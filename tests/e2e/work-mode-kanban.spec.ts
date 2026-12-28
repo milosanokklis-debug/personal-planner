@@ -13,6 +13,7 @@ const freshReads = (page: Page) => page.request.post(`${APP}/api/ops/jobs/no-suc
 const column = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 /** On a phone one column shows at a time. */
 const showColumn = async (page: Page, key: string) => {
+  await expect(column(page, "In progress").or(column(page, "Planned")).first()).toBeAttached();
   const choice = page.getByRole("combobox", { name: "Column" });
   if (await choice.isVisible()) await choice.selectOption(key);
 };
@@ -30,7 +31,7 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
     await expect(page.getByText("Every invoice goes through the new provider.")).toBeVisible();
     await expect(page.getByText(/^\d+\/\d+ jobs done$/)).toBeVisible();
-    await expect(page.getByText("1/3 sections done")).toBeVisible();
+    await expect(page.locator("#wm-main").getByText("1/3 sections done")).toBeVisible();
     await showColumn(page, "planned");
     await expect(column(page, "Planned").getByRole("listitem").filter({ hasText: "Dark mode" })).toContainText("Needs your approval");
     if (vp === "phone") await expect(column(page, "In progress")).toBeHidden();
@@ -39,11 +40,13 @@ for (const [vp, size] of SIZES) {
     await expect(login).toContainText("Running 30m");
     await expect(login.getByRole("link", { name: "PR #12 of Fix login redirect" })).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
     await noSidewaysScroll(page);
+    await page.screenshot({ path: `test-results/kanban/board-${vp}.png` });
 
-    await page.getByText("Switch board").click();
+    await page.getByText("Switch board", { exact: true }).click();
     const boards = page.getByRole("navigation", { name: "Boards" });
     await expect(boards.getByRole("link", { name: /^Billing/ })).toHaveAttribute("aria-current", "page");
     await noSidewaysScroll(page);
+    await page.screenshot({ path: `test-results/kanban/switcher-${vp}.png` });
     await boards.locator('a[href$="/general-work"]').click();
     await expect(page).toHaveURL(/\/kanban\/general-work$/);
     await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
@@ -71,8 +74,8 @@ for (const [vp, size] of SIZES) {
     await page.goto("/ops/work-mode/kanban/nope");
     await expect(page.getByText("No such board")).toBeVisible();
     await noSidewaysScroll(page);
-    await page.getByText("Switch board").click();
-    await page.getByRole("link", { name: /^Billing/ }).last().click();
+    await page.getByText("Switch board", { exact: true }).click();
+    await page.getByRole("navigation", { name: "Boards" }).getByRole("link", { name: /^Billing/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
   });
 }
