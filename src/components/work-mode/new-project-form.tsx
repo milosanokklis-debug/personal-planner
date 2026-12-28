@@ -3,20 +3,28 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Lane } from "@/lib/ops/lane";
-import { H2, LABEL, postJson } from "./bits";
+import { BODY, H2, LABEL, postJson } from "./bits";
 import { DictationField, WmButton, WmInput } from "./controls";
 import { projectHref } from "./shell";
 import { useDraft } from "./use-draft";
 
-const EMPTY = { title: "", proposal: "", repos: "" };
+const EMPTY = { title: "", proposal: "", repos: "", mode: "classic" };
+// The default check would never count this as blank (mode is set), so a stored draft would not load.
+const isBlank = (v: typeof EMPTY) => !v.title.trim() && !v.proposal.trim() && !v.repos.trim() && v.mode === EMPTY.mode;
+
+const MODES = [
+  ["classic", "Classic", "Runs as projects do today."],
+  ["managed", "AI-managed", "An AI project manager answers questions and handles stuck jobs within limits you approve."],
+] as const;
 
 const splitRepos = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 /** A new project in the lane (POST /api/ops/projects); the hub's planner writes its doc and sections. */
 export function NewProjectForm({ lane }: { lane: Lane }) {
   const router = useRouter();
-  const [fields, setFields, clearFields] = useDraft(`new-project:${lane}`, EMPTY);
+  const [fields, setFields, clearFields] = useDraft(`new-project:${lane}`, EMPTY, isBlank);
   const { title, proposal, repos } = fields;
+  const mode = fields.mode === "managed" ? "managed" : "classic";
   const setField = (k: keyof typeof EMPTY): React.Dispatch<React.SetStateAction<string>> => (v) =>
     setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
   const setTitle = setField("title");
@@ -27,6 +35,7 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
   // One key per filled-in form, so a double submit makes one project.
   const [key] = React.useState(() => crypto.randomUUID());
   const reposId = React.useId();
+  const modeId = React.useId();
   return (
     <form
       aria-labelledby="new-project-title"
@@ -35,7 +44,7 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), idempotency_key: key });
+        const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), ...(mode === "managed" ? { mode } : {}), idempotency_key: key });
         setBusy(false);
         if (!r.ok) return setError(r.error);
         clearFields();
@@ -53,6 +62,19 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
           <span aria-hidden="true" className="w-13 shrink-0 md:w-10" />
         </div>
       </div>
+      <fieldset className="grid gap-1">
+        <legend className={LABEL}>Mode</legend>
+        {MODES.map(([v, label, hint]) => (
+          <div key={v} className={`flex items-baseline gap-2 text-wm-text ${BODY}`}>
+            <label className="flex shrink-0 items-baseline gap-2 font-semibold">
+              {/* raw: a native radio; WmInput is for text entry */}
+              <input type="radio" name="mode" value={v} checked={mode === v} onChange={() => setFields((f) => ({ ...f, mode: v }))} aria-describedby={`${modeId}-${v}`} className="accent-wm-lane" />
+              {label}
+            </label>
+            <span id={`${modeId}-${v}`} className="text-[13px] text-wm-muted">{hint}</span>
+          </div>
+        ))}
+      </fieldset>
       {error ? <p role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div>
         <WmButton type="submit" variant="primary" disabled={!title.trim() || !proposal.trim()} busy={busy}>{busy ? "Creating…" : "Create project"}</WmButton>

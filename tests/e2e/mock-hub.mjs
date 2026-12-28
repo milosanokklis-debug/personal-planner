@@ -410,7 +410,7 @@ async function handle(req, res) {
   }
   if (p === "/v1/projects" && req.method === "POST") {
     const id = "proj-new" + Object.keys(db.projects).length;
-    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, state: "planning", drive: "plan", doc: "", doc_version: 0,
+    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, mode: body.mode ?? "classic", state: "planning", drive: "plan", doc: "", doc_version: 0,
       idempotency_key: body.idempotency_key, created_by: "person:owner", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
     return send(res, 201, db.projects[id]);
