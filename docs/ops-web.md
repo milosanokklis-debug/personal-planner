@@ -260,7 +260,9 @@ the Origin, and the hub's error detail stays in the server log.
 both lane dashboards, opening a job, answering a question, sending a console message, Ask the console and the phone
 drawer, and the Checks page with its to-dos at both widths. It starts
 a production build of the site (`next build`, `next start`) on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
-user. CI does not run it (no browsers there); run it locally after `npx playwright install chromium`.
+user. The mock hub starts with a branch repair and a credential request open (for the check-site copy) unless given
+`--no-owner-steps`, as Playwright does. CI does not run it (no browsers there); run it locally after
+`npx playwright install chromium`.
 `SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.
 
 ## Update all devices (hub contract v3.12)
