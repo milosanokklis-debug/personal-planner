@@ -1,10 +1,12 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
-// Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
+// Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
+// unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
+// (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
 // POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
-import { receiver } from "@ops-hub/client/seal";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
+import { receiver } from "../fixtures/seal.ts";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_HUB_PORT ?? 4010);
 const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
@@ -294,15 +296,7 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/owner-actions") {
-    const ask = (id, reason) => {
-      const j = findJob(id);
-      j.flags = [{ id: `f-${id}`, job_id: id, kind: "helpmee", reason, set_by: "device:d3", set_at: ago(2), cleared_at: null, cleared_by: null }];
-    };
-    ask("job-w2", "branch repair acme/api: A made-up key was committed.");
-    ask("job-w1", "connection planner-access: The screenshots cannot be sent. Add it on the site's Connections page.");
-    const sha = (c) => c.repeat(40);
-    db.repair = { id: "rep-1", job_id: "job-w2", repo: "acme/api", branch: "ops/job-w2", tip: sha("a"), target: sha("b"), why: "A made-up key was committed.", state: "open", note: null,
-      commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
+    openOwnerActions();
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/ref-deletion") {
@@ -668,6 +662,21 @@ function kitUpdate(device, at, status) {
   const steps = status === "failed" ? [{ name: "install ops-qol-agents", result: "failed", detail: "./install.sh exit 1" }] : [];
   return { command_id: null, trigger: "timer", device, status, started_at: at, finished_at: at, repos: [], steps, summary: `${status}: 4 current` };
 }
+
+/** job-w2 waits for a branch repair, job-w1 for a credential. */
+function openOwnerActions() {
+  const ask = (id, reason) => {
+    const j = findJob(id);
+    j.flags = [{ id: `f-${id}`, job_id: id, kind: "helpmee", reason, set_by: "device:d3", set_at: ago(2), cleared_at: null, cleared_by: null }];
+  };
+  ask("job-w2", "branch repair acme/api: A made-up key was committed.");
+  ask("job-w1", "connection planner-access: The screenshots cannot be sent. Add it on the site's Connections page.");
+  const sha = (c) => c.repeat(40);
+  db.repair = { id: "rep-1", job_id: "job-w2", repo: "acme/api", branch: "ops/job-w2", tip: sha("a"), target: sha("b"), why: "A made-up key was committed.", state: "open", note: null,
+    commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
+}
+// The check-site copy starts with these open: its port is not published, so nobody can call the hook there.
+if (!process.argv.includes("--no-owner-steps")) openOwnerActions();
 
 createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));
