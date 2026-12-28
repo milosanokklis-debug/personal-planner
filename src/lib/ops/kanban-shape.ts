@@ -60,6 +60,14 @@ export function kanbanCards({ board, boards }: KanbanData): KanbanCard[] {
     || (a.closed ? b.job.state_since.localeCompare(a.job.state_since) : a.priority - b.priority || a.job.created_at.localeCompare(b.job.created_at)));
 }
 
+export const PRIORITIES: Priority[] = [0, 1, 2, 3];
+
+/** The same data with one job's priority changed. */
+export function withPriority(data: KanbanData, jobId: string, priority: Priority): KanbanData {
+  const jobs = Object.fromEntries(Object.entries(data.board.jobs).map(([state, list]) => [state, list.map((j) => (j.id === jobId ? { ...j, priority } : j))]));
+  return { ...data, board: { ...data.board, jobs } };
+}
+
 const LANES: { lane: Lane; title: string }[] = [{ lane: "personal", title: "Personal" }, { lane: "work", title: "Work" }, { lane: "hub", title: "Hub" }];
 
 /** The boards by lane, in the hub's order; a lane without boards is left out. */

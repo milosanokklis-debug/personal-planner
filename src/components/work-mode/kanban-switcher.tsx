@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import type { BoardOverview } from "@ops-hub/client";
 import { boardsByLane } from "@/lib/ops/kanban-shape";
 import { H2 } from "./bits";
@@ -22,7 +23,9 @@ export function BoardSwitcher({ boards, current }: { boards: BoardOverview[]; cu
   };
   return (
     <details onKeyDown={onKeyDown} className="relative ml-auto text-[13px] leading-4">
-      <summary ref={summary} className="flex min-h-11 cursor-pointer items-center rounded-tile px-1 text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">Switch board</summary>
+      <summary ref={summary} className="flex min-h-11 cursor-pointer items-center gap-1 rounded-tile px-1 text-wm-muted hover:text-wm-text focus-visible:outline-2 focus-visible:outline-wm-blue">
+        Switch board<ChevronDown aria-hidden className="size-3.5" />
+      </summary>
       <nav aria-label="Boards" className="absolute right-0 z-20 grid max-h-[60dvh] w-72 max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-tile border border-wm-border bg-wm-panel p-2">
         {boardsByLane(boards).map((l) => (
           <div key={l.lane}>

@@ -1,24 +1,26 @@
 "use client";
 
 import * as React from "react";
-import type { BoardOverview } from "@ops-hub/client";
+import type { BoardOverview, Priority } from "@ops-hub/client";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
 import { BODY, H1, H2, LABEL, MONO } from "./bits";
-import { WmSelect } from "./controls";
-import { KanbanCard } from "./kanban-card";
+import { HubFailure, WmSelect } from "./controls";
+import { KanbanCard, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
+import { useKanban } from "./use-kanban";
 
 /** One board: its goal and progress, then its jobs in columns. */
 export function KanbanPane({ initial }: { initial: KanbanData }) {
-  const [data] = React.useState(initial);
-  const now = Date.parse(data.readAt);
+  const { data, now, said, refusal, reload, setPriority } = useKanban(initial);
   const { board } = data.board;
   const cards = kanbanCards(data);
   return (
     <Frame title={board.name} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane}</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
       switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
       <Summary goal={board.goal} overview={data.boards.find((b) => b.id === board.id)} />
-      {cards.length ? <Columns cards={cards} now={now} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
+      <p role="status" className="sr-only">{said}</p>
+      {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
+      {cards.length ? <Columns cards={cards} now={now} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
     </Frame>
   );
 }
@@ -52,7 +54,7 @@ function Summary({ goal, overview }: { goal: string | null; overview: BoardOverv
       <p className={`[overflow-wrap:anywhere] ${BODY} ${goal ? "" : "text-wm-subtle"}`}>{goal ?? "No goal"}</p>
       {p ? (
         <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted ${MONO}`}>
-          <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 accent-wm-lane" />
+          <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
           <span>{p.done}/{p.total} jobs done{overview.kind === "standing" ? " (done in the last 7 days)" : ""}</span>
           {p.sections ? <span>{p.sections.done}/{p.sections.total} sections done</span> : null}
         </div>
@@ -62,8 +64,10 @@ function Summary({ goal, overview }: { goal: string | null; overview: BoardOverv
 }
 
 /** Six columns side by side where they fit, else three; one at a time behind the Column switch on a phone. */
-function Columns({ cards, now }: { cards: Card[]; now: number }) {
+function Columns({ cards, now, onPriority }: { cards: Card[]; now: number; onPriority: (c: Card, p: Priority) => void }) {
   const [chosen, setChosen] = React.useState<KanbanColumn>("in_progress");
+  /** With its column: a poll that moves the card to another one ends the drag without a dragend. */
+  const [dragged, setDragged] = React.useState<{ id: string; column: KanbanColumn } | null>(null);
   const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: cards.filter((x) => x.column === c.key) }));
   return (
     <div>
@@ -74,13 +78,24 @@ function Columns({ cards, now }: { cards: Card[]; now: number }) {
         </WmSelect>
       </label>
       <div className="grid gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
-        {columns.map((c) => (
-          <section key={c.key} aria-label={c.title} className={`min-w-0 ${c.key === chosen ? "" : "@max-2xl:hidden"}`}>
-            <h2 className={`pb-2 ${H2}`}>{c.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span></h2>
-            {c.cards.length ? <ul className="grid gap-2">{c.cards.map((x) => <li key={x.id}><KanbanCard card={x} now={now} /></li>)}</ul>
-              : <p className="text-[13px] text-wm-subtle">No jobs here.</p>}
-          </section>
-        ))}
+        {columns.map((c) => {
+          const card = dragged?.column === c.key ? c.cards.find((x) => x.id === dragged.id) : undefined;
+          return (
+            <section key={c.key} aria-label={c.title} className={`min-w-0 ${c.key === chosen ? "" : "@max-2xl:hidden"}`}>
+              <h2 className={`pb-2 ${H2}`}>{c.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span></h2>
+              {card ? <PriorityTargets onDrop={(p) => { setDragged(null); onPriority(card, p); }} /> : null}
+              {c.cards.length ? (
+                <ul className="grid gap-2">
+                  {c.cards.map((x) => (
+                    <li key={x.id} className="min-w-0">
+                      <KanbanCard card={x} now={now} onPriority={(p) => onPriority(x, p)} onDrag={(on) => setDragged(on ? { id: x.id, column: c.key } : null)} />
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-[13px] text-wm-subtle">No jobs here.</p>}
+            </section>
+          );
+        })}
       </div>
     </div>
   );
