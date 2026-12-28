@@ -89,6 +89,8 @@ describe("needsOf", () => {
 });
 
 describe("KanbanPane", () => {
+  beforeEach(() => { vi.stubGlobal("fetch", () => new Promise(() => {})); });
+
   it("shows the goal, the jobs and sections done, and the columns with their cards", () => {
     render(<KanbanPane initial={data([job("a", "building", { pr_urls: ["https://github.com/acme/api/pull/7"] }), job("b", "done", { priority: 1 })])} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Billing");
@@ -262,7 +264,8 @@ describe("keeping the board up to date", () => {
     vi.useFakeTimers({ now: Date.parse(NOW) });
     answers = [];
     hidden = false;
-    fetched.mockReset().mockImplementation(() => answers.shift()!());
+    // The read when the page opens gets no answer unless a test gives one.
+    fetched.mockReset().mockImplementation(() => answers.shift()?.() ?? new Promise(() => {}));
     vi.stubGlobal("fetch", fetched);
     vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   });
@@ -278,11 +281,27 @@ describe("keeping the board up to date", () => {
     expect(card().textContent).toContain("Waiting 1h 30m");
     answers = [async () => Response.json(data([job("a", "running")]))];
     await tick();
-    expect(fetched.mock.calls.map((c) => c[0])).toEqual(["/api/ops/kanban/p1"]);
+    expect(fetched.mock.calls.map((c) => c[0])).toEqual(["/api/ops/kanban/p1", "/api/ops/kanban/p1"]);
     expect(within(screen.getByRole("region", { name: "In progress" })).getByRole("link", { name: "Job a" })).toBeTruthy();
     hidden = true;
     await tick(5 * 60_000);
-    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads once when it opens: the browser's Back shows the page with its first data", async () => {
+    answers = [async () => Response.json(data([job("a", "ready", { priority: 0 })]))];
+    render(<KanbanPane initial={data([job("a", "ready")])} />);
+    await tick(0);
+    expect(select().value).toBe("0");
+  });
+
+  it("going offline during a drag takes the targets away", async () => {
+    render(<KanbanPane initial={data([job("a", "ready")])} />);
+    fireEvent.dragStart(card().querySelector("[draggable=true]")!, { dataTransfer: { setData: vi.fn() } });
+    await tick(0);
+    expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(4);
+    await network(false);
+    expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(0);
   });
 
   it("offline: keeps the cards, says when they were read, stops priority changes, and recovers at once", async () => {

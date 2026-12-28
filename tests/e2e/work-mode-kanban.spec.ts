@@ -111,6 +111,15 @@ for (const [vp, size] of SIZES) {
     await showColumn(page, "planned");
     await expect(priority(page, "Add rate limiting")).toHaveValue("1");
     await expect(priority(page, "Plan the search page")).toHaveValue("2");
+
+    const again = saved(page);
+    await priority(page, "Add rate limiting").selectOption("3");
+    await again;
+    await plannedTitles(page).filter({ hasText: "Add rate limiting" }).click();
+    await expect(page).toHaveURL(/\/job\/job-w1$/);
+    await page.goBack();
+    await showColumn(page, "planned");
+    await expect(priority(page, "Add rate limiting")).toHaveValue("3");
   });
 
   test(`a refused change shows the message and the old value (${vp})`, async ({ page }) => {
