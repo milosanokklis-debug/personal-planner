@@ -28,6 +28,7 @@ export function boardJobs(jobs: Job[], flag: FlagKind | null, lane: Lane | null)
 export function flagHref(job: Pick<Job, "id" | "lane">, f: Pick<Flag, "kind" | "reason" | "set_by">): string | null {
   if (f.kind !== "helpmee") return null;
   if (/^branch repair \S+: /.test(f.reason)) return `/ops/work-mode/job/${encodeURIComponent(job.id)}#branch-repair`;
+  if (/^ref deletion \S+ \S+: /.test(f.reason)) return `/ops/work-mode/job/${encodeURIComponent(job.id)}#ref-deletion`;
   const name = /^connection (?!needed: )(.+?): /.exec(f.reason)?.[1];
   const device = /^device:(.+)$/.exec(f.set_by)?.[1];
   return name && device ? `/ops/work-mode/connections?${new URLSearchParams({ lane: job.lane, device, name })}` : null;

@@ -141,7 +141,14 @@ and target, and the hub refuses when they are no longer the request's. "Don't do
 once and reads one every 3 s only while it runs and the tab is visible. The commits stay on GitHub, so a leaked secret must
 still be replaced.
 
-**Links.** A `helpmee` that starts `branch repair <repo>:` links to that card, one that starts `connection <name>:` links to
+**One branch or backup tag deleted** (same files, hub v3.111). The card shows the repo, the branch or `deleted/...` tag, the
+full commit, its date, the other refs that still hold it, the open pull request the deletion closes, and the device that
+keeps the backup; never the commit's message or content. The button names the ref and sends the shown ref, object and commit
+once. Then the card shows when it was deleted and where the backup is, or why it was not; a new try is a new request. When
+the device never answered, "Go on without it" ends the request.
+
+**Links.** A `helpmee` that starts `branch repair <repo>:` links to that card, one that starts
+`ref deletion <repo> <ref>:` to the deletion's, one that starts `connection <name>:` links to
 that row of the device that set it (`flagHref` in `src/lib/ops/board.ts`), on the job page and in the inbox. Every route here
 takes only the ops owner's own-site requests (`ownerCheck`). From a hub before v3.110 the page says "Not available yet".
 
