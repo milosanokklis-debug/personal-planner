@@ -21,9 +21,8 @@ type Props = {
 };
 
 export function KanbanCard({ card: c, now, disabled, onPriority, onDrag }: Props) {
-  const fixed = c.closed || disabled;
-  const drag = fixed ? {} : {
-    draggable: true,
+  const drag = c.closed ? {} : {
+    draggable: !disabled,
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", c.title); // Firefox starts no drag without data
@@ -32,7 +31,7 @@ export function KanbanCard({ card: c, now, disabled, onPriority, onDrag }: Props
     onDragEnd: () => onDrag(false),
   };
   return (
-    <div {...drag} className={`grid justify-items-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3 ${fixed ? "" : "md:cursor-grab"}`}>
+    <div {...drag} className={`grid justify-items-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3 ${c.closed || disabled ? "" : "md:cursor-grab"}`}>
       {/* not draggable itself: the card is what moves */}
       <Link href={jobHref(c.id)} draggable={false} className={`min-w-0 max-w-full hover:underline [overflow-wrap:anywhere] ${FOCUS} ${BODY}`}>{c.title}</Link>
       <StatusChip state={c.job.state} className="h-auto min-h-6" />

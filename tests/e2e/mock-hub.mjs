@@ -683,7 +683,7 @@ function kitUpdate(device, at, status) {
 function boardInfos() {
   const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
   return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
-    mode: x.id === "proj-2" ? "managed" : "classic", goal: x.id === "proj-2" ? "Every invoice goes through the new provider." : null }))];
+    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.id === "proj-2" ? "Every invoice goes through the new provider." : null }))];
 }
 /** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
 function boardJobs(id) {
