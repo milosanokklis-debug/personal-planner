@@ -1,7 +1,8 @@
 // A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port]. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
+import { receiver } from "@ops-hub/client/seal";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
 
@@ -260,7 +261,7 @@ async function handle(req, res) {
   if (p === "/__mock/calls") return send(res, 200, db.calls);
   if (p === "/__mock/reset") {
     reset();
-    signIn = null;
+    [signIn, credentials, opened] = [null, new Map(), {}];
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/handoff") {
@@ -292,6 +293,19 @@ async function handle(req, res) {
     db.jobs.find((j) => j.id === "job-w1").questions = [ask(1, "a", "B, but warmer"), ask(2, "b", null)];
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/owner-actions") {
+    const ask = (id, reason) => {
+      const j = findJob(id);
+      j.flags = [{ id: `f-${id}`, job_id: id, kind: "helpmee", reason, set_by: "device:d3", set_at: ago(2), cleared_at: null, cleared_by: null }];
+    };
+    ask("job-w2", "branch repair acme/api: A made-up key was committed.");
+    ask("job-w1", "connection planner-access: The screenshots cannot be sent. Add it on the site's Connections page.");
+    const sha = (c) => c.repeat(40);
+    db.repair = { id: "rep-1", job_id: "job-w2", repo: "acme/api", branch: "ops/job-w2", tip: sha("a"), target: sha("b"), why: "A made-up key was committed.", state: "open", note: null,
+      commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/opened") return send(res, 200, opened);
   if (p === "/__mock/down") {
     db.down = true;
     return send(res, 200, { ok: true });
@@ -568,6 +582,33 @@ async function handle(req, res) {
   if (p === "/v1/claude-logins/l1/code") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: true, note: `signed in to ${signIn.connection}` } }));
   if (p === "/v1/claude-logins/l1/cancel") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: false, note: "cancelled" } }));
   if (p === "/v1/claude-logins/l1") return send(res, 200, signIn);
+  // v3.110: a credential sealed to the mock device's key, and a branch repair that runs for one read.
+  if (p === "/v1/credentials") {
+    const { publicKey, open } = await receiver();
+    const credential = { open, view: { id: `cr-${body.device}`, device_id: body.device, device_name: "agent@hubbox", name: body.name, state: "waiting", public_key: publicKey, created_at: new Date().toISOString(), result: null } };
+    credentials.set(credential.view.id, credential);
+    return send(res, 200, credential.view);
+  }
+  if ((m = p.match(/^\/v1\/credentials\/([^/]+)(\/sealed|\/cancel)?$/)) && credentials.has(m[1])) {
+    const { open, view: v } = credentials.get(m[1]);
+    if (m[2] === "/sealed") {
+      opened[v.device_id] = (await open(body.sealed, { command: v.id, device: v.device_id, name: v.name }));
+      v.state = "checking";
+    } else if (m[2]) Object.assign(v, { state: "done", result: { ok: false, note: "cancelled" } });
+    else if (v.state === "waiting") v.state = "open";
+    else if (v.state === "checking") Object.assign(v, { state: "done", result: { ok: true, note: `${v.name} stored: it works` } });
+    return send(res, 200, v);
+  }
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/branch-repairs$/))) return send(res, 200, db.repair?.job_id === m[1] ? [db.repair] : []);
+  if ((m = p.match(/^\/v1\/branch-repairs\/rep-1(\/approve|\/decline)?$/)) && db.repair) {
+    const set = (state, note = null) => {
+      Object.assign(db.repair, { state, note, updated_at: new Date().toISOString() });
+      if (state !== "running") findJob(db.repair.job_id).flags = [];
+    };
+    if (m[1]) set(m[1] === "/approve" ? "running" : "declined");
+    else if (db.repair.state === "running") set("done", "the branch moved from aaaaaaaaaaaa to bbbbbbbbbbbb");
+    return send(res, 200, db.repair);
+  }
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
   if (/^\/v1\/connections\/[^/]+\/[^/]+\/helpmee$/.test(p)) return send(res, 200, { ok: true, queued: true });
   // v3.73 PC timer agents: versioned settings, schedule and pause; an edit or a revert writes the next version.
@@ -656,6 +697,9 @@ function pcAgentRow(r) {
 
 /** Hub v3.107: the one sign-in to a lane's MCP server. */
 let signIn = null;
+/** Hub v3.110: the credential requests by id, and the value each mock device opened. */
+let credentials = new Map();
+let opened = {};
 /** Hub v3.71 connections: by lane, device and account, a mix of states, personal agents, fix steps as the hub words them. */
 function connectionsFixture() {
   const at = "2026-12-16T14:05:00Z";
@@ -672,6 +716,8 @@ function connectionsFixture() {
     gh("d3", "agent@hubbox", "hub", "milosanokklis-debug", "connected"),
     row("d3", "agent@hubbox", "hub", "hub-figma", "mcp_server", signIn?.state === "done" ? "connected" : "expired", { text: "Sign in to hub-figma from the site's Connections page." }, { detail: "lane login: mcp.figma.com", last_error: signIn?.state === "done" ? null : "needs authentication" }),
     row("d3", "agent@hubbox", "hub", "hub-search", "mcp_server", "expired", { text: "On agent@hubbox, run `OPSCTL_INSTANCE=hub opsctl connections key hub-search` and paste the key." }, { detail: "lane key: mcp.search.example", last_error: "needs a key" }),
+    ...["d3", "d1"].map((d) => row(d, d === "d3" ? "agent@hubbox" : "agent@zeepo", d === "d3" ? "hub" : "personal", "planner-access", "device_credential", credentials.get(`cr-${d}`)?.view.result?.ok ? "connected" : "expired",
+      { text: "Add it on the site's Connections page." }, { detail: "localhost", last_error: "needs the website's access token" })),
     login("d1", "agent@zeepo", "personal", "connected", owner),
     ai("d1", "agent@zeepo", "personal", "Figma", "expired", { ...owner, last_error: "needs authentication" }),
     ai("d1", "agent@zeepo", "personal", "Gmail", "connected", owner),

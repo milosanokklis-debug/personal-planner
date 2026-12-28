@@ -102,6 +102,12 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /**
 export const postJson = <T,>(url: string, body: unknown = {}, method = "POST") =>
   send<T>(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+/** Resolves after `ms`, later while the tab is hidden, so a hidden tab reads nothing. */
+export const visibleDelay = (ms: number) => new Promise<void>((resolve) => {
+  const tick = () => (document.hidden ? setTimeout(tick, ms) : resolve());
+  setTimeout(tick, ms);
+});
+
 /** GET JSON from a same-origin route; an unreadable answer is an error too. */
 export const getJson = <T,>(url: string, signal?: AbortSignal) => send<T>(url, { cache: "no-store", signal });
 

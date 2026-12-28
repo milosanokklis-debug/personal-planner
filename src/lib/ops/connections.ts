@@ -21,13 +21,32 @@ export const readClaudeLogin = (id: string) => withHub((c) => c.claudeLogin(id))
 export const sendClaudeLoginCode = (id: string, code: string) => withHub((c) => c.sendClaudeLoginCode(id, code));
 export const cancelClaudeLogin = (id: string) => withHub((c) => c.cancelClaudeLogin(id));
 
-const ref = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.length <= 200;
+/** A credential the owner gives a device (hub v3.110, person only): the hub passes on what the browser sealed to the device's one-time key. */
+export const startCredential = (device: string, name: string) => withHub((c) => c.startCredential(device, name));
+export const readCredential = (id: string) => withHub((c) => c.credential(id));
+export const sendCredential = (id: string, sealed: string) => withHub((c) => c.sendCredential(id, sealed));
+export const cancelCredential = (id: string) => withHub((c) => c.cancelCredential(id));
+
+const ref = (v: unknown): v is string => typeof v === "string" && v.trim() !== "" && v.length <= 200;
 
 /** A re-test body: {lane, device?}, or an error. */
 export function testBody(b: Record<string, unknown>): { ok: true; value: { lane: Lane; device?: string } } | { ok: false; error: string } {
   if (!LANES.includes(b.lane as Lane)) return { ok: false, error: "lane must be personal, work or hub" };
   if (b.device !== undefined && !ref(b.device)) return { ok: false, error: "device must be a device id or name" };
   return { ok: true, value: b.device === undefined ? { lane: b.lane as Lane } : { lane: b.lane as Lane, device: b.device as string } };
+}
+
+/** Sealed text starts with an uncompressed P-256 point, so typed text is not it. */
+const SEALED = /^B[A-Za-z0-9+/]{127,11998}={0,2}$/;
+
+/** A credential body with exactly the fields of one of its three forms, or null. */
+export function credentialBody(b: Record<string, unknown>): { device: string; name: string } | { id: string; sealed: string } | { id: string; cancel: true } | null {
+  const { device, name, id, sealed, cancel } = b;
+  if (Object.keys(b).length !== 2) return null;
+  if (ref(device) && ref(name)) return { device, name };
+  if (!ref(id)) return null;
+  if (typeof sealed === "string" && SEALED.test(sealed)) return { id, sealed };
+  return cancel === true ? { id, cancel } : null;
 }
 
 /** An Ask me body: {device, name}. */

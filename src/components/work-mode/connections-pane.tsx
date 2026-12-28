@@ -4,9 +4,10 @@ import * as React from "react";
 import type { Connection, ConnectionState, ConnectionTestResult, Lane, PcAgentRunRequest } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { CANVAS_LABEL } from "@/lib/ops/labels";
-import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime, visibleDelay } from "./bits";
 import { SignIn } from "./claude-sign-in";
 import { WmButton, WmInput } from "./controls";
+import { CredentialForm } from "./credential-form";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 
 const REFRESH_MS = 60_000;
@@ -39,23 +40,19 @@ const agentLabel = (r: Connection) => (r.kind === "personal_agent" ? `Personal a
 const canvasLabel = (r: Connection) => (r.source === "ops-pc" && r.name.startsWith("canvas:") ? r.name.slice("canvas:".length) : null);
 /** opsctl marks the servers it attached to a lane in `detail`; `lane login:` is one the owner signs in to here (hub v3.107). */
 const isLaneServer = (r: Connection) => r.kind === "mcp_server" && /^lane (login|key|open): /.test(r.detail ?? "");
+/** Rows whose value the owner gives here: the website's own token and the key of a lane's server (hub v3.110). */
+const takesCredential = (r: Connection) => r.source === "opsctl" && (r.kind === "device_credential" || (r.kind === "mcp_server" && /^lane key: /.test(r.detail ?? "")));
 const signsInHere = (r: Connection) => r.kind === "claude_login" || (isLaneServer(r) && r.detail!.startsWith("lane login: ") && r.state !== "connected");
 const manualStep = (deviceName: string, label: string) => `On ${deviceName}, as the lane user, run \`ops-pc canvas login ${label}\` and sign in to Canvas in the window that opens.`;
 
 /** A sign-in's line under its row: `ok` null while it runs; `fix` is the manual step shown after a failure. */
 type Login = { text: string; ok: boolean | null; fix: string | null };
 
-/** Resolves after `ms`, later while the tab is hidden, so a hidden tab reads nothing. */
-const visibleDelay = (ms: number) => new Promise<void>((resolve) => {
-  const tick = () => (document.hidden ? setTimeout(tick, ms) : resolve());
-  setTimeout(tick, ms);
-});
-
 const said = (r: ConnectionTestResult) =>
   [r.queued.length ? `Re-test sent to ${r.queued.join(", ")}.` : "", ...r.skipped.map((s) => `${s.device}: ${s.reason}.`)].join(" ").trim() || "No device to re-test.";
 
-/** Every device's logins, OAuth connections and personal agents, by lane, device and account, with the owner's fix step; refreshed every 60 s while visible. */
-export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; isOwner: boolean }) {
+/** Every device's logins, OAuth connections and personal agents, by lane, device and account, with the owner's fix step; refreshed every 60 s while visible. `focus` is the row a link names. */
+export function ConnectionsPane({ initial, isOwner, focus }: { initial: Connection[]; isOwner: boolean; focus?: { device: string; name: string } }) {
   const enter = enterCls(useEnter());
   const [rows, setRows] = React.useState(initial);
   const [pending, setPending] = React.useState<string | null>(null);
@@ -67,6 +64,11 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  const [device, name] = [focus?.device, focus?.name];
+  React.useEffect(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>("li[data-device]")];
+    rows.find((li) => li.dataset.device === device && li.dataset.name === name)?.scrollIntoView({ block: "center" });
+  }, [device, name]);
   const reload = async () => {
     const res = await fetch("/api/ops/connections", { cache: "no-store" });
     if (!res.ok) return false;
@@ -151,7 +153,7 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                       const label = canvasLabel(r);
                       const login = label === null ? undefined : logins[`${r.device_id}:${label}`];
                       return (
-                      <li key={r.name} data-name={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
+                      <li key={r.name} data-device={r.device_id} data-name={r.name} className="grid gap-1.5 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-x-4">
                         <div className="grid min-w-0 gap-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span translate="no" className={`break-all ${BODY} ${MONO}`}>{r.name}</span>
@@ -166,6 +168,9 @@ export function ConnectionsPane({ initial, isOwner }: { initial: Connection[]; i
                           {r.source === "ops-pc" ? <p className="text-xs text-wm-subtle">To refresh it, run <code className={MONO}>ops-pc connections --report</code> on {r.device_name}.</p> : null}
                           {login ? <LoginLine login={login} /> : null}
                           {isOwner && signsInHere(r) ? <SignIn deviceId={r.device_id} deviceName={r.device_name} server={r.kind === "mcp_server" ? r.name : undefined} onDone={reload} /> : null}
+                          {isOwner && takesCredential(r) ? (
+                            <CredentialForm row={r} others={rows.filter((o) => o.name === r.name && o.device_id !== r.device_id && takesCredential(o))} onDone={reload} />
+                          ) : null}
                         </div>
                         {isOwner ? (
                           <div className="flex gap-2">
