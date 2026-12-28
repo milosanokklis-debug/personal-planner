@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 // The Kanban page against tests/e2e/mock-hub.mjs: one board per project and per standing board.
@@ -159,3 +160,55 @@ test("the owner drags a card to another priority and it stays after a reload", a
   await expect(priority(page, "Add rate limiting")).toHaveValue("0");
   await expect(plannedTitles(page).first()).toHaveText("Add rate limiting");
 });
+
+const axe = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), "axe").toEqual([]);
+};
+/** Coming back to the tab reads the board at once, without the 30 s wait. */
+const poll = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+for (const [vp, size] of SIZES) {
+  test(`offline keeps the cards and recovers, and axe finds nothing (${vp})`, async ({ page, context }) => {
+    await page.setViewportSize(size);
+    await openPlanned(page);
+    await axe(page);
+    await context.setOffline(true);
+    const notice = page.getByRole("alert").filter({ hasText: "You are offline." });
+    await expect(notice).toContainText("as read");
+    await expect(priority(page, "Add rate limiting")).toBeDisabled();
+    await expect(plannedTitles(page)).toHaveCount(2);
+    await noSidewaysScroll(page);
+    await axe(page);
+    await page.screenshot({ path: `test-results/kanban/offline-${vp}.png` });
+    await context.setOffline(false);
+    await expect(notice).toHaveCount(0);
+    await expect(priority(page, "Add rate limiting")).toBeEnabled();
+
+    await page.getByText("Switch board", { exact: true }).click();
+    await axe(page);
+  });
+
+  test(`a hub that is down or old shows the error, on an open board and on a new one (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openPlanned(page);
+    await page.request.post(`${HUB}/__mock/down`);
+    await freshReads(page);
+    await poll(page);
+    await expect(page.getByRole("alert").filter({ hasText: "The hub is unavailable." })).toBeVisible();
+    await expect(plannedTitles(page)).toHaveCount(2);
+    await page.reload();
+    await expect(page.getByRole("alert").filter({ hasText: "Could not load this from the hub." })).toBeVisible();
+    await noSidewaysScroll(page);
+    await axe(page);
+
+    await page.request.post(`${HUB}/__mock/reset`);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+
+    await page.request.post(`${HUB}/__mock/old-hub`);
+    await freshReads(page);
+    await page.reload();
+    await expect(page.getByText("The hub needs an update before the Kanban boards work.")).toBeVisible();
+  });
+}

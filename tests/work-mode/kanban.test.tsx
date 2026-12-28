@@ -2,6 +2,7 @@
 import type { BoardJob, BoardOverview } from "@ops-hub/client";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Loading from "@/app/(work-mode)/ops/work-mode/kanban/[id]/loading";
 import { KanbanPane, NoSuchBoard } from "@/components/work-mode/kanban-pane";
 import { kanbanCards, needsOf, timeLabel, type KanbanData } from "@/lib/ops/kanban-shape";
 
@@ -180,6 +181,17 @@ describe("changing a priority", () => {
     await act(async () => polled(Response.json(data([job("b", "done")]))));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Priority of Job b" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })); // the button is gone
+  });
+
+  it("a poll does not take a refusal away before it is read", async () => {
+    vi.useFakeTimers();
+    render(<KanbanPane initial={two()} />);
+    change("Job b", "0");
+    await answer(0, Response.json({ error: "bad_state" }, { status: 409 }));
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await act(async () => polled(Response.json(two())));
+    expect(screen.getByRole("alert").textContent).toContain("so it stays P2.");
   });
 
   it("quick changes of one job are sent in turn, and the last one wins", async () => {
@@ -230,5 +242,77 @@ describe("changing a priority", () => {
     fireEvent.dragEnd(card, { dataTransfer });
     expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }]);
     expect(targets("Planned")).toBe(0);
+  });
+});
+
+describe("keeping the board up to date", () => {
+  let answers: (() => Promise<Response>)[];
+  let hidden = false;
+  const fetched = vi.fn();
+  const tick = (ms = 30_000) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const network = (on: boolean) => act(async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(on);
+    window.dispatchEvent(new Event(on ? "online" : "offline"));
+  });
+  const fails = (error: string, status: number) => async () => Response.json({ error }, { status });
+  const select = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Priority of Job a" });
+  const card = () => select().closest("li")!;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse(NOW) });
+    answers = [];
+    hidden = false;
+    fetched.mockReset().mockImplementation(() => answers.shift()!());
+    vi.stubGlobal("fetch", fetched);
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("loading: says so", () => {
+    render(<Loading />);
+    expect(screen.getByRole("status").textContent).toContain("Loading the board…");
+  });
+
+  it("reads the board every 30 s and moves the clock, but not while the tab is hidden", async () => {
+    render(<KanbanPane initial={data([job("a", "ready")])} />);
+    expect(card().textContent).toContain("Waiting 1h 30m");
+    answers = [async () => Response.json(data([job("a", "running")]))];
+    await tick();
+    expect(fetched.mock.calls.map((c) => c[0])).toEqual(["/api/ops/kanban/p1"]);
+    expect(within(screen.getByRole("region", { name: "In progress" })).getByRole("link", { name: "Job a" })).toBeTruthy();
+    hidden = true;
+    await tick(5 * 60_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("offline: keeps the cards, says when they were read, stops priority changes, and recovers at once", async () => {
+    render(<KanbanPane initial={data([job("a", "ready")])} />);
+    await network(false);
+    expect(screen.getByRole("alert").textContent).toMatch(/You are offline\..*as read Dec 28, 7:00 AM/);
+    expect(select().disabled).toBe(true);
+    expect(card().querySelector("[draggable=true]")).toBeNull();
+    answers = [async () => Response.json(data([job("a", "ready", { priority: 1 })]))];
+    await network(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect([select().disabled, select().value]).toEqual([false, "1"]);
+  });
+
+  it.each([
+    ["the planner is unreachable", async () => { throw new TypeError("Failed to fetch"); }, "The planner did not answer."],
+    ["the hub is down", fails("hub_unavailable", 503), "The hub is unavailable."],
+    ["the hub is not configured", fails("hub_not_configured", 503), "The hub is not configured."],
+    ["the hub is old", fails("old_hub", 503), "The hub needs an update before the Kanban boards work."],
+    ["the board is gone", fails("no_board", 404), "This board is no longer on the hub."],
+    ["the owner is signed out", fails("unauthorized", 401), "You are signed out. Reload the page to sign in."],
+  ])("%s: keeps the last data, says so, and recovers by itself", async (_, failure, text) => {
+    render(<KanbanPane initial={data([job("a", "ready")])} />);
+    answers = [failure, async () => Response.json(data([job("a", "ready")]))];
+    await tick();
+    expect(screen.getByRole("alert").textContent).toContain(text);
+    expect(screen.getByRole("alert").textContent).toContain("as read Dec 28, 7:00 AM");
+    expect(select().disabled).toBe(true);
+    await tick(60_000);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(select().disabled).toBe(false);
   });
 });
