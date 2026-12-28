@@ -3,7 +3,9 @@ import type { KanbanData } from "./kanban-shape";
 
 /** The Kanban page's reads of the hub's boards (hub v3.104), shared by the page and its route. Server only. */
 
-// Resource budget (ops-hub budget/d1-budget.json): GET /boards and GET /boards/:id are each read at most once per 30 s.
+// Resource budget (ops-hub budget/d1-budget.json): the open page polls every 30 s, not while hidden. In 8 visible hours:
+// GET /boards at most 960 reads a day, GET /boards/:id at most 960 a day per watched board. About 20 priority POSTs a
+// day each drop the cache: up to 40 reads more. A failed read is not kept, so a retry or another tab reads again.
 const EVERY_MS = 30_000;
 type Entry = { at: number; value: Promise<HubResult<unknown>> };
 // On globalThis: Next bundles each route and page apart, and the priority route must drop the page's cached boards too.
