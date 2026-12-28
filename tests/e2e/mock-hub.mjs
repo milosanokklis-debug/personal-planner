@@ -502,6 +502,22 @@ async function handle(req, res) {
     j.state = { submit: "qualifying", approve: "approved", reject: "draft", cancel: "dead" }[m[2]];
     return send(res, 200, j);
   }
+  // v3.104 boards.
+  if (p.startsWith("/v1/boards") && db.oldHub) return err(res, 404, "not_found");
+  if (p === "/v1/boards") return send(res, 200, inLane(boardInfos()).map(boardOverview));
+  if ((m = p.match(/^\/v1\/boards\/([^/]+)$/))) {
+    const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
+    if (!board) return err(res, 404, "not_found");
+    const jobs = {};
+    for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
+    return send(res, 200, { board, jobs, log: [] });
+  }
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/priority$/)) && req.method === "POST") {
+    const j = findJob(decodeURIComponent(m[1]));
+    if (!j) return err(res, 404, "not_found");
+    if (["done", "failed", "cancelled"].includes(j.state)) return err(res, 409, "bad_state");
+    return send(res, 200, Object.assign(j, { priority: body.priority }));
+  }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive)$/))) {
     const j = findJob(decodeURIComponent(m[1]));
     if (!j) return err(res, 404, "not_found");
@@ -661,6 +677,36 @@ async function handle(req, res) {
 function kitUpdate(device, at, status) {
   const steps = status === "failed" ? [{ name: "install ops-qol-agents", result: "failed", detail: "./install.sh exit 1" }] : [];
   return { command_id: null, trigger: "timer", device, status, started_at: at, finished_at: at, repos: [], steps, summary: `${status}: 4 current` };
+}
+
+/** Hub v3.104: the standing boards, then every project that is not archived; Billing is AI-managed and has a goal. */
+function boardInfos() {
+  const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
+  return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
+    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.id === "proj-2" ? "Every invoice goes through the new provider." : null }))];
+}
+/** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
+function boardJobs(id) {
+  const rows = [...db.jobs, ...db.closed].filter((j) => (j.project_id ?? `general-${j.lane}`) === id).map((j) => ({
+    id: j.id, lane: j.lane, repo: j.repo, title: j.title, state: j.state, pr_url: j.pr_url, pr_urls: j.pr_urls ?? [], lease_expires_at: null, estimate: j.estimate ?? null,
+    flags: (j.flags ?? []).filter((f) => !f.cleared_at).map((f) => f.kind), open_questions: (j.questions ?? []).filter((q) => q.answer === null).length,
+    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null }));
+  return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
+}
+function boardOverview(b) {
+  const jobs = boardJobs(b.id).filter((j) => j.project_role !== "plan");
+  const open = jobs.filter((j) => !["done", "failed", "dead", "cancelled"].includes(j.state));
+  const done = jobs.filter((j) => j.state === "done" && (b.kind === "project" || j.state_since > ago(7 * 1440))).length;
+  const sections = db.projects[b.id]?.sections;
+  const items = boardJobs(b.id).flatMap((j) => [
+    ...(findJob(j.id).questions ?? []).filter((q) => q.answer === null && q.audience === "owner").map(() => ({ job_id: j.id, title: j.title, kind: "question" })),
+    ...j.flags.filter((f) => f === "helpmee").map((kind) => ({ job_id: j.id, title: j.title, kind })),
+    ...(j.state === "awaiting_approval" ? [{ job_id: j.id, title: j.title, kind: "approval" }] : []),
+  ]);
+  const count = (kind) => items.filter((i) => i.kind === kind).length;
+  return { ...b, pm: null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
+    progress: { open: open.length, running: open.filter((j) => ["claimed", "questions", "running", "building"].includes(j.state)).length, done,
+      total: b.kind === "project" ? jobs.length : open.length + done, ...(sections ? { sections: { done: sections.filter((x) => x.state === "done").length, total: sections.length } } : {}) } };
 }
 
 /** job-w2 waits for a branch repair, job-w1 for a credential. */

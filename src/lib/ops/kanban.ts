@@ -1,0 +1,47 @@
+import { type HubFailure, type HubResult, type PersonClient, withHub } from "./hub";
+import type { KanbanData } from "./kanban-shape";
+
+/** The Kanban page's reads of the hub's boards (hub v3.104), shared by the page and its route. Server only. */
+
+// Resource budget (ops-hub budget/d1-budget.json): the open page polls every 30 s, not while hidden. In 8 visible hours:
+// GET /boards at most 960 reads a day, GET /boards/:id at most 960 a day per watched board. About 20 priority POSTs a
+// day each drop the whole cache: up to 20 reads more of the list and of each watched board. A failed read is not kept,
+// so a retry or another tab reads again.
+const EVERY_MS = 30_000;
+type Entry = { at: number; value: Promise<HubResult<unknown>> };
+// On globalThis: Next bundles each route and page apart, and the priority route must drop the page's cached boards too.
+const g = globalThis as unknown as { __opsKanban?: Map<string, Entry> };
+const cache = (g.__opsKanban ??= new Map());
+
+/** Dropping an entry also drops a read still under way: its answer goes to who asked, never back into the cache. */
+export const clearKanban = () => cache.clear();
+
+function cached<T>(key: string, read: (c: PersonClient) => Promise<T>): { at: number; value: Promise<HubResult<T>> } {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < EVERY_MS) return hit as { at: number; value: Promise<HubResult<T>> };
+  const entry = { at: Date.now(), value: withHub(read) };
+  cache.set(key, entry);
+  const drop = () => {
+    if (cache.get(key) === entry) cache.delete(key);
+  };
+  entry.value.then((r) => r.ok || drop(), drop);
+  return entry;
+}
+
+export type KanbanResult =
+  | { ok: true; value: KanbanData }
+  | { ok: false; reason: "old_hub" }
+  | { ok: false; reason: "no_board"; boards: KanbanData["boards"] }
+  | HubFailure;
+
+const notFound = (r: HubResult<unknown>) => !r.ok && r.reason === "hub_error" && r.status === 404;
+
+/** One board with the list of all of them. */
+export async function loadKanban(id: string): Promise<KanbanResult> {
+  const list = cached("boards", (c) => c.listBoards());
+  const one = cached(`board:${id}`, (c) => c.getBoard(id));
+  const [boards, board] = await Promise.all([list.value, one.value]);
+  if (!boards.ok) return notFound(boards) ? { ok: false, reason: "old_hub" } : boards;
+  if (!board.ok) return notFound(board) ? { ok: false, reason: "no_board", boards: boards.value } : board;
+  return { ok: true, value: { board: board.value, boards: boards.value, readAt: new Date(Math.min(list.at, one.at)).toISOString() } };
+}
