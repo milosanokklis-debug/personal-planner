@@ -125,8 +125,8 @@ describe("WorkflowPane", () => {
 
   it("a planned role without data says it is not built yet; one with data says it is not in use yet", () => {
     open("managed");
-    fireEvent.click(within(diagram()).getAllByRole("button", { name: /^PM/ })[0]);
-    expect(within(screen.getByRole("dialog", { name: "PM" })).getByText(/not built yet/)).toBeTruthy();
+    fireEvent.click(within(diagram()).getAllByRole("button", { name: /^Project planner/ })[0]);
+    expect(within(screen.getByRole("dialog", { name: "Project planner" })).getByText(/not built yet/)).toBeTruthy();
     expect(screen.queryByText("May not")).toBeNull();
     cleanup();
     open("managed");
