@@ -1,11 +1,14 @@
-# agent-kit:project-ci — installed by `agent-kit.sh ci`; edit templates/project-ci/ in the kit, not this copy.
+# Installed once by agent-kit's `agent-kit.sh ci`; this copy is edited here, in the repo.
 # Green light: `agent-kit.sh automerge <project>` makes both jobs (gitleaks, verify) required checks, so nothing
 # merges into main until they pass. Keep the job names: required checks match them exactly.
+# CI runs once a PR is ready, then on each push to it: no job runs on a draft. A required check's name comes from a
+# one-value matrix, because a skipped job that is named `verify` would count as passed.
 name: greenlight
 on:
   push:
     branches: [main, master]
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
 permissions:
   contents: read
 # A newer push to a PR cancels that PR's superseded run; runs on main are keyed by commit and never cancelled.
@@ -14,7 +17,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   gitleaks:
-    name: gitleaks
+    name: ${{ matrix.check }}
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      matrix:
+        check: [gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,6 +38,7 @@ jobs:
   # verify is split into parallel jobs; the required check `verify` is the aggregator at the bottom.
   lint:
     name: lint
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -46,6 +54,7 @@ jobs:
         run: VERIFY_STAGES=lint,other bash scripts/verify.sh
   typecheck:
     name: typecheck
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -55,6 +64,7 @@ jobs:
         run: VERIFY_STAGES=typecheck bash scripts/verify.sh
   test:
     name: test (${{ matrix.shard }}/6)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -69,9 +79,12 @@ jobs:
           echo "nproc=$(nproc)"
           VERIFY_STAGES=test VERIFY_SHARD=${{ matrix.shard }}/6 bash scripts/verify.sh
   verify:
-    name: verify
+    name: ${{ matrix.check }}
     needs: [lint, typecheck, test]
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
+    strategy:
+      matrix:
+        check: [verify]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
