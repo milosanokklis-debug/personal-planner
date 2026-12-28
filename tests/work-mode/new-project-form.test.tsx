@@ -45,7 +45,7 @@ describe("new project draft", () => {
     fireEvent.change(screen.getByLabelText("Proposal"), { target: { value: "P" } });
     fireEvent.change(screen.getByLabelText(/^Repos/), { target: { value: "o/r" } });
     first.unmount();
-    expect(JSON.parse(stored()!)).toEqual(FIELDS);
+    expect(JSON.parse(stored()!)).toEqual({ ...FIELDS, mode: "classic" });
     const again = render(<NewProjectForm lane="hub" />);
     expect([value("Title"), value("Proposal"), (screen.getByLabelText(/^Repos/) as HTMLInputElement).value]).toEqual(["T", "P", "o/r"]);
     act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:new-project:hub", newValue: JSON.stringify({ ...FIELDS, proposal: "From tab 2" }) })));
@@ -69,5 +69,46 @@ describe("new project draft", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalled());
     second.unmount();
     expect(stored()).toBeNull();
+  });
+});
+
+describe("new project mode", () => {
+  const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
+  const create = async () => {
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "T" } });
+    fireEvent.change(screen.getByLabelText("Proposal"), { target: { value: "P" } });
+    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  };
+
+  it("posts mode managed when AI-managed is chosen, and no mode when the choice is left alone", async () => {
+    const first = render(<NewProjectForm lane="hub" />);
+    expect(radio("Classic").checked).toBe(true);
+    await create();
+    expect(bodies[0]).not.toHaveProperty("mode");
+    first.unmount();
+    bodies = [];
+    render(<NewProjectForm lane="hub" />);
+    fireEvent.click(radio("AI-managed"));
+    await create();
+    expect(bodies[0].mode).toBe("managed");
+    await waitFor(() => expect(localStorage.getItem("wm-draft:new-project:hub")).toBeNull());
+  });
+
+  it("describes each choice and keeps it in the draft, also when the texts are blank", () => {
+    const first = render(<NewProjectForm lane="hub" />);
+    expect(radio("AI-managed").getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(radio("AI-managed").getAttribute("aria-describedby")!)?.textContent).toContain("within limits you approve");
+    fireEvent.click(radio("AI-managed"));
+    first.unmount();
+    render(<NewProjectForm lane="hub" />);
+    expect(radio("AI-managed").checked).toBe(true);
+  });
+
+  it("loads a draft saved before the mode existed, with Classic selected", () => {
+    localStorage.setItem("wm-draft:new-project:hub", JSON.stringify({ title: "Old", proposal: "P", repos: "" }));
+    render(<NewProjectForm lane="hub" />);
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Old");
+    expect(radio("Classic").checked).toBe(true);
   });
 });

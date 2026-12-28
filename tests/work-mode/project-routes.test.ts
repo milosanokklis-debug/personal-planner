@@ -135,6 +135,16 @@ describe("project API routes", () => {
     expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "t", prompt: "p", repo: "acme/web", idempotency_key: "k3" });
   });
 
+  it("passes mode managed to the hub; an unknown mode and a managed workspace are 400 before the hub", async () => {
+    const { list } = await routes();
+    const base = { lane: "work", title: "Billing", proposal: "P", repos: [], idempotency_key: "k1" };
+    for (const body of [{ ...base, mode: "auto" }, { ...base, kind: "workspace", mode: "managed" }])
+      expect((await list.POST(req("POST", "/api/ops/projects", body))).status, JSON.stringify(body)).toBe(400);
+    noHubCalls();
+    expect((await list.POST(req("POST", "/api/ops/projects", { ...base, mode: "managed" }))).status).toBe(201);
+    expect(h.client.createProject).toHaveBeenCalledWith({ ...base, mode: "managed" });
+  });
+
   it("step 6: start posts 1 to 50 distinct valid section keys to the hub; anything else is 400 before the hub", async () => {
     const start = await import("@/app/api/ops/projects/[id]/sections/start/route");
     const post = (body: unknown, origin?: string) => start.POST(req("POST", "/api/ops/projects/P1/sections/start", body, origin), id);

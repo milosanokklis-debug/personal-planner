@@ -208,3 +208,25 @@ test("add a repeating job on a project, then stop it with a confirm", async ({ p
     { method: "DELETE", path: "/v1/projects/proj-2/schedules/sch-2" },
   ]);
 });
+
+for (const width of [1440, 390]) {
+  test(`create an AI-managed project by keyboard at ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto("/ops/work-mode/projects?lane=work");
+    const form = page.getByRole("form", { name: "New project" });
+    // Typing before React hydrates is lost: wait until React owns the radios.
+    await expect.poll(() => form.getByRole("radio", { name: "Classic" }).evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber"))), { timeout: 60_000 }).toBe(true);
+    await form.getByRole("textbox", { name: "Title" }).fill("Pilot");
+    await form.getByRole("textbox", { name: "Proposal" }).fill("Run one project with an AI manager.");
+    await form.getByRole("radio", { name: "Classic" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(form.getByRole("radio", { name: "AI-managed", exact: true })).toBeChecked();
+    expect(await noSideScroll(page)).toBe(true);
+    await form.screenshot({ path: testInfo.outputPath(`new-project-mode-${width}.png`) });
+    await form.getByRole("button", { name: "Create project" }).click();
+    await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-new/);
+    expect(await calls(page)).toContainEqual(expect.objectContaining({ method: "POST", path: "/v1/projects", body: expect.objectContaining({ mode: "managed" }) }));
+    const made = await page.request.get(`${HUB}/v1/projects/${new URL(page.url()).pathname.split("/").pop()}`);
+    expect(await made.json()).toMatchObject({ mode: "managed" });
+  });
+}
