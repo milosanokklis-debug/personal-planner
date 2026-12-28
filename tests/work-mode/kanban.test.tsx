@@ -302,6 +302,11 @@ describe("keeping the board up to date", () => {
     expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(4);
     await network(false);
     expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(0);
+    fireEvent.dragEnd(card().firstElementChild!);
+    answers = [async () => Response.json(data([job("a", "ready")]))];
+    await network(true);
+    expect(select().disabled).toBe(false);
+    expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(0);
   });
 
   it("offline: keeps the cards, says when they were read, stops priority changes, and recovers at once", async () => {
