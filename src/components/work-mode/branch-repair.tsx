@@ -107,7 +107,7 @@ function Facts({ facts }: { facts: string[][] }) {
       {facts.map(([label, value]) => (
         <React.Fragment key={label}>
           <dt className={LABEL}>{label}</dt>
-          <dd translate="no" className={`text-sm leading-4 break-all ${MONO}`}>{value}</dd>
+          <dd translate="no" className={`text-sm leading-4 [overflow-wrap:anywhere] ${MONO}`}>{value}</dd>
         </React.Fragment>
       ))}
     </dl>
@@ -183,7 +183,7 @@ function Target({ r }: { r: RefDeletion }) {
         ["Commit", r.commit],
         ...(r.tip === r.commit ? [] : [["Tag object", r.tip]]),
         ["Commit date", fullDateTime(r.commit_date)],
-        ["Commits not in the default branch", String(r.commit_count)],
+        ["Commits", `${r.commit_count} not in the default branch`],
         ["Backup goes to", r.device_name],
       ]} />
       {r.others_total ? (
