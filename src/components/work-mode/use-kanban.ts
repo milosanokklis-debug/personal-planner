@@ -58,11 +58,12 @@ export function useKanban(initial: KanbanData) {
   }, [id, holdFocus]);
   useVisiblePoll(reload, POLL_MS);
   React.useEffect(() => {
-    const back = () => {
+    const read = () => {
       if (!document.hidden) void reload(); // a hidden tab reads when it shows again
     };
-    window.addEventListener("online", back);
-    return () => window.removeEventListener("online", back);
+    read(); // the browser's Back shows the page with its first data, from before any change
+    window.addEventListener("online", read);
+    return () => window.removeEventListener("online", read);
   }, [reload]);
 
   /** The owner's own reload, from a notice; true when it worked and the notices are gone. */

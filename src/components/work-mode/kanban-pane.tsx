@@ -84,7 +84,7 @@ function Columns({ cards, now, disabled, onPriority }: { cards: Card[]; now: num
       </label>
       <div className="grid gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
         {columns.map((c) => {
-          const card = dragged?.column === c.key ? c.cards.find((x) => x.id === dragged.id) : undefined;
+          const card = !disabled && dragged?.column === c.key ? c.cards.find((x) => x.id === dragged.id) : undefined;
           return (
             <section key={c.key} aria-label={c.title} className={`min-w-0 ${c.key === chosen ? "" : "@max-2xl:hidden"}`}>
               <h2 className={`pb-2 ${H2}`}>{c.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span></h2>
