@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
-import type { BranchRepair } from "@ops-hub/client";
 import { parseDirection } from "@/lib/ops/art-direction";
 import { PLAN_OPEN_STATES, type JobView } from "@/lib/ops/work-mode-board";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
@@ -26,14 +25,14 @@ import { repoHref } from "./shell";
 
 const POLL_MS = 10_000;
 
-const asksRepair = (job: JobView) => job.flags.some((f) => f.href?.endsWith("#branch-repair"));
+const asksRepair = (job: JobView) => job.flags.some((f) => /#(branch-repair|ref-deletion)$/.test(f.href ?? ""));
 const directionOf = (q: JobView["questions"][number]) => parseDirection(q.text, q.imageIds ?? []);
 
 /**
  * One job: state, progress log, PR and issue links, flags, questions with inline answers, and the actions its state
  * allows. "Ask the console about this" opens the lane console with the job reference in the composer.
  */
-export function JobPane({ initial, repairs = [], isOwner = false }: { initial: JobView; repairs?: BranchRepair[]; isOwner?: boolean }) {
+export function JobPane({ initial, repairs = [], isOwner = false }: { initial: JobView; repairs?: React.ComponentProps<typeof BranchRepairs>["repairs"]; isOwner?: boolean }) {
   const router = useRouter();
   const [job, setJob] = React.useState(initial);
   const [error, setError] = React.useState<string | null>(null);

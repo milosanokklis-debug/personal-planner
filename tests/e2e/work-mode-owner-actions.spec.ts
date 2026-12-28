@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The two steps the owner finishes on the site (hub v3.110) against tests/e2e/mock-hub.mjs: a job's branch moved back, and
-// a device's missing credential. All values are made up. Saves shots to test-results/owner-actions/.
+// The steps the owner finishes on the site (hub v3.110) against tests/e2e/mock-hub.mjs: a job's branch moved back, one ref
+// deleted (v3.111), and a device's missing credential. All values are made up. Saves shots to test-results/owner-actions/.
 const HUB = "http://127.0.0.1:4010";
 const APP = "http://localhost:3100";
 const SIZES = [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const;
@@ -36,6 +36,27 @@ for (const [vp, size] of SIZES) {
     expect((await calls(page)).filter((c) => c.path.includes("branch-repairs"))).toEqual([{ method: "POST", path: "/v1/branch-repairs/rep-1/approve", body: { tip: "a".repeat(40), target: "b".repeat(40) } }]);
     await noSidewaysScroll(page);
     await shot(page, "branch-repair-done");
+  });
+
+  test(`the owner deletes one branch with the keyboard (${vp})`, async ({ page }) => {
+    await page.request.post(`${HUB}/__mock/ref-deletion`);
+    await page.setViewportSize(size);
+    await page.goto(`${APP}/ops/work-mode/job/job-w2?lane=work`);
+    await page.getByRole("link", { name: /^helpmee — ref deletion acme\/api/ }).click();
+    const card = page.getByRole("region", { name: "Delete from GitHub" });
+    await expect(card).toBeInViewport();
+    for (const t of ["ops/job-w2", "d".repeat(40), "agent@hubbox", "refs/pull/41/head", "closes its open pull request", "GitHub may still show this commit to anyone who has its exact link."]) await expect(card).toContainText(t);
+    await noSidewaysScroll(page);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, "ref-deletion");
+
+    await card.getByRole("button", { name: "Delete branch ops/job-w2" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("status")).toContainText("/ref-backups/2f0c6a1e-5b7d-4c7e-9d58-0a1b2c3d4e5f.bundle");
+    await expect(page.getByRole("link", { name: /^helpmee — ref deletion/ })).toHaveCount(0);
+    expect((await calls(page)).filter((c) => c.path.includes("branch-repairs"))).toEqual([{ method: "POST", path: "/v1/branch-repairs/rep-1/approve", body: { ref: "refs/heads/ops/job-w2", tip: "d".repeat(40), commit: "d".repeat(40) } }]);
+    await noSidewaysScroll(page);
+    await shot(page, "ref-deletion-done");
   });
 
   test(`the owner gives two devices the missing credential (${vp})`, async ({ page }) => {
