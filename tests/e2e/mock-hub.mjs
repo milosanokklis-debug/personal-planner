@@ -305,6 +305,13 @@ async function handle(req, res) {
       commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/ref-deletion") {
+    const ref = "refs/heads/ops/job-w2", commit = "d".repeat(40);
+    findJob("job-w2").flags = [{ id: "f-job-w2", job_id: "job-w2", kind: "helpmee", reason: `ref deletion acme/api ${ref}: A made-up address was committed.`, set_by: "device:d3", set_at: ago(2), cleared_at: null, cleared_by: null }];
+    db.repair = { id: "rep-1", kind: "delete", job_id: "job-w2", repo: "acme/api", ref, tip: commit, commit, others: ["refs/pull/41/head", "refs/tags/deleted/ops/job-w2/2026-12-27"], others_total: 2, pull: "https://github.com/acme/api/pull/41",
+      commit_count: 3, commit_date: "2026-12-26T15:00:00Z", why: "A made-up address was committed.", device_name: "agent@hubbox", state: "open", note: null, backup_path: null, backup_sha256: null, deleted_at: null, lost: false, created_at: ago(2), updated_at: ago(2) };
+    return send(res, 200, { ok: true });
+  }
   if (p === "/__mock/opened") return send(res, 200, opened);
   if (p === "/__mock/down") {
     db.down = true;
@@ -582,7 +589,7 @@ async function handle(req, res) {
   if (p === "/v1/claude-logins/l1/code") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: true, note: `signed in to ${signIn.connection}` } }));
   if (p === "/v1/claude-logins/l1/cancel") return send(res, 200, (signIn = { ...signIn, state: "done", url: null, result: { ok: false, note: "cancelled" } }));
   if (p === "/v1/claude-logins/l1") return send(res, 200, signIn);
-  // v3.110: a credential sealed to the mock device's key, and a branch repair that runs for one read.
+  // v3.110: a credential sealed to the mock device's key, and a branch repair or deletion (v3.111) that runs for one read.
   if (p === "/v1/credentials") {
     const { publicKey, open } = await receiver();
     const credential = { open, view: { id: `cr-${body.device}`, device_id: body.device, device_name: "agent@hubbox", name: body.name, state: "waiting", public_key: publicKey, created_at: new Date().toISOString(), result: null } };
@@ -606,7 +613,10 @@ async function handle(req, res) {
       if (state !== "running") findJob(db.repair.job_id).flags = [];
     };
     if (m[1]) set(m[1] === "/approve" ? "running" : "declined");
-    else if (db.repair.state === "running") set("done", "the branch moved from aaaaaaaaaaaa to bbbbbbbbbbbb");
+    else if (db.repair.state === "running" && db.repair.kind === "delete") {
+      set("done", "deleted at dddddddddddd after a checked backup");
+      Object.assign(db.repair, { backup_path: "/home/agent/.local/state/opsctl-hub/ref-backups/2f0c6a1e-5b7d-4c7e-9d58-0a1b2c3d4e5f.bundle", backup_sha256: "0".repeat(64), deleted_at: new Date().toISOString() });
+    } else if (db.repair.state === "running") set("done", "the branch moved from aaaaaaaaaaaa to bbbbbbbbbbbb");
     return send(res, 200, db.repair);
   }
   if (p === "/v1/connections/test") return send(res, 200, { queued: ["agent@zeepo"], skipped: [] });
