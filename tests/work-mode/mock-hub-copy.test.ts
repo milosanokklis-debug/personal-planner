@@ -68,3 +68,19 @@ it("starts from the copied files and opens a sealed credential", async () => {
   await hub(`/v1/credentials/${c.id}/sealed`, { sealed });
   assert.deepEqual(await hub("/__mock/opened"), { d3: value });
 });
+
+it("has a branch repair open from the start, and approving it ends in done", async () => {
+  const hub = await start();
+  const repairs = await hub("/v1/jobs/job-w2/branch-repairs");
+  assert.deepEqual(repairs.map((r: { state: string }) => r.state), ["open"]);
+  await hub("/v1/branch-repairs/rep-1/approve", {});
+  await hub("/v1/branch-repairs/rep-1"); // runs for one read
+  assert.equal((await hub("/v1/branch-repairs/rep-1")).state, "done");
+  await hub("/__mock/reset", {});
+  assert.deepEqual(await hub("/v1/jobs/job-w2/branch-repairs"), []);
+});
+
+it("starts without owner steps for --no-owner-steps", async () => {
+  const hub = await start("--no-owner-steps");
+  assert.deepEqual(await hub("/v1/jobs/job-w2/branch-repairs"), []);
+});
