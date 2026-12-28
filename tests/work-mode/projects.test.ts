@@ -250,3 +250,16 @@ describe("validateProject kind (hub v3.76)", () => {
     expect(validateProject({ ...base, kind: "notes" })).toEqual({ ok: false, error: "kind must be coding or workspace" });
   });
 });
+
+describe("validateProject mode (hub v3.103)", () => {
+  const base = { lane: "work", title: "T", proposal: "P", idempotency_key: "k", repos: [] };
+  it("keeps managed and classic; no mode stays without one", () => {
+    expect(validateProject({ ...base, mode: "managed" })).toEqual({ ok: true, value: { ...base, mode: "managed" } });
+    expect(validateProject({ ...base, mode: "classic" })).toEqual({ ok: true, value: { ...base, mode: "classic" } });
+    expect(validateProject(base)).toStrictEqual({ ok: true, value: base });
+  });
+  it("refuses an unknown mode and a managed workspace", () => {
+    expect(validateProject({ ...base, mode: "auto" })).toEqual({ ok: false, error: "mode must be classic or managed" });
+    expect(validateProject({ ...base, kind: "workspace", mode: "managed" })).toEqual({ ok: false, error: "a workspace cannot be AI-managed" });
+  });
+});
