@@ -4,9 +4,30 @@ import * as React from "react";
 import type { Priority } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { withPriority, type KanbanCard, type KanbanData } from "@/lib/ops/kanban-shape";
-import { getJson, postJson } from "./bits";
+import { getJson, postJson, type Answer } from "./bits";
 
 const POLL_MS = 30_000;
+
+/** Said when a read fails for a reason only a board has; the others are in `hubError`. */
+const FAILED: Record<string, string> = {
+  old_hub: "The hub needs an update before the Kanban boards work.",
+  no_board: "This board is no longer on the hub.",
+  unauthorized: "You are signed out. Reload the page to sign in.",
+};
+function failure(r: Extract<Answer<unknown>, { ok: false }>) {
+  // 502 with the hub's own error code: the hub answered, but with a failure.
+  if (r.status === 502 && !r.code?.startsWith("hub_")) return "The hub could not answer.";
+  return FAILED[r.code ?? ""] ?? r.error;
+}
+
+function onNetwork(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
 
 /** One board's data in the browser: polled every 30 s while the tab shows, and changed at once by the owner. */
 export function useKanban(initial: KanbanData) {
@@ -15,6 +36,8 @@ export function useKanban(initial: KanbanData) {
   const [now, setNow] = React.useState(() => Date.parse(initial.readAt));
   const [said, setSaid] = React.useState("");
   const [refusal, setRefusal] = React.useState("");
+  const [failed, setFailed] = React.useState("");
+  const online = React.useSyncExternalStore(onNetwork, () => navigator.onLine, () => true);
   /** The changes under way, by job: what the owner wants last, and what the hub has. */
   const writes = React.useRef(new Map<string, { want: Priority; saved: Priority }>());
   /** Counts the starts and ends of changes, so a read can tell that one happened meanwhile. */
@@ -25,15 +48,29 @@ export function useKanban(initial: KanbanData) {
     const before = changes.current;
     const r = await getJson<KanbanData>(`/api/ops/kanban/${encodeURIComponent(id)}`);
     setNow(Date.now());
+    setFailed(r.ok ? "" : failure(r));
     if (!r.ok) return false;
     // A read that overlaps a change may hold the old priority: the next one brings the news.
     if (before !== changes.current || writes.current.size > 0) return true;
     holdFocus();
     setData(r.value);
-    setRefusal("");
     return true;
   }, [id, holdFocus]);
   useVisiblePoll(reload, POLL_MS);
+  React.useEffect(() => {
+    const back = () => {
+      if (!document.hidden) void reload(); // a hidden tab reads when it shows again
+    };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [reload]);
+
+  /** The owner's own reload, from a notice; true when it worked and the notices are gone. */
+  async function retry() {
+    const ok = await reload();
+    if (ok) setRefusal("");
+    return ok;
+  }
 
   const show = (jobId: string, priority: Priority) => {
     holdFocus();
@@ -59,7 +96,7 @@ export function useKanban(initial: KanbanData) {
       if (!r.ok) {
         show(card.id, write.saved);
         setSaid("");
-        setRefusal(r.status === 409 ? `${card.title} changed in the meantime, so it stays P${write.saved}.` : `${r.error} ${card.title} stays P${write.saved}.`);
+        setRefusal(r.status === 409 ? `${card.title} changed in the meantime, so it stays P${write.saved}.` : `${failure(r)} ${card.title} stays P${write.saved}.`);
         break;
       }
       write.saved = next;
@@ -68,7 +105,7 @@ export function useKanban(initial: KanbanData) {
     changes.current += 1;
   }
 
-  return { data, now, said, refusal, reload, setPriority };
+  return { data, now, said, refusal, /** Why the data is old, or "". */ stale: online ? failed : "You are offline.", retry, setPriority };
 }
 
 /** Moving a focused element in the page drops its focus: call the returned function before a change to `data`, and the focus comes back after it. */

@@ -195,7 +195,7 @@ for (const [vp, size] of SIZES) {
     await page.request.post(`${HUB}/__mock/down`);
     await freshReads(page);
     await poll(page);
-    await expect(page.getByRole("alert").filter({ hasText: "The hub is unavailable." })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "The hub could not answer." })).toBeVisible();
     await expect(plannedTitles(page)).toHaveCount(2);
     await page.reload();
     await expect(page.getByRole("alert").filter({ hasText: "Could not load this from the hub." })).toBeVisible();

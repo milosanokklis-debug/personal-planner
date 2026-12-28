@@ -300,6 +300,7 @@ describe("keeping the board up to date", () => {
   it.each([
     ["the planner is unreachable", async () => { throw new TypeError("Failed to fetch"); }, "The planner did not answer."],
     ["the hub is down", fails("hub_unavailable", 503), "The hub is unavailable."],
+    ["the hub answers with an error", fails("unavailable", 502), "The hub could not answer."],
     ["the hub is not configured", fails("hub_not_configured", 503), "The hub is not configured."],
     ["the hub is old", fails("old_hub", 503), "The hub needs an update before the Kanban boards work."],
     ["the board is gone", fails("no_board", 404), "This board is no longer on the hub."],

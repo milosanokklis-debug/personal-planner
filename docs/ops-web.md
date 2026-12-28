@@ -123,6 +123,8 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `GET, POST /api/ops/devices` | `GET /v1/devices`, `POST /v1/devices` |
 | `GET, PUT /api/ops/schedule-goals` | none (saved in `user_settings.prefs.ops.schedule`) |
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
+| `GET /api/ops/kanban/:id` | `GET /v1/boards/:id` and `GET /v1/boards`, each at most once per 30 s for every tab together |
+| `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 
 No hub route was missing from contract v1.
 
@@ -204,6 +206,13 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   It reads `GET /v1/jobs/closed?group=&failed=1` (hub v3.99, all time, at most 5 pages of 200) when a project is opened
   and on Refresh, and one job per click; it does not poll. On an older hub it says "The hub needs an update before the
   timeline works." and the rest of the Board works.
+- **Kanban** (`/ops/work-mode/kanban/:id`): one page per hub board (each project, and the standing boards of a lane),
+  opened from the rail on the lane's General board; **Switch board** lists the others and marks the managed ones. It
+  shows the goal, the jobs done and six columns. A card links to its job and says what it needs from the owner. An open
+  job's priority changes with its select or by dragging the card onto P0 to P3 in its own column; when the hub refuses,
+  the old value comes back with a message. The page reads again every 30 s while it shows. Offline or with the hub down
+  it keeps the last board, says when it was read and disables priorities until a read works. A scheduled draft shows
+  under Ideas, because the hub's board read does not say that it is scheduled.
 - **Checks** (`/ops/work-mode/checks?lane=`): the lane's finished jobs by what the Taskmaster found: Waiting, Being checked,
   With problems, Waits for you, Cannot verify, Checked. A row opens to what was tested; a problem row also lists its fix
   jobs. First on the page is **Owner to-do**, the steps only the owner can do. **Done** makes the Taskmaster test the

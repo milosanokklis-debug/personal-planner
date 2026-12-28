@@ -13,13 +13,16 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-wm-blue";
 type Props = {
   card: Card;
   now: number;
+  /** No changes for now: the data is old. */
+  disabled: boolean;
   onPriority: (p: Priority) => void;
   /** The mouse picked the card up, or let it go. */
   onDrag: (dragging: boolean) => void;
 };
 
-export function KanbanCard({ card: c, now, onPriority, onDrag }: Props) {
-  const drag = c.closed ? {} : {
+export function KanbanCard({ card: c, now, disabled, onPriority, onDrag }: Props) {
+  const fixed = c.closed || disabled;
+  const drag = fixed ? {} : {
     draggable: true,
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.effectAllowed = "move";
@@ -29,14 +32,14 @@ export function KanbanCard({ card: c, now, onPriority, onDrag }: Props) {
     onDragEnd: () => onDrag(false),
   };
   return (
-    <div {...drag} className={`grid justify-items-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3 ${c.closed ? "" : "md:cursor-grab"}`}>
+    <div {...drag} className={`grid justify-items-start gap-1.5 rounded-tile border border-wm-border bg-wm-card p-3 ${fixed ? "" : "md:cursor-grab"}`}>
       {/* not draggable itself: the card is what moves */}
       <Link href={jobHref(c.id)} draggable={false} className={`min-w-0 max-w-full hover:underline [overflow-wrap:anywhere] ${FOCUS} ${BODY}`}>{c.title}</Link>
       <StatusChip state={c.job.state} className="h-auto min-h-6" />
       {c.need ? <span className={`text-[13px] leading-4 ${c.need.owner ? "font-semibold text-wm-amber" : "text-wm-muted"}`}>{c.need.text}</span> : null}
       <span className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
         {c.closed ? <span>P{c.priority}</span> : (
-          <WmSelect aria-label={`Priority of ${c.title}`} value={c.priority} onChange={(e) => onPriority(Number(e.target.value) as Priority)} className="w-auto">
+          <WmSelect aria-label={`Priority of ${c.title}`} value={c.priority} disabled={disabled} onChange={(e) => onPriority(Number(e.target.value) as Priority)} className="w-auto">
             {PRIORITIES.map((p) => <option key={p} value={p}>P{p}</option>)}
           </WmSelect>
         )}

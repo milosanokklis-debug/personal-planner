@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { BoardOverview, Priority } from "@ops-hub/client";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
-import { BODY, H1, H2, LABEL, MONO } from "./bits";
+import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, WmSelect } from "./controls";
 import { KanbanCard, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
@@ -11,16 +11,21 @@ import { useKanban } from "./use-kanban";
 
 /** One board: its goal and progress, then its jobs in columns. */
 export function KanbanPane({ initial }: { initial: KanbanData }) {
-  const { data, now, said, refusal, reload, setPriority } = useKanban(initial);
+  const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
+  const title = React.useRef<HTMLHeadingElement>(null);
+  const reload = async () => {
+    if (await retry()) title.current?.focus(); // the button that had the focus is gone
+  };
   const { board } = data.board;
   const cards = kanbanCards(data);
   return (
-    <Frame title={board.name} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane}</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
+    <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane}</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
       switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
       <Summary goal={board.goal} overview={data.boards.find((b) => b.id === board.id)} />
       <p role="status" className="sr-only">{said}</p>
+      {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
-      {cards.length ? <Columns cards={cards} now={now} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
+      {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
     </Frame>
   );
 }
@@ -34,11 +39,11 @@ export function NoSuchBoard({ boards }: { boards: BoardOverview[] }) {
   );
 }
 
-function Frame({ title, mark, switcher, children }: { title: string; mark?: React.ReactNode; switcher: React.ReactNode; children: React.ReactNode }) {
+function Frame({ title, titleRef, mark, switcher, children }: { title: string; titleRef?: React.Ref<HTMLHeadingElement>; mark?: React.ReactNode; switcher: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby="kanban-title" className="h-full overflow-y-auto">
       <header className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
-        <h1 id="kanban-title" className={`min-w-0 [overflow-wrap:anywhere] ${H1}`}>{title}</h1>
+        <h1 id="kanban-title" ref={titleRef} tabIndex={-1} className={`min-w-0 outline-none [overflow-wrap:anywhere] ${H1}`}>{title}</h1>
         {mark}
         {switcher}
       </header>
@@ -64,7 +69,7 @@ function Summary({ goal, overview }: { goal: string | null; overview: BoardOverv
 }
 
 /** Six columns side by side where they fit, else three; one at a time behind the Column switch on a phone. */
-function Columns({ cards, now, onPriority }: { cards: Card[]; now: number; onPriority: (c: Card, p: Priority) => void }) {
+function Columns({ cards, now, disabled, onPriority }: { cards: Card[]; now: number; disabled: boolean; onPriority: (c: Card, p: Priority) => void }) {
   const [chosen, setChosen] = React.useState<KanbanColumn>("in_progress");
   /** With its column: a poll that moves the card to another one ends the drag without a dragend. */
   const [dragged, setDragged] = React.useState<{ id: string; column: KanbanColumn } | null>(null);
@@ -88,7 +93,7 @@ function Columns({ cards, now, onPriority }: { cards: Card[]; now: number; onPri
                 <ul className="grid gap-2">
                   {c.cards.map((x) => (
                     <li key={x.id} className="min-w-0">
-                      <KanbanCard card={x} now={now} onPriority={(p) => onPriority(x, p)} onDrag={(on) => setDragged(on ? { id: x.id, column: c.key } : null)} />
+                      <KanbanCard card={x} now={now} disabled={disabled} onPriority={(p) => onPriority(x, p)} onDrag={(on) => setDragged(on ? { id: x.id, column: c.key } : null)} />
                     </li>
                   ))}
                 </ul>
