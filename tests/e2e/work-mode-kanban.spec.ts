@@ -79,3 +79,83 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
   });
 }
+
+const GENERAL = "/ops/work-mode/kanban/general-work";
+const priority = (page: Page, title: string) => page.getByRole("combobox", { name: `Priority of ${title}`, exact: true });
+const openPlanned = async (page: Page) => {
+  await page.goto(GENERAL);
+  await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+  await showColumn(page, "planned");
+};
+const saved = (page: Page) => page.waitForResponse((r) => r.url().endsWith("/priority") && r.request().method() === "POST");
+const plannedTitles = (page: Page) => column(page, "Planned").getByRole("link").filter({ hasNotText: /^PR/ });
+
+for (const [vp, size] of SIZES) {
+  test(`the owner changes a priority with the keyboard and it stays after a reload (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openPlanned(page);
+    await expect(plannedTitles(page)).toHaveText(["Plan the search page", "Add rate limiting"]);
+    await plannedTitles(page).nth(1).focus();
+    await page.keyboard.press("Tab");
+    await expect(priority(page, "Add rate limiting")).toBeFocused();
+    const answer = saved(page);
+    await page.keyboard.press("ArrowUp");
+    expect((await answer).status()).toBe(200);
+    await expect(page.getByRole("status").filter({ hasText: "Priority of Add rate limiting is now P1." })).toBeAttached();
+    await expect(plannedTitles(page)).toHaveText(["Add rate limiting", "Plan the search page"]);
+    await expect(priority(page, "Add rate limiting")).toBeFocused();
+    await noSidewaysScroll(page);
+
+    await page.reload();
+    await showColumn(page, "planned");
+    await expect(priority(page, "Add rate limiting")).toHaveValue("1");
+    await expect(priority(page, "Plan the search page")).toHaveValue("2");
+  });
+
+  test(`a refused change shows the message and the old value (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openPlanned(page);
+    await page.route("**/api/ops/jobs/*/priority", (r) => r.fulfill({ status: 409, json: { error: "bad_state" } }));
+    await priority(page, "Add rate limiting").selectOption("0");
+    await expect(page.getByRole("alert").filter({ hasText: "Add rate limiting changed in the meantime, so it stays P2." })).toBeVisible();
+    await expect(priority(page, "Add rate limiting")).toHaveValue("2");
+    await noSidewaysScroll(page);
+    await page.getByRole("button", { name: "Reload the board" }).click();
+    await expect(page.getByRole("button", { name: "Reload the board" })).toHaveCount(0);
+  });
+}
+
+test("the owner drags a card to another priority and it stays after a reload", async ({ page }) => {
+  await page.setViewportSize(SIZES[0][1]);
+  await openPlanned(page);
+  const card = column(page, "Planned").getByRole("listitem").filter({ hasText: "Add rate limiting" });
+  const targets = page.locator("[data-drop-priority]");
+  const pick = async () => {
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + box.width - 10, box.y + box.height - 6);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 30, box.y + box.height - 16, { steps: 4 });
+    await expect(targets).toHaveCount(4);
+  };
+  const dropOn = async (to: ReturnType<Page["locator"]>) => {
+    const box = (await to.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(targets).toHaveCount(0);
+  };
+
+  await pick();
+  await expect(column(page, "Planned").locator("[data-drop-priority]")).toHaveCount(4);
+  await dropOn(column(page, "Done"));
+  await expect(priority(page, "Add rate limiting")).toHaveValue("2");
+
+  await pick();
+  await page.screenshot({ path: "test-results/kanban/drag-desktop.png" });
+  const answer = saved(page);
+  await dropOn(page.locator('[data-drop-priority="0"]'));
+  expect((await answer).status()).toBe(200);
+  await expect(priority(page, "Add rate limiting")).toHaveValue("0");
+  await page.reload();
+  await expect(priority(page, "Add rate limiting")).toHaveValue("0");
+  await expect(plannedTitles(page).first()).toHaveText("Add rate limiting");
+});

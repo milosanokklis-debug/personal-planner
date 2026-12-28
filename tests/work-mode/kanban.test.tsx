@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import type { BoardJob, BoardOverview } from "@ops-hub/client";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanPane, NoSuchBoard } from "@/components/work-mode/kanban-pane";
 import { kanbanCards, needsOf, timeLabel, type KanbanData } from "@/lib/ops/kanban-shape";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const NOW = "2026-12-28T12:00:00.000Z";
 const before = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
@@ -131,5 +131,104 @@ describe("KanbanPane", () => {
     render(<NoSuchBoard boards={data([]).boards} />);
     expect(screen.getByText("No such board")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Boards", hidden: true })).toBeTruthy();
+  });
+});
+
+describe("changing a priority", () => {
+  let posts: { url: string; body: unknown; answer: (r: Response) => void }[];
+  let polled: (r: Response) => void;
+  const select = (title: string) => screen.getByRole<HTMLSelectElement>("combobox", { name: `Priority of ${title}` });
+  const titles = () => within(screen.getByRole("region", { name: "Planned" })).getAllByRole("link").map((a) => a.textContent);
+  const change = (title: string, to: string) => fireEvent.change(select(title), { target: { value: to } });
+  const answer = (i: number, r: Response) => act(async () => posts[i].answer(r));
+  const two = () => data([job("a", "ready", { created_at: before(20) }), job("b", "ready", { created_at: before(10) }), job("c", "done"), job("d", "dead"), job("e", "cancelled"), job("f", "failed")]);
+
+  beforeEach(() => {
+    posts = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit = {}) => new Promise<Response>((ok) => {
+      if (init.method === "POST") posts.push({ url, body: JSON.parse(String(init.body)), answer: ok });
+      else polled = ok;
+    })));
+  });
+
+  it("only open jobs have the control", () => {
+    render(<KanbanPane initial={two()} />);
+    expect(screen.getAllByRole("combobox").map((s) => s.getAttribute("aria-label")).filter(Boolean)).toEqual(["Priority of Job a", "Priority of Job b"]);
+    expect([...select("Job a").options].map((o) => o.text)).toEqual(["P0", "P1", "P2", "P3"]);
+  });
+
+  it("shows the new value and place at once, says it, and keeps the focus on the control", async () => {
+    render(<KanbanPane initial={two()} />);
+    select("Job b").focus();
+    change("Job b", "0");
+    expect(titles()).toEqual(["Job b", "Job a"]);
+    expect(document.activeElement).toBe(select("Job b"));
+    expect(screen.getByRole("status").textContent).toBe("Priority of Job b is now P0.");
+    expect(posts.map((p) => [p.url, p.body])).toEqual([["/api/ops/jobs/b/priority", { priority: 0 }]]);
+    await answer(0, Response.json({ id: "b", priority: 0 }));
+    expect(select("Job b").value).toBe("0");
+  });
+
+  it("a refused change goes back and says why, with a way to reload the board", async () => {
+    render(<KanbanPane initial={two()} />);
+    change("Job b", "0");
+    await answer(0, Response.json({ error: "bad_state" }, { status: 409 }));
+    expect(select("Job b").value).toBe("2");
+    expect(screen.getByRole("alert").textContent).toContain("Job b changed in the meantime, so it stays P2.");
+    expect(screen.getByRole("status").textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Reload the board" }));
+    await act(async () => polled(Response.json(data([job("b", "done")]))));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Priority of Job b" })).toBeNull();
+  });
+
+  it("quick changes of one job are sent in turn, and the last one wins", async () => {
+    render(<KanbanPane initial={two()} />);
+    change("Job b", "1");
+    change("Job b", "0");
+    expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }]);
+    await answer(0, Response.json({}));
+    expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }, { priority: 0 }]);
+    await answer(1, Response.json({ error: "hub_unavailable" }, { status: 503 }));
+    expect(select("Job b").value).toBe("1");
+    expect(screen.getByRole("alert").textContent).toContain("The hub is unavailable. Job b stays P1.");
+  });
+
+  it("a poll that started before a change, or answers during one, does not overwrite it", async () => {
+    vi.useFakeTimers();
+    render(<KanbanPane initial={two()} />);
+    await act(async () => vi.advanceTimersByTime(30_000));
+    change("Job b", "0");
+    await answer(0, Response.json({}));
+    await act(async () => polled(Response.json(two())));
+    expect(select("Job b").value).toBe("0");
+
+    change("Job b", "1");
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await act(async () => polled(Response.json(two())));
+    expect(select("Job b").value).toBe("1");
+    await answer(1, Response.json({}));
+
+    await act(async () => vi.advanceTimersByTime(30_000));
+    await act(async () => polled(Response.json(two())));
+    expect(select("Job b").value).toBe("2");
+  });
+
+  it("drag targets show in the card's own column only, and a drop sets that priority", async () => {
+    const { container } = render(<KanbanPane initial={two()} />);
+    const targets = (column: string) => screen.getByRole("region", { name: column }).querySelectorAll("[data-drop-priority]").length;
+    const card = screen.getByRole("link", { name: "Job b" }).closest("[draggable=true]")!;
+    expect(screen.getByRole("link", { name: "Job c" }).closest("[draggable=true]")).toBeNull();
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+    fireEvent.dragStart(card, { dataTransfer });
+    await waitFor(() => expect(targets("Planned")).toBe(4));
+    expect(targets("Done")).toBe(0);
+    expect(fireEvent.dragOver(screen.getByRole("region", { name: "Done" }), { dataTransfer })).toBe(true); // not taken: the browser refuses the drop
+    const p1 = container.querySelector('[data-drop-priority="1"]')!;
+    expect(fireEvent.dragOver(p1, { dataTransfer })).toBe(false);
+    fireEvent.drop(p1, { dataTransfer });
+    fireEvent.dragEnd(card, { dataTransfer });
+    expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }]);
+    expect(targets("Planned")).toBe(0);
   });
 });
