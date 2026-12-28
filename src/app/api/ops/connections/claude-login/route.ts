@@ -1,16 +1,7 @@
-import { json, originOk, readBody } from "@/lib/auth/origin";
-import { requireApiUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db";
+import { json, readBody } from "@/lib/auth/origin";
 import { cancelClaudeLogin, readClaudeLogin, sendClaudeLoginCode, startClaudeLogin, startMcpLogin } from "@/lib/ops/connections";
 import { hubFailureResponse } from "@/lib/ops/hub";
-import { opsOwnerId } from "@/lib/ops/owner";
-
-async function ownerCheck(req: Request): Promise<Response | null> {
-  if (!originOk(req)) return json({ error: "forbidden" }, 403);
-  const user = await requireApiUser();
-  if (user instanceof Response) return user;
-  return user.id === opsOwnerId(getDb()) ? null : json({ error: "owner_only" }, 403);
-}
+import { ownerCheck } from "@/lib/ops/owner-check";
 
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.length <= max;
 

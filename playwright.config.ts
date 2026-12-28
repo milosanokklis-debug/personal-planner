@@ -28,7 +28,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: { baseURL: env.APP_URL, trace: "retain-on-failure", ...devices["Desktop Chrome"] },
   webServer: [
-    { command: `node tests/e2e/mock-hub.mjs ${HUB_PORT}`, url: `http://127.0.0.1:${HUB_PORT}/health`, reuseExistingServer: false },
+    // --no-owner-steps: some tests never reset, and expect the seed data.
+    { command: `node tests/e2e/mock-hub.mjs ${HUB_PORT} --no-owner-steps`, url: `http://127.0.0.1:${HUB_PORT}/health`, reuseExistingServer: false },
     {
       command: `npx tsx tests/e2e/seed-db.ts && rm -rf .next/cache/fetch-cache && npx next build && npx next start -p ${APP_PORT}`,
       url: `${env.APP_URL}/api/ops/status`,

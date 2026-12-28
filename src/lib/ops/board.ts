@@ -24,6 +24,16 @@ export function boardJobs(jobs: Job[], flag: FlagKind | null, lane: Lane | null)
   return [...inLane.filter((j) => hasFlag(j, "helpmee")), ...inLane.filter((j) => !hasFlag(j, "helpmee"))];
 }
 
+/** The page where the owner finishes the step a HELPMEE asks for (hub v3.110), or null when it has none. */
+export function flagHref(job: Pick<Job, "id" | "lane">, f: Pick<Flag, "kind" | "reason" | "set_by">): string | null {
+  if (f.kind !== "helpmee") return null;
+  if (/^branch repair \S+: /.test(f.reason)) return `/ops/work-mode/job/${encodeURIComponent(job.id)}#branch-repair`;
+  if (/^ref deletion \S+ \S+: /.test(f.reason)) return `/ops/work-mode/job/${encodeURIComponent(job.id)}#ref-deletion`;
+  const name = /^connection (?!needed: )(.+?): /.exec(f.reason)?.[1];
+  const device = /^device:(.+)$/.exec(f.set_by)?.[1];
+  return name && device ? `/ops/work-mode/connections?${new URLSearchParams({ lane: job.lane, device, name })}` : null;
+}
+
 /** Jobs that need the owner now: an active HELPMEE flag, with the owner questions still open. */
 export const helpmeeJobs = (jobs: Job[]): { job: Job; flags: Flag[]; questions: NonNullable<Job["questions"]> }[] =>
   jobs.filter((j) => hasFlag(j, "helpmee")).map((job) => ({
