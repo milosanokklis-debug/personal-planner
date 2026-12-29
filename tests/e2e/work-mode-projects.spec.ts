@@ -19,7 +19,7 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
   await page.getByRole("list", { name: "Projects in the work lane" }).getByRole("link", { name: /Billing/ }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-2/);
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
-  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T · 1 job waits, 3 not sized$/);
+  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T · 2 jobs wait, 2 not sized$/);
 
   await page.getByRole("button", { name: "Doc" }).click();
   const doc = page.getByRole("region", { name: "Doc" });
