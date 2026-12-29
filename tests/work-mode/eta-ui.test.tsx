@@ -2,7 +2,7 @@
 import type { BoardJob as HubBoardJob, BoardOverview, Project, ProjectSection, ProjectSummary } from "@ops-hub/client";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import * as React from "react";
-import { hydrateRoot } from "react-dom/client";
+import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -100,7 +100,7 @@ describe("AC-5.1 lists show each open job's ETA", () => {
 
   it("a repo's jobs", () => {
     show(<RepoPane lane="work" repo={{ ...LANE.repos[0] }} />);
-    hasAll(screen.getByRole("main", { hidden: true }) ?? document.body);
+    hasAll(document.body);
   });
 
   it("the Board's columns", () => hasAll(board("view=board")));
@@ -205,7 +205,8 @@ describe("AC-5.4 the clock", () => {
     document.body.append(box);
     vi.setSystemTime(NOW + 50 * MIN);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const root = act(() => hydrateRoot(box, frame(eta)));
+    let root!: Root;
+    act(() => { root = hydrateRoot(box, frame(eta)); });
     expect(box.textContent).toBe(JOB_TEXT.b);
     expect(error).not.toHaveBeenCalled();
     act(() => root.unmount());
