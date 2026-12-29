@@ -59,8 +59,8 @@ describe("the lane's queue on the Kanban page", () => {
       queued("old", { priority: 3, queue_priority: 1 }), queued("a", { state: "ready", stage: "ready" }), queued("r", { state: "qualifying", stage: "qualifying" }),
     ]));
     await openQueue();
-    expect(rows("Waiting to build").map((r) => r!.match(/^(\d+)(Job \w+)(P\d)/)!.slice(1))).toEqual([["1", "Job z", "P0"], ["2", "Job old", "P3"], ["3", "Job a", "P2"]]);
-    expect(rows("Waiting for a Qualifier").map((r) => r!.match(/^(\d+)(Job \w+)/)!.slice(1))).toEqual([["1", "Job q"], ["2", "Job r"]]);
+    expect(rows("Waiting to build").map((r) => r!.match(/^(\d+)(Job [a-z]+)(P\d)/)!.slice(1))).toEqual([["1", "Job z", "P0"], ["2", "Job old", "P3"], ["3", "Job a", "P2"]]);
+    expect(rows("Waiting for a Qualifier").map((r) => r!.match(/^(\d+)(Job [a-z]+)/)!.slice(1))).toEqual([["1", "Job q"], ["2", "Job r"]]);
     expect(within(panel()).getByRole("link", { name: "Job old" }).getAttribute("href")).toBe("/ops/work-mode/job/old");
   });
 
