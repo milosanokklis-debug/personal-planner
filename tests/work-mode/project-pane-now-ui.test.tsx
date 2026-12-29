@@ -95,7 +95,7 @@ describe("the Now strip", () => {
 
   it("over the cap it says project jobs are on hold until the reset", () => {
     render(<ProjectPane initial={{ ...PAGE, share: { ...SHARE, pct: 62, over: true, until: Date.parse("2026-12-24T14:00:00Z") / 1000 } }} />);
-    expect(now().getByText("Project jobs are on hold until Thu 9:00 AM ET")).toBeTruthy();
+    expect(now().getByText("Project jobs are on hold until Thu 9:00 AM EST")).toBeTruthy();
   });
 
   it("Archive and Switch drive sit in a lower More actions group and still confirm", async () => {
