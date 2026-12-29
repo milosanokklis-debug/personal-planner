@@ -151,23 +151,13 @@ describe("project page", () => {
     expect(screen.getByText("30% of the week, cap 50%")).toBeTruthy();
   });
 
-  it("step 6: switching to AUTO asks first and only then POSTs drive auto", async () => {
-    const ask = confirmWith(false);
-    render(<ProjectPane initial={PAGE} />);
-    fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
-    expect(ask).toHaveBeenCalledTimes(1);
-    expect(calls.filter((c) => !c.url.endsWith("/console"))).toHaveLength(0);
-    ask.mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "Switch to AUTO" }));
-    await waitFor(() => expect(posted("/api/ops/projects/proj-2/drive")?.body).toEqual({ drive: "auto" }));
-  });
-
-  it("step 6: switching back to PLAN needs no confirm", async () => {
-    const ask = confirmWith(false);
-    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, drive: "auto" } }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Switch to PLAN" }));
-    await waitFor(() => expect(posted("/api/ops/projects/proj-2/drive")?.body).toEqual({ drive: "plan" }));
-    expect(ask).not.toHaveBeenCalled();
+  it("no drive switch or chip, in either drive", () => {
+    for (const drive of ["plan", "auto"] as const) {
+      render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, drive } }} />);
+      expect(screen.queryByRole("button", { name: /switch to/i })).toBeNull();
+      expect(screen.queryByText(/^(plan|auto)$/i)).toBeNull();
+      cleanup();
+    }
   });
 
   it("step 6: Archive asks first, then POSTs state archived", async () => {

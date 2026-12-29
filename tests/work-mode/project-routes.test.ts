@@ -31,7 +31,6 @@ beforeEach(() => {
     createProject: vi.fn(async () => P),
     getProject: vi.fn(async () => P),
     setProjectState: vi.fn(async () => P),
-    setProjectDrive: vi.fn(async () => P),
     retrySection: vi.fn(async () => P),
     skipSection: vi.fn(async () => P),
     startSections: vi.fn(async () => P),
@@ -43,7 +42,6 @@ const routes = async () => ({
   list: await import("@/app/api/ops/projects/route"),
   one: await import("@/app/api/ops/projects/[id]/route"),
   state: await import("@/app/api/ops/projects/[id]/state/route"),
-  drive: await import("@/app/api/ops/projects/[id]/drive/route"),
   retry: await import("@/app/api/ops/projects/[id]/sections/[key]/retry/route"),
   skip: await import("@/app/api/ops/projects/[id]/sections/[key]/skip/route"),
   jobs: await import("@/app/api/ops/projects/[id]/jobs/route"),
@@ -59,7 +57,6 @@ describe("project API routes", () => {
     const evil = "https://evil.test";
     expect((await r.list.POST(req("POST", "/api/ops/projects", {}, evil))).status).toBe(403);
     expect((await r.state.POST(req("POST", "/api/ops/projects/P1/state", { state: "paused" }, evil), id)).status).toBe(403);
-    expect((await r.drive.POST(req("POST", "/api/ops/projects/P1/drive", { drive: "auto" }, evil), id)).status).toBe(403);
     expect((await r.retry.POST(req("POST", "/api/ops/projects/P1/sections/webhooks/retry", {}, evil), sect)).status).toBe(403);
     expect((await r.skip.POST(req("POST", "/api/ops/projects/P1/sections/webhooks/skip", {}, evil), sect)).status).toBe(403);
     expect((await r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", idempotency_key: "k" }, evil), id)).status).toBe(403);
@@ -73,7 +70,6 @@ describe("project API routes", () => {
     expect((await r.list.POST(req("POST", "/api/ops/projects", {}))).status).toBe(401);
     expect((await r.one.GET(req("GET", "/api/ops/projects/P1"), id)).status).toBe(401);
     expect((await r.state.POST(req("POST", "/api/ops/projects/P1/state", { state: "paused" }), id)).status).toBe(401);
-    expect((await r.drive.POST(req("POST", "/api/ops/projects/P1/drive", { drive: "auto" }), id)).status).toBe(401);
     expect((await r.retry.POST(req("POST", "/api/ops/projects/P1/sections/webhooks/retry", {}), sect)).status).toBe(401);
     expect((await r.skip.POST(req("POST", "/api/ops/projects/P1/sections/webhooks/skip", {}), sect)).status).toBe(401);
     expect((await r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", idempotency_key: "k" }), id)).status).toBe(401);
@@ -85,7 +81,6 @@ describe("project API routes", () => {
     const bad = async (res: Promise<Response>) => expect((await res).status).toBe(400);
     await bad(r.state.POST(req("POST", "/api/ops/projects/P1/state", { state: "bogus" }), id));
     await bad(r.state.POST(req("POST", "/api/ops/projects/P1/state", { state: "done" }), id));
-    await bad(r.drive.POST(req("POST", "/api/ops/projects/P1/drive", { drive: "x" }), id));
     await bad(r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { prompt: "p", idempotency_key: "k" }), id));
     await bad(r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", idempotency_key: "k" }), id));
     await bad(r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", repo: "not a repo", idempotency_key: "k" }), id));
@@ -118,10 +113,6 @@ describe("project API routes", () => {
     for (const state of ["active", "paused", "archived"]) {
       expect((await r.state.POST(req("POST", "/api/ops/projects/P1/state", { state }), id)).status).toBe(200);
       expect(h.client.setProjectState).toHaveBeenLastCalledWith("P1", state);
-    }
-    for (const drive of ["plan", "auto"]) {
-      expect((await r.drive.POST(req("POST", "/api/ops/projects/P1/drive", { drive }), id)).status).toBe(200);
-      expect(h.client.setProjectDrive).toHaveBeenLastCalledWith("P1", drive);
     }
     expect((await r.retry.POST(req("POST", "/api/ops/projects/P1/sections/webhooks/retry", {}), sect)).status).toBe(200);
     expect(h.client.retrySection).toHaveBeenCalledWith("P1", "webhooks");

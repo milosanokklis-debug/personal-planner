@@ -39,7 +39,6 @@ beforeEach(() => {
   h.client = {
     postJobChat: vi.fn(async () => MSG),
     jobChat: vi.fn(async () => [MSG]),
-    setDrive: vi.fn(async () => ({ ...JOB, state: "draft", drive: "auto" })),
   };
 });
 
@@ -68,13 +67,5 @@ describe("v3.25 PLAN API routes", () => {
     expect(h.client.jobChat).toHaveBeenCalledWith("J1", { after: 3 });
     expect(await r.json()).toEqual([MSG]);
     expect((await GET(new Request(`${ORIGIN}/api/ops/jobs/J1/chat?after=x`), ctx)).status).toBe(400);
-  });
-
-  it("AC-9.2 POST drive calls setDrive with plan or auto only", async () => {
-    const { POST } = await import("@/app/api/ops/jobs/[id]/drive/route");
-    const r = await POST(post("/api/ops/jobs/J1/drive", { drive: "auto" }), ctx);
-    expect(r.status).toBe(200);
-    expect(h.client.setDrive).toHaveBeenCalledWith("J1", "auto");
-    expect((await POST(post("/api/ops/jobs/J1/drive", { drive: "x" }), ctx)).status).toBe(400);
   });
 });

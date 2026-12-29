@@ -212,7 +212,6 @@ describe("owner Access JWT forwarding (X-Owner-Access-Jwt)", () => {
     ["approve", () => import("@/app/api/ops/jobs/[id]/approve/route"), "/api/ops/jobs/x1/approve", {}, id],
     ["reject", () => import("@/app/api/ops/jobs/[id]/reject/route"), "/api/ops/jobs/x1/reject", { note: "No." }, id],
     ["chat", () => import("@/app/api/ops/jobs/[id]/chat/route"), "/api/ops/jobs/x1/chat", { text: "Go." }, id],
-    ["drive", () => import("@/app/api/ops/jobs/[id]/drive/route"), "/api/ops/jobs/x1/drive", { drive: "auto" }, id],
     ["submit", () => import("@/app/api/ops/jobs/[id]/submit/route"), "/api/ops/jobs/x1/submit", {}, id],
     ["console message", () => import("@/app/api/ops/console/[lane]/messages/route"), "/api/ops/console/work/messages", { text: "Hi." }, { params: Promise.resolve({ lane: "work" }) }],
     ["cancel", () => import("@/app/api/ops/console/jobs/[id]/cancel/route"), "/api/ops/console/jobs/x1/cancel", {}, id],

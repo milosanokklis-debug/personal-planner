@@ -19,7 +19,7 @@ const JOB: JobView = {
   lastActivity: null, step: null, progress: [], flags: [], questions: [], actions: { submit: false, approve: false, reject: false, cancel: true },
 };
 const plan = (over: Partial<NonNullable<JobView["plan"]>> = {}): JobView["plan"] => ({
-  drive: "plan", canChat: true, canChangeDrive: true, ...over,
+  drive: "plan", canChat: true, ...over,
 });
 
 type Call = { url: string; method: string; body: unknown };
@@ -126,14 +126,11 @@ describe("JobChatPane", () => {
 });
 
 describe("JobPane drive", () => {
-  it("a PLAN job shows the chat and the Plan/Auto toggle; switching posts the drive", async () => {
-    reply = (u, m) => (m === "GET" ? TWO : { ...JOB, plan: plan({ drive: "auto", canChat: false }) });
-    render(<JobPane initial={{ ...JOB, plan: plan() }} />);
+  it("a PLAN job shows the chat and no drive choice", () => {
+    render(<JobPane initial={{ ...JOB, plan: planView({ drive: "plan", state: "needs_answers" } as Job) }} />);
     expect(screen.getByRole("log", { name: "Qualifier chat" })).toBeTruthy();
-    const drive = screen.getByRole("group", { name: "Drive" });
-    expect((within(drive).getByRole("radio", { name: /Plan/ }) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(within(drive).getByRole("radio", { name: /Auto/ }));
-    await waitFor(() => expect(calls).toContainEqual({ url: "/api/ops/jobs/j1/drive", method: "POST", body: { drive: "auto" } }));
+    expect(screen.queryByRole("group", { name: "Drive" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("AC-5 a PLAN job in review shows no Allow merge and no Merge allowed, even with merge_allowed_at set", () => {
@@ -143,10 +140,10 @@ describe("JobPane drive", () => {
     expect(screen.queryByText(/Merge allowed/)).toBeNull();
   });
 
-  it("an AUTO job has no chat; a job without a drive has no chat, toggle or Allow merge", () => {
+  it("an AUTO job has no chat; no job has a toggle or Allow merge", () => {
     const { unmount } = render(<JobPane initial={{ ...JOB, plan: plan({ drive: "auto", canChat: false }) }} />);
     expect(screen.queryByRole("log", { name: "Qualifier chat" })).toBeNull();
-    expect(screen.getByRole("group", { name: "Drive" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Drive" })).toBeNull();
     unmount();
     render(<JobPane initial={{ ...JOB, state: "review" }} />);
     expect(screen.queryByRole("log", { name: "Qualifier chat" })).toBeNull();

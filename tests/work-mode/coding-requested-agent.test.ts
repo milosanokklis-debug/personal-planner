@@ -18,7 +18,7 @@ describe("validateCoding requested_agent", () => {
     expect(r.ok && r.value.requested_agent).toBe("ui-tokens");
     expect(r.ok && r.value.drive).toBe("plan");
   });
-  it("auto drive is overridden by a requested agent", () => {
+  it("a stage agent stays plan whatever the body says", () => {
     const r = validateCoding({ ...valid, requested_agent: "ui-qa", drive: "auto" });
     expect(r.ok && r.value.drive).toBe("plan");
   });
@@ -27,12 +27,17 @@ describe("validateCoding requested_agent", () => {
     expect(validateCoding({ ...valid, requested_agent: "ui-builder" }).ok).toBe(false);
     expect(validateCoding({ ...valid, requested_agent: "builder" }).ok).toBe(false);
   });
-  it("Run: a job agent keeps the body's drive and goes to the hub as a v3 job in the lane", () => {
+  it("Run: a job agent goes to the hub as a v3 job in the lane, without a drive", () => {
     const r = validateCoding({ lane: "hub", requested_agent: "agent-researcher", drive: "auto", title: "T", description: "D", idempotency_key: "k2" });
-    expect(r.ok && r.value).toMatchObject({ lane: "hub", requested_agent: "agent-researcher", drive: "auto", flow: "v3" });
-    const maker = validateCoding({ ...valid, repo: "milosanokklis-debug/ops-controller", requested_agent: "agent-maker", drive: "plan" });
-    expect(maker.ok && maker.value).toMatchObject({ requested_agent: "agent-maker", drive: "plan", repo: "milosanokklis-debug/ops-controller" });
+    expect(r.ok && r.value).toMatchObject({ lane: "hub", requested_agent: "agent-researcher", flow: "v3" });
+    expect(r.ok && "drive" in r.value).toBe(false);
+    const maker = validateCoding({ ...valid, repo: "milosanokklis-debug/ops-controller", requested_agent: "agent-maker" });
+    expect(maker.ok && maker.value).toMatchObject({ requested_agent: "agent-maker", repo: "milosanokklis-debug/ops-controller" });
     expect(validateCoding({ ...valid, requested_agent: "ops-builder" }).ok).toBe(true);
+  });
+  it("plan for any other job is refused, never turned into a job that merges by itself", () => {
+    for (const b of [{ ...valid, drive: "plan" }, { ...valid, requested_agent: "agent-maker", drive: "plan" }])
+      expect(validateCoding(b)).toEqual({ ok: false, error: "only a talk with a stage agent is planned in the chat; every other job runs by itself" });
   });
   it("a body without it has no requested_agent key", () => {
     const r = validateCoding(valid);

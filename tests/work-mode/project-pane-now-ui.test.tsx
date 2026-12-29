@@ -64,10 +64,9 @@ describe("project page header", () => {
     await waitFor(() => expect(acts()).toEqual([{ url: "/api/ops/projects/proj-9/state", body: { state: "paused" } }]));
   });
 
-  it("drive, done gate and estimate sit on a quieter second line", () => {
-    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, drive: "auto", verify_requested_at: "2026-11-05T00:00:00Z" } }} />);
+  it("the done gate and the estimate sit on a quieter second line", () => {
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, verify_requested_at: "2026-11-05T00:00:00Z" } }} />);
     const second = screen.getByTestId("project-meta");
-    expect(screen.getByText("AUTO").closest("[data-testid=project-meta]")).toBe(second);
     expect(screen.getByText("Verifying before done").closest("[data-testid=project-meta]")).toBe(second);
     expect(second.querySelector("h1, button")).toBeNull();
   });
@@ -98,14 +97,13 @@ describe("the Now strip", () => {
     expect(now().getByText("Project jobs are on hold until Thu 9:00 AM ET")).toBeTruthy();
   });
 
-  it("Archive and Switch drive sit in a lower More actions group and still confirm", async () => {
+  it("Archive sits in a lower More actions group and still confirms", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<ProjectPane initial={PAGE} />);
     const more = within(screen.getByRole("group", { name: "More actions" }));
     expect(more.queryByRole("button", { name: "Pause" })).toBeNull();
     fireEvent.click(more.getByRole("button", { name: "Archive" }));
-    fireEvent.click(more.getByRole("button", { name: "Switch to AUTO" }));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledTimes(1);
     expect(acts()).toEqual([]);
     const group = screen.getByRole("group", { name: "More actions" });
     expect(screen.getByRole("list", { name: "Project jobs" }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

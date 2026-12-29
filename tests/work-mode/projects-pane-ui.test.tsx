@@ -55,7 +55,7 @@ describe("Projects list page", () => {
     expect(items[2].textContent).toMatch(/1\/2 sections done/);
   });
 
-  it("step 5: one entry per project with title, state, drive and section counts, linking to its page", () => {
+  it("step 5: one entry per project with title, state and section counts, no drive, linking to its page", () => {
     render(<ProjectsPane initial={DATA} labels={null} />);
     const list = within(screen.getByRole("list", { name: "Projects in the work lane" }));
     const items = list.getAllByRole("listitem");
@@ -63,10 +63,10 @@ describe("Projects list page", () => {
     const billing = within(items[0]);
     expect(billing.getByRole("link", { name: /Billing/ }).getAttribute("href")).toBe("/ops/work-mode/project/proj-2");
     expect(items[0].textContent).toMatch(/active/);
-    expect(items[0].textContent).toMatch(/plan/i);
+    expect(items[0].textContent).not.toMatch(/plan|auto/i);
     expect(items[0].textContent).toMatch(/1\/3 sections done/);
     expect(items[1].textContent).toMatch(/planning/);
-    expect(items[1].textContent).toMatch(/auto/i);
+    expect(items[1].textContent).not.toMatch(/auto/i);
     expect(items[1].textContent).toMatch(/0\/2 sections done/);
   });
 

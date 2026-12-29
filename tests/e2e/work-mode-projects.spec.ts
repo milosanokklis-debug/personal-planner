@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { plannerEnabled } from "../../src/lib/planner-flag";
 
-// Projects phase 4 against tests/e2e/mock-hub.mjs: proj-2 "Billing" is an active work project in PLAN drive.
+// Projects phase 4 against tests/e2e/mock-hub.mjs: proj-2 "Billing" is an active work project.
 const HUB = "http://127.0.0.1:4010";
 const calls = async (page: Page) => (await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { method: string; path: string; body: Record<string, unknown> }[];
 
@@ -10,7 +10,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.clearCookies();
 });
 
-test("open Projects, open a project, pause it, skip a section and switch to AUTO with a confirm", async ({ page }) => {
+test("open Projects, open a project, pause it and skip a section; there is no drive switch", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode?lane=work");
   await page.getByRole("navigation", { name: "Projects" }).first().getByRole("link", { name: "All projects and new" }).click();
@@ -36,18 +36,12 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
   await usagePage.getByRole("button", { name: /Skip/ }).click();
   await expect(usagePage.getByText("skipped", { exact: true })).toBeVisible();
 
-  page.once("dialog", (d) => void d.dismiss());
-  await page.getByRole("button", { name: "Switch to AUTO" }).click();
-  await expect(page.getByRole("button", { name: "Switch to AUTO" })).toBeVisible();
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Switch to AUTO" }).click();
-  await expect(page.getByRole("button", { name: "Switch to PLAN" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /switch to/i })).toHaveCount(0);
 
   const made = (await calls(page)).filter((c) => c.method === "POST" && c.path.startsWith("/v1/projects/proj-2"));
   expect(made).toEqual([
     { method: "POST", path: "/v1/projects/proj-2/state", body: { state: "paused" } },
     { method: "POST", path: "/v1/projects/proj-2/sections/usage-page/skip", body: {} },
-    { method: "POST", path: "/v1/projects/proj-2/drive", body: { drive: "auto" } },
   ]);
 });
 

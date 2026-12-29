@@ -37,6 +37,7 @@ describe("Start project on a plan job", () => {
     const v = jobView(job(), project());
     expect(v.startProject).toEqual({ projectId: "p1" });
     render(<JobPane initial={v} />);
+    expect(screen.getByText(/From then on the project runs, approves and merges by itself within its limits\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start project" }));
     await vi.waitFor(() => expect(calls.some(([u, i]) => u === "/api/ops/projects/p1/start" && i?.method === "POST")).toBe(true));
   });

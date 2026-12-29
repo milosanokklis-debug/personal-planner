@@ -110,14 +110,25 @@ describe("the plan's approval on the board", () => {
 
 describe("the other start buttons", () => {
   const REVIEW = "/ops/work-mode/kanban/P#plan";
+  const STARTS = "From then on the project runs, approves and merges by itself within its limits.";
+
+  it("the review says what Approve and start does; a started project's page no longer does", () => {
+    render(<PlanApproval plan={planOf(PROJECT)} />);
+    expect(screen.getByText(STARTS)).toBeTruthy();
+    cleanup();
+    render(<ProjectPane initial={{ project: { ...PROJECT, state: "active" } as Project, cap: 50, share: null, schedules: [] }} />);
+    expect(screen.queryByText(STARTS)).toBeNull();
+  });
 
   it("a managed project's page links to the review; a classic one starts as before", async () => {
     render(<ProjectPane initial={{ project: PROJECT, cap: 50, share: null, schedules: [] }} />);
     expect(screen.queryByRole("button", { name: "Start project" })).toBeNull();
     expect(screen.getByRole("link", { name: "Review the plan" }).getAttribute("href")).toBe(REVIEW);
+    expect(screen.getByText(STARTS)).toBeTruthy();
     cleanup();
     render(<ProjectPane initial={{ project: { ...PROJECT, mode: "classic" } as Project, cap: 50, share: null, schedules: [] }} />);
     expect(screen.queryByRole("link", { name: "Review the plan" })).toBeNull();
+    expect(screen.getByText(STARTS)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start project" }));
     await waitFor(() => expect(posts).toEqual([{ url: "/api/ops/projects/P/start", body: {} }]));
   });

@@ -27,28 +27,20 @@ function fill() {
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: "D" } });
 }
 
-describe("v3.25 new job drive", () => {
-  it("AC-9.1 Auto is the default and sends no drive", async () => {
+describe("the new job form", () => {
+  it("offers no drive choice and sends none", async () => {
     render(<NewJobForm lane="work" repos={[]} />);
-    expect((screen.getByRole("radio", { name: /auto/i }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/drive/i)).toBeNull();
     fill();
     fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]).not.toHaveProperty("drive");
   });
-
-  it("AC-9.1 choosing Plan sends drive plan", async () => {
-    render(<NewJobForm lane="work" repos={[]} />);
-    fireEvent.click(screen.getByRole("radio", { name: /plan/i }));
-    fill();
-    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0].drive).toBe("plan");
-  });
 });
 
 describe("talk to a stage agent", () => {
-  it("shows the requested agent, posts it with plan drive and opens the job chat", async () => {
+  it("shows the requested agent, posts it and opens the job chat", async () => {
     render(<NewJobForm lane="hub" repos={[]} agent="ui-tokens" />);
     expect(screen.getByText(/Requested agent:/).textContent).toContain("ui-tokens");
     expect(screen.queryByRole("radio")).toBeNull();
@@ -56,7 +48,7 @@ describe("talk to a stage agent", () => {
     fireEvent.change(screen.getByLabelText("Description"), { target: { value: "D" } });
     fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
     await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({ requested_agent: "ui-tokens", drive: "plan" });
+    expect(bodies[0]).toMatchObject({ requested_agent: "ui-tokens" });
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/job/j9#chat-title"));
   });
 
@@ -133,7 +125,7 @@ describe("v3.58 repo suggestions", () => {
 
 describe("new job draft", () => {
   const stored = () => localStorage.getItem("wm-draft:new-job:hub");
-  const NEW = { repo: "o/r", title: "T", description: "D", drive: "plan" };
+  const NEW = { repo: "o/r", title: "T", description: "D" };
 
   it("restores every field after a remount, follows another window, and is per lane", () => {
     const first = render(<NewJobForm lane="hub" repos={[]} />);

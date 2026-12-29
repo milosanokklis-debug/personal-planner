@@ -57,8 +57,8 @@ describe("lane board", () => {
   it("step 4: the board's projects are the lane's only, newest first, with done/total", () => {
     const board = buildBoard([], "work", [PROJ("old", "work", 90), PROJ("mine", "personal", 1), PROJ("new", "work", 5)], null);
     expect(board.projects).toEqual([
-      { id: "new", title: "Project new", state: "active", drive: "plan", label: null, done: 1, total: 3, unit: "sections" },
-      { id: "old", title: "Project old", state: "active", drive: "plan", label: null, done: 1, total: 3, unit: "sections" },
+      { id: "new", title: "Project new", state: "active", label: null, done: 1, total: 3, unit: "sections" },
+      { id: "old", title: "Project old", state: "active", label: null, done: 1, total: 3, unit: "sections" },
     ]);
   });
 

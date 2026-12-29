@@ -38,7 +38,9 @@ describe("agent detail page", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ops/work-mode/job/j42"));
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("/api/ops/coding");
-    expect(calls[0].body).toMatchObject({ lane: "hub", requested_agent: "agent-maker", repo: "milosanokklis-debug/ops-controller", drive: "auto" });
+    expect(calls[0].body).toMatchObject({ lane: "hub", requested_agent: "agent-maker", repo: "milosanokklis-debug/ops-controller" });
+    expect(calls[0].body).not.toHaveProperty("drive");
+    expect(screen.queryByRole("group", { name: "Drive" })).toBeNull();
     expect(String(calls[0].body.description)).toMatch(/^Make a workflow: A review pipeline/);
     expect(String(calls[0].body.title)).toBeTruthy();
   });
