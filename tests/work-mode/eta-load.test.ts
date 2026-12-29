@@ -59,7 +59,7 @@ describe("the ETAs the pages load", () => {
   });
 
   it("AC-4.5 the overview still loads when the ETAs do not", async () => {
-    answers["/v1/projects"] = () => Response.json({ error: "boom", detail: "" }, { status: 500 });
+    answers["/v1/jobs"] = () => Response.json({ error: "boom", detail: "" }, { status: 500 });
     const r = await loadOverview();
     expect(r.ok && r.value.etas).toBeUndefined();
     expect(r.ok && r.value.boards).toEqual([]);
