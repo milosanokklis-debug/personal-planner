@@ -12,11 +12,15 @@ const noSidewaysScroll = async (page: Page) =>
 /** The planner keeps each board read for 30 s; a priority change, a refused one too, drops them. */
 const freshReads = (page: Page) => page.request.post(`${APP}/api/ops/jobs/no-such-job/priority`, { headers: { origin: APP }, data: { priority: 2 } });
 const column = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+/** A change made before React hydrates the page is lost: wait until React owns the element. */
+const hydrated = (el: Locator) => expect.poll(() => el.evaluate((e) => Object.keys(e).some((k) => k.startsWith("__reactFiber"))), { timeout: 30_000 }).toBe(true);
 /** On a phone one column shows at a time. */
 const showColumn = async (page: Page, key: string) => {
   await expect(column(page, "In progress").or(column(page, "Planned")).first()).toBeAttached();
   const choice = page.getByRole("combobox", { name: "Column" });
-  if (await choice.isVisible()) await choice.selectOption(key);
+  if (!(await choice.isVisible())) return;
+  await hydrated(choice);
+  await choice.selectOption(key);
 };
 /** The button that opens and closes a column; a phone has none. */
 const toggle = (page: Page, name: string) => column(page, name).getByRole("button");
@@ -114,6 +118,7 @@ const openFullBoard = async (page: Page) => {
   await freshReads(page);
   await page.goto(BILLING);
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+  await hydrated(page.getByRole("button", { name: "Goal", exact: true }));
 };
 
 test("the keyboard alone reaches a card in all six columns, and an opened column stays open after a reload (desktop)", async ({ page }) => {
@@ -134,6 +139,7 @@ test("the keyboard alone reaches a card in all six columns, and an opened column
   await axe(page);
   await page.reload();
   for (const [name, title] of Object.entries(CARDS)) await expect(column(page, name).getByRole("link", { name: title, exact: true })).toBeVisible();
+  await hydrated(toggle(page, "Done"));
   await toggle(page, "Done").click();
   await page.goto(GENERAL);
   await expect(toggle(page, "Ideas")).toHaveAttribute("aria-expanded", "true");
@@ -179,6 +185,7 @@ test("test_357b5ef1 a scheduled draft is in Planned and a plain draft in Ideas",
   await page.setViewportSize(SIZES[0][1]);
   await page.goto("/ops/work-mode/kanban/general-personal");
   await expect(column(page, "Planned").getByRole("link", { name: "Rotate the backups" })).toBeVisible();
+  await hydrated(toggle(page, "Ideas"));
   await toggle(page, "Ideas").click();
   await expect(column(page, "Ideas").getByRole("link", { name: "Tidy zshrc" })).toBeVisible();
 });
@@ -203,6 +210,7 @@ for (const [vp, size] of SIZES) {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/job\/job-w1$/);
     await expect(priority(page)).toHaveValue("2");
+    await hydrated(priority(page));
     await priority(page).focus();
     const answer = saved(page);
     await page.keyboard.press("ArrowUp");
@@ -216,6 +224,7 @@ for (const [vp, size] of SIZES) {
     await expect(priority(page)).toHaveValue("1");
 
     const again = saved(page);
+    await hydrated(priority(page));
     await priority(page).selectOption("3");
     await again;
     await page.goto(GENERAL);
@@ -232,6 +241,7 @@ for (const [vp, size] of SIZES) {
     await page.setViewportSize(size);
     await page.goto(RATE_LIMITS);
     await page.route("**/api/ops/jobs/*/priority", (r) => r.fulfill({ status: 409, json: { error: "bad_state" } }));
+    await hydrated(priority(page));
     await priority(page).selectOption("0");
     await expect(page.getByRole("alert").filter({ hasText: "Add rate limiting changed in the meantime, so it stays P2." })).toBeVisible();
     await expect(priority(page)).toHaveValue("2");
