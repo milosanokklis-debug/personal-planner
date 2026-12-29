@@ -95,7 +95,7 @@ estimate rows, projects with their doc, sections, changes and usage, the per-lan
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
 `vendor/ops-hub-client-0.65.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
 0.65.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from the ops-hub change that adds contract v3.118. Treat a missing `handoff_at` or `label` as null (an older hub).
+builds first) from ops-hub PR 305 at a099d3d. Treat a missing `handoff_at` or `label` as null (an older hub).
 Replace it with the release asset once `client-v0.65.0` is cut. To update it:
 
 ```bash

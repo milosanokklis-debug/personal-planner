@@ -87,7 +87,7 @@ function DefaultMode({ managed, onSaved }: { managed: ManagedMode; onSaved: (d: 
   );
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const money = (c: ReadinessCost) => (c.cost_per_job === null ? "no done job yet" : `$${c.cost_per_job.toFixed(2)}`);
 const costSample = (c: ReadinessCost) => `${c.done_jobs} done of ${count(c.jobs, "job")}, ${c.without_cost} left out without a cost.`;
 

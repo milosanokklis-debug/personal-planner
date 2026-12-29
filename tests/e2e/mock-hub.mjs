@@ -713,7 +713,6 @@ function kitUpdate(device, at, status) {
   return { command_id: null, trigger: "timer", device, status, started_at: at, finished_at: at, repos: [], steps, summary: `${status}: 4 current` };
 }
 
-/** Hub v3.104: the standing boards, then every project that is not archived; Billing is AI-managed and has a goal. */
 /** v3.118: a mixed result, so AI-managed as the default needs the confirmation. */
 function managedMode() {
   return {
@@ -728,6 +727,7 @@ function managedMode() {
   };
 }
 
+/** Hub v3.104: the standing boards, then every project that is not archived; Billing is AI-managed and has a goal. */
 function boardInfos() {
   const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
   return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
