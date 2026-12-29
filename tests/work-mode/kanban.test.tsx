@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { BoardJob, BoardOverview } from "@ops-hub/client";
+import type { BoardJob, BoardOverview, FastFix } from "@ops-hub/client";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Loading from "@/app/(work-mode)/ops/work-mode/kanban/[id]/loading";
@@ -339,5 +339,39 @@ describe("keeping the board up to date", () => {
     await tick(60_000);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(select().disabled).toBe(false);
+  });
+});
+
+describe("fast fixes", () => {
+  beforeEach(() => { vi.stubGlobal("fetch", () => new Promise(() => {})); });
+  const fix = (o: Partial<FastFix> = {}): FastFix => ({
+    id: "ff1", project_id: "p1", job_id: "a", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "a", permanent_pr: null, permanent_sha: null,
+    undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d1", created_at: before(60), updated_at: before(30), merged_at: before(30), permanent_at: null, undo_at: null, ended_at: null, ...o,
+  });
+  const show = (fast_fixes?: FastFix[]) => {
+    const d = data([job("a", "ready")]);
+    render(<KanbanPane initial={{ ...d, board: { ...d.board, fast_fixes } }} />);
+    return screen.queryByRole("region", { name: "Fast fixes" });
+  };
+
+  it("lists the reason, the state and only the PRs there are", () => {
+    const box = within(show([fix(), fix({ id: "ff2", reason: "Undo me", state: "undone", permanent_pr: "https://github.com/acme/api/pull/32", undo_pr: "https://github.com/acme/api/pull/33" })])!);
+    const [one, two] = box.getAllByRole("listitem");
+    expect(one.textContent).toContain("CI needs the new Node image");
+    expect(one.textContent).toContain("Merged, waits for the permanent fix");
+    expect(within(one).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["https://github.com/acme/api/pull/31"]);
+    expect(two.textContent).toContain("Undone");
+    expect(within(two).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([31, 32, 33].map((n) => `https://github.com/acme/api/pull/${n}`));
+    expect(within(two).getByRole("link", { name: "Permanent PR #32 of Undo me" })).toBeTruthy();
+  });
+
+  it("links only to web addresses", () => {
+    expect(within(show([fix({ fast_pr: "javascript:alert(1)" })])!).queryAllByRole("link")).toEqual([]);
+  });
+
+  it("shows nothing with none, or from an older hub", () => {
+    expect(show([])).toBeNull();
+    cleanup();
+    expect(show()).toBeNull();
   });
 });
