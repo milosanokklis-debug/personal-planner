@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BadgeCheck, Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, LayoutList, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareKanban, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, LayoutList, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, Settings, SquareKanban, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import type { LaneMarks } from "@/lib/ops/checks";
@@ -41,7 +41,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "board" | "kanban" | "overview" | "checks" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
+  activeView?: "dashboard" | "board" | "kanban" | "overview" | "checks" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin" | "settings";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -208,6 +208,7 @@ function Rail({ lane, marks, activeView, view, onView, fold }: { lane: ConsoleKe
           <span aria-hidden>{fold.collapsed ? "Expand" : "Collapse"}</span>
         </button>
       ) : null}
+      <RailLink href={at("/ops/work-mode/settings")} icon={Settings} label="Settings" current={activeView === "settings"} />
       <MotionToggle className={RAIL_ITEM} />
       <RailLink href="/ops/work-mode/concierge" icon={ConciergeBell} label="Concierge" current={activeView === "concierge"} narrow />
       <nav aria-label="Lane" className="grid">
