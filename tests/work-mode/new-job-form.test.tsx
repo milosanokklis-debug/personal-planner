@@ -133,7 +133,7 @@ describe("v3.58 repo suggestions", () => {
 
 describe("new job draft", () => {
   const stored = () => localStorage.getItem("wm-draft:new-job:hub");
-  const NEW = { repo: "o/r", title: "T", description: "D", drive: "plan" };
+  const NEW = { repo: "o/r", title: "T", description: "D", drive: "plan", priority: "2" };
 
   it("restores every field after a remount, follows another window, and is per lane", () => {
     const first = render(<NewJobForm lane="hub" repos={[]} />);
