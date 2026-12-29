@@ -12,7 +12,7 @@ const job = (id: string, over: Record<string, unknown> = {}) => ({
   id, lane: "work", repo: "o/app", title: id, prompt: "P", state: "building", attempts: 1, created_at: at(-600), last_activity_at: at(-1), questions: [], flags: [], scheduled: null,
   progress: [{ id: "s", at: at(-20), text: "builder started on x", step: null, of: null }], estimate: { bucket: "M", reason: "r", basis_job_ids: [], low_confidence: false, min_minutes: 30, max_minutes: 60 }, ...over,
 });
-const project = (id: string, over: Record<string, unknown> = {}) => ({
+const project = (id: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id, lane: "work", title: id, state: "active", drive: "auto", updated_at: at(-5), label: null, estimate: null, sections: { total: 0, done: 0, failed: 0, active: 0, ready: 0, blocked: 0, skipped: 0 }, ...over,
 });
 const RUN = { start: NOW - 20 * 60_000, span: { lo: 30, hi: 60 } };

@@ -426,10 +426,9 @@ async function handle(req, res) {
       const sum = (k) => sized.reduce((t, j) => t + j.estimate[k], 0);
       return { open_jobs: open.length, sized_jobs: sized.length, min_minutes: sum("min_minutes"), max_minutes: sum("max_minutes") };
     };
-    const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
       id: x.id, lane: x.lane, title: x.title, state: x.state, mode: x.mode ?? "classic", drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
-      sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
+      sections: sectionCounts(x.sections),
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
   }
@@ -774,11 +773,14 @@ function boardJobs(id) {
     priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null, scheduled: j.scheduled ?? null }));
   return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
 }
+const sectionCounts = (sections) => ({
+  total: sections.length, ...Object.fromEntries(["done", "failed", "active", "ready", "blocked", "skipped"].map((st) => [st, sections.filter((x) => x.state === st).length])),
+});
 function boardOverview(b) {
   const jobs = boardJobs(b.id).filter((j) => j.project_role !== "plan");
   const open = jobs.filter((j) => !["done", "failed", "dead", "cancelled"].includes(j.state));
   const done = jobs.filter((j) => j.state === "done" && (b.kind === "project" || j.state_since > ago(7 * 1440))).length;
-  const sections = db.projects[b.id]?.sections;
+  const project = db.projects[b.id];
   const items = boardJobs(b.id).flatMap((j) => [
     ...(findJob(j.id).questions ?? []).filter((q) => q.answer === null && q.audience === "owner").map(() => ({ job_id: j.id, title: j.title, kind: "question" })),
     ...j.flags.filter((f) => f === "helpmee").map((kind) => ({ job_id: j.id, title: j.title, kind })),
@@ -788,7 +790,8 @@ function boardOverview(b) {
   const [last] = PM_RESULTS[b.id] ?? [];
   return { ...b, pm: last ? { at: last.created_at, actor: last.actor, text: last.text } : null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
     progress: { open: open.length, running: open.filter((j) => ["claimed", "questions", "running", "building"].includes(j.state)).length, done,
-      total: b.kind === "project" ? jobs.length : open.length + done, ...(sections ? { sections: { done: sections.filter((x) => x.state === "done").length, total: sections.length } } : {}) } };
+      total: b.kind === "project" ? jobs.length : open.length + done, ...(project ? { sections: sectionCounts(project.sections) } : {}) },
+    drive: project?.drive ?? null, updated_at: project?.updated_at ?? null, verify_requested_at: null };
 }
 
 /** job-w2 waits for a branch repair, job-w1 for a credential. */

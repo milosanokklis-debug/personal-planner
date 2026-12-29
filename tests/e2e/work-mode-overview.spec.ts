@@ -43,6 +43,8 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(/^Needs you/);
     await expect(page.getByRole("region", { name: /^Needs you/ }).getByRole("article", { name: "Reports" }).getByRole("link", { name: "Plan to approve" })).toBeVisible();
+    await expect(card(page, "Billing").getByTestId("project-eta-proj-2")).toHaveText(/^Rough ETA ~.+ E[SD]T$/);
+    await expect(card(page, "Payments").getByTestId("project-eta-proj-3")).toHaveText(/^Rough ETA ~.+ E[SD]T$/);
     await expect(card(page, "Search").getByRole("button", { name: /^Message the PM/ })).toHaveCount(0); // a classic project has no PM
     await noSidewaysScroll(page);
     await axe(page);
