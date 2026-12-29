@@ -3,6 +3,7 @@ import { laneMarks, type LaneMarks } from "./checks";
 import type { Lane } from "./lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, resolveLane, resolveSidebarView } from "./console-view";
 import type { HubFailure } from "./hub";
+import { KANBAN_OPEN_COOKIE, openColumns } from "./kanban-shape";
 import { PROJECT_LABELS_COOKIE, parseLabelFilter } from "./project-labels";
 import { loadLaneBoard, type LaneBoard } from "./work-mode-board";
 
@@ -21,6 +22,11 @@ export async function pageSidebarView() {
 /** The Projects view's label filter, remembered in a cookie; null is the default (archived hidden). */
 export async function pageLabelFilter() {
   return parseLabelFilter((await cookies()).get(PROJECT_LABELS_COOKIE)?.value);
+}
+
+/** The Kanban columns the owner opened, remembered in a cookie for every board. */
+export async function pageOpenColumns() {
+  return openColumns((await cookies()).get(KANBAN_OPEN_COOKIE)?.value);
 }
 
 export const FAILURE_TEXT: Record<HubFailure["reason"], string> = {

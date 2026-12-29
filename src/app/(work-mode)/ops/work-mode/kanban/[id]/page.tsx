@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import { withHub } from "@/lib/ops/hub";
 import { loadKanban } from "@/lib/ops/kanban";
 import { planOf, waitsForReview } from "@/lib/ops/plan-approval";
-import { FAILURE_TEXT, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
+import { FAILURE_TEXT, pageLane, pageOpenColumns, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +25,8 @@ export default async function KanbanBoardPage({ params, searchParams }: { params
   const [side, plan] = await Promise.all([sidebarBoard(lane), r.ok && waitsForReview(r.value.board.board) ? loadPlan(id) : null]);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="kanban">
-      {r.ok ? <KanbanPane key={id} initial={r.value} plan={plan} />
-        : r.reason === "no_board" ? <NoSuchBoard boards={r.boards} />
+      {r.ok ? <KanbanPane key={id} initial={r.value} plan={plan} openColumns={await pageOpenColumns()} />
+        : r.reason === "no_board" ? <NoSuchBoard boards={r.boards.filter((b) => b.lane === lane)} />
         : <div className="px-4 py-5 md:px-6"><HubFailure text={r.reason === "old_hub" ? "The hub needs an update before the Kanban boards work." : FAILURE_TEXT[r.reason]} /></div>}
     </WorkShell>
   );

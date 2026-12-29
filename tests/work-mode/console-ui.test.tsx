@@ -40,7 +40,7 @@ const snapshot = (state: ConsoleSnapshot["console"]["state"], messages: ConsoleM
 });
 const JOB: JobView = {
   id: "j1", lane: "work", repo: "acme/api", title: "Rate limits", state: "needs_answers", prompt: "Add limits", brief: null, note: null,
-  prUrl: "https://github.com/acme/api/pull/3", lastActivity: null, step: { step: 2, of: 3 },
+  prUrls: ["https://github.com/acme/api/pull/3"], priority: 2, lastActivity: null, step: { step: 2, of: 3 },
   progress: [{ id: "p1", at: "2026-11-29T00:00:00Z", actor: "qualifier", text: "Asked the owner", issueUrl: null, prUrl: null, step: 2, of: 3 }],
   flags: [{ kind: "question", reason: "Needs the owner", setAt: "2026-11-29T00:00:00Z" }],
   questions: [{ id: "q1", text: "Per user or per IP?", asked_at: "2026-11-29T00:00:00Z", answer: null, answered_at: null, answered_by: null, audience: "owner" }],
