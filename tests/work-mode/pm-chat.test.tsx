@@ -6,7 +6,8 @@ import { KanbanPane } from "@/components/work-mode/kanban-pane";
 import { OverviewPane } from "@/components/work-mode/overview-pane";
 import type { PmChatData } from "@/lib/ops/pm-chat-shape";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+const nav = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => nav, useSearchParams: () => new URLSearchParams() }));
 
 const NOW = "2026-12-28T12:00:00.000Z";
 const board = (id: string, o: Partial<BoardOverview> = {}): BoardOverview => ({
@@ -162,7 +163,7 @@ describe("the PM chat", () => {
 describe("the PM's proposal", () => {
   const limits = { rules: { money: "allow" as const }, notes: ["Never on Fridays"] };
   const proposed = [entry(1, { read_at: NOW }), entry(2, { kind: "log", reply_to: 1, actor: "pm", text: "I suggest this.", proposal: { goal: "New goal", limits } })];
-  const project = (l: unknown) => () => Response.json({ id: "A", limits: l });
+  const project = (l: unknown) => () => Response.json({ id: "A", goal: "Old goal", limits: l });
 
   it("shows what changes and saves it", async () => {
     answers["GET /api/ops/projects/A"] = project({ version: 1, rules: {}, notes: [] });
@@ -180,6 +181,16 @@ describe("the PM's proposal", () => {
     fireEvent.click(p.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toEqual([{ path: "/api/ops/projects/A", method: "PATCH", body: { goal: "New goal", limits } }]));
     await waitFor(() => expect(screen.queryByRole("region", { name: "The PM proposes" })).toBeNull());
+    expect(nav.refresh).toHaveBeenCalled(); // the plan to approve shows the goal too
+  });
+
+  it("does not save over a goal that changed since it was shown", async () => {
+    await openA([entry(1), entry(2, { kind: "log", reply_to: 1, text: "A goal.", proposal: { goal: "New goal" } })]);
+    const p = within(await screen.findByRole("region", { name: "The PM proposes" }));
+    answers["GET /api/ops/projects/A"] = () => Response.json({ id: "A", goal: "Goal from the phone", limits: null });
+    fireEvent.click(p.getByRole("button", { name: "Save" }));
+    expect((await p.findByRole("alert")).textContent).toContain("changed meanwhile");
+    expect(sent).toEqual([]);
   });
 
   it("does not save over limits that changed since they were shown", async () => {
@@ -190,7 +201,7 @@ describe("the PM's proposal", () => {
     expect(p.queryByText("Spend money")).toBeNull();
     answers["GET /api/ops/projects/A"] = project({ version: 2, rules: { money: "ask" }, notes: [] });
     fireEvent.click(p.getByRole("button", { name: "Save" }));
-    expect((await p.findByRole("alert")).textContent).toContain("The limits changed meanwhile");
+    expect((await p.findByRole("alert")).textContent).toContain("changed meanwhile");
     expect(p.getByText("Spend money")).toBeTruthy();
     expect(sent).toEqual([]);
   });

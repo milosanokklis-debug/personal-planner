@@ -15,7 +15,8 @@ const PLAN = {
   id: "P", state: "planning", mode: "managed", goal: "Ship it", doc: "Doc", doc_version: 3, sections: [section("a", 0), section("b", 1)],
   limits: null, limits_draft: { rules: { money: "allow", retry: "ask" }, notes: ["One"] },
 };
-const REVIEW = { goal: "Ship it", doc_version: 3, sections: ["a", "b"], limits_draft: { notes: ["One"], rules: { retry: "ask", money: "allow" } } };
+const shown = (key: string) => ({ key, title: key, summary: "", repo: "acme/api", depends_on: [] });
+const REVIEW = { goal: "Ship it", doc_version: 3, sections: [shown("a"), shown("b")], limits: null, limits_draft: { notes: ["One"], rules: { retry: "ask", money: "allow" } } };
 
 let calls: { method: string; path: string; body: unknown; owner: string | null }[];
 let project: Record<string, unknown>;
@@ -55,7 +56,8 @@ describe("POST /api/ops/projects/:id/start", () => {
   });
 
   it.each([
-    ["the goal", { goal: "Another" }], ["the doc", { doc_version: 4 }], ["the sections", { sections: [section("a", 0)] }], ["the order of the sections", { sections: [section("a", 1), section("b", 0)] }],
+    ["the goal", { goal: "Another" }], ["the doc", { doc_version: 4 }], ["the sections", { sections: [section("a", 0)] }], ["a section's summary", { sections: [{ ...section("a", 0), summary: "Drop the old table" }, section("b", 1)] }], ["a section's repo", { sections: [section("a", 0), { ...section("b", 1), repo: "acme/web" }] }],
+    ["the saved limits", { limits: { version: 1, rules: { money: "allow" }, notes: [] } }], ["the order of the sections", { sections: [section("a", 1), section("b", 0)] }],
     ["a limit", { limits_draft: { rules: { money: "allow" }, notes: ["One"] } }], ["a note", { limits_draft: { ...PLAN.limits_draft, notes: ["Two"] } }], ["the draft", { limits_draft: null }],
   ])("answers 409 and starts nothing when %s changed", async (_what, change) => {
     project = { ...PLAN, ...change };

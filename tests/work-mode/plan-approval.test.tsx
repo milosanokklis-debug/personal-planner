@@ -73,7 +73,8 @@ describe("the plan's approval on the board", () => {
     const { rerender } = render(page(plan()));
     fireEvent.click(approve());
     await waitFor(() => expect(nav.refresh).toHaveBeenCalled());
-    expect(posts).toEqual([{ url: "/api/ops/projects/P/start", body: { review: { goal: "Invoices go through.", limits_draft: PROJECT.limits_draft, doc_version: 3, sections: ["a", "b"] } } }]);
+    expect(posts).toEqual([{ url: "/api/ops/projects/P/start", body: { review: { goal: "Invoices go through.", limits_draft: PROJECT.limits_draft, doc_version: 3, limits: null, sections: [
+      { key: "a", title: "Section a", summary: "Do a", repo: "acme/api", depends_on: [] }, { key: "b", title: "Section b", summary: "Do b", repo: "acme/api", depends_on: ["a"] }] } } }]);
     rerender(page(null));
     expect(screen.queryByRole("region", { name: "Plan to approve" })).toBeNull();
     expect(screen.getByText("The project is started.")).toBeTruthy();
