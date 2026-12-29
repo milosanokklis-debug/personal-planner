@@ -17,10 +17,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const when = (s: Pick<ProjectSchedule, "cadence" | "weekday" | "at_hhmm">) =>
   `${cap(s.cadence)}${s.weekday ? ` ${cap(s.weekday)}` : ""} ${s.at_hhmm} ET`;
 
-/** The request body: every field for a new schedule (a weekday only for weekly), only the changed ones for an edit. */
+/** The request body: every field for a new schedule (a weekday only for weekly, a priority only when it is not the hub's own 2), only the changed ones for an edit. */
 function bodyOf(f: Fields, before?: ProjectSchedule): ScheduleInput {
   const all: ScheduleInput = { cadence: f.cadence, ...(f.cadence === "weekly" ? { weekday: f.weekday as ScheduleInput["weekday"] } : {}), at_hhmm: f.at_hhmm, title: f.title.trim(), prompt: f.prompt.trim(), priority: f.priority };
-  if (!before) return all;
+  if (!before) {
+    const { priority, ...rest } = all;
+    return priority === NORMAL ? rest : all;
+  }
   const stored = { ...before, priority: before.priority ?? NORMAL };
   return Object.fromEntries(Object.entries(all).filter(([k, v]) => stored[k as keyof ScheduleInput] !== v));
 }
