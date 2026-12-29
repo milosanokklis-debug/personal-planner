@@ -8,7 +8,8 @@ import type { JobState } from "@/lib/ops/job-state";
 import type { Lane } from "@/lib/ops/lane";
 import { ClaimProof } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { H2, LABEL, MONO, getJson, shortDateTime } from "./bits";
+import { H2, LABEL, MONO, getJson } from "./bits";
+import { When } from "./display";
 import { HubFailure } from "./controls";
 import { jobHref } from "./shell";
 
@@ -115,7 +116,7 @@ function Outcome({ check: c }: { check: CheckView }) {
     <>
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-medium">{STATUS_TEXT[c.status]}</span>
-        {c.at ? <time dateTime={c.at} className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.at)}</time> : null}
+        {c.at ? <time dateTime={c.at} className={`text-xs leading-4 text-wm-subtle ${MONO}`}><When at={c.at} /></time> : null}
       </p>
       {c.reason ? <p className="break-words whitespace-pre-wrap text-wm-muted">{c.reason}</p> : null}
     </>

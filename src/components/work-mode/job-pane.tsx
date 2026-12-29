@@ -12,7 +12,8 @@ import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
-import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { BODY, DriveField, H1, MONO, Section, postJson } from "./bits";
+import { When } from "./display";
 import { BranchRepairs } from "./branch-repair";
 import { CheckedMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton } from "./controls";
@@ -168,7 +169,7 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
               {job.progress.map((p) => (
                 <li key={p.id} className="grid gap-0.5">
                   <div className={`flex flex-wrap items-baseline gap-x-2 text-sm leading-5 text-wm-subtle ${MONO}`}>
-                    <time dateTime={p.at}>{shortDateTime(p.at)}</time>
+                    <time dateTime={p.at}><When at={p.at} /></time>
                     <span>{p.actor}</span>
                     {p.step != null && p.of != null ? <span>step {p.step}/{p.of}</span> : null}
                     {p.issueUrl ? <a href={p.issueUrl} target="_blank" rel="noreferrer" className="text-wm-blue underline underline-offset-2">issue</a> : null}
@@ -277,7 +278,7 @@ function Handoff({ job, className, style }: { job: JobView; className: string; s
   return (
     <Section title="Handoff" className={className} style={style}>
       {job.handoff && REVISING.has(job.state) ? <p className="text-[13px] text-wm-amber">The Qualifier is revising this handoff; this is the last stored version.</p> : null}
-      {job.handoff && job.handoffAt ? <p className={`text-sm leading-5 text-wm-subtle ${MONO}`}><time dateTime={job.handoffAt}>Updated {shortDateTime(job.handoffAt)}</time></p> : null}
+      {job.handoff && job.handoffAt ? <p className={`text-sm leading-5 text-wm-subtle ${MONO}`}><time dateTime={job.handoffAt}>Updated <When at={job.handoffAt} /></time></p> : null}
       <ProjectDoc doc={job.handoff ?? ""} empty="No handoff yet." />
     </Section>
   );

@@ -5,7 +5,8 @@ import type { BoardOverview, Priority } from "@ops-hub/client";
 import type { Plan } from "@/lib/ops/plan-approval";
 import { canChat } from "@/lib/ops/pm-chat-shape";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
-import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, MONO } from "./bits";
+import { useTimes } from "./display";
 import { HubFailure, WmSelect } from "./controls";
 import { FastFixes } from "./fast-fixes";
 import { KanbanCard, PriorityTargets } from "./kanban-card";
@@ -16,6 +17,7 @@ import { useKanban } from "./use-kanban";
 
 /** One board: its goal and progress, then its jobs in columns. */
 export function KanbanPane({ initial, plan = null }: { initial: KanbanData; /** The plan that waits for the owner. */ plan?: Plan | "failed" | null }) {
+  const { shortDateTime } = useTimes();
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
   const [chatOpen, setChatOpen] = React.useState(false);
   const title = React.useRef<HTMLHeadingElement>(null);

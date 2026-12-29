@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import type { TodoClosed, TodoView } from "@/lib/ops/checks";
-import { H2, LABEL, LinkedText, MONO, postJson, shortDateTime, type Answer } from "./bits";
+import { H2, LABEL, LinkedText, MONO, postJson, type Answer } from "./bits";
+import { When } from "./display";
 import { WmButton } from "./controls";
 import { LINK } from "./job-check";
 import { jobHref } from "./shell";
@@ -63,7 +64,7 @@ export function OwnerTodos({ todos, onClose }: { todos: TodoView[]; onClose: (id
             {closed.map((t) => (
               <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="min-w-0 break-words">{t.title}</span>
-                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{t.state}{t.closedAt ? <> · <time dateTime={t.closedAt}>{shortDateTime(t.closedAt)}</time></> : null}</span>
+                <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{t.state}{t.closedAt ? <> · <time dateTime={t.closedAt}><When at={t.closedAt} /></time></> : null}</span>
                 {t.state === "dismissed" ? <WmButton disabled={closing.includes(t.id)} aria-label={`Done: ${t.title}`} onClick={() => void close(t, "done")}>Done</WmButton> : null}
               </li>
             ))}

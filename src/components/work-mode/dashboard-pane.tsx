@@ -8,7 +8,8 @@ import type { DashboardDay, LaneDashboard } from "@/lib/ops/work-mode-dashboard"
 import { JOB_STATE_ORDER, NO_REPO, formatDuration } from "@/lib/ops/work-mode-stats";
 import { StatTile } from "@/components/ops/stat-tiles";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { STATE_STATUS, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { STATE_STATUS, StatusDot, stateLabel } from "./bits";
+import { When } from "./display";
 import { HubFailure } from "./controls";
 import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, dayLabel, type BarPart, type Tone } from "./charts";
 import { Columns, LeadPlates } from "./columns";
@@ -253,7 +254,7 @@ function Repos({ lane, repos, series, enter, className }: { lane: Lane; repos: L
               <div className="col-span-2 col-start-2 row-start-2 flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @lg:contents">
                 <span className={`text-xs leading-4 text-wm-dash-subtle @lg:col-start-3 @lg:row-start-1 @lg:min-w-0 @lg:truncate ${MONO}`}>
                   {r.open} open · {r.jobs} job{r.jobs === 1 ? "" : "s"}
-                  {r.lastActivity ? ` · ${shortDateTime(r.lastActivity)}` : ""}
+                  {r.lastActivity ? <> · <When at={r.lastActivity} /></> : null}
                 </span>
                 {r.openQuestions > 0 || r.byState.length ? (
                   <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-4 @lg:col-span-3 @lg:col-start-2 @lg:row-start-2 @lg:min-h-6 @lg:pb-1.5 ${MONO}`}>

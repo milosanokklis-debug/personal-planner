@@ -7,7 +7,8 @@ import { Dialog } from "radix-ui";
 import type { Job } from "@/lib/ops/job-state";
 import type { Card } from "@/lib/ops/work-mode-overview";
 import { jobStory, statusOf } from "@/lib/ops/work-mode-timeline";
-import { H2, MONO, getJson, shortDateTime } from "./bits";
+import { H2, MONO, getJson } from "./bits";
+import { When } from "./display";
 import { PrLinks, Repos } from "./board-columns";
 import { JobMark } from "./checked-mark";
 import { HubFailure } from "./controls";
@@ -104,7 +105,7 @@ function JobStory({ card, version }: { card: Card; version: unknown }) {
 }
 
 const Fact = ({ name, children }: { name: string; children: React.ReactNode }) => <><dt>{name}</dt><dd className="min-w-0">{children}</dd></>;
-const Time = ({ at }: { at: string }) => <time dateTime={at}>{shortDateTime(at)}</time>;
+const Time = ({ at }: { at: string }) => <time dateTime={at}><When at={at} /></time>;
 
 function Story({ title, text }: { title: string; text: string }) {
   return (

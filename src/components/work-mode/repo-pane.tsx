@@ -6,7 +6,8 @@ import type { Lane } from "@/lib/ops/lane";
 import type { BoardRepo } from "@/lib/ops/work-mode-board";
 import { DEFAULT_FILTER, STATE_GROUPS, agentsOf, filterJobs, type JobFilter, type StateGroup } from "@/lib/ops/work-mode-filters";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, FIELD_BORDER, LABEL, MONO, StatusDot, shortDateTime, stateLabel } from "./bits";
+import { BODY, FIELD_BORDER, LABEL, MONO, StatusDot, stateLabel } from "./bits";
+import { When, useZone } from "./display";
 import { JobMark } from "./checked-mark";
 import { WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
@@ -77,9 +78,10 @@ function FilterBar({ filter, set, agents, shown, total, className }: { filter: J
 
 /** One repo of the lane: its jobs with state, flags, open questions and last progress. */
 export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
+  const zone = useZone();
   const [filter, setFilter] = useState<JobFilter>(DEFAULT_FILTER);
   const [now] = useState(() => Date.now());
-  const jobs = filterJobs(repo.jobs, filter, now);
+  const jobs = filterJobs(repo.jobs, filter, now, zone);
   const enter = enterCls(useEnter());
   return (
     <section aria-labelledby="repo-title" className="h-full scroll-pt-14 overflow-y-auto">
@@ -116,7 +118,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
                 <span className={`min-w-0 truncate pl-4 text-sm leading-4 text-wm-muted ${MONO}`}>
                   <span aria-hidden>⎿ </span>
                   {j.lastProgress.step != null && j.lastProgress.of != null ? `[${j.lastProgress.step}/${j.lastProgress.of}] ` : ""}
-                  {j.lastProgress.text} <span className="text-wm-subtle">· {shortDateTime(j.lastProgress.at)}</span>
+                  {j.lastProgress.text} <span className="text-wm-subtle">· <When at={j.lastProgress.at} /></span>
                 </span>
               ) : null}
             </Link>

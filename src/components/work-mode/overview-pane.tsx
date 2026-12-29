@@ -5,7 +5,8 @@ import Link from "next/link";
 import type { BoardOverview } from "@ops-hub/client";
 import { openNeeds, overviewGroups, planToApprove, type OverviewData } from "@/lib/ops/overview-shape";
 import { canChat, pmText } from "@/lib/ops/pm-chat-shape";
-import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, MONO } from "./bits";
+import { When, useTimes } from "./display";
 import { HubFailure, StatusChip } from "./controls";
 import { Summary } from "./kanban-pane";
 import { LINK } from "./job-check";
@@ -19,6 +20,7 @@ const NEED = { question: "Needs your answer", helpmee: "Needs your help", approv
 
 /** Every project and standing board of the three lanes, the ones that wait for the owner first. */
 export function OverviewPane({ initial }: { initial: OverviewData }) {
+  const { shortDateTime } = useTimes();
   const { data, stale, reload } = useLive("/api/ops/overview", initial, () => POLL_MS);
   /** The board whose chat is open; one at a time. */
   const [chat, setChat] = React.useState<string | null>(null);
@@ -78,7 +80,7 @@ function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatO
       ) : null}
       {b.pm ? (
         <div className="grid gap-0.5">
-          <p className={LABEL}>PM, <time dateTime={b.pm.at}>{shortDateTime(b.pm.at)}</time></p>
+          <p className={LABEL}>PM, <time dateTime={b.pm.at}><When at={b.pm.at} /></time></p>
           <p className={`line-clamp-3 [overflow-wrap:anywhere] text-wm-muted ${BODY}`}>{pmText(b.pm.text)}</p>
         </div>
       ) : <p className="text-[13px] text-wm-subtle">No PM activity yet</p>}

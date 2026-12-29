@@ -4,6 +4,7 @@ import type { Job, JobState } from "./job-state";
 import type { Lane } from "./lane";
 import { closedPages, groupBy, isRoutine, toCard, type Card, type Overview } from "./work-mode-overview";
 import { buildStartAt, dayKey } from "./work-mode-stats";
+import { DEFAULT_ZONE } from "./zone";
 
 /** One project's jobs in time order, for the Board. Client-safe apart from loadEnded, which reads the hub. */
 export type EndedJobs = { cards: Card[]; /** The page cap cut the oldest jobs. */ capped: boolean };
@@ -29,9 +30,9 @@ const dayTitle = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
 export type Day = { key: string; title: string; cards: Card[] };
-/** Ended cards by their New York day, in the order given. */
-export const byDay = (ended: Card[]): Day[] =>
-  [...groupBy(ended, (c) => (c.closedAt ? dayKey(c.closedAt) : "undated"))].map(([key, cards]) => ({ key, title: key === "undated" ? "Date not recorded" : dayTitle(key), cards }));
+/** Ended cards by their day in `zone`, in the order given. */
+export const byDay = (ended: Card[], zone = DEFAULT_ZONE): Day[] =>
+  [...groupBy(ended, (c) => (c.closedAt ? dayKey(c.closedAt, zone) : "undated"))].map(([key, cards]) => ({ key, title: key === "undated" ? "Date not recorded" : dayTitle(key), cards }));
 
 const PROMPT_START = 600;
 
