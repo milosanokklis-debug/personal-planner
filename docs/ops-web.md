@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.67.0 (contract v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.69.0 (contract v3.121: `getBoardPmLog` and `getLanePmLog`, the live log of a board's project manager; v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.67.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.67.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from ops-hub PR 305 at 49821db. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.67.0` is cut. To update it:
+`vendor/ops-hub-client-0.69.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.69.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch `ops/acf4b434-b503-4724-af65-69769a5961bf` at c2bde1d. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.69.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -128,7 +128,9 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
 | `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
-| `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
+| `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, read when the log opens and after it changes, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
+| `GET /api/ops/pm/:id/log` `?before=` or `?after=` | `GET /v1/boards/:id/pm-log`, the same read at most once per 30 s for every tab together |
+| `GET /api/ops/pm/log` `?lane=` and `&before=` or `&after=` | `GET /v1/pm-log?lane=`, kept the same way; only that lane's boards |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
 | `POST /api/ops/projects/:id/start` `{ review? }` | `GET /v1/projects/:id`, then the start; a managed project in planning starts only when `review` is its plan as it is now (else 409 `plan_changed`) |
 
@@ -215,7 +217,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 - **Kanban** (`/ops/work-mode/kanban/:id`): one page per hub board (each project, and the standing boards of a lane),
   opened from the rail on the lane's General board; **Switch board** lists the boards of that board's own lane and marks
   the managed ones. A row at the top has the goal on one line, the jobs done, and buttons for the whole goal, the
-  **Fast fixes** (a managed project's small early fixes with their state and PRs) and the PM chat, one open at a time. A
+  **Fast fixes** (a managed project's small early fixes with their state and PRs) and the PM log, one open at a time. A
   plan that waits for approval shows in full under it. Of the six columns, Ideas, Done and Stopped are closed to a count
   that also says how many jobs need the owner; the `wm-kanban-open` cookie remembers the ones the owner opened, for every
   board. A phone shows one column at a time. In each column the jobs that wait for the owner come first, with an amber
@@ -235,12 +237,25 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   with; while a condition does not pass, a dialog names it and asks first. **Switch back to Classic** asks nothing.
   Existing projects never change. The form keeps the default it read for up to a day, because it changes only here, and
   starts with Classic when it cannot read it.
-- **Chat with the PM** (**Message the PM** on a board and on its overview card; a classic project has no PM): a message
-  goes to that board's PM only, which answers in its next run. The chat shows what a message waits for, the PM's
-  decisions, preferences, open points and results. When the PM proposes a goal or limits, **Save** applies them; nothing
-  is applied without it. Only an open and visible chat reads: every 30 s while a message waits, else every 5 minutes.
-  "The PM reached today's 20 runs" comes from the flag a job got; without one the chat says the PM may be busy or at its
-  daily limit.
+- **PM log** (the button on a board and on its overview card; a classic project has no PM): one list, newest on top, of
+  what woke that board's PM, its runs and how they ended, its actions, what it raised to the owner, and the messages both
+  ways. An entry has its time and a link to its job. **Load older** adds a page. Above the list a line says whether the PM
+  works, the first of these that is true:
+  - **Not responding**: its PC was last heard over 10 minutes ago, a run goes on for over an hour, or an event waits
+    over 15 minutes with no run, limit or hold to explain it.
+  - **Working now**, with the event and since when.
+  - **At its daily limit**.
+  - **n events wait**, with the oldest and what holds it.
+  - **Idle**.
+
+  Then the last run and "n of 20 runs today" (UTC). What the hub did not record shows as not recorded or unknown.
+  The list starts when the hub and the PC were updated (hub v3.121); older actions and messages are there too.
+  With it: write to the PM (it answers in its next run), what it proposes (**Save** applies it; nothing is applied
+  without it), and its decisions, preferences and open points. Only an open and visible log reads: every 30 s while the PM
+  works, an event waits or a message was just sent, else every 5 minutes, and only what came after its newest entry. On an
+  older hub the chat with the PM shows in its place.
+- **PM logs of a lane** (`/ops/work-mode/kanban/log?lane=`, linked on the Kanban page): the same list for all boards of
+  one lane together, each entry with a link to its board, and above it each board's health line.
 - **Checks** (`/ops/work-mode/checks?lane=`): the lane's finished jobs by what the Taskmaster found: Waiting, Being checked,
   With problems, Waits for you, Cannot verify, Checked. A row opens to what was tested; a problem row also lists its fix
   jobs. First on the page is **Owner to-do**, the steps only the owner can do. **Done** makes the Taskmaster test the

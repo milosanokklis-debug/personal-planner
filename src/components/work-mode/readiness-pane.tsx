@@ -169,7 +169,7 @@ const GUIDE = [
     "When the plan is written, the project shows Plan to approve on the Overview. Read the goal, the sections and the limits there, then press Approve and start.",
   ]],
   ["Talk to its PM", [
-    "On the Overview or on the project's board, press Message the PM, write and press Send. The PM answers in its next run.",
+    "On the Overview or on the project's board, press PM log, write and press Send. The PM answers in its next run.",
     "When the PM proposes another goal or other limits, press Save to apply them. Nothing changes without it.",
     "What only you can decide shows on the Overview under Needs you.",
   ]],

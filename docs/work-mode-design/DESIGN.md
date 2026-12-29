@@ -518,11 +518,11 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - **Phone:** the header wraps, h1 18, body `px-4`, chat 448.
 
 **Kanban** (`kanban/[id]/page.tsx`, `KanbanPane`):
-- **Header:** the shared page header with the board's name, "work lane" in Martian subtle, the "AI-managed" mark and
-  **Switch board**: only the boards of this lane, without lane headings. The open board is
+- **Header:** the shared page header with the board's name, "work lane" in Martian subtle, the "AI-managed" mark, the
+  link "PM logs of the lane" and **Switch board**: only the boards of this lane, without lane headings. The open board is
   `bg-wm-lane-dim text-wm-lane font-semibold`.
 - **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
-  buttons Goal, Fast fixes (n) and Message the PM. One opens at a time, under the row and above the columns. The
+  buttons Goal, Fast fixes (n) and PM log. One opens at a time, under the row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
 - **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
@@ -534,6 +534,18 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   on the job page. What waits for the owner comes first in its column and has a 2 px `--wm-amber` border, the hand
   icon and the words in Archivo 600 13, so it does not depend on colour. Every other card has a 1 px border.
 - **Drag:** P0 to P3 show above the cards of the card's own column, the current one marked "now".
+
+**PM log** (`PmLog` and `PmHealthLine` on a board and its overview card, `kanban/log/page.tsx` for a lane):
+- **Health line:** the state chip (Not responding is failed, Working now running, At its daily limit amber, events that
+  wait review, Idle and Not recorded yet idle), then the facts, the last run and the runs today in body muted. It wraps.
+- **On a board:** the health line, what the PM proposes, the composer, then the list, so Tab reaches the composer before the
+  list's links. What the PM keeps in mind is the side column.
+- **List:** a panel with a 1 px border and a tile radius; on a board 384 high with its own scroll, on the lane page as
+  long as it is. Newest on top, a 1 px line between entries. An entry is a label in Archivo 600, on the lane page the
+  board's link, the time in Martian 12 subtle at the right, and the text in body muted. Only a failure is red and only
+  what is raised to the owner amber; the label says it in words too.
+- **Lane page:** the shared page header with "PM logs", "work lane" and a link to Kanban; each board's name (h2, a link)
+  with its health line; then the list. No composer.
 
 **Repo** (`repo/[repo]/page.tsx`, `RepoPane`):
 - **Sticky header** 56: the mark, the h1 slug in Martian 87.5% 500 18 (`truncate`), then the meta in Martian 12.5

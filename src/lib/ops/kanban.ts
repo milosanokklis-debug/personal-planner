@@ -16,11 +16,15 @@ const cache = (g.__opsKanban ??= new Map());
 /** Dropping an entry also drops a read still under way: its answer goes to who asked, never back into the cache. */
 export const clearKanban = () => cache.clear();
 export const dropCached = (key: string) => void cache.delete(key);
+export function dropCachedUnder(prefix: string) {
+  for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
+}
 
 /** One hub read kept for 30 s, shared by who asks for the same `key`. */
 export function cached<T>(key: string, read: (c: PersonClient) => Promise<T>): { at: number; value: Promise<HubResult<T>> } {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < EVERY_MS) return hit as { at: number; value: Promise<HubResult<T>> };
+  for (const [k, e] of cache) if (Date.now() - e.at >= EVERY_MS) cache.delete(k); // a PM log's keys grow with it
   const entry = { at: Date.now(), value: withHub(read) };
   cache.set(key, entry);
   const drop = () => {

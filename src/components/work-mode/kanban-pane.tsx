@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import type { BoardOverview, FastFix, Priority } from "@ops-hub/client";
 import type { Plan } from "@/lib/ops/plan-approval";
@@ -12,6 +13,7 @@ import {
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, WmButton, WmSelect } from "./controls";
 import { FastFixes } from "./fast-fixes";
+import { LINK } from "./job-check";
 import { KanbanCard, OwnerNeed, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
 import { PlanApproval } from "./plan-approval";
@@ -39,7 +41,10 @@ export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
   const cards = kanbanCards(data);
   return (
     <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane} lane</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
-      switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
+      switcher={<>
+        <Link href={`/ops/work-mode/kanban/log?lane=${board.lane}`} prefetch={false} className={`inline-flex min-h-11 items-center text-md md:min-h-8 ${LINK}`}>PM logs of the lane</Link>
+        <BoardSwitcher boards={data.boards} current={board.id} />
+      </>}>
       <DetailsRow board={board} overview={data.boards.find((b) => b.id === board.id)} fixes={fast_fixes ?? []} />
       <PlanApproval plan={plan} />
       <p role="status" className="sr-only">{said}</p>

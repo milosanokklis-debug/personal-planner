@@ -4,8 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import type { BoardChat, BoardChatEntry, BoardInfo } from "@ops-hub/client";
 import { MAX_MESSAGE, chatRows, pendingProposal, pmText, pollMs, withSent, type PmChatData } from "@/lib/ops/pm-chat-shape";
+import { messageWaits, pmStatus, type BoardLogData } from "@/lib/ops/pm-log-shape";
 import { H2, LABEL, LinkedText, postJson, shortDateTime, type Answer } from "./bits";
 import { WmButton } from "./controls";
+import { PmHealthLine, PmLog, usePmLog } from "./pm-log";
 import { PmProposal } from "./pm-proposal";
 import { jobHref } from "./shell";
 import { Composer, Transcript } from "./transcript";
@@ -16,7 +18,7 @@ import { useLive } from "./use-live";
 /** The level of the headings inside the chat: one below the heading it stands under. */
 export type SubHeading = "h2" | "h4";
 
-/** The button that opens the chat with a board's PM, and the chat while it is open. Only an open chat reads the hub. */
+/** The button that opens the log of a board's PM with the chat, and both while they are open. Only an open one reads the hub. */
 export function PmChat({ board, heading, open, onToggle }: { board: BoardInfo; heading: SubHeading; open: boolean; onToggle: () => void }) {
   const id = `pm-chat-${board.id}`;
   return (
@@ -29,8 +31,8 @@ export function PmChat({ board, heading, open, onToggle }: { board: BoardInfo; h
 
 export function PmChatButton({ board, controls, open, onToggle }: { board: BoardInfo; /** The id of what holds the open chat. */ controls: string; open: boolean; onToggle: () => void }) {
   return (
-    <WmButton aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={`Message the PM of ${board.name}`} onClick={onToggle}>
-      {open ? "Close the chat" : "Message the PM"}
+    <WmButton aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={`PM log of ${board.name}`} onClick={onToggle}>
+      {open ? "Close the PM log" : "PM log"}
     </WmButton>
   );
 }
@@ -41,13 +43,26 @@ function sendError(r: Extract<Answer<unknown>, { ok: false }>) {
   return lost ? `${failure(r)} Your message may have arrived: look at the chat before you send it again.` : refusal(r);
 }
 
+/** Calls `then` when `value` changes, not for its first one. */
+function useOnChange(value: string | undefined, then: () => unknown) {
+  const last = React.useRef(value);
+  React.useEffect(() => {
+    if (last.current !== undefined && last.current !== value) then();
+    last.current = value;
+  }, [value, then]);
+}
+
+/** The PM's log with its health, the composer, and what the PM keeps in mind. A hub before v3.121 has no log: the chat takes its place. */
 export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
   const url = `/api/ops/pm/${encodeURIComponent(board.id)}`;
+  const log = usePmLog<BoardLogData>(`${url}/log`, null);
   /** Messages the hub took: a read from before one lacks it. */
   const [sent, setSent] = React.useState<BoardChatEntry[]>([]);
   const all = (d: PmChatData | null) => d && withSent(d, sent);
-  const { data: read, online, stale, reload } = useLive<PmChatData>(url, null, (d) => pollMs(all(d)));
+  const { data: read, online, stale, reload } = useLive<PmChatData>(url, null, (d) => (log.oldHub ? pollMs(all(d)) : null));
+  useOnChange(log.data?.newest, reload);
   const data = all(read);
+  const health = log.data?.health;
   const [text, setText] = useDraft<string>(`pm:${board.id}`, "");
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -60,6 +75,7 @@ export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading
     setError(null);
     const r = await postJson<BoardChatEntry>(url, { text });
     setSending(false);
+    void log.reload();
     if (!r.ok) {
       setError(sendError(r));
       void reload();
@@ -73,15 +89,19 @@ export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading
     <div className="@container">
       <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="grid min-w-0 content-start gap-3">
-          <div className="flex h-80 rounded-tile border border-wm-border bg-wm-panel">
-            <Transcript messages={data ? chatRows(data) : []} label={`Chat with the PM of ${board.name}`} empty="No messages yet." loading={!data && !stale}
-              unavailable={!stale ? null : data ? `${stale} These are the messages as read ${shortDateTime(data.readAt)}.` : stale} />
-          </div>
+          {log.oldHub ? (
+            <div className="flex h-80 rounded-tile border border-wm-border bg-wm-panel">
+              <Transcript messages={data ? chatRows(data) : []} label={`Chat with the PM of ${board.name}`} empty="No messages yet." loading={!data && !stale}
+                unavailable={!stale ? null : data ? `${stale} These are the messages as read ${shortDateTime(data.readAt)}.` : stale} />
+            </div>
+          ) : health ? <p role="status" aria-label="Is the PM working?"><PmHealthLine health={health} readAt={log.data!.readAt} /></p> : null}
           {data && board.kind === "project" ? <PmProposal heading={heading} projectId={board.id} goal={data.chat.board.goal} proposal={pendingProposal(data.chat.messages)} reload={reload} /> : null}
           <Composer id={`pm-message-${board.id}`} label={`Message to the PM of ${board.name}`} mic="message" placeholder="Write to the PM" value={text} onChange={setText}
             onSend={send} sending={sending} canSend={canSend} error={online ? error ?? tooLong : "You are offline. You can send when the network is back."} />
+          {/* newest on top, so under the composer; Tab reaches that one before the log's links */}
+          {log.oldHub ? null : <PmLog log={log} label={`PM log of ${board.name}`} className="h-96 overflow-y-auto" waits={health && data ? messageWaits(data.chat.messages, pmStatus(health, log.data!.readAt).key) : undefined} />}
         </div>
-        {data ? <Notes heading={heading} board={board} chat={data.chat} /> : null}
+        {data ? <Notes heading={heading} board={board} chat={data.chat} results={log.oldHub} /> : null}
       </div>
     </div>
   );
@@ -89,8 +109,8 @@ export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading
 
 const MEMORY = [["decision", "Decisions"], ["preference", "Preferences"], ["open", "Open points"]] as const;
 
-/** What the PM keeps in mind, and what it did lately. */
-function Notes({ heading, board, chat }: { heading: SubHeading; board: BoardInfo; chat: BoardChat }) {
+/** What the PM keeps in mind and, where no log shows it, what it did lately. */
+function Notes({ heading, board, chat, results }: { heading: SubHeading; board: BoardInfo; chat: BoardChat; results: boolean }) {
   return (
     <div className="grid min-w-0 content-start gap-4">
       {chat.memory.length ? null : <p className="text-[13px] text-wm-subtle">No decisions, preferences or open points yet.</p>}
@@ -98,7 +118,7 @@ function Notes({ heading, board, chat }: { heading: SubHeading; board: BoardInfo
         const items = chat.memory.filter((m) => m.kind === kind);
         return items.length ? <NoteList heading={heading} key={kind} id={`${kind}-${board.id}`} title={title}>{items.map((m) => <li key={m.id}><LinkedText text={m.text} /></li>)}</NoteList> : null;
       })}
-      {chat.results.length ? (
+      {!results ? null : chat.results.length ? (
         <NoteList heading={heading} id={`results-${board.id}`} title="PM results">
           {chat.results.map((r) => (
             <li key={r.seq}>
