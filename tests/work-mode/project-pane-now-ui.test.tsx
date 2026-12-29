@@ -6,6 +6,7 @@ import type { ProjectSchedule } from "@/lib/ops/project-schedules";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: nav.refresh }), useSearchParams: () => new URLSearchParams() }));
+import { EtaPlans } from "@/components/work-mode/eta";
 import { ProjectPane } from "@/components/work-mode/project-pane";
 
 const section = (key: string, position: number, state: ProjectSection["state"], title: string, job: ProjectSection["job"] = null): ProjectSection => ({
@@ -52,7 +53,7 @@ afterEach(() => {
 
 describe("project page header", () => {
   it("title, status, label with picker, progress bar with n/m done, ETA and a one-click Pause on the first line", async () => {
-    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, label: "ongoing" } }} />);
+    render(<EtaPlans value={{ jobs: {}, projects: {} }}><ProjectPane initial={{ ...PAGE, project: { ...PROJECT, label: "ongoing" } }} /></EtaPlans>);
     const first = screen.getByRole("heading", { level: 1 }).parentElement!;
     expect(first.querySelector('[data-slot="status-chip"]')?.textContent).toBe("active");
     expect(within(first).getByText("ongoing", { selector: "[data-slot=status-chip] span" })).toBeTruthy();
