@@ -503,7 +503,7 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
     brackets. Read-only: the composer at `opacity-60`, placeholder "Read-only".
 - **No drive control:** PLAN is only for planning a project and for a talk with a stage agent, and nobody switches it.
   No page shows a drive switch, choice or chip. A started project runs, approves and merges by itself within its
-  limits; one line (`STARTS`, Archivo 13 muted) says so beside every button that starts a project.
+  limits; one line (`STARTS`, Archivo 13 muted) says so on the project page, the plan review and the plan job's page.
 - **Questions** (`AnswerBox`): `bg-wm-card border border-wm-amber/60 p-4`. The question is Archivo 14.5. "for steven"
   is Martian 12 subtle. The answer field is `INPUT`, and the submit is `BUTTON_PRIMARY`.
 - **Actions:** the decision note field, then the buttons in a row with an 8 px gap. Cancel is
