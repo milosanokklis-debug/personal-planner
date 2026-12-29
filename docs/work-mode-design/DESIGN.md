@@ -539,6 +539,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - The repo input is `INPUT font-wm-mono`. Title is a single line and Description is 6 rows. Each keeps its mic button
   (32 box, field border). The repo row is the same flex row with a 40 px `aria-hidden` spacer in the mic group's
   place, so all three fields end on one edge.
+- Then the Priority field (`PriorityField`): a `w-auto` select, its label like the others, and one line of Archivo 13
+  muted under it with the rule of the chosen level.
 - Then the Drive field, the error line (Archivo 13 red), and the submit (`BUTTON_PRIMARY`, "Create draft").
 - **Brackets:** none here. Brackets mark live numbers and live input (the stat strip and the composers) only.
 

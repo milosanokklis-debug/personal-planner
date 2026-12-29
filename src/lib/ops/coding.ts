@@ -1,6 +1,7 @@
 import type { Drive, JobInput, Lane } from "@ops-hub/client";
 import { isJobAgent, isTalkAgent } from "./agents";
 import { LANES } from "./labels";
+import { isPriority, PRIORITY_ERROR } from "./priority";
 
 type Valid<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -20,10 +21,11 @@ export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
   if (!key) return { ok: false, error: "idempotency_key is required" };
   if (b.drive !== undefined && b.drive !== "plan" && b.drive !== "auto") return { ok: false, error: "drive must be plan or auto" };
   if (b.requested_agent !== undefined && !isJobAgent(b.requested_agent)) return { ok: false, error: "requested_agent must be an agent the Run button starts as a job" };
+  if (b.priority !== undefined && !isPriority(b.priority)) return { ok: false, error: PRIORITY_ERROR };
   const requested = b.requested_agent;
   // auto is the hub's default (v3.25): a plain job sends only plan.
   const drive = isTalkAgent(requested) ? "plan" : requested ? (b.drive as Drive | undefined) : b.drive === "plan" ? "plan" : undefined;
-  return { ok: true, value: { lane: b.lane as Lane, ...(repo ? { repo } : {}), path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(requested ? { requested_agent: requested } : {}), ...(drive ? { drive } : {}) } };
+  return { ok: true, value: { lane: b.lane as Lane, ...(repo ? { repo } : {}), path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(requested ? { requested_agent: requested } : {}), ...(drive ? { drive } : {}), ...(b.priority === undefined ? {} : { priority: b.priority }) } };
 }
 
 /** A job's drive from a request body (hub v3.25): plan or auto, else null. */

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
+import { NORMAL } from "@/lib/ops/priority";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { waitsForReview } from "@/lib/ops/plan-approval";
@@ -15,7 +16,7 @@ import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, H1, LABEL, LinkedText, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
-import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
+import { DictationField, PriorityField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { PlanApprovalLink } from "./plan-approval";
@@ -349,6 +350,7 @@ function SpawnJob({ base, repos }: { base: string; repos: string[] }) {
   const [title, setTitle] = React.useState("");
   const [prompt, setPrompt] = React.useState("");
   const [repo, setRepo] = React.useState("");
+  const [priority, setPriority] = React.useState(NORMAL);
   const [sent, setSent] = React.useState(false);
   // One key per filled-in form, so a double submit makes one job; a new one after each success.
   const [key, setKey] = React.useState(() => crypto.randomUUID());
@@ -360,18 +362,20 @@ function SpawnJob({ base, repos }: { base: string; repos: string[] }) {
         setSent(false);
         setError(null);
         setBusy(true);
-        const r = await postJson(`${base}/jobs`, { title: title.trim(), prompt: prompt.trim(), idempotency_key: key, ...(repo ? { repo } : {}) });
+        const r = await postJson(`${base}/jobs`, { title: title.trim(), prompt: prompt.trim(), priority, idempotency_key: key, ...(repo ? { repo } : {}) });
         setBusy(false);
         if (!r.ok) return setError(r.error);
         router.refresh();
         setTitle("");
         setPrompt("");
+        setPriority(NORMAL);
         setKey(crypto.randomUUID());
         setSent(true);
       }}>
       <h3 id="spawn-title" className="font-semibold">Spawn job</h3>
       <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
       <DictationField label="Prompt" name="prompt" value={prompt} onChange={setPrompt} rows={4} required maxLength={20_000} placeholder="What this job should do in the project…" />
+      <PriorityField value={priority} onChange={setPriority} />
       <div className="grid gap-1">
         <label htmlFor={repoId} className={LABEL}>Repo (optional)</label>
         <WmSelect id={repoId} value={repo} onChange={(e) => setRepo(e.target.value)} className={`w-auto ${MONO}`}>

@@ -3,16 +3,18 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AttachmentDropZone, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
+import type { Priority } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
+import { NORMAL } from "@/lib/ops/priority";
 import { DriveField, H1, LABEL, hubError, postJson } from "./bits";
-import { DictationField, WmButton, WmInput, WmSelect } from "./controls";
+import { DictationField, PriorityField, WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
 import { useDraft } from "./use-draft";
 
-type Fields = { repo: string; title: string; description: string; drive: "auto" | "plan" };
-const EMPTY: Fields = { repo: "", title: "", description: "", drive: "auto" };
+type Fields = { repo: string; title: string; description: string; drive: "auto" | "plan"; priority: string };
+const EMPTY: Fields = { repo: "", title: "", description: "", drive: "auto", priority: String(NORMAL) };
 const REPO_REFUSED = hubError("not_hub_repo", 422);
 const blank = (f: Fields) => !f.repo.trim() && !f.title.trim() && !f.description.trim();
 
@@ -26,6 +28,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
   const router = useRouter();
   const [fields, setFields, clearFields] = useDraft<Fields>(agent ? `new-job:${lane}:${agent}` : `new-job:${lane}`, EMPTY, blank);
   const { repo, title, description, drive } = fields;
+  const priority = Number(fields.priority) as Priority;
   const setField = <K extends keyof Fields>(k: K): React.Dispatch<React.SetStateAction<Fields[K]>> => (v) =>
     setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
   const setRepo = setField("repo");
@@ -60,7 +63,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
             e.preventDefault();
             setBusy(true);
             setError(null);
-            const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(agent ? { requested_agent: agent, drive: "plan" } : drive === "plan" ? { drive } : {}), ...(files.ids.length ? { attachments: files.ids } : {}) });
+            const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), priority, idempotency_key: key, ...(agent ? { requested_agent: agent, drive: "plan" } : drive === "plan" ? { drive } : {}), ...(files.ids.length ? { attachments: files.ids } : {}) });
             setBusy(false);
             if (!r.ok) return setError(r.error);
             clearFields();
@@ -93,6 +96,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
           </div>
           <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
           <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
+          <PriorityField value={priority} onChange={(p) => setField("priority")(String(p))} />
           {agent ? (
             <p className={LABEL}>Requested agent: <span className="font-wm-mono" translate="no">{agent}</span>. PLAN drive: you talk it through in the job chat.</p>
           ) : (

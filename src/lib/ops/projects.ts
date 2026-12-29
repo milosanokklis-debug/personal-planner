@@ -2,6 +2,7 @@ import type { JobState, Lane, Project, ProjectInput, ProjectJobInput, ProjectKin
 import type { Estimate } from "./estimate";
 import type { HubSend, PersonClient } from "./hub";
 import { LANES } from "./labels";
+import { isPriority, PRIORITY_ERROR } from "./priority";
 import { LABEL_RE } from "./project-labels";
 import { loadSchedules, type ProjectSchedule } from "./project-schedules";
 import { DEFAULT_CAP, capKey, laneWeekly, nextSection, runningJobs, weeklyShare, type WeeklyShare } from "./projects-shape";
@@ -55,9 +56,11 @@ export function validateProjectJob(b: Record<string, unknown>): Valid<ProjectJob
   if (!title) return { ok: false, error: "title is required" };
   if (!prompt) return { ok: false, error: "prompt is required" };
   if (!key) return { ok: false, error: "idempotency_key is required" };
-  if (b.repo === undefined || b.repo === "") return { ok: true, value: { title, prompt, idempotency_key: key } };
+  if (b.priority !== undefined && !isPriority(b.priority)) return { ok: false, error: PRIORITY_ERROR };
+  const value = { title, prompt, idempotency_key: key, ...(b.priority === undefined ? {} : { priority: b.priority }) };
+  if (b.repo === undefined || b.repo === "") return { ok: true, value };
   const repo = repoOf(b.repo);
-  return repo ? { ok: true, value: { title, prompt, repo, idempotency_key: key } } : { ok: false, error: "repo must be owner/name" };
+  return repo ? { ok: true, value: { ...value, repo } } : { ok: false, error: "repo must be owner/name" };
 }
 
 /** The lane's cap and its project share of the week, from the last 7 days' cost and the lane's seven_day reading. */

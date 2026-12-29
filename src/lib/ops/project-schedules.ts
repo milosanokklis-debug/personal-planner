@@ -1,4 +1,6 @@
+import type { Priority } from "@ops-hub/client";
 import type { HubSend } from "./hub";
+import { isPriority, PRIORITY_ERROR } from "./priority";
 import { orMissing } from "./work-mode-usage";
 
 /** Project schedules (hub v3.57): a daily or weekly run that adds one change job to the project; times are the hub's (Eastern). */
@@ -7,8 +9,9 @@ export type Weekday = (typeof WEEKDAYS)[number];
 export type ProjectSchedule = {
   id: string; project_id: string; cadence: "daily" | "weekly"; at_hhmm: string; weekday: Weekday | null;
   title: string; prompt: string; next_run_at: string; ended_at: string | null;
+  /** Hub v3.120, of each job it adds; absent from an older hub. */ priority?: Priority;
 };
-export type ScheduleInput = Partial<Pick<ProjectSchedule, "cadence" | "at_hhmm" | "weekday" | "title" | "prompt">>;
+export type ScheduleInput = Partial<Pick<ProjectSchedule, "cadence" | "at_hhmm" | "weekday" | "title" | "prompt" | "priority">>;
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
@@ -38,6 +41,10 @@ export function validateSchedule(b: Record<string, unknown>, partial: boolean): 
     const v = text(b[k], max);
     if (!v) return { ok: false, error: `${k} is required` };
     out[k] = v;
+  }
+  if (b.priority !== undefined) {
+    if (!isPriority(b.priority)) return { ok: false, error: PRIORITY_ERROR };
+    out.priority = b.priority;
   }
   return { ok: true, value: out };
 }

@@ -5,7 +5,9 @@ import { Mic, MicOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { Priority } from "@ops-hub/client";
 import type { JobState } from "@/lib/ops/job-state";
+import { PRIORITY_LEVELS } from "@/lib/ops/priority";
 import type { ProjectStatus } from "@/lib/ops/work-mode-stats";
 import { cn } from "@/lib/utils";
 import { FIELD_BORDER, INPUT, LABEL, MONO, STATUS, StatusDot, appendPhrase, stateLabel } from "./bits";
@@ -51,6 +53,20 @@ export function WmTextarea({ invalid, className, ...props }: React.ComponentProp
 
 export function WmSelect({ invalid, className, ...props }: React.ComponentProps<"select"> & Invalid) {
   return <select aria-invalid={invalid || undefined} className={cn(FIELD, className)} {...props} />;
+}
+
+/** How urgent a new job is, by the owner's rule; the line under it says what the chosen level is for. */
+export function PriorityField({ value, onChange }: { value: Priority; onChange: (v: Priority) => void }) {
+  const id = React.useId();
+  return (
+    <div className="grid justify-items-start gap-1">
+      <label htmlFor={id} className={LABEL}>Priority</label>
+      <WmSelect id={id} name="priority" value={value} onChange={(e) => onChange(Number(e.target.value) as Priority)} aria-describedby={`${id}-rule`} className="w-auto">
+        {PRIORITY_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.value} {l.name}</option>)}
+      </WmSelect>
+      <p id={`${id}-rule`} className="text-[13px] text-wm-muted">{PRIORITY_LEVELS[value].rule}</p>
+    </div>
+  );
 }
 
 /** Mic toggle for one text input; renders nothing where the browser has no Web Speech. `onSend` turns on the spoken send keyword and its hint. */

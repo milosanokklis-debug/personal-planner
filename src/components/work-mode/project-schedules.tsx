@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import type { Priority } from "@ops-hub/client";
 import { WEEKDAYS, type ProjectSchedule, type ScheduleInput } from "@/lib/ops/project-schedules";
+import { NORMAL } from "@/lib/ops/priority";
 import { etDayTime } from "@/lib/ops/projects-shape";
 import { LABEL, MONO, postJson } from "./bits";
-import { WmButton, WmInput, WmSelect, WmTextarea } from "./controls";
+import { PriorityField, WmButton, WmInput, WmSelect, WmTextarea } from "./controls";
 
-type Fields = { cadence: "daily" | "weekly"; weekday: string; at_hhmm: string; title: string; prompt: string };
-const BLANK: Fields = { cadence: "daily", weekday: "mon", at_hhmm: "09:00", title: "", prompt: "" };
+type Fields = { cadence: "daily" | "weekly"; weekday: string; at_hhmm: string; title: string; prompt: string; priority: Priority };
+const BLANK: Fields = { cadence: "daily", weekday: "mon", at_hhmm: "09:00", title: "", prompt: "", priority: NORMAL };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Daily 09:00 ET" or "Weekly Mon 09:00 ET". */
@@ -17,9 +19,10 @@ const when = (s: Pick<ProjectSchedule, "cadence" | "weekday" | "at_hhmm">) =>
 
 /** The request body: every field for a new schedule (a weekday only for weekly), only the changed ones for an edit. */
 function bodyOf(f: Fields, before?: ProjectSchedule): ScheduleInput {
-  const all: ScheduleInput = { cadence: f.cadence, ...(f.cadence === "weekly" ? { weekday: f.weekday as ScheduleInput["weekday"] } : {}), at_hhmm: f.at_hhmm, title: f.title.trim(), prompt: f.prompt.trim() };
+  const all: ScheduleInput = { cadence: f.cadence, ...(f.cadence === "weekly" ? { weekday: f.weekday as ScheduleInput["weekday"] } : {}), at_hhmm: f.at_hhmm, title: f.title.trim(), prompt: f.prompt.trim(), priority: f.priority };
   if (!before) return all;
-  return Object.fromEntries(Object.entries(all).filter(([k, v]) => before[k as keyof ScheduleInput] !== v));
+  const stored = { ...before, priority: before.priority ?? NORMAL };
+  return Object.fromEntries(Object.entries(all).filter(([k, v]) => stored[k as keyof ScheduleInput] !== v));
 }
 
 /** A project's repeating jobs (hub v3.57): each run adds one change job; times are the hub's Eastern. */
@@ -120,6 +123,7 @@ function ScheduleForm({ name, submit, initial, busy, reset = false, onSubmit }: 
       </div>
       {field("title", "Title", <WmInput id={`${id}-title`} required maxLength={1000} value={f.title} onChange={set("title")} />)}
       {field("prompt", "Prompt", <WmTextarea id={`${id}-prompt`} required rows={3} maxLength={100_000} value={f.prompt} onChange={set("prompt")} placeholder="What each run should do…" />)}
+      <PriorityField value={f.priority} onChange={(priority) => setF({ ...f, priority })} />
       <div>
         <WmButton type="submit" variant="primary" disabled={!f.title.trim() || !f.prompt.trim()} busy={busy}>{submit}</WmButton>
       </div>
