@@ -1,21 +1,23 @@
 "use client";
 
 import * as React from "react";
+import type { Priority } from "@ops-hub/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MessageSquareText } from "lucide-react";
 import { parseDirection } from "@/lib/ops/art-direction";
+import { PRIORITIES } from "@/lib/ops/kanban-shape";
 import { PLAN_OPEN_STATES, type JobView } from "@/lib/ops/work-mode-board";
-import { NO_REPO } from "@/lib/ops/work-mode-stats";
+import { NO_REPO, isClosed } from "@/lib/ops/work-mode-stats";
 import { ChatImages } from "@/components/attachments/chat-images";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
-import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { BODY, DriveField, H1, LABEL, MONO, Section, postJson, shortDateTime } from "./bits";
 import { BranchRepairs } from "./branch-repair";
 import { CheckedMark } from "./checked-mark";
-import { DictationField, StatusChip, WmButton } from "./controls";
+import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { DirectionOptions } from "./direction-options";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobCheck, useJobCheck } from "./job-check";
@@ -23,9 +25,15 @@ import { JobChatPane } from "./job-chat-pane";
 import { PlanApprovalLink } from "./plan-approval";
 import { ProjectDoc } from "./project-doc";
 import { repoHref } from "./shell";
+import { usePriorityWrites } from "./use-kanban";
 
 const POLL_MS = 10_000;
 
+/** A PR's number, with its repo when the job has more than one. */
+const prName = (url: string, withRepo: boolean) => {
+  const [repo, , number] = url.split("/").slice(-3);
+  return withRepo ? `${repo} ${number}` : number;
+};
 const asksRepair = (job: JobView) => job.flags.some((f) => /#(branch-repair|ref-deletion)$/.test(f.href ?? ""));
 const directionOf = (q: JobView["questions"][number]) => parseDirection(q.text, q.imageIds ?? []);
 
@@ -46,13 +54,24 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
     setJob(initial);
   }
 
+  /** The priority the owner chose, until a read that started after the change has it. */
+  const [chosen, setChosen] = React.useState<Priority | null>(null);
+  const priority = chosen ?? job.priority;
+  const { refusal, watch, setPriority } = usePriorityWrites((_, p) => setChosen(p));
+  const changePriority = async (from: Priority, to: Priority) => {
+    // The server render keeps the new one for the browser's Back.
+    if (await setPriority({ id: job.id, title: job.title, priority: from }, to)) router.refresh();
+  };
+
   useVisiblePoll(async () => {
+    const overlapped = watch();
     const res = await fetch(`/api/ops/console/jobs/${encodeURIComponent(initial.id)}`);
     if (!res.ok) return false;
     const next = (await res.json()) as JobView;
     // The server render brings the cards of a repair filed since.
     if (asksRepair(next) && !asksRepair(job)) router.refresh();
     setJob(next);
+    if (!overlapped()) setChosen(null);
     return true;
   }, POLL_MS);
 
@@ -73,6 +92,7 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
     return true;
   }
 
+  const editable = priority !== null && !isClosed(job);
   const id = encodeURIComponent(job.id);
   const startUrl = job.startProject ? `/api/ops/projects/${encodeURIComponent(job.startProject.projectId)}/start` : null;
   const open = job.questions.filter((q) => q.answer === null);
@@ -105,15 +125,25 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
       <div className={`grid max-w-6xl min-w-0 gap-6 px-4 py-6 *:not-has-data-wide:max-w-3xl md:px-6 ${BODY}`}>
         {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
 
-        {job.flags.length || job.prUrl ? (
+        {refusal ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{refusal}</p> : null}
+
+        {job.flags.length || job.prUrls.length || editable ? (
           <div style={stagger(0)} className={`flex flex-wrap items-center gap-2 ${enterCls(enter)}`}>
-            {job.prUrl ? (
-              <WmButton asChild>
-                <a href={job.prUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink aria-hidden className="size-3" /> PR {job.prUrl.split("/").pop()}<span className="sr-only"> (opens in a new tab)</span>
+            {editable ? (
+              <label className="flex items-center gap-2">
+                <span className={LABEL}>Priority</span>
+                <WmSelect value={priority} onChange={(e) => void changePriority(priority, Number(e.target.value) as Priority)} className="w-auto">
+                  {PRIORITIES.map((p) => <option key={p} value={p}>P{p}</option>)}
+                </WmSelect>
+              </label>
+            ) : null}
+            {job.prUrls.map((url) => (
+              <WmButton key={url} asChild>
+                <a href={url} target="_blank" rel="noreferrer">
+                  <ExternalLink aria-hidden className="size-3" /> PR {prName(url, job.prUrls.length > 1)}<span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </WmButton>
-            ) : null}
+            ))}
             {job.flags.map((f) => (
               <span key={f.kind} className={`rounded-tile px-2 py-0.5 text-xs leading-4 ${MONO} ${f.kind === "helpmee" ? "bg-wm-red-dim text-wm-red" : "bg-wm-amber-dim text-wm-amber"}`}>
                 {f.href ? <Link href={f.href} className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">{`${f.kind} — ${f.reason}`}</Link> : `${f.kind} — ${f.reason}`}
