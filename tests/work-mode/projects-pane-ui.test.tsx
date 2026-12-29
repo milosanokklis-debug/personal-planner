@@ -118,6 +118,22 @@ describe("Projects list page", () => {
   });
 });
 
+describe("Start in the projects list", () => {
+  it("a project in planning says what Start does; a started or paused one does not", () => {
+    const says = "From then on the project runs, approves and merges by itself within its limits.";
+    const list = (state: ProjectSummary["state"]) => <ProjectsPane initial={{ ...DATA, projects: [summary("proj-1", "Search", state, "auto", 0, 2)] }} labels={null} />;
+    const { unmount } = render(list("planning"));
+    expect(screen.getByRole("button", { name: "Start Search" })).toBeTruthy();
+    expect(screen.getByText(says)).toBeTruthy();
+    unmount();
+    for (const state of ["active", "paused"] as const) {
+      const view = render(list(state));
+      expect(screen.queryByText(says)).toBeNull();
+      view.unmount();
+    }
+  });
+});
+
 describe("Projects list subjobs (step 9)", () => {
   it("nests a project's open jobs under it, grouped by section, each linking to its job with state and size", () => {
     const M = { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false };
