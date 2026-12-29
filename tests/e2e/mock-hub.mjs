@@ -422,9 +422,17 @@ async function handle(req, res) {
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
   }
+  if (p === "/v1/managed-mode") {
+    if (db.oldHub) return err(res, 404, "not_found");
+    if (req.method === "PUT") {
+      if (body.default_mode === "managed" && !body.confirm_not_ready) return err(res, 409, "not_ready");
+      db.defaultMode = body.default_mode;
+    }
+    return send(res, 200, managedMode());
+  }
   if (p === "/v1/projects" && req.method === "POST") {
     const id = "proj-new" + Object.keys(db.projects).length;
-    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, mode: body.mode ?? "classic", state: "planning", drive: "plan", doc: "", doc_version: 0,
+    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, mode: body.mode ?? db.defaultMode ?? "classic", state: "planning", drive: "plan", doc: "", doc_version: 0,
       idempotency_key: body.idempotency_key, created_by: "person:owner", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
     return send(res, 201, db.projects[id]);
@@ -706,6 +714,20 @@ function kitUpdate(device, at, status) {
 }
 
 /** Hub v3.104: the standing boards, then every project that is not archived; Billing is AI-managed and has a goal. */
+/** v3.118: a mixed result, so AI-managed as the default needs the confirmation. */
+function managedMode() {
+  return {
+    default_mode: db.defaultMode ?? "classic", ready: false, done_jobs: 24,
+    targets: { projects: 2, done_jobs: 20, settled_share: 0.8, ended_cases: 5, cost_jobs: 10, cost_days: 30, sample_jobs: 100 },
+    conditions: [
+      { key: "finished_work", state: "not_enough_data", projects: [{ id: "proj-2", title: "Billing" }] },
+      { key: "settled_by_pm", state: "pass", settled: 9, ended: 10, open: 1, share: 0.9, jobs: 31 },
+      { key: "cost_per_job", state: "fail", managed: { cost_usd: 60, done_jobs: 24, jobs: 26, without_cost: 1, cost_per_job: 2.5 }, classic: { cost_usd: 60, done_jobs: 30, jobs: 33, without_cost: 2, cost_per_job: 2 } },
+      { key: "fast_fixes", state: "pass", open: 1, merged: 0, closed: 4, undone: 1, dropped: 0 },
+    ],
+  };
+}
+
 function boardInfos() {
   const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
   return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
