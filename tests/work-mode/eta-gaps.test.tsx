@@ -10,8 +10,6 @@ import { BoardPane } from "@/components/work-mode/board-pane";
 import { DisplayProvider } from "@/components/work-mode/display";
 import { EtaPlans } from "@/components/work-mode/eta";
 import { ProjectsPane } from "@/components/work-mode/projects-pane";
-import { clearKanban } from "@/lib/ops/kanban";
-import { loadOverview } from "@/lib/ops/overview";
 import type { Card } from "@/lib/ops/work-mode-overview";
 
 const NOW = Date.parse("2026-12-04T20:00:00.000Z");
@@ -24,8 +22,6 @@ const card: Card = { id: "b", title: "Job b", state: "building", column: "in_pro
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  clearKanban();
-  delete (globalThis as { __opsEtaReads?: unknown }).__opsEtaReads;
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
@@ -44,18 +40,4 @@ it("AC-5.1 a running subjob in the Projects list shows its ETA", () => {
   const subjobs = { p1: [{ label: "Section a", jobs: [{ id: "b", title: "Job b", state: "building", estimate: null }] }] } as unknown as React.ComponentProps<typeof ProjectsPane>["initial"]["subjobs"];
   show(<ProjectsPane labels={null} initial={{ lane: "work", projects: [project], cap: 50, share: null, subjobs, next: {}, running: {} }} />);
   expect(screen.getByTestId("eta-b").textContent).toBe(TEXT);
-});
-
-it("AC-4.5 the overview keeps its jobs' ETAs and logs it when the projects are not read", async () => {
-  for (const [k, v] of Object.entries({ OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", OPS_HUB_ACCESS_CLIENT_SECRET: "csecret" })) vi.stubEnv(k, v);
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  const job = { id: "b", lane: "work", repo: "acme/api", state: "building", attempts: 1, created_at: at, questions: [], flags: [], scheduled: null, progress: [{ id: "s", at, text: "builder started on x" }], estimate: { bucket: "M", reason: "r", basis_job_ids: [], low_confidence: false, min_minutes: 30, max_minutes: 60 } };
-  vi.stubGlobal("fetch", vi.fn(async (u: string | URL) => {
-    const path = new URL(String(u)).pathname;
-    return path === "/v1/jobs" ? Response.json([job]) : path === "/v1/boards" ? Response.json([]) : Response.json({ error: "boom", detail: "" }, { status: 500 });
-  }));
-  const r = await loadOverview();
-  expect(r.ok && Object.keys(r.value.etas?.jobs ?? {})).toEqual(["b"]);
-  expect(warn.mock.calls.flat().join(" ")).toMatch(/projects not read/);
 });

@@ -65,7 +65,7 @@ describe("loadEtas", () => {
     expect(jobHistory).toHaveBeenCalledTimes(1);
   });
 
-  it("AC-4.2 the history is read only for a job without a size, at most 24 times a day", async () => {
+  it("AC-4.2 the history is read only for a job without a size, at most 8 times a day", async () => {
     await loadEtas(client, [job("a", { progress: [start(-5)] }), ...finished], []);
     expect(jobHistory).not.toHaveBeenCalled();
     expect(await text([unsized(), ...finished], "u")).toBe("Rough ETA ~3:15 PM EST");
@@ -73,7 +73,7 @@ describe("loadEtas", () => {
       vi.setSystemTime(NOW + i * MIN);
       await loadEtas(client, [unsized(), ...finished], []);
     }
-    expect(jobHistory).toHaveBeenCalledTimes(24);
+    expect(jobHistory).toHaveBeenCalledTimes(8);
   });
 
   it("AC-4.2 a hub that keeps failing is not asked more often", async () => {
@@ -83,7 +83,7 @@ describe("loadEtas", () => {
       vi.setSystemTime(NOW + i * MIN);
       await loadEtas(client, [long(), unsized(), ...finished], []);
     }
-    expect(jobHistory).toHaveBeenCalledTimes(24);
+    expect(jobHistory).toHaveBeenCalledTimes(8);
     expect(getJob).toHaveBeenCalledTimes(24);
   });
 
@@ -97,7 +97,7 @@ describe("loadEtas", () => {
   it("AC-4.3 a failed history read keeps the last one", async () => {
     await loadEtas(client, [unsized(), ...finished], []);
     jobHistory.mockRejectedValue(new Error("boom"));
-    vi.setSystemTime(NOW + 61 * MIN);
+    vi.setSystemTime(NOW + 181 * MIN);
     const later = unsized();
     expect(etaText((await loadEtas(client, [later, ...finished], [])).jobs.u, NOW, "America/New_York").text).toBe("Rough ETA ~3:15 PM EST");
     expect(jobHistory).toHaveBeenCalledTimes(2);
