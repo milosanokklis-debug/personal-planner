@@ -75,7 +75,7 @@ describe("the ETAs the pages load", () => {
     ];
     answers["/v1/projects"] = () => Response.json(projects);
     answers["/v1/jobs"] = () => Response.json([
-      job("s", { project_id: "building", project_role: "section" }),
+      job("s", { project_id: "building", project_role: "section", created_at: at(-300) }),
       plan("old", "building", -500, { estimate: est(1, 2) }), plan("new", "building", -400, { estimate: est(100, 200) }),
       ...["by-hand", "lost", "paused"].map((id) => plan(`plan-${id}`, id, -400, { estimate: est(60, 90) })),
       plan("plan-quiet", "quiet", -400, { estimate: est(60, 90) }),
