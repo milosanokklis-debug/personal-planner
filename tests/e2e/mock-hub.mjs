@@ -97,7 +97,7 @@ function seed() {
   const projects = {
     "proj-1": project({ id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", proposal: "Full-text search for the docs.", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
       sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], jobs: [pjob("job-w7", "Plan project: Search", "needs_answers", "plan", { repo: "acme/web" })] }),
-    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", label: "ongoing", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
+    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", goal: "Every invoice goes through the new provider.", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", label: "ongoing", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
       proposal: "Move invoices to the new billing provider, with a usage page in the web app.",
       doc: "# Billing\n\nInvoices move to the **new provider** in three parts. See [the provider docs](https://example.com/billing).\n\n## Order\n\n1. Schema\n2. Webhooks\n3. Usage page\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>",
       estimate: { bucket: "L", reason: "Three sections over two repos, like the auth move", basis_job_ids: [], low_confidence: false },
@@ -709,7 +709,7 @@ function kitUpdate(device, at, status) {
 function boardInfos() {
   const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
   return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
-    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.goal ?? (x.id === "proj-2" ? "Every invoice goes through the new provider." : null) }))];
+    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.goal ?? null }))];
 }
 /** What Billing's PM keeps in mind, and did last. */
 const PM_MEMORY = { "proj-2": [
