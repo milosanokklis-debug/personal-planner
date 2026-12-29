@@ -199,7 +199,7 @@ function seed() {
   const fastFixes = [{ id: "ff-1", project_id: "proj-2", job_id: "job-b2", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "e".repeat(40),
     permanent_pr: "https://github.com/acme/api/pull/32", permanent_sha: null, undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d2",
     created_at: ago(300), updated_at: ago(200), merged_at: ago(250), permanent_at: null, undo_at: null, ended_at: null }];
-  return { boardChat: [], jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  return { boardChat: [], pmLog: pmLogSeed(), pmState: pmStateSeed(), jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -326,6 +326,16 @@ async function handle(req, res) {
     if (!asked) return err(res, 409, "no_message");
     asked.read_at = new Date().toISOString();
     return send(res, 200, addBoardChat(body.board, "log", body.text, { actor: "device:work-pc", reply_to: asked.seq, proposal: body.proposal ?? null }));
+  }
+  if (p === "/__mock/pm-step") {
+    // The listener records a step of the PM's day, and the state after it.
+    if (body.entry) addPmLog({ board_id: body.board, ...body.entry });
+    db.pmState[body.board] = { ...pmStateSeed()["proj-2"], ...db.pmState[body.board], ...body.state };
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/no-pm-log") {
+    db.noPmLog = true; // a hub before v3.121
+    return send(res, 200, { ok: true });
   }
   if (p === "/__mock/opened") return send(res, 200, opened);
   if (p === "/__mock/down") {
@@ -546,6 +556,15 @@ async function handle(req, res) {
     for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
     return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
   }
+  // v3.121 the PM log of a board, and of a lane.
+  if ((m = p.match(/^\/v1\/(?:boards\/([^/]+)\/)?pm-log$/)) && !db.noPmLog && !db.oldHub) {
+    const boards = m[1] ? boardInfos().filter((b) => b.id === decodeURIComponent(m[1])) : inLane(boardInfos()).filter((b) => b.mode !== "classic");
+    if (!boards.length) return err(res, 404, "not_found");
+    const page = pmLogPage(boards, url.searchParams);
+    if (m[1]) return send(res, 200, { board: boards[0], health: pmHealth(boards[0].id), ...page });
+    const names = new Map(boards.map((b) => [b.id, b.name]));
+    return send(res, 200, { lane, boards: boards.map(({ id, name, kind }) => ({ id, name, kind, health: pmHealth(id) })), ...page, entries: page.entries.map((e) => ({ ...e, board_name: names.get(e.board_id) })) });
+  }
   // v3.113 the chat with a board's PM.
   if ((m = p.match(/^\/v1\/boards\/([^/]+)\/(chat|messages)$/))) {
     const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
@@ -749,7 +768,57 @@ const PM_RESULTS = { "proj-2": [{ seq: 5, job_id: "job-b2", text: "manager: retr
 function addBoardChat(board_id, kind, text, o = {}) {
   const entry = { seq: 100 + db.boardChat.length, board_id, kind, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), read_at: null, reply_to: null, proposal: null, ...o };
   db.boardChat.push(entry);
+  addPmLog({ board_id, at: entry.created_at, source: kind === "message" ? "message" : "reply", text, actor: entry.actor, reply_to: entry.reply_to, proposal: entry.proposal });
   return entry;
+}
+function pmEntry(seq, o) {
+  return { seq, at: new Date().toISOString(), source: "event", job_id: null, text: "", actor: null, step: null, event: null, kind: null, run_key: null, outcome: null, started_at: null, acted: null, read_at: null, reply_to: null, proposal: null, ...o };
+}
+function addPmLog(o) {
+  db.pmLog.push(pmEntry(db.pmLog.length + 1, o));
+}
+/** Billing has more than one page, General of the work lane works now, General of the hub lane is another lane's. */
+function pmLogSeed() {
+  const rows = [];
+  const add = (board_id, min, text, o = {}) => rows.push(pmEntry(rows.length + 1, { board_id, at: ago(min), text, ...o }));
+  const run = (board, min, text, job_id, end, action) => {
+    const kind = { job_id, kind: "failed", event: `failed:${job_id}` };
+    add(board, min, text, { step: "queued", ...kind });
+    add(board, min - 1, text, { step: "started", ...kind });
+    if (action) add(board, min - 3, action, { source: "action", job_id, actor: "device:work-pc" });
+    add(board, min - 4, text, { step: "ended", started_at: ago(min - 1), ...kind, ...end });
+  };
+  for (let i = 9; i >= 1; i--) run("proj-2", 1440 * i + 60, `Section ${10 - i} of the invoices is merged.`, "job-b1", { outcome: "done", acted: true }, `manager: next: Section ${11 - i} starts`);
+  add("general-hub", 200, "manager: retry: A job of the hub lane", { source: "action", job_id: "job-h1", actor: "device:hubbox" });
+  run("proj-2", 180, "Job Provider webhooks failed: the provider timed out.", "job-b2", { outcome: "failed", acted: false });
+  run("proj-2", 90, "Job Provider webhooks failed: the provider timed out.", "job-b2", { outcome: "done", acted: true }, "manager: retry: Provider webhooks failed on a timeout");
+  run("proj-2", 60, "The daily check of the board.", null, { outcome: "done", acted: false });
+  add("proj-2", 40, "manager: escalate: The provider asks for a new contract. Who signs it?", { source: "action", job_id: "job-b2", actor: "device:work-pc" });
+  add("general-work", 6, "Job Fix login redirect asks a question.", { step: "queued", job_id: "job-w2", kind: "question", event: "question:q1" });
+  add("general-work", 5, "Job Fix login redirect asks a question.", { step: "started", job_id: "job-w2", kind: "question", event: "question:q1" });
+  return rows;
+}
+function pmStateSeed() {
+  const idle = { running: null, waiting: null, runs: 3, runs_day: new Date().toISOString().slice(0, 10), limit: 20, hold: null };
+  return {
+    "proj-2": idle, "general-hub": idle,
+    "general-work": { ...idle, running: { event: "question:q1", kind: "question", line: "Job Fix login redirect asks a question.", job_id: "job-w2", since: ago(5) } },
+  };
+}
+function pmHealth(id) {
+  const state = db.pmState[id] ?? null;
+  const run = db.pmLog.filter((e) => e.board_id === id && ["started", "ended"].includes(e.step)).sort((a, b) => b.at.localeCompare(a.at) || b.seq - a.seq)[0];
+  return { state, reported_at: state && ago(1), device_seen_at: state && ago(0), last_run: run ? { started_at: run.step === "started" ? run.at : run.started_at, ended_at: run.step === "ended" ? run.at : null, outcome: run.outcome } : null };
+}
+function pmLogPage(boards, q) {
+  const PAGE = 30;
+  const all = db.pmLog.filter((e) => boards.some((b) => b.id === e.board_id)).sort((a, b) => b.at.localeCompare(a.at) || b.seq - a.seq);
+  const newest = String(Math.max(0, ...all.map((e) => e.seq)));
+  if (q.has("after")) return { entries: all.filter((e) => e.seq > Number(q.get("after"))), older: null, newest };
+  const [ms, seq] = (q.get("before") ?? "Infinity-0").split("-").map(Number);
+  const rest = all.filter((e) => Date.parse(e.at) < ms || (Date.parse(e.at) === ms && e.seq < seq));
+  const last = rest[PAGE - 1];
+  return { entries: rest.slice(0, PAGE), older: rest.length > PAGE ? `${Date.parse(last.at)}-${last.seq}` : null, newest };
 }
 const setLimits = (pr, list) => Object.assign(pr, { limits: { rules: {}, notes: [], ...list, version: (pr.limits?.version ?? 0) + 1 }, limits_draft: null });
 /** A managed project whose PM wrote the plan and drafted the limits; it waits for the owner. */

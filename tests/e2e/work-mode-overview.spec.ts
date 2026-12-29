@@ -51,8 +51,8 @@ for (const [vp, size] of SIZES) {
     await card(page, "Billing").getByRole("link", { name: "Billing", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
     await page.getByRole("button", { name: "PM log of Billing" }).click();
-    const chat = page.getByRole("log", { name: "Chat with the PM of Billing" });
-    await expect(chat).toContainText("No messages yet.");
+    const chat = page.getByRole("log", { name: "PM log of Billing" });
+    await expect(chat.getByRole("listitem").first()).toContainText("Raised to you");
     await page.getByRole("textbox", { name: "Message to the PM of Billing" }).fill("Which section is next?");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(chat).toContainText("Which section is next?");
@@ -97,7 +97,7 @@ for (const [vp, size] of SIZES) {
     await expect(card(page, "Reports").getByRole("link", { name: "Plan to approve" })).toHaveCount(0);
   });
 
-  test(`the chat on the overview works with the keyboard alone (${vp})`, async ({ page }) => {
+  test(`the log on the overview works with the keyboard alone (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(OVERVIEW);
     const billing = card(page, "Billing");
@@ -105,8 +105,8 @@ for (const [vp, size] of SIZES) {
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    const chat = billing.getByRole("log", { name: "Chat with the PM of Billing" });
-    await expect(chat).toContainText("No messages yet.");
+    const chat = billing.getByRole("log", { name: "PM log of Billing" });
+    await expect(chat.getByRole("listitem").first()).toContainText("Raised to you");
     const box = billing.getByRole("textbox", { name: "Message to the PM of Billing" });
     for (let i = 0; i < 6 && !(await box.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
     await expect(box).toBeFocused();
@@ -126,7 +126,7 @@ for (const [vp, size] of SIZES) {
   });
 
   for (const [where, path] of [["board", "/ops/work-mode/kanban/proj-2"], ["overview", OVERVIEW]] as const) {
-    test(`a long chat on the ${where} scrolls with the keyboard and passes axe (${vp})`, async ({ page }) => {
+    test(`a long log on the ${where} scrolls with the keyboard and passes axe (${vp})`, async ({ page }) => {
       await page.setViewportSize(size);
       for (let i = 1; i <= 8; i++) await page.request.post(`${HUB}/v1/boards/proj-2/messages`, { data: { text: `Message ${i}: which section comes next, and what still blocks the invoices?` } });
       await freshReads(page);
@@ -135,20 +135,21 @@ for (const [vp, size] of SIZES) {
       const toggle = root.getByRole("button", { name: "PM log of Billing" });
       await toggle.focus();
       await page.keyboard.press("Enter");
-      const chat = root.getByRole("log", { name: "Chat with the PM of Billing" });
+      const chat = root.getByRole("log", { name: "PM log of Billing" });
       await expect(chat).toContainText("Message 8");
       expect(await chat.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
       await noSidewaysScroll(page);
       await axe(page);
-      await page.keyboard.press("Tab");
+      for (let i = 0; i < 8 && !(await chat.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab"); // past the composer
       await expect(chat).toBeFocused();
       await expect(chat).toHaveCSS("outline-style", "solid");
       await expect(chat).toHaveCSS("outline-width", "2px");
       await page.screenshot({ path: `test-results/overview/long-chat-${where}-${vp}.png` });
-      const bottom = await chat.evaluate((e) => e.scrollTop);
-      await page.keyboard.press("PageUp");
-      await expect.poll(() => chat.evaluate((e) => e.scrollTop)).toBeLessThan(bottom);
-      await page.keyboard.press("Tab");
+      expect(await chat.evaluate((e) => e.scrollTop)).toBe(0); // the newest entry is on top
+      await page.keyboard.press("PageDown");
+      await expect.poll(() => chat.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+      await chat.focus();
+      for (let i = 0; i < 60 && (await chat.evaluate((e) => e.contains(document.activeElement))); i++) await page.keyboard.press("Tab"); // its links and Load older
       await expect(chat).not.toBeFocused();
     });
   }
