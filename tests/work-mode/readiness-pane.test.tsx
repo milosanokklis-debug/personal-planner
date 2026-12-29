@@ -106,6 +106,68 @@ describe("ReadinessPane: reading again", () => {
   });
 });
 
+describe("ReadinessPane: the default mode", () => {
+  const early = mode({ settled_by_pm: { state: "fail" }, cost_per_job: { state: "not_enough_data" } });
+  const toManaged = () => fireEvent.click(screen.getByRole("button", { name: "Make AI-managed the default" }));
+  const puts = () => sent.filter((x) => x.method === "PUT");
+  const saved = (m: ManagedMode) => () => Response.json({ managed: m, readAt: NOW });
+
+  it("asks before an early switch, names the unmet conditions, and sends nothing on cancel", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    show(early);
+    expect(screen.getByText("New projects start as Classic.")).toBeTruthy();
+    toManaged();
+    const asked = confirm.mock.calls[0][0]!;
+    for (const t of ["Settled by the PM alone: Fail", "Cost per done job: Not enough data"]) expect(asked).toContain(t);
+    for (const t of ["Finished work", "Fast fixes"]) expect(asked).not.toContain(t);
+    expect(sent).toEqual([]);
+    expect(screen.getByText("New projects start as Classic.")).toBeTruthy();
+  });
+
+  it("sends the confirmation only after a yes, then shows the new default", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    answer = saved({ ...early, default_mode: "managed" });
+    show(early);
+    toManaged();
+    await screen.findByText("New projects start as AI-managed.");
+    expect(puts()).toEqual([{ url: "/api/ops/managed-mode", method: "PUT", body: { default_mode: "managed", confirm_not_ready: true } }]);
+  });
+
+  it("switches without a dialog when all conditions pass, and always back to Classic", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    answer = saved(mode({}, { default_mode: "managed" }));
+    show(mode());
+    toManaged();
+    await screen.findByText("New projects start as AI-managed.");
+    answer = saved(early);
+    fireEvent.click(screen.getByRole("button", { name: "Switch back to Classic" }));
+    await screen.findByText("New projects start as Classic.");
+    expect(puts().map((x) => x.body)).toEqual([{ default_mode: "managed" }, { default_mode: "classic" }]);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("takes one click at a time, shows the hub's refusal and keeps the old value", async () => {
+    let done: (r: Response) => void = () => {};
+    answer = () => new Promise((resolve) => { done = resolve; });
+    show(mode());
+    toManaged();
+    toManaged();
+    expect(puts()).toHaveLength(1);
+    done(Response.json({ error: "owner_only", detail: "only the owner changes this" }, { status: 403 }));
+    expect((await screen.findByRole("alert")).textContent).toContain("only the owner changes this");
+    expect(screen.getByText("New projects start as Classic.")).toBeTruthy();
+  });
+
+  it("reads the numbers again when the hub finds a condition unmet that passed on the page", async () => {
+    answer = () => sent.length === 1 ? Response.json({ error: "not_ready", detail: "confirm_not_ready" }, { status: 409 }) : saved(early)();
+    show(mode());
+    toManaged();
+    expect((await screen.findByRole("alert")).textContent).toContain("The conditions changed");
+    expect(await screen.findByText("Not ready yet: 2 of 4 conditions pass.")).toBeTruthy();
+    expect(screen.getByText("New projects start as Classic.")).toBeTruthy();
+  });
+});
+
 describe("the readiness page", () => {
   it("has a guide in three parts", () => {
     show(mode());
