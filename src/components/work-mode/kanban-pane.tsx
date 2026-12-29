@@ -5,6 +5,7 @@ import type { BoardOverview, Priority } from "@ops-hub/client";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, WmSelect } from "./controls";
+import { FastFixes } from "./fast-fixes";
 import { KanbanCard, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
 import { useKanban } from "./use-kanban";
@@ -26,6 +27,7 @@ export function KanbanPane({ initial }: { initial: KanbanData }) {
       {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
       {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
+      <FastFixes fixes={data.board.fast_fixes} />
     </Frame>
   );
 }

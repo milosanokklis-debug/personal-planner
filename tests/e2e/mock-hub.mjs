@@ -192,7 +192,11 @@ function seed() {
     todo("todo-1", "job-c6", { job_title: of("job-c6").job_title, title: "Turn on the CDN", blocks: "Pages load from one server only" }),
     todo("todo-2", "job-c7", { job_title: of("job-c7").job_title, title: "Give the export its folder", blocks: "The nightly export is not saved" }),
   ];
-  return { jobs, closed, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  // v3.115: one fast fix on Billing, merged, with its permanent PR.
+  const fastFixes = [{ id: "ff-1", project_id: "proj-2", job_id: "job-b2", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "e".repeat(40),
+    permanent_pr: "https://github.com/acme/api/pull/32", permanent_sha: null, undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d2",
+    created_at: ago(300), updated_at: ago(200), merged_at: ago(250), permanent_at: null, undo_at: null, ended_at: null }];
+  return { jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -510,7 +514,7 @@ async function handle(req, res) {
     if (!board) return err(res, 404, "not_found");
     const jobs = {};
     for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
-    return send(res, 200, { board, jobs, log: [] });
+    return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/priority$/)) && req.method === "POST") {
     const j = findJob(decodeURIComponent(m[1]));
