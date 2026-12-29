@@ -124,6 +124,34 @@ for (const [vp, size] of SIZES) {
     await expect(chat).toHaveCount(0);
     await expect(toggle).toBeFocused();
   });
+
+  for (const [where, path] of [["board", "/ops/work-mode/kanban/proj-2"], ["overview", OVERVIEW]] as const) {
+    test(`a long chat on the ${where} scrolls with the keyboard and passes axe (${vp})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      for (let i = 1; i <= 8; i++) await page.request.post(`${HUB}/v1/boards/proj-2/messages`, { data: { text: `Message ${i}: which section comes next, and what still blocks the invoices?` } });
+      await freshReads(page);
+      await page.goto(path);
+      const root = where === "board" ? page : card(page, "Billing");
+      const toggle = root.getByRole("button", { name: "Message the PM of Billing" });
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      const chat = root.getByRole("log", { name: "Chat with the PM of Billing" });
+      await expect(chat).toContainText("Message 8");
+      expect(await chat.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+      await noSidewaysScroll(page);
+      await axe(page);
+      await page.keyboard.press("Tab");
+      await expect(chat).toBeFocused();
+      await expect(chat).toHaveCSS("outline-style", "solid");
+      await expect(chat).toHaveCSS("outline-width", "2px");
+      await page.screenshot({ path: `test-results/overview/long-chat-${where}-${vp}.png` });
+      const bottom = await chat.evaluate((e) => e.scrollTop);
+      await page.keyboard.press("PageUp");
+      await expect.poll(() => chat.evaluate((e) => e.scrollTop)).toBeLessThan(bottom);
+      await page.keyboard.press("Tab");
+      await expect(chat).not.toBeFocused();
+    });
+  }
 }
 
 test("a hub that is older or down gives a message, not a crash", async ({ page }) => {

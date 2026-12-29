@@ -47,6 +47,9 @@ function seed() {
     // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
     job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
+    // v3.57: a draft held until its start time.
+    job({ id: "job-p3", lane: "personal", repo: "me/dotfiles", title: "Rotate the backups", state: "draft", last_activity_at: ago(70),
+      scheduled: { start_at: ago(-1440), after_job_id: null, after_delay_min: null, trigger_failed: false, released_at: null, due_at: ago(-1440) } }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
     job({ id: "job-p2", lane: "personal", repo: "acme/api", title: "Personal fork notes", state: "done", last_activity_at: ago(300) }),
   ];
@@ -760,7 +763,7 @@ function boardJobs(id) {
   const rows = [...db.jobs, ...db.closed].filter((j) => (j.project_id ?? `general-${j.lane}`) === id).map((j) => ({
     id: j.id, lane: j.lane, repo: j.repo, title: j.title, state: j.state, pr_url: j.pr_url, pr_urls: j.pr_urls ?? [], lease_expires_at: null, estimate: j.estimate ?? null,
     flags: (j.flags ?? []).filter((f) => !f.cleared_at).map((f) => f.kind), open_questions: (j.questions ?? []).filter((q) => q.answer === null).length,
-    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null }));
+    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null, scheduled: j.scheduled ?? null }));
   return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
 }
 function boardOverview(b) {
