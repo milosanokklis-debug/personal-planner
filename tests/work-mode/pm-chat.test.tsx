@@ -77,6 +77,18 @@ describe("the PM chat", () => {
     await waitFor(() => expect(field().value).toBe("Only for A"));
   });
 
+  it("text typed while a message is on its way stays", async () => {
+    let arrive = (_: Response) => {};
+    answers["POST /api/ops/pm/A"] = () => new Promise((r) => { arrive = r; });
+    await openA();
+    type("First");
+    fireEvent.click(send());
+    type("Second");
+    await act(async () => arrive(Response.json(entry(5, { text: "First" }), { status: 201 })));
+    await waitFor(() => expect(log()).toContain("First"));
+    expect(field().value).toBe("Second");
+  });
+
   it("the board page has the same chat, and a classic project's has none", async () => {
     const page = (b: BoardOverview) => <KanbanPane key={b.id} initial={{ board: { board: b, jobs: {} }, boards: BOARDS, readAt: NOW }} />;
     const { rerender } = render(page(BOARDS[0]));
@@ -154,18 +166,33 @@ describe("the PM's proposal", () => {
 
   it("shows what changes and saves it", async () => {
     answers["GET /api/ops/projects/A"] = project({ version: 1, rules: {}, notes: [] });
-    answers["PATCH /api/ops/projects/A"] = () => Response.json({ id: "A" });
+    answers["PATCH /api/ops/projects/A"] = () => {
+      answers["GET /api/ops/pm/A"] = () => Response.json(chat("A", proposed, { board: { ...chat("A").chat.board, goal: "New goal" } }));
+      answers["GET /api/ops/projects/A"] = project({ version: 2, ...limits });
+      return Response.json({ id: "A" });
+    };
     await openA(proposed);
     const p = within(await screen.findByRole("region", { name: "The PM proposes" }));
     await p.findByText("Never on Fridays");
     expect(p.getByText("Old goal")).toBeTruthy();
     expect(p.getByText("New goal")).toBeTruthy();
     expect(p.getByText("Spend money").closest("li")?.textContent).toBe("Spend money: asks you → allowed");
-    answers["GET /api/ops/pm/A"] = () => Response.json(chat("A", proposed, { board: { ...chat("A").chat.board, goal: "New goal" } }));
-    answers["GET /api/ops/projects/A"] = project({ version: 2, ...limits });
     fireEvent.click(p.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent).toEqual([{ path: "/api/ops/projects/A", method: "PATCH", body: { goal: "New goal", limits } }]));
     await waitFor(() => expect(screen.queryByRole("region", { name: "The PM proposes" })).toBeNull());
+  });
+
+  it("does not save over limits that changed since they were shown", async () => {
+    answers["GET /api/ops/projects/A"] = project({ version: 1, rules: { money: "allow" }, notes: [] });
+    await openA(proposed);
+    const p = within(await screen.findByRole("region", { name: "The PM proposes" }));
+    await p.findByText("Never on Fridays");
+    expect(p.queryByText("Spend money")).toBeNull();
+    answers["GET /api/ops/projects/A"] = project({ version: 2, rules: { money: "ask" }, notes: [] });
+    fireEvent.click(p.getByRole("button", { name: "Save" }));
+    expect((await p.findByRole("alert")).textContent).toContain("The limits changed meanwhile");
+    expect(p.getByText("Spend money")).toBeTruthy();
+    expect(sent).toEqual([]);
   });
 
   it("a refused save keeps the proposal and says why", async () => {

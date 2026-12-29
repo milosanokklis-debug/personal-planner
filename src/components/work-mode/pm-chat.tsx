@@ -42,7 +42,7 @@ function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
   const all = (d: PmChatData | null) => d && withSent(d, sent);
   const { data: read, online, stale, reload } = useLive<PmChatData>(url, null, (d) => pollMs(all(d)));
   const data = all(read);
-  const [text, setText, clearText] = useDraft<string>(`pm:${board.id}`, "");
+  const [text, setText] = useDraft<string>(`pm:${board.id}`, "");
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const tooLong = text.length > MAX_MESSAGE ? `A message has at most ${MAX_MESSAGE} characters.` : null;
@@ -60,7 +60,7 @@ function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
       return;
     }
     setSent((s) => [...s, r.value]);
-    clearText();
+    setText((now) => (now === text ? "" : now)); // not what was typed meanwhile
   }
 
   return (

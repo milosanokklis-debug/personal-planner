@@ -16,25 +16,35 @@ export function PmProposal({ heading: Heading, projectId, goal, proposal, onSave
   const [limits, setLimits] = React.useState<Project["limits"]>();
   const [error, setError] = React.useState("");
   const [saving, setSaving] = React.useState(false);
-  const asksLimits = proposal.limits !== undefined;
+  const asked = JSON.stringify(proposal.limits);
   const show = React.useCallback((r: Answer<Project>) => {
     setError(r.ok ? "" : failure(r));
     if (r.ok) setLimits(r.value.limits ?? null);
   }, []);
   const read = async () => show(await getJson<Project>(url));
   React.useEffect(() => {
-    if (asksLimits) void getJson<Project>(url).then(show);
-  }, [asksLimits, url, show]);
+    if (asked) void getJson<Project>(url).then(show); // for each new proposal: the owner may have changed them elsewhere
+  }, [asked, url, show]);
 
   const newGoal = proposal.goal !== undefined && proposal.goal !== goal ? proposal.goal : undefined;
   const changes = proposal.limits && limits !== undefined ? limitChanges(limits, proposal.limits) : null;
   const newLimits = changes && changes.rules.length + changes.added.length + changes.removed.length > 0 ? proposal.limits : undefined;
-  const unread = asksLimits && limits === undefined;
+  const unread = asked !== undefined && limits === undefined;
   if (newGoal === undefined && !newLimits && !(unread && error)) return null;
 
   async function save() {
     setSaving(true);
     setError("");
+    if (newLimits) {
+      // Saving replaces the whole list, so it must still be the one the changes above were compared with.
+      const now = await getJson<Project>(url);
+      if (!now.ok || now.value.limits?.version !== limits?.version) {
+        show(now);
+        if (now.ok) setError("The limits changed meanwhile, so nothing was saved. Check the changes above and save again.");
+        setSaving(false);
+        return;
+      }
+    }
     const r = await postJson(url, { goal: newGoal, limits: newLimits }, "PATCH");
     if (!r.ok) setError(refusal(r));
     else await Promise.all([onSaved(), newLimits ? read() : null]);

@@ -1,7 +1,7 @@
 import type { BoardChatEntry, BoardOverview } from "@ops-hub/client";
 import { describe, expect, it } from "vitest";
 import { limitChanges } from "@/lib/ops/limits";
-import { canChat, chatRows, isPmCap, pendingProposal, pollMs, type PmChatData } from "@/lib/ops/pm-chat-shape";
+import { canChat, chatRows, isPmCap, pendingProposal, pollMs, withSent, type PmChatData } from "@/lib/ops/pm-chat-shape";
 
 const NOW = "2026-12-28T12:00:00.000Z";
 const ago = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
@@ -60,6 +60,13 @@ it("knows the PM's daily cap from an open flag set today, UTC", () => {
   expect(isPmCap({ ...flag, cleared_at: NOW }, at)).toBe(false);
   expect(isPmCap({ ...flag, kind: "question" }, at)).toBe(false);
   expect(isPmCap({ ...flag, reason: "Needs a token" }, at)).toBe(false);
+});
+
+it("withSent adds a message the read lacks, but not one that left the newest 30", () => {
+  const seqs = (d: PmChatData, ...sent: number[]) => withSent(d, sent.map((s) => entry(s))).chat.messages.map((m) => m.seq);
+  expect(seqs(data([entry(4)]), 5)).toEqual([4, 5]);
+  expect(seqs(data([entry(4), entry(5)]), 5)).toEqual([4, 5]);
+  expect(seqs(data([entry(40), entry(41)]), 5)).toEqual([40, 41]);
 });
 
 it("pendingProposal keeps the newest goal and the newest limits", () => {

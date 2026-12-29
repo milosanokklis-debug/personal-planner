@@ -51,10 +51,10 @@ export function chatRows(d: PmChatData): TranscriptMessage[] {
   });
 }
 
-/** `d` with the messages just sent that its read did not have yet. */
+/** `d` with the messages sent after its read; an older one it lacks has left the newest 30. */
 export function withSent(d: PmChatData, sent: BoardChatEntry[]): PmChatData {
-  const news = sent.filter((s) => !d.chat.messages.some((m) => m.seq === s.seq));
-  return news.length ? { ...d, chat: { ...d.chat, messages: [...d.chat.messages, ...news].sort((a, b) => a.seq - b.seq) } } : d;
+  const last = d.chat.messages.at(-1)?.seq ?? 0;
+  return { ...d, chat: { ...d.chat, messages: [...d.chat.messages, ...sent.filter((s) => s.seq > last)] } };
 }
 
 export type Proposal = { goal?: string; limits?: ProjectLimitsList };
