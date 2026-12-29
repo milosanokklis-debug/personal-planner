@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => nav
 import { KanbanPane } from "@/components/work-mode/kanban-pane";
 import { ProjectPane } from "@/components/work-mode/project-pane";
 import { ProjectsPane } from "@/components/work-mode/projects-pane";
-import { planOf, type Plan } from "@/lib/ops/plan-review";
+import { planOf, type Plan } from "@/lib/ops/plan-approval";
 import { jobView } from "@/lib/ops/work-mode-board";
 import type { Job } from "@/lib/ops/job-state";
 

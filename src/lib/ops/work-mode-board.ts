@@ -6,7 +6,7 @@ import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
-import { waitsForReview } from "./plan-review";
+import { waitsForReview } from "./plan-approval";
 import { labelShown, type LabelFilter } from "./project-labels";
 import { jobCounter } from "./projects-shape";
 import { isClosed, isUpdateNotice, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";

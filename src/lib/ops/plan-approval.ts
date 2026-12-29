@@ -1,4 +1,4 @@
-import type { Project, ProjectLimitsList } from "@ops-hub/client";
+import type { Project } from "@ops-hub/client";
 
 /** The plan the owner reviews before a managed project starts. Client-safe. */
 export type Plan = Pick<Project, "id" | "title" | "goal" | "doc" | "doc_version" | "estimate" | "limits" | "limits_draft"> & {

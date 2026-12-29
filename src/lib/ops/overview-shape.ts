@@ -1,5 +1,5 @@
 import type { BoardOverview } from "@ops-hub/client";
-import { waitsForReview } from "./plan-review";
+import { waitsForReview } from "./plan-approval";
 
 /** What GET /api/ops/overview answers, and the overview page's rules. Client-safe. */
 export type OverviewData = { boards: BoardOverview[]; readAt: string };

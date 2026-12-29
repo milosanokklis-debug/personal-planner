@@ -4,7 +4,7 @@ import { WorkShell } from "@/components/work-mode/shell";
 import { requireUser } from "@/lib/auth/session";
 import { withHub } from "@/lib/ops/hub";
 import { loadKanban } from "@/lib/ops/kanban";
-import { planOf, waitsForReview } from "@/lib/ops/plan-review";
+import { planOf, waitsForReview } from "@/lib/ops/plan-approval";
 import { FAILURE_TEXT, pageLane, pageSidebarView, sidebarBoard, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";

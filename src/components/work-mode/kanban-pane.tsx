@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { BoardOverview, Priority } from "@ops-hub/client";
-import type { Plan } from "@/lib/ops/plan-review";
+import type { Plan } from "@/lib/ops/plan-approval";
 import { canChat } from "@/lib/ops/pm-chat-shape";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";

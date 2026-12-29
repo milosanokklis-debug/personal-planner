@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RULE_TEXT, limitLabel } from "@/lib/ops/limits";
-import { reviewOf, type Plan } from "@/lib/ops/plan-review";
+import { reviewOf, type Plan } from "@/lib/ops/plan-approval";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { BODY, H2, LABEL, LinkedText, MONO, postJson } from "./bits";
 import { HubFailure, WmButton } from "./controls";
@@ -16,7 +16,7 @@ const DEFAULTS = "the PM asks you before it spends money, deletes data, handles 
 const NOTE = "text-[13px] text-wm-subtle";
 
 /** Where a managed project starts instead of with a Start button: the review on its board. */
-export function PlanReviewLink({ id, title }: { id: string; title?: string }) {
+export function PlanApprovalLink({ id, title }: { id: string; title?: string }) {
   return (
     <Link href={`${kanbanHref(id)}#plan`} prefetch={false} aria-label={title && `Review the plan of ${title}`}
       className="inline-flex min-h-11 items-center px-1 text-md font-semibold text-wm-blue underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">
