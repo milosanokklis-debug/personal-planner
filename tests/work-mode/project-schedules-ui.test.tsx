@@ -61,20 +61,20 @@ describe("Repeating jobs panel", () => {
     fireEvent.change(form.getByLabelText("Prompt"), { target: { value: "Close stale issues" } });
     fireEvent.click(form.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ url: "/api/ops/projects/P1/schedules", method: "POST", body: { cadence: "weekly", weekday: "fri", at_hhmm: "17:30", title: "Friday sweep", prompt: "Close stale issues", priority: 2 } });
+    expect(calls[0]).toEqual({ url: "/api/ops/projects/P1/schedules", method: "POST", body: { cadence: "weekly", weekday: "fri", at_hhmm: "17:30", title: "Friday sweep", prompt: "Close stale issues" } });
     expect(await list().findByText(/Friday sweep/)).toBeTruthy();
     expect(list().getByText(/Weekly Fri 17:30 ET/)).toBeTruthy();
     expect(nav.refresh).toHaveBeenCalled();
   });
 
-  it("a daily add sends no weekday", async () => {
+  it("AC7: a daily add sends no weekday, and no untouched priority, which an older hub refuses", async () => {
     render(<ProjectSchedules projectId="P1" closed={false} schedules={[]} />);
     const form = within(screen.getByRole("form", { name: "Add a repeating job" }));
     fireEvent.change(form.getByLabelText("Time (ET)"), { target: { value: "08:00" } });
     fireEvent.change(form.getByLabelText("Title"), { target: { value: "Morning" } });
     fireEvent.change(form.getByLabelText("Prompt"), { target: { value: "Check CI" } });
     fireEvent.click(form.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(calls[0]?.body).toEqual({ cadence: "daily", at_hhmm: "08:00", title: "Morning", prompt: "Check CI", priority: 2 }));
+    await waitFor(() => expect(calls[0]?.body).toEqual({ cadence: "daily", at_hhmm: "08:00", title: "Morning", prompt: "Check CI" }));
   });
 
   it("Edit PATCHes only the changed fields", async () => {
