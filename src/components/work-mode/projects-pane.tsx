@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ProjectSummary } from "@ops-hub/client";
+import type { ProjectMode, ProjectSummary } from "@ops-hub/client";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
@@ -24,7 +24,7 @@ import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
 /** The lane's coding projects and its workspaces (hub v3.76), both under the owner's label filter, each with its New form, and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs, next, running }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
+export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs, next, running }, labels, defaultMode }: { initial: LaneProjects; labels: LabelFilter; defaultMode?: ProjectMode }) {
   const enter = enterCls(useEnter());
   const coding = all.filter((p) => p.kind !== "workspace");
   const [showClosed, setShowClosed] = React.useState(false);
@@ -66,7 +66,7 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
         <UsageCapField lane={lane} cap={cap} share={share} />
       </div>
       <div style={stagger(2)} className={`px-4 py-6 md:px-6 ${enter}`}>
-        <NewProjectForm lane={lane} />
+        <NewProjectForm lane={lane} defaultMode={defaultMode} />
       </div>
       <section aria-labelledby="workspaces-title" style={stagger(3)} className={`border-t-4 border-wm-border ${enter}`}>
         <h2 id="workspaces-title" className={`px-4 pt-6 pb-1 md:px-6 ${H2}`}>Workspaces</h2>

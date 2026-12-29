@@ -29,8 +29,9 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
   };
   return (
     <section aria-labelledby="overview-title" className="h-full overflow-y-auto">
-      <header className="flex min-h-12 items-center border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
+      <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="overview-title" ref={title} tabIndex={-1} className={`outline-none ${H1}`}>Overview</h1>
+        <Link href="/ops/work-mode/readiness" prefetch={false} className={`inline-flex min-h-11 items-center text-md md:min-h-8 ${LINK}`}>Is AI-managed mode ready?</Link>
       </header>
       <div className="grid gap-6 px-4 py-4 md:px-6">
         {stale ? <HubFailure title={stale} text={`These are the boards as read ${shortDateTime(readAt)}. The page keeps trying.`} action="Try again" onRetry={retry} /> : null}

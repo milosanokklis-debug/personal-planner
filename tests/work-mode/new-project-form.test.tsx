@@ -81,11 +81,11 @@ describe("new project mode", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
   };
 
-  it("posts mode managed when AI-managed is chosen, and no mode when the choice is left alone", async () => {
+  it("always posts the mode it shows: classic when the choice is left alone, managed when AI-managed is chosen", async () => {
     const first = render(<NewProjectForm lane="hub" />);
     expect(radio("Classic").checked).toBe(true);
     await create();
-    expect(bodies[0]).not.toHaveProperty("mode");
+    expect(bodies[0].mode).toBe("classic");
     first.unmount();
     bodies = [];
     render(<NewProjectForm lane="hub" />);
@@ -109,6 +109,31 @@ describe("new project mode", () => {
     localStorage.setItem("wm-draft:new-project:hub", JSON.stringify({ title: "Old", proposal: "P", repos: "" }));
     render(<NewProjectForm lane="hub" />);
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Old");
+    expect(radio("Classic").checked).toBe(true);
+  });
+
+  it("preselects the owner's default, and posts classic explicitly when it is chosen over a managed default", async () => {
+    render(<NewProjectForm lane="hub" defaultMode="managed" />);
+    expect(radio("AI-managed").checked).toBe(true);
+    fireEvent.click(radio("Classic"));
+    await create();
+    expect(bodies[0].mode).toBe("classic");
+  });
+
+  it("keeps the mode of a stored draft when the default changed, and counts an untouched form as blank", () => {
+    localStorage.setItem("wm-draft:new-project:hub", JSON.stringify({ title: "Old", proposal: "P", repos: "", mode: "classic" }));
+    const first = render(<NewProjectForm lane="hub" defaultMode="managed" />);
+    expect(radio("Classic").checked).toBe(true);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Proposal"), { target: { value: "" } });
+    fireEvent.click(radio("AI-managed"));
+    first.unmount();
+    expect(localStorage.getItem("wm-draft:new-project:hub")).toBeNull();
+  });
+
+  it("keeps Classic for a draft saved before the mode existed, whatever the default is now", () => {
+    localStorage.setItem("wm-draft:new-project:hub", JSON.stringify({ title: "Old", proposal: "P", repos: "" }));
+    render(<NewProjectForm lane="hub" defaultMode="managed" />);
     expect(radio("Classic").checked).toBe(true);
   });
 });
