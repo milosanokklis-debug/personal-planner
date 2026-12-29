@@ -11,7 +11,7 @@ import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, ty
 import { waitsForReview } from "@/lib/ops/plan-approval";
 import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
-import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
+import { BODY, H1, H2, MONO, STARTS, StatusDot, postJson, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton } from "./controls";
@@ -139,6 +139,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
       </Link>
       {waitsForReview(p) ? <PlanApprovalLink id={p.id} title={p.title} /> : action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
       <LabelPicker id={p.id} title={p.title} label={p.label} />
+      {p.state === "planning" && !waitsForReview(p) ? <p className="w-full pb-3 pl-8.5 text-[13px] text-wm-muted md:pl-10.5">{STARTS}</p> : null}
       {error ? <p role="status" className="w-full pb-2 pl-4 text-[13px] text-wm-red md:pl-6">{error}</p> : null}
     </div>
   );

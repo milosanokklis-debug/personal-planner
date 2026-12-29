@@ -133,5 +133,5 @@ export function hubError(e: string | undefined, status: number): string {
   return e ? `Failed: ${e}` : `Failed (${status}).`;
 }
 
-/** What pressing Start means: on the project page, the plan review and the plan job's page (hub v3.120). */
+/** What pressing Start means: on the projects list, the project page, the plan review and the plan job's page (hub v3.120). */
 export const STARTS = "From then on the project runs, approves and merges by itself within its limits.";
