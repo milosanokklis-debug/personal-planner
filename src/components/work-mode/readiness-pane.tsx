@@ -10,7 +10,7 @@ import { LINK } from "./job-check";
 import { projectHref } from "./shell";
 import { failure, refusal } from "./use-kanban";
 
-const URL = "/api/ops/managed-mode";
+const ROUTE = "/api/ops/managed-mode";
 const STATE_TEXT: Record<ReadinessState, string> = { pass: "Pass", fail: "Fail", not_enough_data: "Not enough data" };
 const MODE_TEXT = { classic: "Classic", managed: "AI-managed" } as const;
 
@@ -22,7 +22,7 @@ export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
   const [said, setSaid] = React.useState("");
   const refresh = async () => {
     setReading(true);
-    const r = await getJson<ManagedModeData>(`${URL}?refresh=1`);
+    const r = await getJson<ManagedModeData>(`${ROUTE}?refresh=1`);
     setReading(false);
     setError(r.ok ? "" : r.code === "old_hub" ? "The hub needs an update before this page works." : failure(r));
     setSaid(!r.ok ? "" : r.value.readAt === readAt ? "These numbers are under a minute old." : "The numbers are read again.");
@@ -66,11 +66,11 @@ function DefaultMode({ managed, onSaved }: { managed: ManagedMode; onSaved: (d: 
     if (early && !window.confirm(`AI-managed mode is not ready yet:\n${unmet.join("\n")}\n\nMake it the default for new projects anyway?`)) return;
     setSaving(true);
     setError("");
-    const r = await postJson<ManagedModeData>(URL, { default_mode: isManaged ? "classic" : "managed", ...(early ? { confirm_not_ready: true } : {}) }, "PUT");
+    const r = await postJson<ManagedModeData>(ROUTE, { default_mode: isManaged ? "classic" : "managed", ...(early ? { confirm_not_ready: true } : {}) }, "PUT");
     if (r.ok) onSaved(r.value);
     else if (r.code === "not_ready") {
       setError("The conditions changed after you opened this page, so nothing was switched. Check them below and press the button again.");
-      const now = await getJson<ManagedModeData>(URL);
+      const now = await getJson<ManagedModeData>(ROUTE);
       if (now.ok) onSaved(now.value);
     } else if (r.status === undefined || r.code === "hub_unavailable") setError(`${failure(r)} The change may have arrived: press Refresh to see it.`);
     else setError(refusal(r));

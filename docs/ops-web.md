@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.64.0 (contract v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.65.0 (contract v3.118: `getManagedMode` and `setDefaultMode`; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.64.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.64.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from ops-hub main at 40f40c7. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.64.0` is cut. To update it:
+`vendor/ops-hub-client-0.65.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.65.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub change that adds contract v3.118. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.65.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -125,6 +125,8 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
 | `GET /api/ops/kanban/:id` | `GET /v1/boards/:id` and `GET /v1/boards`, each at most once per 30 s for every tab together |
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
+| `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
+| `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
 | `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
@@ -223,6 +225,12 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   shows. Such a project has a link to this panel where a classic one has Start.
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
+- **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed
+  mode as the main one, each with its number, target, sample and counting rule (the hub's contract v3.118 has the same
+  rules), and a short guide. Nothing polls. **Make AI-managed the default** changes the mode the New project form starts
+  with; while a condition does not pass, a dialog names it and asks first. **Switch back to Classic** asks nothing.
+  Existing projects never change. The form keeps the default it read for up to a day, because it changes only here, and
+  starts with Classic when it cannot read it.
 - **Chat with the PM** (**Message the PM** on a board and on its overview card; a classic project has no PM): a message
   goes to that board's PM only, which answers in its next run. The chat shows what a message waits for, the PM's
   decisions, preferences, open points and results. When the PM proposes a goal or limits, **Save** applies them; nothing
