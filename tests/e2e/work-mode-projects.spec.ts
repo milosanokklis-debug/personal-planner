@@ -15,7 +15,7 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
   await page.goto("/ops/work-mode?lane=work");
   await page.getByRole("navigation", { name: "Projects" }).first().getByRole("link", { name: "All projects and new" }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/projects\?lane=work/);
-  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T/);
+  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T$/);
   await page.getByRole("list", { name: "Projects in the work lane" }).getByRole("link", { name: /Billing/ }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-2/);
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();

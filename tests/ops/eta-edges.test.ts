@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectSummary } from "@ops-hub/client";
 import { etaText } from "@/lib/ops/eta";
 import { loadEtas } from "@/lib/ops/etas";
@@ -43,4 +43,47 @@ it("AC-3.14 a sized running build beside work that is not sized gives only a rou
   expect(line({}, [running])).toBe("ETA ~3:10-3:40 PM EST");
   expect(line({}, [running, job({ id: "b", state: "approved", estimate: null })])).toBe("Rough ETA ~3:10-3:40 PM EST");
   expect(line({ sections: { total: 3, active: 1, ready: 2 } }, [running])).toBe("Rough ETA ~3:10-3:40 PM EST");
+});
+
+it("AC-3.13 a paused project counts only the time a stopped build has left", () => {
+  const asked = job({
+    state: "needs_answers", progress: [{ id: "s", at: at(-60), text: "builder started on x" }],
+    questions: [{ id: "q", text: "?", answer: null, asked_at: at(-10), answered_at: null, audience: "owner" }],
+  });
+  expect(line({ state: "paused" }, [asked])).toBe("~0-10 min left · waits for you to resume it");
+});
+
+describe("a kept build start", () => {
+  const notes = Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, at: at(-19 + i), text: `note ${i}` }));
+  const start = (min: number) => ({ id: `s${min}`, at: at(min), text: "builder started on x" });
+  const getJob = vi.fn();
+  const client = { getJob, jobHistory: vi.fn() } as unknown as PersonClient;
+  const startOf = async (jobs: Job[]) => {
+    const plan = (await loadEtas(client, jobs, [])).jobs.a;
+    return plan?.kind === "clock" ? plan.runs[0].start : null;
+  };
+  beforeEach(() => {
+    delete (globalThis as { __opsEtaReads?: unknown }).__opsEtaReads;
+    getJob.mockReset().mockImplementation(async () => job({}));
+  });
+
+  it("AC-4.1 is read again, once, after an answer let the same attempt start a new build", async () => {
+    expect(await startOf([job({ progress: [start(-300)] })])).toBe(NOW - 300 * 60_000);
+    const answered = job({ progress: notes, progress_truncated: true, questions: [{ id: "q", text: "?", answer: "yes", asked_at: at(-200), answered_at: at(-40) }] });
+    getJob.mockResolvedValue({ ...answered, progress: [start(-300), start(-30), ...notes] });
+    expect(await startOf([answered])).toBe(NOW - 30 * 60_000);
+    expect(await startOf([answered])).toBe(NOW - 30 * 60_000);
+    expect(getJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC-4.1 stays when one load does not list the job, and goes when the job closes", async () => {
+    await loadEtas(client, [job({ progress: [start(-30)] })], []);
+    await loadEtas(client, [job({ id: "other", progress: [start(-5)] })], []);
+    const long = job({ progress: notes, progress_truncated: true });
+    expect(await startOf([long])).toBe(NOW - 30 * 60_000);
+    expect(getJob).not.toHaveBeenCalled();
+    await loadEtas(client, [job({ state: "done" })], []);
+    getJob.mockResolvedValue({ ...long, progress: [start(-20), ...notes] });
+    expect(await startOf([long])).toBe(NOW - 20 * 60_000);
+  });
 });
