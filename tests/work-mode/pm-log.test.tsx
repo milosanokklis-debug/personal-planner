@@ -129,6 +129,34 @@ describe("AC-5.7 a board's log", () => {
     await waitFor(() => expect(box().textContent).toBe("The hub is unavailable."));
   });
 
+  it("an older hub that then goes down keeps the chat", async () => {
+    answers[`GET ${LOG}`] = () => Response.json({ error: "old_hub" }, { status: 503 });
+    answer(CHAT, chat([chatEntry(1)]));
+    render(<Chat board={boardInfo("A")} heading="h2" />);
+    expect(await screen.findByText("Ship it")).toBeTruthy();
+    answers[`GET ${LOG}`] = () => Response.json({ error: "hub_down" }, { status: 503 });
+    const before = reads(LOG);
+    await showTab();
+    await waitFor(() => expect(reads(LOG)).toBeGreaterThan(before));
+    expect(screen.getByRole("log", { name: "Chat with the PM of Board A" }).textContent).toContain("Ship it");
+  });
+
+  it("a chat read that fails beside the log says so, and is tried again until it works", async () => {
+    vi.useFakeTimers();
+    answers[`GET ${CHAT}`] = () => Response.json({ error: "hub_down" }, { status: 503 });
+    answer(LOG, boardLog([entry(1)]));
+    render(<Chat board={boardInfo("A")} heading="h2" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    expect(screen.getByText(/^The PM's notes and proposal could not be read\./)).toBeTruthy();
+    answer(CHAT, chat());
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByText("Keep it small")).toBeTruthy();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    const read = reads(CHAT);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_200_000); });
+    expect(reads(CHAT)).toBe(read);
+  });
+
   it("an older hub still shows the chat with the PM's results", async () => {
     answers[`GET ${LOG}`] = () => Response.json({ error: "old_hub" }, { status: 503 });
     answer(CHAT, chat([chatEntry(9)]));

@@ -140,10 +140,9 @@ describe("AC-5.5 how often the open log reads", () => {
     expect(every(health({ runs: 20 }), [message(99, "Hi")])).toBe(300_000);
   });
 
-  it("a lane reads as often as its busiest board", () => {
+  it("a lane reads every 5 minutes, also while a board works: at most 100 reads a day", () => {
     const lane = { lane: "work" as const, entries: [], older: null, newest: "0", readAt: NOW, boards: [{ id: "A", name: "A", kind: "project" as const, health: health() }, { id: "B", name: "B", kind: "project" as const, health: health({ running: running(1) }) }] };
-    expect(logPollMs(lane)).toBe(30_000);
-    expect(logPollMs({ ...lane, boards: lane.boards.slice(0, 1) })).toBe(300_000);
+    expect(logPollMs(lane)).toBe(300_000);
   });
 });
 
