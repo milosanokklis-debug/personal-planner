@@ -74,7 +74,7 @@ The site's backend calls the hub's `/v1` routes with `@ops-hub/client`, sending 
 
 ### Owner actions are recorded as the owner (hub contract v3.29)
 
-On an owner action (answer a question, approve, reject, job chat, drive, submit, cancel, a console message) the
+On an owner action (answer a question, approve, reject, job chat, submit, cancel, a console message) the
 backend also forwards the owner's own Access JWT, the `Cf-Access-Jwt-Assertion` Cloudflare put on the request, to the
 hub as `X-Owner-Access-Jwt`. Background calls (tick, sync, replan, page reads) do not send it. The hub then records
 `person:<owner email>` instead of `service:<client id>`, so Builders treat the answer as the owner's decision. The
@@ -222,7 +222,8 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   under Ideas, because the hub's board read does not say that it is scheduled.
   **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
   **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
-  shows. Such a project has a link to this panel where a classic one has Start.
+  shows. Such a project has a link to this panel where a classic one has Start. From Start on the project runs,
+  approves and merges by itself within its limits; no page switches its drive.
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
 - **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed
@@ -322,8 +323,7 @@ Built on `@ops-hub/client` (now 0.9.0). The site uses no model; the browser neve
 | `POST /api/ops/coding` | `POST /v1/jobs` with `flow: "v3"` |
 | `POST /api/ops/jobs/:id/submit` | `POST /v1/jobs/:id/submit` |
 | `POST /api/ops/jobs/:id/approve` `{note?}`, `/reject` `{note}` | `POST /v1/jobs/:id/approve`, `/reject` |
-| `GET /api/ops/jobs/:id/chat?after=`, `POST /api/ops/jobs/:id/chat` `{text}` | `GET /v1/jobs/:id/chat`, `POST /v1/jobs/:id/chat` (v3.25: a PLAN job's Qualifier chat) |
-| `POST /api/ops/jobs/:id/drive` `{drive}` | `POST /v1/jobs/:id/drive` (v3.25) |
+| `GET /api/ops/jobs/:id/chat?after=`, `POST /api/ops/jobs/:id/chat` `{text}` | `GET /v1/jobs/:id/chat`, `POST /v1/jobs/:id/chat` (v3.25: the Qualifier chat of a project's plan job or a talk with a stage agent; there is no drive to choose) |
 | `POST /api/ops/questions/:id/answer` | `POST /v1/questions/:id/answer` (a person's answer clears the question or HELPMEE flag on the hub) |
 | `POST /api/ops/speak` `{text}` | none: `POST <CONCIERGE_URL>/speak` |
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Lane } from "@/lib/ops/lane";
 import type { Agent, RunRule } from "@/lib/ops/agents";
-import { BODY, DriveField, LABEL, postJson } from "./bits";
+import { BODY, LABEL, postJson } from "./bits";
 import { WmButton, WmInput, WmTextarea } from "./controls";
 import { LINK } from "./dash";
 import { jobHref } from "./shell";
@@ -13,12 +13,11 @@ import { jobHref } from "./shell";
 type Make = "agent" | "workflow";
 const MAKE: [Make, string, string][] = [["agent", "One agent", "Make one agent:"], ["workflow", "A workflow", "Make a workflow:"]];
 
-/** Run a `job` agent: a v3 hub job requesting it in the page's lane (POST /api/ops/coding); talk agents stay PLAN. */
+/** Run a `job` agent: a v3 hub job requesting it in the page's lane (POST /api/ops/coding); a talk agent's job opens its chat. */
 function JobRun({ agent, run, lane }: { agent: Agent; run: Extract<RunRule, { kind: "job" }>; lane: Lane }) {
   const router = useRouter();
   const [task, setTask] = React.useState("");
   const [repo, setRepo] = React.useState(run.defaultRepo ?? "");
-  const [drive, setDrive] = React.useState<"auto" | "plan">("auto");
   const [make, setMake] = React.useState<Make>("agent");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -36,7 +35,7 @@ function JobRun({ agent, run, lane }: { agent: Agent; run: Extract<RunRule, { ki
         const description = maker ? `${MAKE.find(([m]) => m === make)![2]} ${text}` : text;
         const r = await postJson<{ id: string }>("/api/ops/coding", {
           lane, requested_agent: run.agent, title: `${agent.id}: ${text.split("\n")[0].slice(0, 120)}`, description, idempotency_key: key,
-          drive: agent.talk ? "plan" : drive, ...(repo.trim() ? { repo: repo.trim() } : {}),
+          ...(repo.trim() ? { repo: repo.trim() } : {}),
         });
         setBusy(false);
         if (!r.ok) return setError(r.error);
@@ -62,7 +61,7 @@ function JobRun({ agent, run, lane }: { agent: Agent; run: Extract<RunRule, { ki
         <label htmlFor={ids.repo} className={LABEL}>Repo{run.repo === "optional" ? " (optional: the Qualifier picks)" : ""}</label>
         <WmInput id={ids.repo} value={repo} onChange={(e) => setRepo(e.target.value)} required={run.repo === "required"} maxLength={200} placeholder="owner/name" autoComplete="off" spellCheck={false} translate="no" className="font-wm-mono" />
       </div>
-      {agent.talk ? <p className={LABEL}>PLAN drive: you talk it through in the job chat.</p> : <DriveField value={drive} onChange={setDrive} />}
+      {agent.talk ? <p className={LABEL}>You talk it through in the job chat.</p> : null}
       {error ? <p id={ids.error} role="alert" className="text-[13px] text-wm-red">{error}</p> : null}
       <div><WmButton type="submit" variant="primary" disabled={!ready} busy={busy}>Run</WmButton></div>
     </form>

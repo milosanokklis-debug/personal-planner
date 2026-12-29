@@ -12,7 +12,7 @@ import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { etaLabel } from "@/lib/ops/estimate";
-import { BODY, DriveField, H1, MONO, Section, postJson, shortDateTime } from "./bits";
+import { BODY, H1, MONO, STARTS, Section, postJson, shortDateTime } from "./bits";
 import { BranchRepairs } from "./branch-repair";
 import { CheckedMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton } from "./controls";
@@ -128,11 +128,9 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
 
         {job.plan?.drive === "plan" ? <JobChatPane jobId={job.id} state={job.state} canChat={job.plan.canChat} /> : null}
 
-        {job.plan ? <PlanControls job={job} plan={job.plan} busy={busy} run={run} /> : null}
-
         {job.startProject ? (
           <Section title="Project plan" {...panel(1)}>
-            <p className="text-wm-muted">The plan is stored. Starting the project begins its first section and closes this planning job.</p>
+            <p className="text-wm-muted">The plan is stored. Starting the project begins its first section and closes this planning job. {STARTS}</p>
             <div>
               {job.startProject.managed ? <PlanApprovalLink id={job.startProject.projectId} /> : (
                 <WmButton variant="primary" disabled={busy} busy={pending === startUrl}
@@ -261,13 +259,6 @@ function AnswerBox({ question, disabled, onAnswer }: { question: JobView["questi
       </div>
     </form>
   );
-}
-
-/** Hub v3.25: the Plan/Auto toggle before approval. */
-function PlanControls({ job, plan, busy, run }: { job: JobView; plan: NonNullable<JobView["plan"]>; busy: boolean; run: (url: string, body?: unknown) => Promise<boolean> }) {
-  const id = encodeURIComponent(job.id);
-  if (!plan.canChangeDrive) return null;
-  return <DriveField value={plan.drive} disabled={busy} onChange={(drive) => void run(`/api/ops/jobs/${id}/drive`, { drive })} />;
 }
 
 const REVISING = new Set<JobView["state"]>(["qualifying", "needs_answers"]);

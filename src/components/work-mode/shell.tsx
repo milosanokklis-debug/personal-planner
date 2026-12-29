@@ -287,7 +287,7 @@ function ProjectItem({ project: p, active }: { project: BoardProject; active: bo
         <StatusDot status={PROJECT_STATUS[p.state]} decorative />
         <span className="min-w-0 flex-1">
           <span title={p.title} className="block break-words [overflow-wrap:anywhere] text-wm-text">{p.title}</span>
-          <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state} · {p.drive}</span>
+          <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state}</span>
           <LabelChip label={p.label} className="mt-0.5 h-5" />
         </span>
         <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">

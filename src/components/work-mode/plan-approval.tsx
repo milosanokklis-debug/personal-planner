@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { RULE_TEXT, limitLabel } from "@/lib/ops/limits";
 import { reviewOf, type Plan } from "@/lib/ops/plan-approval";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, H2, LABEL, LinkedText, MONO, postJson } from "./bits";
+import { BODY, H2, LABEL, LinkedText, MONO, STARTS, postJson } from "./bits";
 import { HubFailure, WmButton } from "./controls";
 import { kanbanHref } from "./kanban-switcher";
 import { ProjectDoc } from "./project-doc";
@@ -76,6 +76,7 @@ export function PlanApproval({ plan }: { plan: Plan | "failed" | null }) {
       <div className="grid justify-items-start gap-2">
         {missing ? <p id="plan-missing" className="text-md text-wm-amber">{missing}</p> : null}
         {error ? <p role="alert" className="text-md text-wm-red">{error}</p> : null}
+        <p className={NOTE}>{STARTS}</p>
         <WmButton variant="primary" disabled={missing !== ""} busy={sending} aria-describedby={missing ? "plan-missing" : undefined} onClick={() => void approve(plan)}>Approve and start</WmButton>
       </div>
     </section>

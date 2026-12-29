@@ -255,7 +255,7 @@ not, set the width with `font-variation-settings: "wdth" 75` (or 87.5) on the sa
 | every h1 (dashboard, console, job, repo, new job) | mono 16, 600 | Archivo 75% 650 22. The repo h1 is a slug: **Martian 87.5% 500 18**. |
 | panel titles `PANEL_TITLE` (dashboard, usage) | mono 12, caps, tracked | Archivo 75% 650 16, sentence case as written |
 | `Section` h2 (job pane) | mono 12, caps, tracked | Archivo 75% 650 16 |
-| field labels and the Drive legend (bits, new job) | mono 12, 600, caps, tracked | Archivo 500 12 muted |
+| field labels (bits, new job) | mono 12, 600, caps, tracked | Archivo 500 12 muted |
 | `StatTile` label (ops/stat-tiles) | mono 12, caps, tracked 0.14em | Archivo 500 12 muted (Work Mode variant only, see §5) |
 | `BUTTON`, `BUTTON_PRIMARY` (bits) | mono 13 | Archivo 500 13; primary 600 |
 | empty and error sentences ("No jobs in this lane yet.", "The hub is unavailable.") | mono 13 | Archivo 13 |
@@ -501,8 +501,9 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - The transcript is as on the console.
   - The foot has the status line (Martian 13; amber with the breathe mark while qualifying) and the composer with
     brackets. Read-only: the composer at `opacity-60`, placeholder "Read-only".
-- **Plan control** (`DriveField`): the legend is Archivo 500 12 muted. Radios are `accent-wm-lane`. The option name
-  is Archivo 600 14.5 and the hint Archivo 13 muted.
+- **No drive control:** PLAN is only for planning a project and for a talk with a stage agent, and nobody switches it.
+  No page shows a drive switch, choice or chip. A started project runs, approves and merges by itself within its
+  limits; one line (`STARTS`, Archivo 13 muted) says so beside every button that starts a project.
 - **Questions** (`AnswerBox`): `bg-wm-card border border-wm-amber/60 p-4`. The question is Archivo 14.5. "for steven"
   is Martian 12 subtle. The answer field is `INPUT`, and the submit is `BUTTON_PRIMARY`.
 - **Actions:** the decision note field, then the buttons in a row with an 8 px gap. Cancel is
@@ -539,7 +540,7 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - The repo input is `INPUT font-wm-mono`. Title is a single line and Description is 6 rows. Each keeps its mic button
   (32 box, field border). The repo row is the same flex row with a 40 px `aria-hidden` spacer in the mic group's
   place, so all three fields end on one edge.
-- Then the Drive field, the error line (Archivo 13 red), and the submit (`BUTTON_PRIMARY`, "Create draft").
+- Then the error line (Archivo 13 red), and the submit (`BUTTON_PRIMARY`, "Create draft").
 - **Brackets:** none here. Brackets mark live numbers and live input (the stat strip and the composers) only.
 
 **Loading** (`loading.tsx`):
@@ -557,7 +558,7 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   font-wm-sans text-[13px] font-medium text-wm-text hover:bg-wm-card-2 …`, with focus as today plus the glow.
 - `BUTTON_PRIMARY` keeps `bg-wm-text text-wm-backdrop` (18.7:1), with Archivo 600 13 and hover `bg-wm-muted`.
 - `INPUT` keeps `text-base`, with `md:text-body`, `rounded-tile` and `bg-wm-backdrop`.
-- `DictationField` labels and the `DriveField` legend are as in §4.
+- `DictationField` labels are as in §4.
 
 ## 6. Motion score
 

@@ -31,7 +31,7 @@ export type BoardJob = {
 };
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
 /** A project in the sidebar (hub v3.27): its state, the owner's label (v3.87) and finished sections. */
-export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
+export type BoardProject = { id: string; title: string; state: ProjectState; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
 export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
 
 type Images = { imageIds?: string[]; images?: Attachment[] };
@@ -61,7 +61,7 @@ export type JobView = {
   flags: { kind: FlagKind; reason: string; setAt: string; href?: string }[];
   questions: (Pick<Question, "id" | "text" | "asked_at" | "answer" | "answered_at" | "answered_by" | "audience"> & Images)[];
   actions: { submit: boolean; approve: boolean; reject: boolean; cancel: boolean };
-  /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat or drive then. */
+  /** Hub v3.25; absent when the hub sends no drive (an older hub): no chat then. */
   plan?: PlanView | null;
   /** Hub v3.32: the Qualifier's size bucket; null or absent when it gave none. */
   estimate?: Estimate | null;
@@ -71,24 +71,21 @@ export type JobView = {
   startProject?: { projectId: string; /** Its start is the review on its board. */ managed?: boolean } | null;
 };
 
-/** A job's drive and what the owner may do with it now (hub v3.25). */
+/** A job's drive, and whether the owner may write in its chat now (hub v3.25). */
 export type PlanView = {
   drive: Drive;
   /** The Qualifier chat is writable (draft to awaiting_approval); read-only later. */
   canChat: boolean;
-  canChangeDrive: boolean;
 };
 
-/** The states in which the owner writes in the chat or changes the drive (hub v3.25). */
+/** The states in which the owner writes in the chat (hub v3.25). */
 export const PLAN_OPEN_STATES: readonly JobState[] = ["draft", "qualifying", "needs_answers", "awaiting_approval"];
 
 export function planView(j: Job): PlanView | null {
   if (j.drive !== "plan" && j.drive !== "auto") return null;
-  const open = PLAN_OPEN_STATES.includes(j.state);
   return {
     drive: j.drive,
-    canChat: j.drive === "plan" && open,
-    canChangeDrive: open,
+    canChat: j.drive === "plan" && PLAN_OPEN_STATES.includes(j.state),
   };
 }
 
@@ -133,7 +130,7 @@ export function buildBoard(jobs: Job[], lane: Lane, projects: ProjectSummary[], 
       jobs: inLane.filter((j) => repoOrNone(j.repo) === r.repo).map(boardJob).sort(newestFirst),
     })),
     projects: projects.filter((p) => p.lane === lane && labelShown(p.label, labels)).sort((a, b) => ms(b.updated_at) - ms(a.updated_at))
-      .map((p) => ({ id: p.id, title: p.title, state: p.state, drive: p.drive, label: p.label ?? null, ...jobCounter(p) })),
+      .map((p) => ({ id: p.id, title: p.title, state: p.state, label: p.label ?? null, ...jobCounter(p) })),
   };
 }
 

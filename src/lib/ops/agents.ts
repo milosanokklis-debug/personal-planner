@@ -18,7 +18,7 @@ const none = (why: string): RunRule => ({ kind: "none", why });
 const helper = (parent: string) => none(`A helper started by ${parent}`);
 const ON_PC: RunRule = { kind: "timer" };
 
-/** The new-job form with a stage agent requested (PLAN drive); only `talk` agents. */
+/** The new-job form with a stage agent requested; only `talk` agents. */
 export const talkHref = (id: string, lane: string) => `/ops/work-mode/new?lane=${lane}&agent=${id}`;
 
 /** Written from ops-controller agents/*.md and ops-qol-agents; update it when an agent is added or changes. A new chat agent: one entry with chat { kind: "link", href }. */
@@ -65,12 +65,12 @@ export const AGENTS: Agent[] = [
   { id: "project-console", group: "coding", chat: JOBS, run: none("Started by your message in a project's console"), definition: "agents/project-console.md", startedBy: "Your message in a project's console",
     does: "Your chat for one project or workspace, at the top of its page.",
     how: ["Knows the project's doc, jobs and log.", "Creates, schedules, retries, cancels and answers that project's jobs only.", "In a workspace, starts research and Google Docs jobs with no repo.", "Runs one turn per message of yours."] },
-  { id: "project-planner", group: "coding", chat: JOBS, run: none("Started by a new project in PLAN drive"), definition: "agents/project-planner.md", startedBy: "A new project in PLAN drive",
+  { id: "project-planner", group: "coding", chat: JOBS, run: none("Started by a new project"), definition: "agents/project-planner.md", startedBy: "A new project",
     does: "Plans a project with you: the shared doc and the ordered sections.",
-    how: ["Reads your proposal and the repos.", "Drafts the doc and sections in the job chat.", "Writes them only after your go.", "Then asks you to press Start project."] },
+    how: ["Reads your proposal and the repos.", "Drafts the doc and sections in the job chat.", "Writes them only after your go.", "Then asks you to press Start project; from there the project runs by itself."] },
   { id: "project-qualifier", group: "coding", chat: JOBS, run: none("Started by a project's section or change job"), definition: "agents/project-qualifier.md", startedBy: "A project's section or change job",
     does: "Turns a project section into a handoff ready for approval.",
-    how: ["Reads the project doc and the job's section.", "Checks them against the repos.", "Sizes and qualifies like the qualifier.", "Follows the job's drive, PLAN or AUTO."] },
+    how: ["Reads the project doc and the job's section.", "Checks them against the repos.", "Sizes and qualifies like the qualifier.", "Never asks you whether the handoff is good."] },
   { id: "project-scribe", group: "coding", chat: JOBS, run: none("Started by a project job merging or failing, or your section edits"), definition: "agents/project-scribe.md", startedBy: "A project job merging or failing, or you editing sections",
     does: "Keeps a project's shared doc current.",
     how: ["Reads the project and what triggered it.", "Updates the doc on top of the version it read.", "Logs one change.", "Short and non-interactive."] },

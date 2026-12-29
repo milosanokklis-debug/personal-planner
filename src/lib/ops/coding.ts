@@ -1,4 +1,4 @@
-import type { Drive, JobInput, Lane } from "@ops-hub/client";
+import type { JobInput, Lane } from "@ops-hub/client";
 import { isJobAgent, isTalkAgent } from "./agents";
 import { LANES } from "./labels";
 
@@ -18,16 +18,12 @@ export function validateCoding(b: Record<string, unknown>): Valid<JobInput> {
   if (!title) return { ok: false, error: "title is required" };
   if (!prompt) return { ok: false, error: "description is required" };
   if (!key) return { ok: false, error: "idempotency_key is required" };
-  if (b.drive !== undefined && b.drive !== "plan" && b.drive !== "auto") return { ok: false, error: "drive must be plan or auto" };
   if (b.requested_agent !== undefined && !isJobAgent(b.requested_agent)) return { ok: false, error: "requested_agent must be an agent the Run button starts as a job" };
   const requested = b.requested_agent;
-  // auto is the hub's default (v3.25): a plain job sends only plan.
-  const drive = isTalkAgent(requested) ? "plan" : requested ? (b.drive as Drive | undefined) : b.drive === "plan" ? "plan" : undefined;
-  return { ok: true, value: { lane: b.lane as Lane, ...(repo ? { repo } : {}), path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(requested ? { requested_agent: requested } : {}), ...(drive ? { drive } : {}) } };
+  const talk = isTalkAgent(requested);
+  if (b.drive === "plan" && !talk) return { ok: false, error: "only a talk with a stage agent is planned in the chat; every other job runs by itself" };
+  return { ok: true, value: { lane: b.lane as Lane, ...(repo ? { repo } : {}), path: ".", title, prompt, idempotency_key: key, flow: "v3", ...(requested ? { requested_agent: requested } : {}), ...(talk ? { drive: "plan" as const } : {}) } };
 }
-
-/** A job's drive from a request body (hub v3.25): plan or auto, else null. */
-export const parseDrive = (v: unknown): Drive | null => (v === "plan" || v === "auto" ? v : null);
 
 /** Approve takes an optional note; reject needs one. */
 export function validateDecision(b: Record<string, unknown>, needNote: boolean): Valid<string | undefined> {

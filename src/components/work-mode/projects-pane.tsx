@@ -98,7 +98,7 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
 const FINISHED: ProjectSummary["state"][] = ["done", "archived"];
 const OPEN_ORDER: ProjectSummary["state"][] = ["active", "planning", "paused"];
 
-/** The one-click step for each open state; the project page keeps the rest (drive, archive) behind a confirm. */
+/** The one-click step for each open state; the project page keeps Archive behind a confirm. */
 const ROW_ACTION: Partial<Record<ProjectSummary["state"], { label: string; path: string; body: unknown }>> = {
   planning: { label: "Start", path: "/start", body: {} },
   active: { label: "Pause", path: "/state", body: { state: "paused" } },
@@ -127,7 +127,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
       <Link href={projectHref(p.id)} className="wm-hover flex min-h-14 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-3 pl-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue md:pl-6">
         <StatusDot status={PROJECT_STATUS[p.state]} decorative />
         <span className={`min-w-0 font-medium break-words ${BODY}`}>{p.title}</span>
-        <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
+        <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)}</span>
         <LabelChip label={p.label} />
         <span className={`ml-auto ${small}`}>{done}/{total} {unit} done</span>
         <ProjectEta id={p.id} input={etaInputFromSummary(p)} />

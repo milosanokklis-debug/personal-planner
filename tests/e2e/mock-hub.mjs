@@ -1,4 +1,4 @@
-// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat and drive the planner uses).
+// A small in-memory ops-hub for the Playwright tests (contract v3.18 person routes, and the v3.25 PLAN chat the planner uses).
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
@@ -460,7 +460,7 @@ async function handle(req, res) {
     if (id === "proj-2") return send(res, 200, db.consoles.work);
     return err(res, 404, db.projects[id] ? "no_console" : "not_found");
   }
-  if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|drive|jobs|sections\/start)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
+  if ((m = p.match(/^\/v1\/projects\/([^/]+)(?:\/(state|jobs|sections\/start)|\/sections\/([^/]+)\/(retry|skip))?$/))) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
     const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
@@ -472,15 +472,13 @@ async function handle(req, res) {
       pr.label = body.label === null ? null : body.label.trim().toLowerCase();
     }
     if (m[2] === "state") {
+      // v3.120: a started project is AUTO, one in planning PLAN.
+      if (body.state === "active" || body.state === "planning") pr.drive = body.state === "active" ? "auto" : "plan";
       // v3.108: the owner's start approves the drafted limits.
       if (pr.state === "planning" && body.state === "active" && pr.limits_draft) setLimits(pr, pr.limits_draft);
       pr.state = body.state;
       log("scope", `State: ${body.state}`);
       for (const j of db.jobs) if (j.project_id === pr.id && j.project_role === "plan") Object.assign(j, { state: "done", note: "project started" });
-    }
-    if (m[2] === "drive") {
-      pr.drive = body.drive;
-      log("scope", `Drive: ${body.drive}`);
     }
     if (m[2] === "jobs") {
       const j = { id: "job-c" + db.jobs.length, lane: pr.lane, repo: body.repo ?? pr.repos[0], title: body.title, state: "draft", pr_url: null, lease_expires_at: null, flags: [], open_questions: 0, project_role: "change" };
@@ -555,22 +553,18 @@ async function handle(req, res) {
     if (["done", "failed", "cancelled"].includes(j.state)) return err(res, 409, "bad_state");
     return send(res, 200, Object.assign(j, { priority: body.priority }));
   }
-  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive)$/))) {
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/chat$/))) {
     const j = findJob(decodeURIComponent(m[1]));
     if (!j) return err(res, 404, "not_found");
-    if (m[2] === "chat" && req.method === "GET") {
+    if (req.method === "GET") {
       const after = Number(url.searchParams.get("after") ?? 0);
       return send(res, 200, db.chat.filter((x) => x.job_id === j.id && x.seq > after));
     }
-    if (m[2] === "chat") {
-      const msg = addChat(j.id, "owner", "text", { text: body.text });
-      for (const q of j.questions) if (q.answer === null) Object.assign(q, { answer: body.text, answered_at: msg.created_at, answered_by: "person:owner" });
-      j.state = "qualifying";
-      setTimeout(() => addChat(j.id, "qualifier", "text", { text: `Noted: ${body.text}` }), 800);
-      return send(res, 201, msg);
-    }
-    j.drive = body.drive;
-    return send(res, 200, j);
+    const msg = addChat(j.id, "owner", "text", { text: body.text });
+    for (const q of j.questions) if (q.answer === null) Object.assign(q, { answer: body.text, answered_at: msg.created_at, answered_by: "person:owner" });
+    j.state = "qualifying";
+    setTimeout(() => addChat(j.id, "qualifier", "text", { text: `Noted: ${body.text}` }), 800);
+    return send(res, 201, msg);
   }
   if ((m = p.match(/^\/v1\/questions\/([^/]+)\/answer$/))) {
     const q = db.jobs.flatMap((j) => j.questions).find((x) => x.id === decodeURIComponent(m[1]));

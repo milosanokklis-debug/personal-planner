@@ -4,34 +4,33 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AttachmentDropZone, AttachmentPicker, useAttachments } from "@/components/attachments/attachment-picker";
 import type { Lane } from "@/lib/ops/lane";
-import { DriveField, H1, LABEL, hubError, postJson } from "./bits";
+import { H1, LABEL, hubError, postJson } from "./bits";
 import { DictationField, WmButton, WmInput, WmSelect } from "./controls";
 import { enterCls, useEnter } from "./motion-toggle";
 import { NO_REPO } from "@/lib/ops/work-mode-stats";
 import { jobHref } from "./shell";
 import { useDraft } from "./use-draft";
 
-type Fields = { repo: string; title: string; description: string; drive: "auto" | "plan" };
-const EMPTY: Fields = { repo: "", title: "", description: "", drive: "auto" };
+type Fields = { repo: string; title: string; description: string };
+const EMPTY: Fields = { repo: "", title: "", description: "" };
 const REPO_REFUSED = hubError("not_hub_repo", 422);
 const blank = (f: Fields) => !f.repo.trim() && !f.title.trim() && !f.description.trim();
 
 /**
  * A new coding job in the lane: a v3 draft (POST /api/ops/coding); the Qualifier refines it after Submit.
  * `restrictRepos`: the repo is picked from `repos` only (the hub lane's allowlist); null means the list did not load.
- * `agent`: a stage agent the owner is talking to: it is requested, the drive is plan, and the job chat opens after Submit.
+ * `agent`: a stage agent the owner is talking to: it is requested and the job chat opens after Submit.
  * No repo (the default) leaves it to the Qualifier (hub v3.51). Images pasted, dropped or picked go with the job as references.
  */
 export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane: Lane; repos: string[] | null; restrictRepos?: boolean; agent?: string }) {
   const router = useRouter();
   const [fields, setFields, clearFields] = useDraft<Fields>(agent ? `new-job:${lane}:${agent}` : `new-job:${lane}`, EMPTY, blank);
-  const { repo, title, description, drive } = fields;
+  const { repo, title, description } = fields;
   const setField = <K extends keyof Fields>(k: K): React.Dispatch<React.SetStateAction<Fields[K]>> => (v) =>
     setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
   const setRepo = setField("repo");
   const setTitle = setField("title");
   const setDescription = setField("description");
-  const setDrive = setField("drive");
   const files = useAttachments({ scope: "console", imagesOnly: true });
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -60,7 +59,7 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
             e.preventDefault();
             setBusy(true);
             setError(null);
-            const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(agent ? { requested_agent: agent, drive: "plan" } : drive === "plan" ? { drive } : {}), ...(files.ids.length ? { attachments: files.ids } : {}) });
+            const r = await postJson<{ id: string }>("/api/ops/coding", { lane, ...(repo.trim() ? { repo: repo.trim() } : {}), title: title.trim(), description: description.trim(), idempotency_key: key, ...(agent ? { requested_agent: agent } : {}), ...(files.ids.length ? { attachments: files.ids } : {}) });
             setBusy(false);
             if (!r.ok) return setError(r.error);
             clearFields();
@@ -94,10 +93,8 @@ export function NewJobForm({ lane, repos, restrictRepos = false, agent }: { lane
           <DictationField label="Title" name="title" multiline={false} value={title} onChange={setTitle} required maxLength={300} />
           <DictationField label="Description" name="description" value={description} onChange={setDescription} rows={6} required maxLength={20_000} placeholder="What should be built, and why…" />
           {agent ? (
-            <p className={LABEL}>Requested agent: <span className="font-wm-mono" translate="no">{agent}</span>. PLAN drive: you talk it through in the job chat.</p>
-          ) : (
-            <DriveField value={drive} onChange={setDrive} />
-          )}
+            <p className={LABEL}>Requested agent: <span className="font-wm-mono" translate="no">{agent}</span>. You talk it through in the job chat.</p>
+          ) : null}
           <div className="grid gap-1">
             <span className={LABEL}>Reference images (optional: paste, drop or attach)</span>
             <AttachmentPicker attachments={files} tone="wm" />

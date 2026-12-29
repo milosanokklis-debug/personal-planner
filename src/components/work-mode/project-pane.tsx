@@ -12,7 +12,7 @@ import { waitsForReview } from "@/lib/ops/plan-approval";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, H1, LABEL, LinkedText, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, H1, LABEL, LinkedText, MONO, STARTS, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
@@ -33,7 +33,7 @@ const NUM = new Intl.NumberFormat("en-US");
 const EMPTY = "text-[13px] text-wm-subtle";
 
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. A
- * workspace (hub v3.76) shows its console, jobs and log only: no sections, Start or drive. */
+ * workspace (hub v3.76) shows its console, jobs and log only: no sections or Start. */
 export function ProjectPane({ initial }: { initial: ProjectPage }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
@@ -94,12 +94,12 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
             {waitsForReview(p) ? <PlanApprovalLink id={p.id} /> : stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
+            {p.state === "planning" ? <span className="text-[13px] text-wm-muted">{STARTS}</span> : null}
           </>
         ) : null}
         <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
           {coding ? (
             <>
-              <span className={CHIP}>{p.drive.toUpperCase()}</span>
               {gate ? <span className={CHIP}>{gate}</span> : null}
               <EstimateBadge jobId={p.id} estimate={p.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
             </>
@@ -234,7 +234,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
   );
 }
 
-/** The one-click state step in the header; Archive and the drive switch stay in More actions behind a confirm. */
+/** The one-click state step in the header; Archive stays in More actions behind a confirm. */
 const STATE_ACTION: Partial<Record<Project["state"], { label: string; path: string; body: unknown }>> = {
   planning: { label: "Start project", path: "/start", body: {} },
   active: { label: "Pause", path: "/state", body: { state: "paused" } },
@@ -244,18 +244,11 @@ const STATE_ACTION: Partial<Record<Project["state"], { label: string; path: stri
 type Act = (path: string, body?: unknown) => { disabled: boolean; busy: boolean; onClick: () => void };
 
 function MoreActions({ project: p, act, className, style }: { project: Project; act: Act; className: string; style: React.CSSProperties }) {
-  const closed = p.state === "archived" || p.state === "done";
-  const confirmed = (text: string, a: ReturnType<Act>) => ({ ...a, onClick: () => window.confirm(text) && a.onClick() });
+  if (p.state === "archived") return null;
+  const archive = act("/state", { state: "archived" });
   return (
     <div role="group" aria-label="More actions" className={`flex flex-wrap gap-2 ${className}`} style={style}>
-      {closed ? null : p.drive === "plan" ? (
-        <WmButton {...confirmed(`Switch "${p.title}" to AUTO? Sections then start and merge without asking you.`, act("/drive", { drive: "auto" }))}>Switch to AUTO</WmButton>
-      ) : (
-        <WmButton {...act("/drive", { drive: "plan" })}>Switch to PLAN</WmButton>
-      )}
-      {p.state === "archived" ? null : (
-        <WmButton variant="danger" {...confirmed(`Archive "${p.title}"? Its sections stop starting.`, act("/state", { state: "archived" }))}>Archive</WmButton>
-      )}
+      <WmButton variant="danger" {...archive} onClick={() => window.confirm(`Archive "${p.title}"? Its sections stop starting.`) && archive.onClick()}>Archive</WmButton>
     </div>
   );
 }
