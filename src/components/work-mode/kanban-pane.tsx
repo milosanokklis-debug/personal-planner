@@ -14,11 +14,12 @@ import { HubFailure, WmButton, WmSelect } from "./controls";
 import { FastFixes } from "./fast-fixes";
 import { KanbanCard, OwnerNeed, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
+import { LaneQueue } from "./lane-queue";
 import { PlanApproval } from "./plan-approval";
 import { Chat, PmChatButton } from "./pm-chat";
 import { useKanban } from "./use-kanban";
 
-type Details = "goal" | "fixes" | "chat";
+type Details = "goal" | "fixes" | "queue" | "chat";
 
 type Props = {
   initial: KanbanData;
@@ -32,6 +33,10 @@ type Props = {
 export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
   const title = React.useRef<HTMLHeadingElement>(null);
+  const [changes, setChanges] = React.useState(0);
+  const changePriority = async (c: Card, p: Priority) => {
+    if (await setPriority(c, p)) setChanges((n) => n + 1);
+  };
   const reload = async () => {
     if (await retry()) title.current?.focus(); // the button that had the focus is gone
   };
@@ -40,20 +45,20 @@ export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
   return (
     <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane} lane</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
       switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
-      <DetailsRow board={board} overview={data.boards.find((b) => b.id === board.id)} fixes={fast_fixes ?? []} />
+      <DetailsRow board={board} overview={data.boards.find((b) => b.id === board.id)} fixes={fast_fixes ?? []} changes={changes} />
       <PlanApproval plan={plan} />
       <p role="status" className="sr-only">{said}</p>
       {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
-      {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} openAtFirst={openColumns} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
+      {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} openAtFirst={openColumns} onPriority={changePriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
     </Frame>
   );
 }
 
 /** The goal on one line, the progress, and what opens from there one at a time, so the columns start on the first screen. */
-function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["board"]; overview: BoardOverview | undefined; fixes: FastFix[] }) {
+function DetailsRow({ board, overview, fixes, changes }: { board: KanbanData["board"]["board"]; overview: BoardOverview | undefined; fixes: FastFix[]; changes: number }) {
   const [chosen, setOpen] = React.useState<Details | null>(null);
-  const has: Record<Details, boolean> = { goal: Boolean(board.goal), fixes: fixes.length > 0, chat: canChat(board) };
+  const has: Record<Details, boolean> = { goal: Boolean(board.goal), fixes: fixes.length > 0, queue: true, chat: canChat(board) };
   const open = chosen && has[chosen] ? chosen : null; // a poll can take away what was open
   const id = React.useId();
   const toggle = (d: Details) => ({
@@ -68,6 +73,7 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
         <div className="flex flex-wrap items-center gap-2">
           {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
           {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
+          <WmButton {...toggle("queue")}>Queue</WmButton>
           {/* last, so Tab goes from it into the chat */}
           {has.chat ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
         </div>
@@ -79,7 +85,7 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
               <h2 id="goal-title" className={H2}>Goal</h2>
               <p className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${BODY}`}>{board.goal}</p>
             </section>
-          ) : open === "fixes" ? <FastFixes fixes={fixes} /> : <Chat board={board} heading="h2" />}
+          ) : open === "fixes" ? <FastFixes fixes={fixes} /> : open === "queue" ? <LaneQueue lane={board.lane} changes={changes} /> : <Chat board={board} heading="h2" />}
         </div>
       ) : null}
     </div>
