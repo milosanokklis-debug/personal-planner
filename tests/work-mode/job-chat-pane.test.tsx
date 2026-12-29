@@ -15,7 +15,7 @@ const chat = (seq: number, over: Partial<JobChatMessage>): JobChatMessage => ({
 });
 const TWO = [chat(1, { role: "owner", body: { text: "Plan a search page" } }), chat(2, { body: { text: "Titles only, or bodies too?" } })];
 const JOB: JobView = {
-  id: "j1", lane: "work", repo: "acme/web", title: "Search", state: "needs_answers", prompt: "Search", brief: null, note: null, prUrl: null,
+  id: "j1", lane: "work", repo: "acme/web", title: "Search", state: "needs_answers", prompt: "Search", brief: null, note: null, prUrls: [], priority: 2,
   lastActivity: null, step: null, progress: [], flags: [], questions: [], actions: { submit: false, approve: false, reject: false, cancel: true },
 };
 const plan = (over: Partial<NonNullable<JobView["plan"]>> = {}): JobView["plan"] => ({

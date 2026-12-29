@@ -2,7 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
@@ -13,7 +13,7 @@ const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
 
 function seed() {
   const job = (o) => ({
-    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null,
+    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null, priority: 2,
     flow: "v3", questions: [], flags: [], progress: [], created_by: "person:owner", ...o,
   });
   const jobs = [
@@ -322,6 +322,10 @@ async function handle(req, res) {
   }
   if (p === "/__mock/managed-plan") {
     addManagedPlan();
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/full-board") {
+    addFullBoard();
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/pm-reply") {
@@ -764,6 +768,24 @@ function addManagedPlan() {
     limits_draft: { rules: { publish: "ask", retry: "allow" }, notes: ["No mail to anyone but the owner."] },
     estimate: { bucket: "M", reason: "Two sections in one repo", basis_job_ids: [], low_confidence: false }, idempotency_key: "proj-5", created_by: "person:owner", created_at: ago(120), updated_at: ago(20),
     sections: [section("numbers", "The weekly numbers", 0, []), section("page", "The report page", 1, ["numbers"])], jobs: [], changes: [], usage, usage_manual: usage };
+}
+/** Billing with cards in all six columns, three of them waiting for the owner, and the empty project Newsletter beside it. */
+function addFullBoard() {
+  const add = (id, title, state, o = {}) => db.jobs.push({ ...findJob("job-w6"), id, title, state, idempotency_key: id, pr_url: null, drive: "auto", created_at: ago(o.age ?? 600), last_activity_at: ago(o.age ?? 600), ...o });
+  const help = (id) => [{ id: `f-${id}`, job_id: id, kind: "helpmee", reason: "The bank's test account is locked.", set_by: "device:d2", set_at: ago(20), cleared_at: null, cleared_by: null }];
+  add("job-f1", "Invoices in more languages", "draft", { age: 4000 });
+  add("job-f2", "Yearly statement as one PDF", "draft", { age: 2000 });
+  add("job-f3", "Move the invoice archive to the new storage", "ready", { priority: 0, age: 300 });
+  add("job-f4", "Send a receipt when a payment arrives", "approved", { priority: 1, age: 500 });
+  add("job-f5", "Show the tax number on every invoice", "awaiting_approval", { priority: 3, age: 100 });
+  add("job-f6", "Round every currency the same way", "running", { priority: 1, age: 45 });
+  add("job-f7", "Import last year's invoices", "building", { age: 150, open_questions: 1, questions: [{ id: "q-f7", job_id: "job-f7", text: "Which folder holds them?", answer: null, asked_at: ago(9), answered_at: null, audience: "steven" }] });
+  add("job-f8", "Refunds from the invoice page", "review", { age: 80, pr_url: "https://github.com/acme/api/pull/41", pr_urls: ["https://github.com/acme/api/pull/41", "https://github.com/acme/web/pull/42"] });
+  add("job-f9", "Connect the bank feed", "failed", { age: 200, flags: help("job-f9") });
+  add("job-f10", "Print invoices in colour", "cancelled", { age: 3000 });
+  const billing = db.projects["proj-2"];
+  billing.goal = "Every invoice goes through the new provider, the old one is switched off, and a customer who asks about any invoice of the last seven years gets the right document within a minute, without anyone searching for it by hand.";
+  db.projects["proj-6"] = { ...billing, id: "proj-6", title: "Newsletter", mode: "managed", goal: "Readers get one short letter a month.", doc: null, idempotency_key: "proj-6", sections: [], jobs: [], changes: [] };
 }
 /** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
 function boardJobs(id) {

@@ -21,12 +21,18 @@ export type SubHeading = "h2" | "h4";
 export function PmChat({ board, heading, open, onToggle }: { board: BoardInfo; heading: SubHeading; open: boolean; onToggle: () => void }) {
   const id = `pm-chat-${board.id}`;
   return (
-    <div className="grid min-w-0 gap-3">
-      <WmButton aria-expanded={open} aria-controls={open ? id : undefined} aria-label={`Message the PM of ${board.name}`} onClick={onToggle} className="justify-self-start">
-        {open ? "Close the chat" : "Message the PM"}
-      </WmButton>
-      {open ? <div id={id}><Chat key={board.id} board={board} heading={heading} /></div> : null}
+    <div className="grid min-w-0 justify-items-start gap-3">
+      <PmChatButton board={board} controls={id} open={open} onToggle={onToggle} />
+      {open ? <div id={id} className="w-full min-w-0"><Chat key={board.id} board={board} heading={heading} /></div> : null}
     </div>
+  );
+}
+
+export function PmChatButton({ board, controls, open, onToggle }: { board: BoardInfo; /** The id of what holds the open chat. */ controls: string; open: boolean; onToggle: () => void }) {
+  return (
+    <WmButton aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={`Message the PM of ${board.name}`} onClick={onToggle}>
+      {open ? "Close the chat" : "Message the PM"}
+    </WmButton>
   );
 }
 
@@ -36,7 +42,7 @@ function sendError(r: Extract<Answer<unknown>, { ok: false }>) {
   return lost ? `${failure(r)} Your message may have arrived: look at the chat before you send it again.` : refusal(r);
 }
 
-function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
+export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
   const { shortDateTime } = useTimes();
   const url = `/api/ops/pm/${encodeURIComponent(board.id)}`;
   /** Messages the hub took: a read from before one lacks it. */

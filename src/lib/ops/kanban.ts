@@ -38,12 +38,14 @@ export type KanbanResult =
 
 export const notFound = (r: HubResult<unknown>) => !r.ok && r.reason === "hub_error" && r.status === 404;
 
-/** One board with the list of all of them. */
+/** One board with the boards of its lane; for an unknown board, the boards of every lane. */
 export async function loadKanban(id: string): Promise<KanbanResult> {
   const list = cached("boards", (c) => c.listBoards());
   const one = cached(`board:${id}`, (c) => c.getBoard(id));
   const [boards, board] = await Promise.all([list.value, one.value]);
   if (!boards.ok) return notFound(boards) ? { ok: false, reason: "old_hub" } : boards;
   if (!board.ok) return notFound(board) ? { ok: false, reason: "no_board", boards: boards.value } : board;
-  return { ok: true, value: { board: board.value, boards: boards.value, readAt: new Date(Math.min(list.at, one.at)).toISOString() } };
+  // Filtered after the read: the overview shares the kept list of every lane.
+  const lane = boards.value.filter((b) => b.lane === board.value.board.lane);
+  return { ok: true, value: { board: board.value, boards: lane, readAt: new Date(Math.min(list.at, one.at)).toISOString() } };
 }

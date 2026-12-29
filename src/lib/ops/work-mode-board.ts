@@ -1,4 +1,4 @@
-import type { Drive, FlagKind, Lane, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
+import type { Drive, FlagKind, Lane, Priority, Project, ProjectState, ProjectSummary, Question } from "@ops-hub/client";
 import { type Attachment, splitImages } from "@/lib/attachments/shared";
 import type { Job, JobState } from "./job-state";
 import { activeFlags, canApprove, flagHref } from "./board";
@@ -54,7 +54,9 @@ export type JobView = {
   /** Hub v3.63: when the handoff was last stored; null on an older hub. */
   handoffAt?: string | null;
   note: string | null;
-  prUrl: string | null;
+  prUrls: string[];
+  /** Hub v3.103; null from an older hub. */
+  priority: Priority | null;
   lastActivity: string | null;
   step: { step: number; of: number } | null;
   progress: ({ id: string; at: string; actor: string; text: string; issueUrl: string | null; prUrl: string | null; step: number | null; of: number | null } & Images)[];
@@ -186,7 +188,8 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     handoff: j.handoff || null,
     handoffAt: j.handoff_at ?? null,
     note: j.decision_note ?? j.note ?? null,
-    prUrl: safeHref(prUrlOf(j)),
+    prUrls: [...new Set([prUrlOf(j), ...(j.pr_urls ?? [])].map(safeHref))].filter((u) => u !== null),
+    priority: j.priority ?? null,
     lastActivity: j.last_activity_at ?? null,
     step: last ? { step: last.step!, of: last.of! } : null,
     progress: progress.map((p) => ({

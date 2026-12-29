@@ -51,6 +51,14 @@ describe("the plan's approval on the board", () => {
     expect(within(p.getByRole("list", { name: "Limits" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Spend money: allowed", "Start new jobs: asks you", "Never on Fridays"]);
   });
 
+  it("comes in full before the columns, with nothing to open first", () => {
+    const job = { id: "a", lane: "work", repo: "acme/api", title: "Job a", state: "ready", pr_url: null, pr_urls: [], lease_expires_at: null, flags: [], open_questions: 0, priority: 2, board_id: "P", created_at: "2026-12-28T11:00:00.000Z", state_since: "2026-12-28T11:00:00.000Z", project_role: null } as const;
+    render(<KanbanPane initial={{ board: { board: INFO, jobs: { ready: [{ ...job, pr_urls: [], flags: [] }] } }, boards: [INFO], readAt: "2026-12-28T12:00:00.000Z" }} plan={plan()} />);
+    const shown = screen.getByRole("region", { name: "Plan to approve" });
+    expect(approve()).toBeTruthy();
+    expect(shown.compareDocumentPosition(screen.getByRole("region", { name: "Planned" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("without a draft it says which limits apply", () => {
     const { rerender } = render(page(plan({ limits_draft: null })));
     expect(panel().getByText(/No limits were drafted, so the defaults apply/)).toBeTruthy();
