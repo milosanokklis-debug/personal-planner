@@ -33,9 +33,10 @@ export function projectPlan(p: ProjectSummary, facts: EtaFacts): EtaPlan | null 
       unsized++;
       continue;
     }
-    whole = add(whole, size.span);
+    const left = step.kind === "wait" ? leftOf(size.span, step.used) : size.span;
+    whole = add(whole, left);
     if (step.kind === "run" && step.start) runs.push({ start: step.start, span: size.span });
-    else rest = add(rest, step.kind === "wait" ? leftOf(size.span, step.used) : size.span);
+    else rest = add(rest, left);
     known &&= step.kind === "run" && step.known && size.sized;
   }
 

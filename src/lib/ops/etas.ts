@@ -8,17 +8,20 @@ import { projectPlan, sectionSpan } from "./project-eta";
 export type Etas = { jobs: Record<string, EtaPlan>; projects: Record<string, EtaPlan> };
 
 // Resource budget (ops-hub budget/d1-budget.json, GET /jobs/history): one read serves the three lanes, at most 24 a day of
-// about 1,900 rows, and only while an open job or section has no size. GET /jobs/:id: once per build whose start left the
-// list's 20 progress entries. A failed read is tried again after an hour too, so a broken hub is not asked more often.
+// about 1,900 rows, and only while an open job or section has no size. GET /jobs/:id: once per build, answer or new handoff whose
+// start left the list's 20 progress entries. A failed read is tried again after an hour too, so a broken hub is not asked more often.
 const EVERY_MS = 3_600_000;
 const HISTORY_JOBS = 100;
 
 /** `found`: 0 when the job has no start entry, null when it could not be read. */
-type Start = { attempts: number; at: number; found: Promise<number | null> };
+type Start = { claim: string; at: number; found: Promise<number | null> };
 type Reads = { history: { at: number; items: Promise<JobHistoryItem[]> } | null; starts: Map<string, Start> };
 // On globalThis: Next bundles each route and page apart, and they share these reads.
 const g = globalThis as unknown as { __opsEtaReads?: Reads };
 const reads = () => (g.__opsEtaReads ??= { history: null, starts: new Map() });
+
+/** Changes whenever the hub may let a Builder claim the job again: an answer or a new handoff keeps `attempts`. */
+const claimOf = (j: Job) => [j.attempts, j.handoff_at, ...(j.questions ?? []).map((q) => q.answered_at)].join(" ");
 
 const warn = (what: string) => (e: unknown) => console.warn(`ops eta: ${what} not read: ${e instanceof Error ? e.message : String(e)}`);
 
@@ -38,14 +41,15 @@ function readHistory(c: PersonClient): Promise<JobHistoryItem[]> {
 async function buildStarts(c: PersonClient, open: Job[]): Promise<Record<string, number>> {
   const { starts } = reads();
   const found = await Promise.all(open.map(async (j) => {
+    const claim = claimOf(j);
     const listed = listedStart(j);
-    if (listed) starts.set(j.id, { attempts: j.attempts, at: Date.now(), found: Promise.resolve(listed) });
+    if (listed) starts.set(j.id, { claim, at: Date.now(), found: Promise.resolve(listed) });
     let kept = starts.get(j.id);
     const start = await kept?.found;
-    const missing = kept?.attempts !== j.attempts || (start === null && Date.now() - kept.at >= EVERY_MS);
+    const missing = kept?.claim !== claim || (start === null && Date.now() - kept.at >= EVERY_MS);
     if (j.progress_truncated && hasStarted(j) && missing && starts.get(j.id) === kept) {
       kept = {
-        attempts: j.attempts, at: Date.now(),
+        claim, at: Date.now(),
         found: c.getJob(j.id).then((full) => listedStart(full) ?? 0).catch((e: unknown) => {
           warn(`job ${j.id}`)(e);
           return null;
@@ -61,8 +65,7 @@ async function buildStarts(c: PersonClient, open: Job[]): Promise<Record<string,
 /** The ETA plans of `jobs`' open jobs and of `projects`; `jobs` is the hub's whole list, for the queue and the history. Never fails on an extra read. */
 export async function loadEtas(c: PersonClient, jobs: Job[], projects: ProjectSummary[], shown: (j: Job) => boolean = () => true): Promise<Etas> {
   const open = jobs.filter((j) => !isOver(j));
-  const ids = new Set(open.map((j) => j.id));
-  for (const id of reads().starts.keys()) if (!ids.has(id)) reads().starts.delete(id);
+  for (const j of jobs) if (isOver(j)) reads().starts.delete(j.id);
 
   const facts: EtaFacts = { jobs, history: [], starts: await buildStarts(c, open) };
   const needsHistory = open.some((j) => !sizeOf(j, facts)) || projects.some((p) => p.sections.ready + p.sections.blocked + p.sections.failed > 0 && !sectionSpan(p, facts));

@@ -11,8 +11,9 @@ export async function loadOverview(): Promise<{ ok: true; value: OverviewData } 
   const projects = cached("projects", (c) => c.listProjects());
   const [boards, etas] = await Promise.all([list.value, withHub(async (c) => {
     const [jobs, read] = await Promise.all([gatedJobs(c), projects.value]);
-    return read.ok ? loadEtas(c, jobs, read.value) : null;
+    if (!read.ok) console.warn(`overview: projects not read, their ETAs are left out: ${read.reason}`);
+    return loadEtas(c, jobs, read.ok ? read.value : []);
   })]);
   if (!boards.ok) return notFound(boards) ? { ok: false, reason: "old_hub" } : boards;
-  return { ok: true, value: { boards: boards.value, readAt: new Date(list.at).toISOString(), ...(etas.ok && etas.value ? { etas: etas.value } : {}) } };
+  return { ok: true, value: { boards: boards.value, readAt: new Date(list.at).toISOString(), ...(etas.ok ? { etas: etas.value } : {}) } };
 }
