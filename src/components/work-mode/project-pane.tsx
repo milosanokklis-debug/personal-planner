@@ -8,6 +8,7 @@ import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { waitsForReview } from "@/lib/ops/plan-approval";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -17,6 +18,7 @@ import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { PlanApprovalLink } from "./plan-approval";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
 import { ProjectSchedules } from "./project-schedules";
@@ -91,7 +93,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             {p.sections.length ? <span className="w-24 shrink-0"><StackedBar label="Sections" parts={sectionParts(p.sections)} legend={false} /></span> : null}
             <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
-            {stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
+            {waitsForReview(p) ? <PlanApprovalLink id={p.id} /> : stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
           </>
         ) : null}
         <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>

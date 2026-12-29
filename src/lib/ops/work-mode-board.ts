@@ -6,6 +6,7 @@ import { estimateOf, type Estimate } from "./estimate";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
+import { waitsForReview } from "./plan-approval";
 import { labelShown, type LabelFilter } from "./project-labels";
 import { jobCounter } from "./projects-shape";
 import { isClosed, isUpdateNotice, ownerQuestions, prUrlOf, projectRows, repoOrNone, type ProjectStatus } from "./work-mode-stats";
@@ -67,7 +68,7 @@ export type JobView = {
   /** Hub v3.67: the stage agent the owner asked for; null when none. */
   requestedAgent?: string | null;
   /** Hub v3.30: a project's plan job while the project is planning with a section: the owner may start it. */
-  startProject?: { projectId: string } | null;
+  startProject?: { projectId: string; /** Its start is the review on its board. */ managed?: boolean } | null;
 };
 
 /** A job's drive and what the owner may do with it now (hub v3.25). */
@@ -193,6 +194,6 @@ export function jobView(j: Job, project: Project | null = null): JobView {
     requestedAgent: j.requested_agent ?? null,
     estimate: estimateOf(j),
     startProject: j.project_role === "plan" && project && project.id === j.project_id && project.state === "planning" && project.sections.length > 0
-      ? { projectId: project.id } : null,
+      ? { projectId: project.id, ...(waitsForReview(project) ? { managed: true } : {}) } : null,
   };
 }

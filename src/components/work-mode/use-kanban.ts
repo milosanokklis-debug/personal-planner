@@ -14,19 +14,33 @@ const FAILED: Record<string, string> = {
   no_board: "This board is no longer on the hub.",
   unauthorized: "You are signed out. Reload the page to sign in.",
 };
-function failure(r: Extract<Answer<unknown>, { ok: false }>) {
+export function failure(r: Extract<Answer<unknown>, { ok: false }>) {
   // 502 with the hub's own error code: the hub answered, but with a failure.
   if (r.status === 502 && !r.code?.startsWith("hub_")) return "The hub could not answer.";
   return FAILED[r.code ?? ""] ?? r.error;
 }
+/** The same for an owner's write, where a refusal comes with the hub's own words. */
+export const refusal = (r: Extract<Answer<unknown>, { ok: false }>) => (r.detail ? `The hub refused this: ${r.detail}` : failure(r));
 
-function onNetwork(changed: () => void) {
+export function onNetwork(changed: () => void) {
   window.addEventListener("online", changed);
   window.addEventListener("offline", changed);
   return () => {
     window.removeEventListener("online", changed);
     window.removeEventListener("offline", changed);
   };
+}
+
+/** Reads on open and when the network comes back. */
+export function useReadNow(reload: () => unknown) {
+  React.useEffect(() => {
+    const read = () => {
+      if (!document.hidden) reload(); // a hidden tab reads when it shows again
+    };
+    read(); // the browser's Back shows the page with its first data, from before any change
+    window.addEventListener("online", read);
+    return () => window.removeEventListener("online", read);
+  }, [reload]);
 }
 
 /** One board's data in the browser: polled every 30 s while the tab shows, and changed at once by the owner. */
@@ -57,14 +71,7 @@ export function useKanban(initial: KanbanData) {
     return true;
   }, [id, holdFocus]);
   useVisiblePoll(reload, POLL_MS);
-  React.useEffect(() => {
-    const read = () => {
-      if (!document.hidden) void reload(); // a hidden tab reads when it shows again
-    };
-    read(); // the browser's Back shows the page with its first data, from before any change
-    window.addEventListener("online", read);
-    return () => window.removeEventListener("online", read);
-  }, [reload]);
+  useReadNow(reload);
 
   /** The owner's own reload, from a notice; true when it worked and the notices are gone. */
   async function retry() {

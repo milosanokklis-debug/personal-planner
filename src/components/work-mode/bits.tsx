@@ -96,7 +96,7 @@ export const FIELD_BORDER = "border-wm-field-border hover:border-wm-muted";
 /** 16px on phones so iOS does not zoom on focus; 14.5px from md up. */
 export const INPUT = `w-full rounded-tile border ${FIELD_BORDER} bg-wm-backdrop px-2.5 py-1.5 text-base text-wm-text placeholder:text-wm-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-wm-blue aria-invalid:border-wm-red disabled:cursor-not-allowed disabled:opacity-50 md:text-body`;
 
-export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /** Absent when no answer came. */ status?: number; /** The route's own error. */ code?: string };
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; /** Absent when no answer came. */ status?: number; /** The route's own error. */ code?: string; /** Why the hub refused an owner's write, in its own words. */ detail?: string };
 
 /** POST (or `method`) JSON to a same-origin route; the parsed body, or an error message. */
 export const postJson = <T,>(url: string, body: unknown = {}, method = "POST") =>
@@ -116,9 +116,9 @@ const NO_ANSWER = "The planner did not answer.";
 async function send<T>(url: string, init: RequestInit): Promise<Answer<T>> {
   try {
     const res = await fetch(url, init);
-    const b = (await res.json().catch(() => (init.method ? {} : undefined))) as (T & { error?: string }) | undefined;
+    const b = (await res.json().catch(() => (init.method ? {} : undefined))) as (T & { error?: string; detail?: string }) | undefined;
     if (!b) return { ok: false, error: NO_ANSWER, status: res.status };
-    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status, code: b.error };
+    return res.ok ? { ok: true, value: b } : { ok: false, error: hubError(b.error, res.status), status: res.status, code: b.error, detail: b.detail };
   } catch {
     return { ok: false, error: NO_ANSWER };
   }

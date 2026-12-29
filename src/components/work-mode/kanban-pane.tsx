@@ -2,16 +2,22 @@
 
 import * as React from "react";
 import type { BoardOverview, Priority } from "@ops-hub/client";
+import type { Plan } from "@/lib/ops/plan-approval";
+import { canChat } from "@/lib/ops/pm-chat-shape";
 import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, WmSelect } from "./controls";
+import { FastFixes } from "./fast-fixes";
 import { KanbanCard, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
+import { PlanApproval } from "./plan-approval";
+import { PmChat } from "./pm-chat";
 import { useKanban } from "./use-kanban";
 
 /** One board: its goal and progress, then its jobs in columns. */
-export function KanbanPane({ initial }: { initial: KanbanData }) {
+export function KanbanPane({ initial, plan = null }: { initial: KanbanData; /** The plan that waits for the owner. */ plan?: Plan | "failed" | null }) {
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
+  const [chatOpen, setChatOpen] = React.useState(false);
   const title = React.useRef<HTMLHeadingElement>(null);
   const reload = async () => {
     if (await retry()) title.current?.focus(); // the button that had the focus is gone
@@ -22,10 +28,13 @@ export function KanbanPane({ initial }: { initial: KanbanData }) {
     <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane}</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
       switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
       <Summary goal={board.goal} overview={data.boards.find((b) => b.id === board.id)} />
+      <PlanApproval plan={plan} />
+      {canChat(board) ? <PmChat heading="h2" board={board} open={chatOpen} onToggle={() => setChatOpen((o) => !o)} /> : null}
       <p role="status" className="sr-only">{said}</p>
       {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
       {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
+      <FastFixes fixes={data.board.fast_fixes} />
     </Frame>
   );
 }
@@ -52,7 +61,8 @@ function Frame({ title, titleRef, mark, switcher, children }: { title: string; t
   );
 }
 
-function Summary({ goal, overview }: { goal: string | null; overview: BoardOverview | undefined }) {
+/** A board's goal, and how many of its jobs and sections are done. */
+export function Summary({ goal, overview }: { goal: string | null; overview: BoardOverview | undefined }) {
   const p = overview?.progress;
   return (
     <div className="grid max-w-3xl gap-2">
