@@ -187,6 +187,38 @@ for (const [vp, size] of SIZES) {
   });
 }
 
+for (const [vp, size] of SIZES) {
+  test(`the keyboard opens the lane's queue, in the hub's order and without another lane's job (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.request.post(`${HUB}/__mock/lane-queue`);
+    await freshReads(page);
+    const reads: string[] = [];
+    page.on("request", (r) => { if (r.url().endsWith("/queue")) reads.push(new URL(r.url()).pathname); });
+    await page.goto(BILLING);
+    const open = page.getByRole("button", { name: "Queue", exact: true });
+    await hydrated(open);
+    expect(reads).toEqual([]);
+    await tabTo(page, open);
+    await page.keyboard.press("Enter");
+    const queue = page.getByRole("region", { name: "Queue of the work lane" });
+    const build = queue.getByRole("list", { name: "Waiting to build" });
+    await expect(build.getByRole("link")).toHaveText(["Move the invoice archive to the new storage", "Remember the last used filter", "Send a receipt when a payment arrives", "Move the nightly export to the new storage", "Show a due date next to every open invoice"]);
+    await expect(queue.getByRole("list", { name: "Waiting for a Qualifier" }).getByRole("link")).toHaveText(["Search invoices by customer number", "Offer the yearly statement in two languages"]);
+    await expect(build.getByRole("listitem").filter({ hasText: "Remember the last used filter" })).toContainText("P3, up to P1 after 2 days");
+    await expect(build.getByRole("listitem").filter({ hasText: "nightly export" })).toContainText("Restarted, goes first in P2");
+    await expect(queue.getByText("Sort the photo archive")).toHaveCount(0);
+    expect(new Set(reads)).toEqual(new Set(["/api/ops/lanes/work/queue"]));
+    await noSidewaysScroll(page);
+    await axe(page);
+    await page.screenshot({ path: `test-results/kanban/queue-${vp}.png` });
+
+    await page.keyboard.press("Tab"); // past the PM chat's button, into the list
+    await tabTo(page, build.getByRole("link").first());
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1, name: "Move the invoice archive to the new storage" })).toBeVisible();
+  });
+}
+
 test("test_357b5ef1 a scheduled draft is in Planned and a plain draft in Ideas", async ({ page }) => {
   await page.setViewportSize(SIZES[0][1]);
   await page.goto("/ops/work-mode/kanban/general-personal");

@@ -2,7 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/lane-queue (the full board with jobs that rose, restarted or wait for a Qualifier), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
@@ -321,6 +321,11 @@ async function handle(req, res) {
     addFullBoard();
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/lane-queue") {
+    addFullBoard();
+    addWaitingJobs();
+    return send(res, 200, { ok: true });
+  }
   if (p === "/__mock/pm-reply") {
     const asked = db.boardChat.findLast((x) => x.board_id === body.board && x.kind === "message");
     if (!asked) return err(res, 409, "no_message");
@@ -546,6 +551,8 @@ async function handle(req, res) {
     for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
     return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
   }
+  // v3.120 a lane's queue.
+  if ((m = p.match(/^\/v1\/lanes\/(personal|work|hub)\/queue$/))) return db.oldHub ? err(res, 404, "not_found") : send(res, 200, laneQueue(m[1]));
   // v3.113 the chat with a board's PM.
   if ((m = p.match(/^\/v1\/boards\/([^/]+)\/(chat|messages)$/))) {
     const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
@@ -779,6 +786,25 @@ function addFullBoard() {
   const billing = db.projects["proj-2"];
   billing.goal = "Every invoice goes through the new provider, the old one is switched off, and a customer who asks about any invoice of the last seven years gets the right document within a minute, without anyone searching for it by hand.";
   db.projects["proj-6"] = { ...billing, id: "proj-6", title: "Newsletter", mode: "managed", goal: "Readers get one short letter a month.", doc: null, idempotency_key: "proj-6", sections: [], jobs: [], changes: [] };
+}
+/** On top of the full board: jobs that rose or were restarted, two for a Qualifier, and one in the personal lane. */
+function addWaitingJobs() {
+  const add = (id, title, state, o = {}) => db.jobs.push({ ...findJob("job-w6"), id, title, state, idempotency_key: id, pr_url: null, drive: "auto", created_at: ago(o.age), last_activity_at: ago(o.age), ...o });
+  add("job-q1", "Remember the last used filter", "approved", { priority: 3, rise: 2, age: 3000 });
+  add("job-q2", "Move the nightly export to the new storage", "approved", { priority: 2, restarted: 1, age: 200 });
+  add("job-q3", "Show a due date next to every open invoice", "approved", { priority: 2, age: 700 });
+  add("job-q4", "Search invoices by customer number", "qualifying", { priority: 1, age: 30 });
+  add("job-q5", "Offer the yearly statement in two languages", "qualifying", { priority: 3, rise: 1, age: 1500 });
+  add("job-q6", "Sort the photo archive", "approved", { lane: "personal", repo: "me/dotfiles", project_id: null, age: 90 });
+}
+/** The lane's waiting jobs as the hub's GET /lanes/:lane/queue orders them. */
+function laneQueue(lane) {
+  const rows = db.jobs.filter((j) => j.lane === lane && ["ready", "approved", "qualifying"].includes(j.state)).map((j) => ({
+    id: j.id, title: j.title, repo: j.repo, board_id: j.project_id ?? `general-${lane}`, state: j.state, stage: j.state, priority: j.priority ?? 2, queue_priority: (j.priority ?? 2) - (j.rise ?? 0),
+    queue_restarted: j.restarted ?? 0, waiting_since: j.last_activity_at, created_at: j.created_at ?? j.last_activity_at }));
+  rows.sort((a, b) => a.queue_priority - b.queue_priority || b.queue_restarted - a.queue_restarted || a.created_at.localeCompare(b.created_at));
+  const last = {};
+  return { lane, total: rows.length, jobs: rows.map(({ created_at: _, ...j }) => ({ ...j, position: (last[j.stage] = (last[j.stage] ?? 0) + 1) })) };
 }
 /** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
 function boardJobs(id) {
