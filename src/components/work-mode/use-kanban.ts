@@ -14,13 +14,13 @@ const FAILED: Record<string, string> = {
   no_board: "This board is no longer on the hub.",
   unauthorized: "You are signed out. Reload the page to sign in.",
 };
-function failure(r: Extract<Answer<unknown>, { ok: false }>) {
+export function failure(r: Extract<Answer<unknown>, { ok: false }>) {
   // 502 with the hub's own error code: the hub answered, but with a failure.
   if (r.status === 502 && !r.code?.startsWith("hub_")) return "The hub could not answer.";
   return FAILED[r.code ?? ""] ?? r.error;
 }
 
-function onNetwork(changed: () => void) {
+export function onNetwork(changed: () => void) {
   window.addEventListener("online", changed);
   window.addEventListener("offline", changed);
   return () => {

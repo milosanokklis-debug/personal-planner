@@ -1,3 +1,5 @@
+"use client";
+
 import type { FastFix, FastFixState } from "@ops-hub/client";
 import { safeHref } from "@/lib/ops/labels";
 import { BODY, H2, MONO } from "./bits";

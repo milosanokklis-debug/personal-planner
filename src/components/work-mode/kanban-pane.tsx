@@ -54,7 +54,8 @@ function Frame({ title, titleRef, mark, switcher, children }: { title: string; t
   );
 }
 
-function Summary({ goal, overview }: { goal: string | null; overview: BoardOverview | undefined }) {
+/** A board's goal, and how many of its jobs and sections are done. */
+export function Summary({ goal, overview }: { goal: string | null; overview: BoardOverview | undefined }) {
   const p = overview?.progress;
   return (
     <div className="grid max-w-3xl gap-2">
