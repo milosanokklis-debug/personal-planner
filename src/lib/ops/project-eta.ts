@@ -71,5 +71,5 @@ export function projectPlan(p: ProjectSummary, facts: EtaFacts): EtaPlan | null 
     if (!planned) return p.verify_requested_at ? wait(rest, "the PM's final check") : { kind: "none", text: "No open work" };
   }
   if (!runs.length && !rest.hi) return NOT_SIZED;
-  return clockPlan(runs, rest, newestChange(jobs) || Date.parse(p.updated_at), !known || rest.hi > 0, basis);
+  return clockPlan(runs, rest, newestChange(jobs) || Date.parse(p.updated_at), !known || unsized > 0 || rest.hi > 0, basis);
 }
