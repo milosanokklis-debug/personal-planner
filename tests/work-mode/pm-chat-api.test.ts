@@ -143,7 +143,6 @@ describe("PATCH /api/ops/projects/:id", () => {
   });
 
   it("still sets a label as before", async () => {
-    answers["POST /v1/projects/A/label"] = answers["PUT /v1/projects/A/label"] = () => Response.json({ id: "A", label: null });
     await patch({ label: null });
     expect(calls).toHaveLength(1);
     expect(calls[0].body).toEqual({ label: null });

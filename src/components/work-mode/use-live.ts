@@ -25,5 +25,5 @@ export function useLive<T>(url: string, initial: T | null, every: (data: T | nul
     window.addEventListener("online", read);
     return () => window.removeEventListener("online", read);
   }, [reload]);
-  return { data, setData, online, /** Why the data is old or missing, or "". */ stale: online ? failed : "You are offline.", reload };
+  return { data, online, /** Why the data is old or missing, or "". */ stale: online ? failed : "You are offline.", reload };
 }

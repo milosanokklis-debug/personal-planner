@@ -19,6 +19,8 @@ export function failure(r: Extract<Answer<unknown>, { ok: false }>) {
   if (r.status === 502 && !r.code?.startsWith("hub_")) return "The hub could not answer.";
   return FAILED[r.code ?? ""] ?? r.error;
 }
+/** The same for an owner's write, where a refusal comes with the hub's own words. */
+export const refusal = (r: Extract<Answer<unknown>, { ok: false }>) => (r.detail ? `The hub refused this: ${r.detail}` : failure(r));
 
 export function onNetwork(changed: () => void) {
   window.addEventListener("online", changed);

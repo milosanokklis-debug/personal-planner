@@ -15,6 +15,7 @@ const cache = (g.__opsKanban ??= new Map());
 
 /** Dropping an entry also drops a read still under way: its answer goes to who asked, never back into the cache. */
 export const clearKanban = () => cache.clear();
+export const dropCached = (key: string) => void cache.delete(key);
 
 /** One hub read kept for 30 s, shared by who asks for the same `key`. */
 export function cached<T>(key: string, read: (c: PersonClient) => Promise<T>): { at: number; value: Promise<HubResult<T>> } {

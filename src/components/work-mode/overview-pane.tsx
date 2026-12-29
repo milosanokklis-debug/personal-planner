@@ -4,10 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import type { BoardOverview } from "@ops-hub/client";
 import { openNeeds, overviewGroups, planToApprove, type OverviewData } from "@/lib/ops/overview-shape";
+import { canChat } from "@/lib/ops/pm-chat-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, StatusChip } from "./controls";
 import { Summary } from "./kanban-pane";
 import { ManagedMark, kanbanHref } from "./kanban-switcher";
+import { PmChat } from "./pm-chat";
 import { jobHref } from "./shell";
 import { useLive } from "./use-live";
 
@@ -18,6 +20,8 @@ const NEED = { question: "Needs your answer", helpmee: "Needs your help", approv
 /** Every project and standing board of the three lanes, the ones that wait for the owner first. */
 export function OverviewPane({ initial }: { initial: OverviewData }) {
   const { data, stale, reload } = useLive("/api/ops/overview", initial, () => POLL_MS);
+  /** The board whose chat is open; one at a time. */
+  const [chat, setChat] = React.useState<string | null>(null);
   const title = React.useRef<HTMLHeadingElement>(null);
   const { boards, readAt } = data ?? initial;
   const retry = async () => {
@@ -35,7 +39,7 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
           <section key={g.key} aria-labelledby={`group-${g.key}`} className="grid min-w-0 gap-2">
             <h2 id={`group-${g.key}`} className={H2}>{g.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{g.boards.length}</span></h2>
             <div className="grid items-start gap-3 xl:grid-cols-2">
-              {g.boards.map((b) => <BoardCard key={b.id} board={b} />)}
+              {g.boards.map((b) => <BoardCard key={b.id} board={b} chatOpen={chat === b.id} onChat={() => setChat((c) => (c === b.id ? null : b.id))} />)}
             </div>
           </section>
         ))}
@@ -45,12 +49,12 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
 }
 
 
-function BoardCard({ board: b }: { board: BoardOverview }) {
+function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatOpen: boolean; onChat: () => void }) {
   const { items } = b.needs_owner;
   const more = openNeeds(b) - items.length;
   const { running } = b.progress;
   return (
-    <article aria-labelledby={`board-${b.id}`} className="grid min-w-0 gap-3 rounded-tile border border-wm-border bg-wm-card p-3">
+    <article aria-labelledby={`board-${b.id}`} className={`grid min-w-0 gap-3 rounded-tile border border-wm-border bg-wm-card p-3 ${chatOpen ? "xl:col-span-2" : ""}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 id={`board-${b.id}`} className={`min-w-0 [overflow-wrap:anywhere] ${H2}`}>
           {/* prefetch off: a prefetch must not read boards nobody opened */}
@@ -78,6 +82,7 @@ function BoardCard({ board: b }: { board: BoardOverview }) {
           <p className={`line-clamp-3 [overflow-wrap:anywhere] text-wm-muted ${BODY}`}>{b.pm.text}</p>
         </div>
       ) : <p className="text-[13px] text-wm-subtle">No PM activity yet</p>}
+      {canChat(b) ? <PmChat heading="h4" board={b} open={chatOpen} onToggle={onChat} /> : null}
     </article>
   );
 }
