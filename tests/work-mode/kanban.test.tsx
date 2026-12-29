@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import type { BoardJob, BoardOverview, FastFix } from "@ops-hub/client";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Loading from "@/app/(work-mode)/ops/work-mode/kanban/[id]/loading";
 import { KanbanPane, NoSuchBoard } from "@/components/work-mode/kanban-pane";
-import { kanbanCards, needsOf, timeLabel, type KanbanData } from "@/lib/ops/kanban-shape";
+import { KANBAN_OPEN_COOKIE, kanbanCards, needsOf, openColumns, timeLabel, type KanbanData } from "@/lib/ops/kanban-shape";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+const forget = () => { document.cookie = `${KANBAN_OPEN_COOKIE}=; path=/; max-age=0`; };
+afterEach(() => { cleanup(); forget(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const NOW = "2026-12-28T12:00:00.000Z";
 const before = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
@@ -24,8 +25,13 @@ function data(jobs: BoardJob[], info: BoardOverview = overview()): KanbanData {
   const by: KanbanData["board"]["jobs"] = {};
   for (const j of jobs) (by[j.state] ??= []).push(j);
   const { id, lane, kind, name, mode, goal, state } = info;
-  return { board: { board: { id, lane, kind, name, mode, goal, state }, jobs: by }, boards: [GENERAL, info, overview({ id: "p2", name: "Search", mode: "classic" })], readAt: NOW };
+  return { board: { board: { id, lane, kind, name, mode, goal, state }, jobs: by }, boards: lane === "hub" ? [GENERAL] : [info, overview({ id: "p2", name: "Search", mode: "classic" })], readAt: NOW };
 }
+
+const fastFix = (o: Partial<FastFix> = {}): FastFix => ({
+  id: "ff1", project_id: "p1", job_id: "a", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "a", permanent_pr: null, permanent_sha: null,
+  undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d1", created_at: before(60), updated_at: before(30), merged_at: before(30), permanent_at: null, undo_at: null, ended_at: null, ...o,
+});
 
 describe("kanbanCards", () => {
   const columns = (jobs: BoardJob[]) => Object.fromEntries(kanbanCards(data(jobs)).map((c) => [c.id, c.column]));
@@ -51,11 +57,24 @@ describe("kanbanCards", () => {
     expect(cards.filter((c) => c.column === "done").map((c) => c.id)).toEqual(["new", "old"]);
   });
 
-  it("keeps every PR once, web links only", () => {
-    const prs = (o: Partial<BoardJob>) => kanbanCards(data([job("a", "review", o)]))[0].prUrls;
-    expect(prs({ pr_url: "https://x.test/pull/1", pr_urls: ["https://x.test/pull/1", "https://y.test/pull/2"] })).toEqual(["https://x.test/pull/1", "https://y.test/pull/2"]);
-    expect(prs({ pr_url: "https://x.test/pull/1" })).toEqual(["https://x.test/pull/1"]);
-    expect(prs({ pr_url: "javascript:alert(1)" })).toEqual([]);
+  it("puts what waits for the owner first in every column, then today's order", () => {
+    const cards = kanbanCards(data([
+      job("urgent", "ready", { priority: 0 }), job("approve", "awaiting_approval", { priority: 3 }),
+      job("first", "building", { priority: 1 }), job("asks", "building", { open_questions: 1 }), job("help", "building", { priority: 3, flags: ["helpmee"] }),
+      job("new", "dead", { state_since: before(5) }), job("stuck", "failed", { state_since: before(50), flags: ["helpmee"] }),
+    ]));
+    const ids = (column: string) => cards.filter((c) => c.column === column).map((c) => c.id);
+    expect(ids("planned")).toEqual(["approve", "urgent"]);
+    expect(ids("in_progress")).toEqual(["help", "first", "asks"]); // an open question that is not the owner's keeps its place
+    expect(ids("stopped")).toEqual(["stuck", "new"]);
+  });
+});
+
+describe("openColumns", () => {
+  it("reads the saved choice, and a bad one gives the default: none open", () => {
+    expect(openColumns(JSON.stringify(["done", "ideas"]))).toEqual(["done", "ideas"]);
+    expect(openColumns(encodeURIComponent('["done"]'))).toEqual(["done"]);
+    for (const bad of [undefined, "", "%", "{", "null", '"done"', '["planned"]', '["done",1]']) expect(openColumns(bad), String(bad)).toEqual([]);
   });
 });
 
@@ -100,9 +119,23 @@ describe("KanbanPane", () => {
     expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter(Boolean)).toEqual(["Ideas", "Planned", "In progress", "In review", "Done", "Stopped"]);
     const card = within(within(screen.getByRole("region", { name: "In progress" })).getByRole("listitem"));
     expect(card.getByRole("link", { name: "Job a" }).getAttribute("href")).toBe("/ops/work-mode/job/a");
-    expect(card.getByRole("link", { name: "PR #7 of Job a" })).toBeTruthy();
+    expect(card.getByText("building")).toBeTruthy();
     expect(card.getByText("Running 1h 30m")).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Done" })).getByText("P1")).toBeTruthy();
+  });
+
+  it("a card has its title, state, need and age only: no priority and no PR", () => {
+    render(<KanbanPane initial={data([job("a", "awaiting_approval", { pr_urls: ["https://github.com/acme/api/pull/7"] })])} />);
+    const card = within(screen.getByRole("region", { name: "Planned" })).getByRole("listitem");
+    expect(within(card).queryByRole("combobox")).toBeNull();
+    expect(within(card).getAllByRole("link").map((a) => a.textContent)).toEqual(["Job a"]);
+    expect(card.textContent).toBe("Job aNeeds your approvalawaiting approvalWaiting 1h 30m");
+  });
+
+  it("only a card that waits for the owner has the mark beside its words", () => {
+    render(<KanbanPane initial={data([job("a", "awaiting_approval"), job("b", "building", { open_questions: 1 })])} />);
+    const mark = (text: string) => screen.getByText(text).querySelector("svg");
+    expect(mark("Needs your approval")).toBeTruthy();
+    expect(mark("Open question")).toBeNull();
   });
 
   it("a board without a goal says so, and a standing board says its done count is a week's", () => {
@@ -121,13 +154,14 @@ describe("KanbanPane", () => {
     expect(within(screen.getByRole("region", { name: "Ideas" })).getByText("No jobs here.")).toBeTruthy();
   });
 
-  it("the switcher lists every board by lane, marks the managed ones and the open one", () => {
+  it("the switcher lists the boards it gets, marks the managed ones and the open one, and names the lane once", () => {
     render(<KanbanPane initial={data([])} />);
     const nav = within(screen.getByRole("navigation", { name: "Boards", hidden: true }));
     expect(nav.getAllByRole("link", { hidden: true }).map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
-      ["BillingAI-managed", "/ops/work-mode/kanban/p1", "page"], ["Search", "/ops/work-mode/kanban/p2", null], ["General", "/ops/work-mode/kanban/general-hub", null],
+      ["BillingAI-managed", "/ops/work-mode/kanban/p1", "page"], ["Search", "/ops/work-mode/kanban/p2", null],
     ]);
-    expect(nav.getAllByRole("heading", { hidden: true }).map((h) => h.textContent)).toEqual(["Work", "Hub"]);
+    expect(nav.queryAllByRole("heading", { hidden: true })).toEqual([]);
+    expect(screen.getByText("work lane")).toBeTruthy();
   });
 
   it("an unknown board says so and still offers the others", () => {
@@ -137,12 +171,126 @@ describe("KanbanPane", () => {
   });
 });
 
-describe("changing a priority", () => {
+describe("the columns", () => {
+  beforeEach(() => { vi.stubGlobal("fetch", () => new Promise(() => {})); });
+  const jobs = () => [job("i", "draft"), job("p", "ready"), job("r", "building"), job("v", "review"), job("d1", "done"), job("d2", "done"), job("s", "failed", { flags: ["helpmee"] })];
+  const toggle = (title: string) => within(screen.getByRole("region", { name: title })).queryByRole("button");
+  const state = () => ["Ideas", "Planned", "In progress", "In review", "Done", "Stopped"].map((t) => toggle(t)?.getAttribute("aria-expanded") ?? "always");
+
+  it("at first the active ones are open, and the others are a count that also says what waits for the owner", () => {
+    render(<KanbanPane initial={data(jobs())} />);
+    expect(state()).toEqual(["false", "always", "always", "always", "false", "false"]);
+    expect(toggle("Ideas")!.textContent).toBe("Ideas1");
+    expect(toggle("Done")!.textContent).toBe("Done2");
+    expect(toggle("Stopped")!.textContent).toBe("Stopped11 needs you");
+  });
+
+  it("an opened column stays open on the next visit and on another board, until it is closed", () => {
+    const { unmount } = render(<KanbanPane initial={data(jobs())} />);
+    toggle("Done")!.focus();
+    fireEvent.click(toggle("Done")!);
+    expect(state()).toEqual(["false", "always", "always", "always", "true", "false"]);
+    expect(document.activeElement).toBe(toggle("Done"));
+    unmount();
+    const second = render(<KanbanPane initial={data(jobs(), GENERAL)} />);
+    expect(state()).toEqual(["false", "always", "always", "always", "true", "false"]);
+    fireEvent.click(toggle("Done")!);
+    second.unmount();
+    render(<KanbanPane initial={data(jobs())} />);
+    expect(toggle("Done")!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("the server renders the saved choice, so the page does not jump", async () => {
+    const { renderToString } = await import("react-dom/server");
+    vi.stubGlobal("document", undefined);
+    const html = renderToString(<KanbanPane initial={data(jobs())} openColumns={["done"]} />);
+    vi.unstubAllGlobals();
+    const page = new DOMParser().parseFromString(html, "text/html");
+    expect([...page.querySelectorAll("section[aria-label] h2 button")].map((b) => b.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
+  });
+
+  it("the phone's Column choice has every column with its count", () => {
+    render(<KanbanPane initial={data(jobs())} />);
+    expect([...screen.getByRole<HTMLSelectElement>("combobox", { name: "Column" }).options].map((o) => o.text)).toEqual([
+      "Ideas (1)", "Planned (1)", "In progress (1)", "In review (1)", "Done (2)", "Stopped (1), 1 needs you",
+    ]);
+  });
+
+  it("the phone says which other columns have jobs that wait for the owner", () => {
+    render(<KanbanPane initial={data([...jobs(), job("p2", "awaiting_approval"), job("p3", "awaiting_approval")])} />);
+    const note = () => screen.queryByText(/^Waiting for you:/)?.textContent;
+    expect(note()).toBe("Waiting for you: 2 in Planned, 1 in Stopped");
+    fireEvent.change(screen.getByRole("combobox", { name: "Column" }), { target: { value: "planned" } });
+    expect(note()).toBe("Waiting for you: 1 in Stopped");
+  });
+});
+
+describe("the details above the columns", () => {
+  beforeEach(() => { vi.stubGlobal("fetch", () => new Promise(() => {})); });
+  const LONG = "Every invoice goes through the new provider. ".repeat(12).trim();
+  const show = () => {
+    const d = data([job("a", "building")], overview({ goal: LONG }));
+    render(<KanbanPane initial={{ ...d, board: { ...d.board, fast_fixes: [fastFix()] } }} />);
+  };
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("the goal, the fast fixes and the PM chat open one at a time, and close again", () => {
+    show();
+    const names = ["Goal", "Fast fixes (1)", "Message the PM of Billing"];
+    const open = () => names.filter((n) => button(n).getAttribute("aria-expanded") === "true");
+    expect(open()).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Goal" })).toBeNull();
+    fireEvent.click(button("Goal"));
+    expect(screen.getByRole("region", { name: "Goal" }).textContent).toContain(LONG);
+    fireEvent.click(button("Fast fixes (1)"));
+    expect(open()).toEqual(["Fast fixes (1)"]);
+    expect(screen.getByRole("region", { name: "Fast fixes" }).textContent).toContain("CI needs the new Node image");
+    fireEvent.click(button("Message the PM of Billing"));
+    expect(open()).toEqual(["Message the PM of Billing"]);
+    expect(screen.getByRole("log", { name: "Chat with the PM of Billing" })).toBeTruthy();
+    fireEvent.click(button("Message the PM of Billing"));
+    expect(open()).toEqual([]);
+    expect(screen.queryByRole("log")).toBeNull();
+  });
+
+  it("a poll that ends the PM's part closes the open chat with its button", async () => {
+    vi.useFakeTimers();
+    let answer!: (r: Response) => void;
+    vi.stubGlobal("fetch", (url: string) => new Promise<Response>((ok) => { if (url.startsWith("/api/ops/kanban/")) answer = ok; }));
+    show();
+    fireEvent.click(button("Message the PM of Billing"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await act(async () => answer(Response.json(data([job("a", "building")], overview({ mode: "classic" })))));
+    expect(screen.queryByRole("button", { name: "Message the PM of Billing" })).toBeNull();
+    expect(screen.queryByRole("log")).toBeNull();
+  });
+
+  it("each open part comes before the columns, and is what its button controls", () => {
+    show();
+    fireEvent.click(button("Goal"));
+    const goal = screen.getByRole("region", { name: "Goal" });
+    expect(goal.compareDocumentPosition(screen.getByRole("region", { name: "Planned" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.getElementById(button("Goal").getAttribute("aria-controls")!)!.contains(goal)).toBe(true);
+  });
+});
+
+/** Lets the timer of a drag's start run, on the real clock or a fake one. */
+const settle = () => act(async () => { await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(1) : new Promise((r) => setTimeout(r, 1))); });
+const cardOf = (title: string) => screen.getByRole("link", { name: title }).closest("div[draggable]");
+const targets = (within: ParentNode = document) => within.querySelectorAll("[data-drop-priority]");
+const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+async function dragTo(title: string, priority: number) {
+  const card = cardOf(title)!;
+  fireEvent.dragStart(card, { dataTransfer });
+  await settle();
+  fireEvent.drop(targets()[priority], { dataTransfer });
+  fireEvent.dragEnd(card, { dataTransfer });
+}
+
+describe("changing a priority by drag", () => {
   let posts: { url: string; body: unknown; answer: (r: Response) => void }[];
   let polled: (r: Response) => void;
-  const select = (title: string) => screen.getByRole<HTMLSelectElement>("combobox", { name: `Priority of ${title}` });
   const titles = () => within(screen.getByRole("region", { name: "Planned" })).getAllByRole("link").map((a) => a.textContent);
-  const change = (title: string, to: string) => fireEvent.change(select(title), { target: { value: to } });
   const answer = (i: number, r: Response) => act(async () => posts[i].answer(r));
   const two = () => data([job("a", "ready", { created_at: before(20) }), job("b", "ready", { created_at: before(10) }), job("c", "done"), job("d", "dead"), job("e", "cancelled"), job("f", "failed")]);
 
@@ -154,96 +302,81 @@ describe("changing a priority", () => {
     })));
   });
 
-  it("only open jobs have the control", () => {
+  it("only open jobs can be dragged", () => {
     render(<KanbanPane initial={two()} />);
-    expect(screen.getAllByRole("combobox").map((s) => s.getAttribute("aria-label")).filter(Boolean)).toEqual(["Priority of Job a", "Priority of Job b"]);
-    expect([...select("Job a").options].map((o) => o.text)).toEqual(["P0", "P1", "P2", "P3"]);
+    expect(["a", "b", "c", "d", "e", "f"].map((id) => cardOf(`Job ${id}`)?.getAttribute("draggable") ?? null)).toEqual(["true", "true", null, null, null, null]);
   });
 
-  it("shows the new value and place at once, says it, and keeps the focus on the control", async () => {
+  it("shows the new place at once, says it, and keeps the focus on the card's link", async () => {
     render(<KanbanPane initial={two()} />);
-    select("Job b").focus();
-    change("Job b", "0");
+    screen.getByRole("link", { name: "Job b" }).focus();
+    await dragTo("Job b", 0);
     expect(titles()).toEqual(["Job b", "Job a"]);
-    expect(document.activeElement).toBe(select("Job b"));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Job b" }));
     expect(screen.getByRole("status").textContent).toBe("Priority of Job b is now P0.");
     expect(posts.map((p) => [p.url, p.body])).toEqual([["/api/ops/jobs/b/priority", { priority: 0 }]]);
     await answer(0, Response.json({ id: "b", priority: 0 }));
-    expect(select("Job b").value).toBe("0");
+    expect(titles()).toEqual(["Job b", "Job a"]);
   });
 
   it("a refused change goes back and says why, with a way to reload the board", async () => {
     render(<KanbanPane initial={two()} />);
-    change("Job b", "0");
+    await dragTo("Job b", 0);
     await answer(0, Response.json({ error: "bad_state" }, { status: 409 }));
-    expect(select("Job b").value).toBe("2");
+    expect(titles()).toEqual(["Job a", "Job b"]);
     expect(screen.getByRole("alert").textContent).toContain("Job b changed in the meantime, so it stays P2.");
     expect(screen.getByRole("status").textContent).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Reload the board" }));
     await act(async () => polled(Response.json(data([job("b", "done")]))));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Priority of Job b" })).toBeNull();
+    expect(cardOf("Job b")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })); // the button is gone
   });
 
   it("a poll does not take a refusal away before it is read", async () => {
     vi.useFakeTimers();
     render(<KanbanPane initial={two()} />);
-    change("Job b", "0");
+    await dragTo("Job b", 0);
     await answer(0, Response.json({ error: "bad_state" }, { status: 409 }));
     await act(async () => vi.advanceTimersByTime(30_000));
     await act(async () => polled(Response.json(two())));
     expect(screen.getByRole("alert").textContent).toContain("so it stays P2.");
   });
 
-  it("quick changes of one job are sent in turn, and the last one wins", async () => {
-    render(<KanbanPane initial={two()} />);
-    change("Job b", "1");
-    change("Job b", "0");
-    expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }]);
-    await answer(0, Response.json({}));
-    expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }, { priority: 0 }]);
-    await answer(1, Response.json({ error: "hub_unavailable" }, { status: 503 }));
-    expect(select("Job b").value).toBe("1");
-    expect(screen.getByRole("alert").textContent).toContain("The hub is unavailable. Job b stays P1.");
-  });
-
   it("a poll that started before a change, or answers during one, does not overwrite it", async () => {
     vi.useFakeTimers();
     render(<KanbanPane initial={two()} />);
     await act(async () => vi.advanceTimersByTime(30_000));
-    change("Job b", "0");
+    await dragTo("Job b", 0);
     await answer(0, Response.json({}));
     await act(async () => polled(Response.json(two())));
-    expect(select("Job b").value).toBe("0");
+    expect(titles()).toEqual(["Job b", "Job a"]);
 
-    change("Job b", "1");
+    await dragTo("Job b", 1);
     await act(async () => vi.advanceTimersByTime(30_000));
     await act(async () => polled(Response.json(two())));
-    expect(select("Job b").value).toBe("1");
+    expect(titles()).toEqual(["Job b", "Job a"]);
     await answer(1, Response.json({}));
 
     await act(async () => vi.advanceTimersByTime(30_000));
     await act(async () => polled(Response.json(two())));
-    expect(select("Job b").value).toBe("2");
+    expect(titles()).toEqual(["Job a", "Job b"]);
   });
 
-  it("drag targets show in the card's own column only, and a drop sets that priority", async () => {
-    const { container } = render(<KanbanPane initial={two()} />);
-    const targets = (column: string) => screen.getByRole("region", { name: column }).querySelectorAll("[data-drop-priority]").length;
-    const card = screen.getByRole("link", { name: "Job b" }).closest("[draggable=true]")!;
-    expect(screen.getByRole("link", { name: "Job c" }).closest("[draggable=true]")).toBeNull();
-    const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
+  it("drag targets show in the card's own column only, name its priority now, and a drop sets the new one", async () => {
+    render(<KanbanPane initial={two()} />);
+    const inColumn = (column: string) => targets(screen.getByRole("region", { name: column })).length;
+    const card = cardOf("Job b")!;
     fireEvent.dragStart(card, { dataTransfer });
-    await waitFor(() => expect(targets("Planned")).toBe(4));
-    expect(targets("Done")).toBe(0);
+    await settle();
+    expect([inColumn("Planned"), inColumn("Done")]).toEqual([4, 0]);
+    expect([...targets()].map((t) => t.textContent)).toEqual(["P0", "P1", "P2now", "P3"]);
     expect(fireEvent.dragOver(screen.getByRole("region", { name: "Done" }), { dataTransfer })).toBe(true); // not taken: the browser refuses the drop
-    const p1 = container.querySelector('[data-drop-priority="1"]')!;
-    expect(fireEvent.dragOver(p1, { dataTransfer })).toBe(false);
-    fireEvent.drop(p1, { dataTransfer });
+    expect(fireEvent.dragOver(targets()[1], { dataTransfer })).toBe(false);
+    fireEvent.drop(targets()[1], { dataTransfer });
     fireEvent.dragEnd(card, { dataTransfer });
     expect(posts.map((p) => p.body)).toEqual([{ priority: 1 }]);
-    expect(targets("Planned")).toBe(0);
+    expect(inColumn("Planned")).toBe(0);
   });
 });
 
@@ -257,8 +390,8 @@ describe("keeping the board up to date", () => {
     window.dispatchEvent(new Event(on ? "online" : "offline"));
   });
   const fails = (error: string, status: number) => async () => Response.json({ error }, { status });
-  const select = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Priority of Job a" });
-  const card = () => select().closest("li")!;
+  const card = () => screen.getByRole("link", { name: "Job a" }).closest("li")!;
+  const draggable = () => cardOf("Job a")!.getAttribute("draggable");
 
   beforeEach(() => {
     vi.useFakeTimers({ now: Date.parse(NOW) });
@@ -289,10 +422,10 @@ describe("keeping the board up to date", () => {
   });
 
   it("reads once when it opens: the browser's Back shows the page with its first data", async () => {
-    answers = [async () => Response.json(data([job("a", "ready", { priority: 0 })]))];
+    answers = [async () => Response.json(data([job("a", "awaiting_approval")]))];
     render(<KanbanPane initial={data([job("a", "ready")])} />);
     await tick(0);
-    expect(select().value).toBe("0");
+    expect(card().textContent).toContain("Needs your approval");
   });
 
   it("going offline during a drag takes the targets away", async () => {
@@ -305,7 +438,7 @@ describe("keeping the board up to date", () => {
     fireEvent.dragEnd(card().firstElementChild!);
     answers = [async () => Response.json(data([job("a", "ready")]))];
     await network(true);
-    expect(select().disabled).toBe(false);
+    expect(draggable()).toBe("true");
     expect(document.querySelectorAll("[data-drop-priority]")).toHaveLength(0);
   });
 
@@ -313,12 +446,12 @@ describe("keeping the board up to date", () => {
     render(<KanbanPane initial={data([job("a", "ready")])} />);
     await network(false);
     expect(screen.getByRole("alert").textContent).toMatch(/You are offline\..*as read Dec 28, 7:00 AM/);
-    expect(select().disabled).toBe(true);
-    expect(card().querySelector("[draggable=true]")).toBeNull();
-    answers = [async () => Response.json(data([job("a", "ready", { priority: 1 })]))];
+    expect(draggable()).toBe("false");
+    answers = [async () => Response.json(data([job("a", "awaiting_approval")]))];
     await network(true);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect([select().disabled, select().value]).toEqual([false, "1"]);
+    expect(draggable()).toBe("true");
+    expect(card().textContent).toContain("Needs your approval");
   });
 
   it.each([
@@ -335,27 +468,25 @@ describe("keeping the board up to date", () => {
     await tick();
     expect(screen.getByRole("alert").textContent).toContain(text);
     expect(screen.getByRole("alert").textContent).toContain("as read Dec 28, 7:00 AM");
-    expect(select().disabled).toBe(true);
+    expect(draggable()).toBe("false");
     await tick(60_000);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(select().disabled).toBe(false);
+    expect(draggable()).toBe("true");
   });
 });
 
 describe("fast fixes", () => {
   beforeEach(() => { vi.stubGlobal("fetch", () => new Promise(() => {})); });
-  const fix = (o: Partial<FastFix> = {}): FastFix => ({
-    id: "ff1", project_id: "p1", job_id: "a", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "a", permanent_pr: null, permanent_sha: null,
-    undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d1", created_at: before(60), updated_at: before(30), merged_at: before(30), permanent_at: null, undo_at: null, ended_at: null, ...o,
-  });
   const show = (fast_fixes?: FastFix[]) => {
     const d = data([job("a", "ready")]);
     render(<KanbanPane initial={{ ...d, board: { ...d.board, fast_fixes } }} />);
+    const button = screen.queryByRole("button", { name: /^Fast fixes/ });
+    if (button) fireEvent.click(button);
     return screen.queryByRole("region", { name: "Fast fixes" });
   };
 
   it("lists the reason, the state and only the PRs there are", () => {
-    const box = within(show([fix(), fix({ id: "ff2", reason: "Undo me", state: "undone", permanent_pr: "https://github.com/acme/api/pull/32", undo_pr: "https://github.com/acme/api/pull/33" })])!);
+    const box = within(show([fastFix(), fastFix({ id: "ff2", reason: "Undo me", state: "undone", permanent_pr: "https://github.com/acme/api/pull/32", undo_pr: "https://github.com/acme/api/pull/33" })])!);
     const [one, two] = box.getAllByRole("listitem");
     expect(one.textContent).toContain("CI needs the new Node image");
     expect(one.textContent).toContain("Merged, waits for the permanent fix");
@@ -366,7 +497,7 @@ describe("fast fixes", () => {
   });
 
   it("links only to web addresses", () => {
-    expect(within(show([fix({ fast_pr: "javascript:alert(1)" })])!).queryAllByRole("link")).toEqual([]);
+    expect(within(show([fastFix({ fast_pr: "javascript:alert(1)" })])!).queryAllByRole("link")).toEqual([]);
   });
 
   it("shows nothing with none, or from an older hub", () => {

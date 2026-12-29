@@ -1,41 +1,88 @@
 "use client";
 
 import * as React from "react";
-import type { BoardOverview, Priority } from "@ops-hub/client";
+import { ChevronDown } from "lucide-react";
+import type { BoardOverview, FastFix, Priority } from "@ops-hub/client";
 import type { Plan } from "@/lib/ops/plan-approval";
 import { canChat } from "@/lib/ops/pm-chat-shape";
-import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn, type KanbanData } from "@/lib/ops/kanban-shape";
+import {
+  KANBAN_COLUMNS, isCollapsible, kanbanCards, saveOpenColumns, savedOpenColumns, waitsForOwner,
+  type CollapsibleColumn, type KanbanCard as Card, type KanbanColumn, type KanbanData,
+} from "@/lib/ops/kanban-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
-import { HubFailure, WmSelect } from "./controls";
+import { HubFailure, WmButton, WmSelect } from "./controls";
 import { FastFixes } from "./fast-fixes";
-import { KanbanCard, PriorityTargets } from "./kanban-card";
+import { KanbanCard, OwnerNeed, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
 import { PlanApproval } from "./plan-approval";
-import { PmChat } from "./pm-chat";
+import { Chat, PmChatButton } from "./pm-chat";
 import { useKanban } from "./use-kanban";
 
-/** One board: its goal and progress, then its jobs in columns. */
-export function KanbanPane({ initial, plan = null }: { initial: KanbanData; /** The plan that waits for the owner. */ plan?: Plan | "failed" | null }) {
+type Details = "goal" | "fixes" | "chat";
+
+type Props = {
+  initial: KanbanData;
+  /** The plan that waits for the owner. */
+  plan?: Plan | "failed" | null;
+  /** The columns the owner opened, for the server's render. */
+  openColumns?: CollapsibleColumn[];
+};
+
+/** One board: its goal and progress in a row, then its jobs in columns. */
+export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
-  const [chatOpen, setChatOpen] = React.useState(false);
   const title = React.useRef<HTMLHeadingElement>(null);
   const reload = async () => {
     if (await retry()) title.current?.focus(); // the button that had the focus is gone
   };
-  const { board } = data.board;
+  const { board, fast_fixes } = data.board;
   const cards = kanbanCards(data);
   return (
-    <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane}</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
+    <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane} lane</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
       switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
-      <Summary goal={board.goal} overview={data.boards.find((b) => b.id === board.id)} />
+      <DetailsRow board={board} overview={data.boards.find((b) => b.id === board.id)} fixes={fast_fixes ?? []} />
       <PlanApproval plan={plan} />
-      {canChat(board) ? <PmChat heading="h2" board={board} open={chatOpen} onToggle={() => setChatOpen((o) => !o)} /> : null}
       <p role="status" className="sr-only">{said}</p>
       {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
-      {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
-      <FastFixes fixes={data.board.fast_fixes} />
+      {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} openAtFirst={openColumns} onPriority={setPriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
     </Frame>
+  );
+}
+
+/** The goal on one line, the progress, and what opens from there one at a time, so the columns start on the first screen. */
+function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["board"]; overview: BoardOverview | undefined; fixes: FastFix[] }) {
+  const [chosen, setOpen] = React.useState<Details | null>(null);
+  const has: Record<Details, boolean> = { goal: Boolean(board.goal), fixes: fixes.length > 0, chat: canChat(board) };
+  const open = chosen && has[chosen] ? chosen : null; // a poll can take away what was open
+  const id = React.useId();
+  const toggle = (d: Details) => ({
+    "aria-expanded": open === d, "aria-controls": open === d ? id : undefined, onClick: () => setOpen(open === d ? null : d),
+  });
+  return (
+    <div className="grid min-w-0 gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+        {/* keeps its place, so the buttons do not move from under the pointer */}
+        <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"} ${open === "goal" ? "invisible" : ""}`}>{board.goal ?? "No goal"}</p>
+        <Progress overview={overview} />
+        <div className="flex flex-wrap items-center gap-2">
+          {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
+          {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
+          {/* last, so Tab goes from it into the chat */}
+          {has.chat ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
+        </div>
+      </div>
+      {open ? (
+        <div id={id} className="min-w-0">
+          {open === "goal" ? (
+            <section aria-labelledby="goal-title" className="grid max-w-3xl gap-2">
+              <h2 id="goal-title" className={H2}>Goal</h2>
+              <p className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${BODY}`}>{board.goal}</p>
+            </section>
+          ) : open === "fixes" ? <FastFixes fixes={fixes} /> : <Chat board={board} heading="h2" />}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -63,51 +110,88 @@ function Frame({ title, titleRef, mark, switcher, children }: { title: string; t
 
 /** A board's goal, and how many of its jobs and sections are done. */
 export function Summary({ goal, overview }: { goal: string | null; overview: BoardOverview | undefined }) {
-  const p = overview?.progress;
   return (
     <div className="grid max-w-3xl gap-2">
       <p className={`[overflow-wrap:anywhere] ${BODY} ${goal ? "" : "text-wm-subtle"}`}>{goal ?? "No goal"}</p>
-      {p ? (
-        <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted ${MONO}`}>
-          <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
-          <span>{p.done}/{p.total} jobs done{overview.kind === "standing" ? " (done in the last 7 days)" : ""}</span>
-          {p.sections ? <span>{p.sections.done}/{p.sections.total} sections done</span> : null}
-        </div>
-      ) : null}
+      <Progress overview={overview} />
     </div>
   );
 }
 
-/** Six columns side by side where they fit, else three; one at a time behind the Column switch on a phone. */
-function Columns({ cards, now, disabled, onPriority }: { cards: Card[]; now: number; disabled: boolean; onPriority: (c: Card, p: Priority) => void }) {
+function Progress({ overview }: { overview: BoardOverview | undefined }) {
+  if (!overview) return null;
+  const p = overview.progress;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted ${MONO}`}>
+      <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
+      <span>{p.done}/{p.total} jobs done{overview.kind === "standing" ? " (done in the last 7 days)" : ""}</span>
+      {p.sections ? <span>{p.sections.done}/{p.sections.total} sections done</span> : null}
+    </div>
+  );
+}
+
+const needYou = (n: number) => `${n} ${n === 1 ? "needs" : "need"} you`;
+
+type ColumnsProps = { cards: Card[]; now: number; disabled: boolean; openAtFirst: CollapsibleColumn[]; onPriority: (c: Card, p: Priority) => void };
+
+/** The columns side by side, those without active work closed to a count; one at a time behind the Column switch on a phone. */
+function Columns({ cards, now, disabled, openAtFirst, onPriority }: ColumnsProps) {
   const [chosen, setChosen] = React.useState<KanbanColumn>("in_progress");
+  const [opened, setOpened] = React.useState(() => (typeof document === "undefined" ? openAtFirst : savedOpenColumns()));
   /** With its column: a poll that moves the card to another one ends the drag without a dragend. */
   const [dragged, setDragged] = React.useState<{ id: string; column: KanbanColumn } | null>(null);
-  const columns = KANBAN_COLUMNS.map((c) => ({ ...c, cards: cards.filter((x) => x.column === c.key) }));
+  const columns = KANBAN_COLUMNS.map((c) => {
+    const own = cards.filter((x) => x.column === c.key);
+    return { ...c, cards: own, waiting: own.filter(waitsForOwner).length };
+  });
+  const toggle = (key: CollapsibleColumn) => {
+    const next = opened.includes(key) ? opened.filter((k) => k !== key) : [...opened, key];
+    setOpened(next);
+    saveOpenColumns(next);
+  };
+  const elsewhere = columns.filter((c) => c.waiting && c.key !== chosen).map((c) => `${c.waiting} in ${c.title}`).join(", ");
   return (
-    <div>
+    <div className="min-w-0">
+      {elsewhere ? <p className="mb-3 @2xl:hidden"><OwnerNeed>Waiting for you: {elsewhere}</OwnerNeed></p> : null}
       <label className="mb-3 grid max-w-60 gap-1 @2xl:hidden">
         <span className={LABEL}>Column</span>
         <WmSelect value={chosen} onChange={(e) => setChosen(e.target.value as KanbanColumn)}>
-          {columns.map((c) => <option key={c.key} value={c.key}>{c.title} ({c.cards.length})</option>)}
+          {columns.map((c) => <option key={c.key} value={c.key}>{c.title} ({c.cards.length}){c.waiting ? `, ${needYou(c.waiting)}` : ""}</option>)}
         </WmSelect>
       </label>
-      <div className="grid gap-3 @2xl:grid-cols-3 @5xl:grid-cols-6">
+      <div className="flex flex-wrap items-start gap-3">
         {columns.map((c) => {
-          const card = !disabled && dragged?.column === c.key ? c.cards.find((x) => x.id === dragged.id) : undefined;
+          const { key } = c;
+          const closed = isCollapsible(key) && !opened.includes(key);
+          const card = !disabled && dragged?.column === key ? c.cards.find((x) => x.id === dragged.id) : undefined;
+          const count = <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span>;
           return (
-            <section key={c.key} aria-label={c.title} className={`min-w-0 ${c.key === chosen ? "" : "@max-2xl:hidden"}`}>
-              <h2 className={`pb-2 ${H2}`}>{c.title} <span className={`text-sm font-normal text-wm-subtle ${MONO}`}>{c.cards.length}</span></h2>
-              {card ? <PriorityTargets onDrop={(p) => { setDragged(null); onPriority(card, p); }} /> : null}
-              {c.cards.length ? (
-                <ul className="grid gap-2">
-                  {c.cards.map((x) => (
-                    <li key={x.id} className="min-w-0">
-                      <KanbanCard card={x} now={now} disabled={disabled} onPriority={(p) => onPriority(x, p)} onDrag={(on) => setDragged(on ? { id: x.id, column: c.key } : null)} />
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-[13px] text-wm-subtle">No jobs here.</p>}
+            <section key={key} aria-label={c.title} className={`w-full min-w-0 ${key === chosen ? "" : "@max-2xl:hidden"} ${closed ? "@2xl:w-20 @2xl:flex-none" : "@2xl:w-auto @2xl:flex-1 @2xl:basis-42"}`}>
+              {isCollapsible(key) ? (
+                <h2 className={H2}>
+                  {/* a phone picks the column above, so there is nothing to open */}
+                  <span className="block pb-2 @2xl:hidden">{c.title} {count}</span>
+                  <button type="button" aria-expanded={!closed} aria-controls={`column-${key}`} onClick={() => toggle(key)}
+                    className={`wm-hover flex w-full cursor-pointer rounded-tile text-left hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue @max-2xl:hidden ${closed ? `flex-col items-start gap-1 border p-2 ${c.waiting ? "border-wm-amber" : "border-wm-border"}` : "mb-2 items-center gap-2"}`}>
+                    <span>{c.title}</span>
+                    {count}
+                    {closed && c.waiting ? <OwnerNeed>{needYou(c.waiting)}</OwnerNeed> : null}
+                    <ChevronDown aria-hidden className={`size-4 text-wm-subtle ${closed ? "-rotate-90" : ""}`} />
+                  </button>
+                </h2>
+              ) : <h2 className={`pb-2 ${H2}`}>{c.title} {count}</h2>}
+              <div id={`column-${key}`} className={closed ? "@2xl:hidden" : ""}>
+                {card ? <PriorityTargets current={card.job.priority} onDrop={(p) => { setDragged(null); onPriority(card, p); }} /> : null}
+                {c.cards.length ? (
+                  <ul className="grid gap-2">
+                    {c.cards.map((x) => (
+                      <li key={x.id} className="min-w-0">
+                        <KanbanCard card={x} now={now} disabled={disabled} onDrag={(on) => setDragged(on ? { id: x.id, column: key } : null)} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-[13px] text-wm-subtle">No jobs here.</p>}
+              </div>
             </section>
           );
         })}
