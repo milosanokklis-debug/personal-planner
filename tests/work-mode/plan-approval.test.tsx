@@ -113,7 +113,7 @@ describe("the other start buttons", () => {
   const STARTS = "From then on the project runs, approves and merges by itself within its limits.";
 
   it("the review says what Approve and start does; a started project's page no longer does", () => {
-    render(<PlanApproval plan={planOf(PROJECT)} />);
+    render(page(plan()));
     expect(screen.getByText(STARTS)).toBeTruthy();
     cleanup();
     render(<ProjectPane initial={{ project: { ...PROJECT, state: "active" } as Project, cap: 50, share: null, schedules: [] }} />);

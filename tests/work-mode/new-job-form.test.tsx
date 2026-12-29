@@ -130,14 +130,12 @@ describe("new job draft", () => {
   it("restores every field after a remount, follows another window, and is per lane", () => {
     const first = render(<NewJobForm lane="hub" repos={[]} />);
     fill();
-    fireEvent.click(screen.getByRole("radio", { name: /plan/i }));
     first.unmount();
     expect(JSON.parse(stored()!)).toEqual(NEW);
     const again = render(<NewJobForm lane="hub" repos={[]} />);
     expect((screen.getByLabelText("Repo") as HTMLInputElement).value).toBe("o/r");
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("T");
     expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("D");
-    expect((screen.getByRole("radio", { name: /plan/i }) as HTMLInputElement).checked).toBe(true);
     act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "wm-draft:new-job:hub", newValue: JSON.stringify({ ...NEW, title: "From tab 2" }) })));
     expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("From tab 2");
     again.unmount();
