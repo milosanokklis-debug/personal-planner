@@ -123,9 +123,7 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
       </header>
 
       <div className={`grid max-w-6xl min-w-0 gap-6 px-4 py-6 *:not-has-data-wide:max-w-3xl md:px-6 ${BODY}`}>
-        {error ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{error}</p> : null}
-
-        {refusal ? <p role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{refusal}</p> : null}
+        {[error, refusal].map((text, i) => text ? <p key={i} role="alert" className="break-words rounded-tile border border-wm-red/80 bg-wm-red-dim px-3 py-2 text-md text-wm-red">{text}</p> : null)}
 
         {job.flags.length || job.prUrls.length || editable ? (
           <div style={stagger(0)} className={`flex flex-wrap items-center gap-2 ${enterCls(enter)}`}>

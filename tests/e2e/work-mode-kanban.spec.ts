@@ -277,6 +277,8 @@ test("the owner drags a card to another priority and it stays after a reload", a
   await dropOn(page.locator('[data-drop-priority="0"]'));
   expect((await answer).status()).toBe(200);
   await expect(page.getByRole("status").filter({ hasText: "Priority of Add rate limiting is now P0." })).toBeAttached();
+  await page.reload();
+  await expect(plannedTitles(page).first()).toHaveText("Add rate limiting");
   await page.goto(RATE_LIMITS);
   await expect(priority(page)).toHaveValue("0");
 });

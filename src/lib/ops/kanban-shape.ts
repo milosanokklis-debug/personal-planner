@@ -21,10 +21,10 @@ export const isCollapsible = (c: unknown): c is CollapsibleColumn => (COLLAPSIBL
 
 export const KANBAN_OPEN_COOKIE = "wm-kanban-open";
 
-/** The columns the owner opened, from the cookie's JSON array; none when it is missing or malformed. */
+/** The columns the owner opened, from the cookie's JSON array, URL-encoded or not; none when it is missing or malformed. */
 export function openColumns(raw: string | undefined): CollapsibleColumn[] {
   try {
-    const v: unknown = JSON.parse(raw ?? "");
+    const v: unknown = JSON.parse(decodeURIComponent(raw ?? ""));
     return Array.isArray(v) && v.every(isCollapsible) ? v : [];
   } catch {
     return [];
@@ -38,8 +38,7 @@ export function saveOpenColumns(open: CollapsibleColumn[]) {
 
 /** The choice as the browser has it now: a page from the browser's Back is older than the cookie. */
 export function savedOpenColumns() {
-  const raw = document.cookie.split("; ").find((c) => c.startsWith(`${KANBAN_OPEN_COOKIE}=`))?.slice(KANBAN_OPEN_COOKIE.length + 1);
-  return openColumns(raw && decodeURIComponent(raw));
+  return openColumns(document.cookie.split("; ").find((c) => c.startsWith(`${KANBAN_OPEN_COOKIE}=`))?.slice(KANBAN_OPEN_COOKIE.length + 1));
 }
 
 const COLUMN_OF: Record<BoardJob["state"], KanbanColumn> = {

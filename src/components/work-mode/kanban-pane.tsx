@@ -52,7 +52,9 @@ export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
 
 /** The goal on one line, the progress, and what opens from there one at a time, so the columns start on the first screen. */
 function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["board"]; overview: BoardOverview | undefined; fixes: FastFix[] }) {
-  const [open, setOpen] = React.useState<Details | null>(null);
+  const [chosen, setOpen] = React.useState<Details | null>(null);
+  const has: Record<Details, boolean> = { goal: Boolean(board.goal), fixes: fixes.length > 0, chat: canChat(board) };
+  const open = chosen && has[chosen] ? chosen : null; // a poll can take away what was open
   const id = React.useId();
   const toggle = (d: Details) => ({
     "aria-expanded": open === d, "aria-controls": open === d ? id : undefined, onClick: () => setOpen(open === d ? null : d),
@@ -60,13 +62,14 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
   return (
     <div className="grid min-w-0 gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        {open === "goal" ? null : <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"}`}>{board.goal ?? "No goal"}</p>}
+        {/* keeps its place on a wide pane, so the buttons do not move from under the pointer */}
+        <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"} ${open === "goal" ? "invisible @max-2xl:hidden" : ""}`}>{board.goal ?? "No goal"}</p>
         <Progress overview={overview} />
         <div className="flex flex-wrap items-center gap-2">
-          {board.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
-          {fixes.length ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
+          {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
+          {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
           {/* last, so Tab goes from it into the chat */}
-          {canChat(board) ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
+          {has.chat ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
         </div>
       </div>
       {open ? (

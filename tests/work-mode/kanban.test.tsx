@@ -73,7 +73,8 @@ describe("kanbanCards", () => {
 describe("openColumns", () => {
   it("reads the saved choice, and a bad one gives the default: none open", () => {
     expect(openColumns(JSON.stringify(["done", "ideas"]))).toEqual(["done", "ideas"]);
-    for (const bad of [undefined, "", "{", "null", '"done"', '["planned"]', '["done",1]']) expect(openColumns(bad), String(bad)).toEqual([]);
+    expect(openColumns(encodeURIComponent('["done"]'))).toEqual(["done"]);
+    for (const bad of [undefined, "", "%", "{", "null", '"done"', '["planned"]', '["done",1]']) expect(openColumns(bad), String(bad)).toEqual([]);
   });
 });
 
@@ -241,6 +242,18 @@ describe("the details above the columns", () => {
     expect(screen.getByRole("log", { name: "Chat with the PM of Billing" })).toBeTruthy();
     fireEvent.click(button("Message the PM of Billing"));
     expect(open()).toEqual([]);
+    expect(screen.queryByRole("log")).toBeNull();
+  });
+
+  it("a poll that ends the PM's part closes the open chat with its button", async () => {
+    vi.useFakeTimers();
+    let answer!: (r: Response) => void;
+    vi.stubGlobal("fetch", (url: string) => new Promise<Response>((ok) => { if (url.startsWith("/api/ops/kanban/")) answer = ok; }));
+    show();
+    fireEvent.click(button("Message the PM of Billing"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await act(async () => answer(Response.json(data([job("a", "building")], overview({ mode: "classic" })))));
+    expect(screen.queryByRole("button", { name: "Message the PM of Billing" })).toBeNull();
     expect(screen.queryByRole("log")).toBeNull();
   });
 
