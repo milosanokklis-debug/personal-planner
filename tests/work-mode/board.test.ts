@@ -160,7 +160,7 @@ describe("job view", () => {
     expect(v.progress.map((p) => p.text)).toEqual(["Wrote the brief", "Read the repo"]);
     expect(v.progress[0].issueUrl).toBe("https://github.com/o/api/issues/4");
     expect(v.progress[1].issueUrl).toBeNull();
-    expect(v.prUrl).toBe("https://github.com/o/api/pull/3");
+    expect(v.prUrls).toEqual(["https://github.com/o/api/pull/3"]);
     expect(v.step).toEqual({ step: 2, of: 3 });
     expect(v.flags).toEqual([{ kind: "helpmee", reason: "helpmee reason", setAt: at(20) }]);
     expect(v.questions.map((x) => x.id)).toEqual(["open1", "old"]);
@@ -168,7 +168,14 @@ describe("job view", () => {
   });
 
   it("AC-3.4 a javascript: PR link is dropped", () => {
-    expect(jobView(job({ pr_url: "javascript:alert(1)" })).prUrl).toBeNull();
+    expect(jobView(job({ pr_url: "javascript:alert(1)" })).prUrls).toEqual([]);
+  });
+
+  it("has every PR of the job once, and its priority (null from an older hub)", () => {
+    const v = jobView(job({ pr_url: "https://x.test/pull/1", pr_urls: ["https://x.test/pull/1", "https://y.test/pull/2", "javascript:alert(1)"], priority: 0 }));
+    expect(v.prUrls).toEqual(["https://x.test/pull/1", "https://y.test/pull/2"]);
+    expect(v.priority).toBe(0);
+    expect(jobView(job({})).priority).toBeNull();
   });
 
   it("AC-3.4 offers only the actions the state allows", () => {

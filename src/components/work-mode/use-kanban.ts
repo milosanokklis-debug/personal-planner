@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { Priority } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { withPriority, type KanbanCard, type KanbanData } from "@/lib/ops/kanban-shape";
+import { withPriority, type KanbanData } from "@/lib/ops/kanban-shape";
 import { getJson, postJson, type Answer } from "./bits";
 
 const POLL_MS = 30_000;
@@ -43,74 +43,88 @@ export function useReadNow(reload: () => unknown) {
   }, [reload]);
 }
 
+/** The owner's changes of jobs' priorities: `show` puts a value on the page at once, and the old one back when the hub refuses. */
+export function usePriorityWrites(show: (jobId: string, p: Priority) => void) {
+  const [said, setSaid] = React.useState("");
+  const [refusal, setRefusal] = React.useState("");
+  /** The changes under way, by job: what the owner wants last, and what the hub has. */
+  const writes = React.useRef(new Map<string, { want: Priority; saved: Priority }>());
+  /** Counts the starts and ends of changes, so a read can tell that one happened meanwhile. */
+  const changes = React.useRef(0);
+
+  /** Call it before a read: what it returns says whether a change overlapped the read, which may then hold the old priority. */
+  const watch = React.useCallback(() => {
+    const before = changes.current;
+    return () => before !== changes.current || writes.current.size > 0;
+  }, []);
+
+  /** True when the hub has the last value; false after a refusal, and for a change that one still under way will send. */
+  async function setPriority(job: { id: string; title: string; priority: Priority }, want: Priority): Promise<boolean> {
+    if (want === job.priority) return false;
+    setRefusal("");
+    setSaid(`Priority of ${job.title} is now P${want}.`);
+    changes.current += 1;
+    show(job.id, want);
+    const running = writes.current.get(job.id);
+    if (running) {
+      running.want = want;
+      return false;
+    }
+    const write = { want, saved: job.priority };
+    writes.current.set(job.id, write);
+    let ok = true;
+    while (ok && write.want !== write.saved) {
+      const next = write.want;
+      const r = await postJson(`/api/ops/jobs/${encodeURIComponent(job.id)}/priority`, { priority: next });
+      ok = r.ok;
+      if (r.ok) {
+        write.saved = next;
+        continue;
+      }
+      show(job.id, write.saved);
+      setSaid("");
+      setRefusal(r.status === 409 ? `${job.title} changed in the meantime, so it stays P${write.saved}.` : `${failure(r)} ${job.title} stays P${write.saved}.`);
+    }
+    writes.current.delete(job.id);
+    changes.current += 1;
+    return ok;
+  }
+
+  return { said, refusal, clearRefusal: () => setRefusal(""), watch, setPriority };
+}
+
 /** One board's data in the browser: polled every 30 s while the tab shows, and changed at once by the owner. */
 export function useKanban(initial: KanbanData) {
   const id = initial.board.board.id;
   const [data, setData] = React.useState(initial);
   const [now, setNow] = React.useState(() => Date.parse(initial.readAt));
-  const [said, setSaid] = React.useState("");
-  const [refusal, setRefusal] = React.useState("");
   const [failed, setFailed] = React.useState("");
   const online = React.useSyncExternalStore(onNetwork, () => navigator.onLine, () => true);
-  /** The changes under way, by job: what the owner wants last, and what the hub has. */
-  const writes = React.useRef(new Map<string, { want: Priority; saved: Priority }>());
-  /** Counts the starts and ends of changes, so a read can tell that one happened meanwhile. */
-  const changes = React.useRef(0);
   const holdFocus = useFocusKeeper(data);
+  const { said, refusal, clearRefusal, watch, setPriority } = usePriorityWrites((jobId, priority) => {
+    holdFocus();
+    setData((d) => withPriority(d, jobId, priority));
+  });
 
   const reload = React.useCallback(async () => {
-    const before = changes.current;
+    const overlapped = watch();
     const r = await getJson<KanbanData>(`/api/ops/kanban/${encodeURIComponent(id)}`);
     setNow(Date.now());
     setFailed(r.ok ? "" : failure(r));
     if (!r.ok) return false;
-    // A read that overlaps a change may hold the old priority: the next one brings the news.
-    if (before !== changes.current || writes.current.size > 0) return true;
+    if (overlapped()) return true; // the next read brings the news
     holdFocus();
     setData(r.value);
     return true;
-  }, [id, holdFocus]);
+  }, [id, holdFocus, watch]);
   useVisiblePoll(reload, POLL_MS);
   useReadNow(reload);
 
   /** The owner's own reload, from a notice; true when it worked and the notices are gone. */
   async function retry() {
     const ok = await reload();
-    if (ok) setRefusal("");
+    if (ok) clearRefusal();
     return ok;
-  }
-
-  const show = (jobId: string, priority: Priority) => {
-    holdFocus();
-    setData((d) => withPriority(d, jobId, priority));
-  };
-
-  async function setPriority(card: KanbanCard, want: Priority) {
-    if (want === card.priority) return;
-    setRefusal("");
-    setSaid(`Priority of ${card.title} is now P${want}.`);
-    changes.current += 1;
-    show(card.id, want);
-    const running = writes.current.get(card.id);
-    if (running) {
-      running.want = want;
-      return;
-    }
-    const write = { want, saved: card.priority };
-    writes.current.set(card.id, write);
-    while (write.want !== write.saved) {
-      const next = write.want;
-      const r = await postJson(`/api/ops/jobs/${encodeURIComponent(card.id)}/priority`, { priority: next });
-      if (!r.ok) {
-        show(card.id, write.saved);
-        setSaid("");
-        setRefusal(r.status === 409 ? `${card.title} changed in the meantime, so it stays P${write.saved}.` : `${failure(r)} ${card.title} stays P${write.saved}.`);
-        break;
-      }
-      write.saved = next;
-    }
-    writes.current.delete(card.id);
-    changes.current += 1;
   }
 
   return { data, now, said, refusal, /** Why the data is old, or "". */ stale: online ? failed : "You are offline.", retry, setPriority };

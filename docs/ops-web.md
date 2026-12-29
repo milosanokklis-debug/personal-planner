@@ -123,7 +123,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `GET, POST /api/ops/devices` | `GET /v1/devices`, `POST /v1/devices` |
 | `GET, PUT /api/ops/schedule-goals` | none (saved in `user_settings.prefs.ops.schedule`) |
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
-| `GET /api/ops/kanban/:id` | `GET /v1/boards/:id` and `GET /v1/boards`, each at most once per 30 s for every tab together |
+| `GET /api/ops/kanban/:id` | `GET /v1/boards/:id` and `GET /v1/boards`, each at most once per 30 s for every tab together; answers with the boards of the board's lane only |
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
@@ -213,13 +213,17 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   and on Refresh, and one job per click; it does not poll. On an older hub it says "The hub needs an update before the
   timeline works." and the rest of the Board works.
 - **Kanban** (`/ops/work-mode/kanban/:id`): one page per hub board (each project, and the standing boards of a lane),
-  opened from the rail on the lane's General board; **Switch board** lists the others and marks the managed ones. It
-  shows the goal, the jobs done and six columns. A card links to its job and says what it needs from the owner. An open
-  job's priority changes with its select or by dragging the card onto P0 to P3 in its own column; when the hub refuses,
-  the old value comes back with a message. The page reads again every 30 s while it shows. Offline or with the hub down
-  it keeps the last board, says when it was read and disables priorities until a read works. **Fast fixes** lists a managed
-  project's small early fixes with their state and PRs. A scheduled draft shows
-  under Ideas, because the hub's board read does not say that it is scheduled.
+  opened from the rail on the lane's General board; **Switch board** lists the boards of that board's own lane and marks
+  the managed ones. A row at the top has the goal on one line, the jobs done, and buttons for the whole goal, the
+  **Fast fixes** (a managed project's small early fixes with their state and PRs) and the PM chat, one open at a time. A
+  plan that waits for approval shows in full under it. Of the six columns, Ideas, Done and Stopped are closed to a count
+  that also says how many jobs need the owner; the `wm-kanban-open` cookie remembers the ones the owner opened, for every
+  board. A phone shows one column at a time. In each column the jobs that wait for the owner come first, with an amber
+  border, a hand and words. A card shows its title, need, state and age, and links to its job, where the priority and
+  the PRs are. An open job's priority changes there, or by dragging the card onto P0 to P3 in its own column; when the
+  hub refuses, the old value comes back with a message. The page reads again every 30 s while it shows. Offline or with
+  the hub down it keeps the last board, says when it was read and stops dragging until a read works. A scheduled draft
+  shows under Planned.
   **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
   **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
   shows. Such a project has a link to this panel where a classic one has Start. From Start on the project runs,
@@ -262,7 +266,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   while the Concierge still works picks the reply up.
   The log (last 50) stays in the browser.
 - **Repo** (`/ops/work-mode/repo/<owner~name>?lane=`): its jobs with state, flags, open questions and last progress.
-- **Job** (`/ops/work-mode/job/<id>`): state, step, PR link, flags, questions with inline answer boxes, progress log,
+- **Job** (`/ops/work-mode/job/<id>`): state, step, a link to every PR, the priority of an open job, flags, questions with inline answer boxes, progress log,
   description and brief. An art-direction question shows one card per option: letter, note, image and Pick. It offers Submit (draft), Approve or Reject with a note (awaiting approval) and Cancel (until
   closed), and **Ask the console about this**. It refreshes every 10 s. A done job shows what the Taskmaster's last check
   tested, its fix jobs and the owner's open steps, read at load and every 2 minutes.
