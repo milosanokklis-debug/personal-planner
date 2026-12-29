@@ -127,7 +127,8 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
-| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
+| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's, and `GET /v1/projects` and `GET /v1/jobs` for the ETAs |
+| `PUT /api/ops/display-zone` `{ timeZone }` | none (saved in `user_settings.prefs.ops.displayTimezone`) |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
 | `POST /api/ops/projects/:id/start` `{ review? }` | `GET /v1/projects/:id`, then the start; a managed project in planning starts only when `review` is its plan as it is now (else 409 `plan_changed`) |
@@ -223,6 +224,19 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
   **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
   shows. Such a project has a link to this panel where a classic one has Start.
+- **Settings** (`/ops/work-mode/settings`, from the rail and the phone's drawer): the time zone Work Mode shows its times in.
+  It is saved per user in `user_settings.prefs.ops.displayTimezone` by `PUT /api/ops/display-zone`; without one it is
+  America/New_York. It changes neither the hub's `timezone` nor the planner's `user_settings.timezone`. Schedules, quiet
+  hours and the daily summary run in the hub's zone, so their times stay in it, marked "ET". The older `/ops` pages keep New
+  York time. More Work Mode settings go on this page.
+- **ETAs.** Every open job and project shows when it should finish, or the work left and what it waits for
+  (`src/lib/ops/eta.ts`, `project-eta.ts`). A started, sized job counts from its "Builder started" entry, so its ETA stays
+  the same until a fact changes; past its slow end it says "Running late". Anything else with a time is marked "Rough":
+  a job not sized (it takes the range of similar finished jobs) or one still in the queue, behind the open jobs of the
+  same repo that the hub claims first. A project adds up its open jobs and unbuilt sections. The server sends the facts
+  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` at most once an hour for all
+  lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the list's
+  progress; `GET /v1/projects` at most every 30 s for the Overview.
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
 - **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed
