@@ -528,7 +528,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
   wrap). Ideas, Done and Stopped are 80 px buttons with the title, the count and a chevron until the owner opens them.
   A closed one with jobs that wait for the owner has an amber edge and says "1 needs you". On a phone the Column
-  select shows one column at a time, with the same words in its options.
+  select shows one column at a time, with the same words in its options; a line above it says what waits for the owner in
+  the other columns ("Waiting for you: 2 in Planned").
 - **Card:** the title, what it needs, then the state chip and the age on one line. No select and no PR link: those are
   on the job page. What waits for the owner comes first in its column and has a 2 px `--wm-amber` border, the hand
   icon and the words in Archivo 600 13, so it does not depend on colour. Every other card has a 1 px border.

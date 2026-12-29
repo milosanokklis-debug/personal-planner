@@ -171,7 +171,13 @@ for (const [vp, size] of SIZES) {
     await openFullBoard(page);
     const start = vp === "phone" ? page.getByRole("combobox", { name: "Column" }) : column(page, "Planned").getByRole("heading");
     expect((await start.boundingBox())!.y).toBeLessThan(size.height / 2);
-    await page.getByRole("button", { name: "Goal", exact: true }).click();
+    const note = page.getByText("Waiting for you: 2 in Planned, 1 in Stopped");
+    if (vp === "phone") await expect(note).toBeInViewport();
+    else await expect(note).toBeHidden();
+    const goal = page.getByRole("button", { name: "Goal", exact: true });
+    const place = await goal.boundingBox();
+    await goal.click();
+    expect(await goal.boundingBox()).toEqual(place);
     await expect(page.getByRole("region", { name: "Goal" })).toContainText("without anyone searching for it by hand.");
     await page.getByRole("button", { name: "Fast fixes (1)" }).click();
     await expect(page.getByRole("region", { name: "Goal" })).toHaveCount(0);

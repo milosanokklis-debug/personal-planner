@@ -62,8 +62,8 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
   return (
     <div className="grid min-w-0 gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        {/* keeps its place on a wide pane, so the buttons do not move from under the pointer */}
-        <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"} ${open === "goal" ? "invisible @max-2xl:hidden" : ""}`}>{board.goal ?? "No goal"}</p>
+        {/* keeps its place, so the buttons do not move from under the pointer */}
+        <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"} ${open === "goal" ? "invisible" : ""}`}>{board.goal ?? "No goal"}</p>
         <Progress overview={overview} />
         <div className="flex flex-wrap items-center gap-2">
           {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
@@ -149,8 +149,10 @@ function Columns({ cards, now, disabled, openAtFirst, onPriority }: ColumnsProps
     setOpened(next);
     saveOpenColumns(next);
   };
+  const elsewhere = columns.filter((c) => c.waiting && c.key !== chosen).map((c) => `${c.waiting} in ${c.title}`).join(", ");
   return (
     <div className="min-w-0">
+      {elsewhere ? <p className="mb-3 @2xl:hidden"><OwnerNeed>Waiting for you: {elsewhere}</OwnerNeed></p> : null}
       <label className="mb-3 grid max-w-60 gap-1 @2xl:hidden">
         <span className={LABEL}>Column</span>
         <WmSelect value={chosen} onChange={(e) => setChosen(e.target.value as KanbanColumn)}>

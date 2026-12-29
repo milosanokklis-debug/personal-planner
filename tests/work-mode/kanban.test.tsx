@@ -215,6 +215,14 @@ describe("the columns", () => {
       "Ideas (1)", "Planned (1)", "In progress (1)", "In review (1)", "Done (2)", "Stopped (1), 1 needs you",
     ]);
   });
+
+  it("the phone says which other columns have jobs that wait for the owner", () => {
+    render(<KanbanPane initial={data([...jobs(), job("p2", "awaiting_approval"), job("p3", "awaiting_approval")])} />);
+    const note = () => screen.queryByText(/^Waiting for you:/)?.textContent;
+    expect(note()).toBe("Waiting for you: 2 in Planned, 1 in Stopped");
+    fireEvent.change(screen.getByRole("combobox", { name: "Column" }), { target: { value: "planned" } });
+    expect(note()).toBe("Waiting for you: 1 in Stopped");
+  });
 });
 
 describe("the details above the columns", () => {
