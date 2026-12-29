@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const NOW = "2026-12-28T12:00:00.000Z";
 const before = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
-const job = (id: string, state: BoardJob["state"], o: Partial<BoardJob> & { scheduled?: object } = {}): BoardJob => ({
+const job = (id: string, state: BoardJob["state"], o: Partial<BoardJob> = {}): BoardJob => ({
   id, lane: "work", repo: "acme/api", title: `Job ${id}`, state, pr_url: null, pr_urls: [], lease_expires_at: null, flags: [], open_questions: 0, priority: 2,
   board_id: "p1", created_at: before(600), state_since: before(90), project_role: null, ...o,
 });
@@ -39,7 +39,7 @@ describe("kanbanCards", () => {
   });
 
   it("puts a scheduled draft in Planned", () => {
-    expect(columns([job("a", "draft", { scheduled: { due_at: NOW } }), job("b", "draft")])).toEqual({ a: "planned", b: "ideas" });
+    expect(columns([job("a", "draft", { scheduled: { start_at: NOW, after_job_id: null, after_delay_min: null, trigger_failed: false, released_at: null, due_at: NOW } }), job("b", "draft")])).toEqual({ a: "planned", b: "ideas" });
   });
 
   it("sorts open jobs by priority then oldest first, and closed ones newest first", () => {
