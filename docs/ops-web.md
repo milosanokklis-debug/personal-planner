@@ -237,7 +237,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` at most every 3 hours
   for all lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the
   list's progress. The Overview takes its projects' facts from `GET /v1/boards` (hub v3.120; an older hub sends none, so its
-  projects show no ETA there).
+  projects say "No ETA yet" there).
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
 - **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed

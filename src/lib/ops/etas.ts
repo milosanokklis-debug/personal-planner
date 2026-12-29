@@ -8,7 +8,7 @@ import { projectPlan, sectionSpan, type EtaProject } from "./project-eta";
 export type Etas = { jobs: Record<string, EtaPlan>; projects: Record<string, EtaPlan> };
 
 // Resource budget (ops-hub budget/d1-budget.json, GET /v1/jobs/history?limit=100): one read serves the three lanes, at most 8 a
-// day and one more after a restart, failed ones too, and only while an open job or section has no size.
+// day and one more per restart, failed ones too, and only while an open job or section has no size.
 const HISTORY_MS = 3 * 3_600_000;
 // GET /jobs/:id (its own entry there): once per build, answer or new handoff whose start left the list's 20 progress entries;
 // a failed read is tried again after this long.
