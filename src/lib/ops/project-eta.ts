@@ -1,10 +1,13 @@
 import type { ProjectSummary } from "@ops-hub/client";
 import { add, clockPlan, historySpan, isOver, leftOf, newestChange, NO_WORK, NOT_SIZED, sizeOf, stepOf, type EtaFacts, type EtaPlan, type Run, type Span } from "./eta";
 
+/** What a project's finish depends on. */
+export type EtaProject = Pick<ProjectSummary, "id" | "lane" | "state" | "drive" | "updated_at" | "verify_requested_at" | "estimate" | "sections">;
+
 const times = (s: Span, n: number): Span => ({ lo: Math.round(s.lo * n), hi: Math.round(s.hi * n) });
 
 /** One not-started section: its share of the plan's estimate, else what the lane's jobs usually take. */
-export function sectionSpan(p: ProjectSummary, facts: EtaFacts): Span | null {
+export function sectionSpan(p: EtaProject, facts: EtaFacts): Span | null {
   const e = p.estimate;
   if (e?.min_minutes !== undefined && e.max_minutes !== undefined && p.sections.total > 0) {
     return { lo: e.min_minutes / p.sections.total, hi: e.max_minutes / p.sections.total };
@@ -13,7 +16,7 @@ export function sectionSpan(p: ProjectSummary, facts: EtaFacts): Span | null {
 }
 
 /** The project's finish: the last running build's held finish, then the ranges of all its other open work; null when it is done. */
-export function projectPlan(p: ProjectSummary, facts: EtaFacts): EtaPlan | null {
+export function projectPlan(p: EtaProject, facts: EtaFacts): EtaPlan | null {
   if (p.state === "done" || p.state === "archived") return null;
   const all = facts.jobs.filter((j) => j.project_id === p.id);
   const jobs = all.filter((j) => j.project_role !== "plan");

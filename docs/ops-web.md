@@ -127,7 +127,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
-| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's, and `GET /v1/projects` and `GET /v1/jobs` for the ETAs |
+| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's, and `GET /v1/jobs` for the ETAs |
 | `PUT /api/ops/display-zone` `{ timeZone }` | none (saved in `user_settings.prefs.ops.displayTimezone`) |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
@@ -234,9 +234,10 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   the same until a fact changes; past its slow end it says "Running late". Anything else with a time is marked "Rough":
   a job not sized (it takes the range of similar finished jobs) or one still in the queue, behind the open jobs of the
   same repo that the hub claims first. A project adds up its open jobs and unbuilt sections. The server sends the facts
-  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` at most once an hour for all
-  lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the list's
-  progress; `GET /v1/projects` at most every 30 s for the Overview.
+  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` at most every 3 hours
+  for all lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the
+  list's progress. The Overview takes its projects' facts from `GET /v1/boards` (hub v3.120; an older hub sends none, so its
+  projects show no ETA there).
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
 - **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed

@@ -1,16 +1,18 @@
-import type { JobHistoryItem, ProjectSummary } from "@ops-hub/client";
+import type { JobHistoryItem } from "@ops-hub/client";
 import { hasStarted, isOver, jobPlan, listedStart, sizeOf, type EtaFacts, type EtaPlan } from "./eta";
 import type { PersonClient } from "./hub";
 import type { Job } from "./job-state";
-import { projectPlan, sectionSpan } from "./project-eta";
+import { projectPlan, sectionSpan, type EtaProject } from "./project-eta";
 
 /** The plans of all open jobs and projects by id, as the pages get them. */
 export type Etas = { jobs: Record<string, EtaPlan>; projects: Record<string, EtaPlan> };
 
-// Resource budget (ops-hub budget/d1-budget.json, GET /jobs/history): one read serves the three lanes, at most 24 a day of
-// about 1,900 rows, and only while an open job or section has no size. GET /jobs/:id: once per build, answer or new handoff whose
-// start left the list's 20 progress entries. A failed read is tried again after an hour too, so a broken hub is not asked more often.
-const EVERY_MS = 3_600_000;
+// Resource budget (ops-hub budget/d1-budget.json, GET /v1/jobs/history?limit=100): one read serves the three lanes, at most 8 a
+// day and one more after a restart, failed ones too, and only while an open job or section has no size.
+const HISTORY_MS = 3 * 3_600_000;
+// GET /jobs/:id (its own entry there): once per build, answer or new handoff whose start left the list's 20 progress entries;
+// a failed read is tried again after this long.
+const START_RETRY_MS = 3_600_000;
 const HISTORY_JOBS = 100;
 
 /** `found`: 0 when the job has no start entry, null when it could not be read. */
@@ -27,7 +29,7 @@ const warn = (what: string) => (e: unknown) => console.warn(`ops eta: ${what} no
 
 function readHistory(c: PersonClient): Promise<JobHistoryItem[]> {
   const r = reads();
-  if (r.history && Date.now() - r.history.at < EVERY_MS) return r.history.items;
+  if (r.history && Date.now() - r.history.at < HISTORY_MS) return r.history.items;
   const before = r.history?.items ?? Promise.resolve([]);
   const items = c.jobHistory({ limit: HISTORY_JOBS }).catch((e: unknown) => {
     warn("job history")(e);
@@ -46,7 +48,7 @@ async function buildStarts(c: PersonClient, open: Job[]): Promise<Record<string,
     if (listed) starts.set(j.id, { claim, at: Date.now(), found: Promise.resolve(listed) });
     let kept = starts.get(j.id);
     const start = await kept?.found;
-    const missing = kept?.claim !== claim || (start === null && Date.now() - kept.at >= EVERY_MS);
+    const missing = kept?.claim !== claim || (start === null && Date.now() - kept.at >= START_RETRY_MS);
     if (j.progress_truncated && hasStarted(j) && missing && starts.get(j.id) === kept) {
       kept = {
         claim, at: Date.now(),
@@ -63,7 +65,7 @@ async function buildStarts(c: PersonClient, open: Job[]): Promise<Record<string,
 }
 
 /** The ETA plans of `jobs`' open jobs and of `projects`; `jobs` is the hub's whole list, for the queue and the history. Never fails on an extra read. */
-export async function loadEtas(c: PersonClient, jobs: Job[], projects: ProjectSummary[], shown: (j: Job) => boolean = () => true): Promise<Etas> {
+export async function loadEtas(c: PersonClient, jobs: Job[], projects: EtaProject[], shown: (j: Job) => boolean = () => true): Promise<Etas> {
   const open = jobs.filter((j) => !isOver(j));
   for (const j of jobs) if (isOver(j)) reads().starts.delete(j.id);
 
