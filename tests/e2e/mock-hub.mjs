@@ -741,7 +741,7 @@ function boardJobs(id) {
   const rows = [...db.jobs, ...db.closed].filter((j) => (j.project_id ?? `general-${j.lane}`) === id).map((j) => ({
     id: j.id, lane: j.lane, repo: j.repo, title: j.title, state: j.state, pr_url: j.pr_url, pr_urls: j.pr_urls ?? [], lease_expires_at: null, estimate: j.estimate ?? null,
     flags: (j.flags ?? []).filter((f) => !f.cleared_at).map((f) => f.kind), open_questions: (j.questions ?? []).filter((q) => q.answer === null).length,
-    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null }));
+    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null, scheduled: j.scheduled ?? null }));
   return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
 }
 function boardOverview(b) {

@@ -25,8 +25,8 @@ const COLUMN_OF: Record<BoardJob["state"], KanbanColumn> = {
   failed: "stopped", dead: "stopped", cancelled: "stopped",
 };
 
-/** The hub's board jobs do not carry `scheduled` yet (v3.111), so until then a scheduled draft shows under Ideas. */
-const columnOf = (j: BoardJob & { scheduled?: unknown }): KanbanColumn => (j.state === "draft" && j.scheduled ? "planned" : COLUMN_OF[j.state]);
+/** A held draft waits for its time, so it is planned work. */
+const columnOf = (j: BoardJob): KanbanColumn => (j.state === "draft" && j.scheduled ? "planned" : COLUMN_OF[j.state]);
 
 const isClosed = (j: BoardJob) => COLUMN_OF[j.state] === "done" || COLUMN_OF[j.state] === "stopped";
 
