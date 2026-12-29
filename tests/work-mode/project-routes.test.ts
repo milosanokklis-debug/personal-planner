@@ -133,6 +133,18 @@ describe("project API routes", () => {
     expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "Rename table", prompt: "Rename invoices", idempotency_key: "k2" });
     await r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", repo: "acme/web", idempotency_key: "k3" }), id);
     expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "t", prompt: "p", repo: "acme/web", idempotency_key: "k3" });
+    await r.jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", priority: 0, idempotency_key: "k4" }), id);
+    expect(h.client.createProjectJob).toHaveBeenLastCalledWith("P1", { title: "t", prompt: "p", priority: 0, idempotency_key: "k4" });
+  });
+
+  it("a project job's priority that is not 0 to 3 is 400 before the hub", async () => {
+    const { jobs } = await routes();
+    for (const priority of [4, -1, "high", "1", 1.5, null]) {
+      const res = await jobs.POST(req("POST", "/api/ops/projects/P1/jobs", { title: "t", prompt: "p", priority, idempotency_key: "k" }), id);
+      expect(res.status, String(priority)).toBe(400);
+      expect(await res.json()).toEqual({ error: "priority must be 0, 1, 2 or 3" });
+    }
+    noHubCalls();
   });
 
   it("passes mode managed to the hub; an unknown mode and a managed workspace are 400 before the hub", async () => {

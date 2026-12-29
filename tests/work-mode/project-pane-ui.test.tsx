@@ -204,7 +204,7 @@ describe("project page", () => {
     fireEvent.change(form.getByLabelText(/^Repo/), { target: { value: "acme/web" } });
     fireEvent.click(form.getByRole("button", { name: "Spawn job" }));
     await waitFor(() => expect(posted("/api/ops/projects/proj-2/jobs")).toBeTruthy());
-    expect(posted("/api/ops/projects/proj-2/jobs")!.body).toMatchObject({ title: "Rename table", prompt: "Rename invoices to bills.", repo: "acme/web" });
+    expect(posted("/api/ops/projects/proj-2/jobs")!.body).toMatchObject({ title: "Rename table", prompt: "Rename invoices to bills.", repo: "acme/web", priority: 2 });
     expect(typeof posted("/api/ops/projects/proj-2/jobs")!.body.idempotency_key).toBe("string");
   });
 

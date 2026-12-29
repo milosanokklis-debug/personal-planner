@@ -40,3 +40,14 @@ describe("validateCoding requested_agent", () => {
     expect(r.ok && "drive" in r.value).toBe(false);
   });
 });
+
+describe("validateCoding priority", () => {
+  it("passes 0 to 3 on, and leaves a body without one to the hub's default", () => {
+    for (const priority of [0, 1, 2, 3]) expect(validateCoding({ ...valid, priority })).toMatchObject({ ok: true, value: { priority } });
+    const r = validateCoding(valid);
+    expect(r.ok && "priority" in r.value).toBe(false);
+  });
+  it("refuses 4, -1 and text", () => {
+    for (const priority of [4, -1, "high", "1", 1.5, null]) expect(validateCoding({ ...valid, priority }), String(priority)).toEqual({ ok: false, error: "priority must be 0, 1, 2 or 3" });
+  });
+});

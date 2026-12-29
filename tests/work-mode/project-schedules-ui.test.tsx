@@ -61,7 +61,7 @@ describe("Repeating jobs panel", () => {
     fireEvent.change(form.getByLabelText("Prompt"), { target: { value: "Close stale issues" } });
     fireEvent.click(form.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toEqual({ url: "/api/ops/projects/P1/schedules", method: "POST", body: { cadence: "weekly", weekday: "fri", at_hhmm: "17:30", title: "Friday sweep", prompt: "Close stale issues" } });
+    expect(calls[0]).toEqual({ url: "/api/ops/projects/P1/schedules", method: "POST", body: { cadence: "weekly", weekday: "fri", at_hhmm: "17:30", title: "Friday sweep", prompt: "Close stale issues", priority: 2 } });
     expect(await list().findByText(/Friday sweep/)).toBeTruthy();
     expect(list().getByText(/Weekly Fri 17:30 ET/)).toBeTruthy();
     expect(nav.refresh).toHaveBeenCalled();
@@ -74,7 +74,7 @@ describe("Repeating jobs panel", () => {
     fireEvent.change(form.getByLabelText("Title"), { target: { value: "Morning" } });
     fireEvent.change(form.getByLabelText("Prompt"), { target: { value: "Check CI" } });
     fireEvent.click(form.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(calls[0]?.body).toEqual({ cadence: "daily", at_hhmm: "08:00", title: "Morning", prompt: "Check CI" }));
+    await waitFor(() => expect(calls[0]?.body).toEqual({ cadence: "daily", at_hhmm: "08:00", title: "Morning", prompt: "Check CI", priority: 2 }));
   });
 
   it("Edit PATCHes only the changed fields", async () => {
@@ -84,6 +84,22 @@ describe("Repeating jobs panel", () => {
     fireEvent.change(form.getByLabelText("Time (ET)"), { target: { value: "10:15" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls).toEqual([{ url: "/api/ops/projects/P1/schedules/s1", method: "PATCH", body: { at_hhmm: "10:15" } }]));
+  });
+
+  it("a repeating job sends its chosen priority, and Edit shows and changes it", async () => {
+    render(<ProjectSchedules projectId="P1" closed={false} schedules={[row({ priority: 1 })]} />);
+    const add = within(screen.getByRole("form", { name: "Add a repeating job" }));
+    fireEvent.change(add.getByLabelText("Title"), { target: { value: "Morning" } });
+    fireEvent.change(add.getByLabelText("Prompt"), { target: { value: "Check CI" } });
+    fireEvent.change(add.getByLabelText("Priority"), { target: { value: "3" } });
+    fireEvent.click(add.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ title: "Morning", priority: 3 }));
+    fireEvent.click(list().getByRole("button", { name: "Edit Bump deps" }));
+    const edit = within(screen.getByRole("form", { name: "Edit Bump deps" }));
+    expect((edit.getByLabelText("Priority") as HTMLSelectElement).value).toBe("1");
+    fireEvent.change(edit.getByLabelText("Priority"), { target: { value: "0" } });
+    fireEvent.click(edit.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls[1]?.body).toEqual({ priority: 0 }));
   });
 
   it("Stop asks first, then DELETEs", async () => {

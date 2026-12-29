@@ -169,3 +169,44 @@ describe("new job draft", () => {
     expect(stored()).toBeNull();
   });
 });
+
+describe("priority", () => {
+  const priority = () => screen.getByLabelText("Priority") as HTMLSelectElement;
+  const send = async () => {
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /create draft/i }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    return bodies[0].priority;
+  };
+
+  it("offers four levels in words, 2 Normal first, and sends 2 when untouched", async () => {
+    render(<NewJobForm lane="work" repos={[]} />);
+    expect([...priority().options].map((o) => o.text)).toEqual(["0 Critical", "1 Important", "2 Normal", "3 Nice to have"]);
+    expect(priority().selectedOptions[0].text).toBe("2 Normal");
+    expect(await send()).toBe(2);
+  });
+
+  it("sends the chosen priority and says what it is for", async () => {
+    render(<NewJobForm lane="work" repos={[]} />);
+    fireEvent.change(priority(), { target: { value: "0" } });
+    expect(document.getElementById(priority().getAttribute("aria-describedby")!)!.textContent).toMatch(/hub or a lane down, security hole, data loss, wrong live data/i);
+    expect(await send()).toBe(0);
+  });
+
+  it("a job for a stage agent carries it too", async () => {
+    render(<NewJobForm lane="hub" repos={[]} agent="ui-tokens" />);
+    fireEvent.change(priority(), { target: { value: "1" } });
+    expect(await send()).toBe(1);
+  });
+
+  it("keeps the choice in the draft, and a draft from before it is 2", async () => {
+    localStorage.setItem("wm-draft:new-job:work", JSON.stringify({ repo: "", title: "Old", description: "", drive: "auto" }));
+    const first = render(<NewJobForm lane="work" repos={[]} />);
+    await waitFor(() => expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Old"));
+    expect(priority().value).toBe("2");
+    fireEvent.change(priority(), { target: { value: "3" } });
+    first.unmount();
+    render(<NewJobForm lane="work" repos={[]} />);
+    await waitFor(() => expect(priority().value).toBe("3"));
+  });
+});

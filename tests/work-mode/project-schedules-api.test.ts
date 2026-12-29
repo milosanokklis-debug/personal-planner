@@ -113,3 +113,19 @@ describe("project page loader", () => {
     expect(err).toHaveBeenCalled();
   });
 });
+
+describe("a repeating job's priority", () => {
+  it("goes to the hub on add and on edit", async () => {
+    await (await list()).POST(req("POST", { ...DAILY, priority: 0 }), P);
+    expect(h.send).toHaveBeenLastCalledWith("POST", "/projects/P1/schedules", { ...DAILY, priority: 0 });
+    await (await one()).PATCH(req("PATCH", { priority: 3 }), S);
+    expect(h.send).toHaveBeenLastCalledWith("PATCH", "/projects/P1/schedules/s1", { priority: 3 });
+  });
+  it("that is not 0 to 3 is 400 before the hub", async () => {
+    for (const priority of [4, -1, "high", null]) {
+      expect((await (await list()).POST(req("POST", { ...DAILY, priority }), P)).status, String(priority)).toBe(400);
+      expect((await (await one()).PATCH(req("PATCH", { priority }), S)).status, String(priority)).toBe(400);
+    }
+    expect(h.send).not.toHaveBeenCalled();
+  });
+});
