@@ -43,14 +43,14 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(/^Needs you/);
     await expect(page.getByRole("region", { name: /^Needs you/ }).getByRole("article", { name: "Reports" }).getByRole("link", { name: "Plan to approve" })).toBeVisible();
-    await expect(card(page, "Search").getByRole("button", { name: /^Message the PM/ })).toHaveCount(0); // a classic project has no PM
+    await expect(card(page, "Search").getByRole("button", { name: /^PM log/ })).toHaveCount(0); // a classic project has no PM
     await noSidewaysScroll(page);
     await axe(page);
     await page.screenshot({ path: `test-results/overview/overview-${vp}.png`, fullPage: true });
 
     await card(page, "Billing").getByRole("link", { name: "Billing", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
-    await page.getByRole("button", { name: "Message the PM of Billing" }).click();
+    await page.getByRole("button", { name: "PM log of Billing" }).click();
     const chat = page.getByRole("log", { name: "Chat with the PM of Billing" });
     await expect(chat).toContainText("No messages yet.");
     await page.getByRole("textbox", { name: "Message to the PM of Billing" }).fill("Which section is next?");
@@ -101,7 +101,7 @@ for (const [vp, size] of SIZES) {
     await page.setViewportSize(size);
     await page.goto(OVERVIEW);
     const billing = card(page, "Billing");
-    const toggle = billing.getByRole("button", { name: "Message the PM of Billing" });
+    const toggle = billing.getByRole("button", { name: "PM log of Billing" });
     await toggle.focus();
     await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -132,7 +132,7 @@ for (const [vp, size] of SIZES) {
       await freshReads(page);
       await page.goto(path);
       const root = where === "board" ? page : card(page, "Billing");
-      const toggle = root.getByRole("button", { name: "Message the PM of Billing" });
+      const toggle = root.getByRole("button", { name: "PM log of Billing" });
       await toggle.focus();
       await page.keyboard.press("Enter");
       const chat = root.getByRole("log", { name: "Chat with the PM of Billing" });

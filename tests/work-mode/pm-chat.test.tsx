@@ -28,7 +28,10 @@ let sent: { path: string; method: string; body: unknown }[];
 beforeEach(() => {
   localStorage.clear();
   sent = [];
-  answers = { "GET /api/ops/pm/A": () => Response.json(chat("A")), "GET /api/ops/pm/B": () => Response.json(chat("B")), "GET /api/ops/pm/S": () => Response.json(chat("S")) };
+  // a hub before v3.121: the chat as it was. The log: pm-log.test.tsx.
+  const oldHub = () => Response.json({ error: "old_hub" }, { status: 503 });
+  answers = { "GET /api/ops/pm/A/log": oldHub, "GET /api/ops/pm/B/log": oldHub, "GET /api/ops/pm/S/log": oldHub,
+    "GET /api/ops/pm/A": () => Response.json(chat("A")), "GET /api/ops/pm/B": () => Response.json(chat("B")), "GET /api/ops/pm/S": () => Response.json(chat("S")) };
   vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET";
     if (method !== "GET") sent.push({ path, method, body: JSON.parse(String(init.body)) });
@@ -38,7 +41,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const overview = () => render(<OverviewPane initial={{ boards: BOARDS, readAt: NOW }} />);
-const opener = (name: string) => within(screen.getByRole("article", { name })).getByRole("button", { name: `Message the PM of ${name}` });
+const opener = (name: string) => within(screen.getByRole("article", { name })).getByRole("button", { name: `PM log of ${name}` });
 const field = (name = "Board A") => screen.getByRole("textbox", { name: `Message to the PM of ${name}` }) as HTMLTextAreaElement;
 const send = () => screen.getByRole("button", { name: "Send" }) as HTMLButtonElement;
 const log = () => screen.getByRole("log").textContent;
@@ -46,7 +49,7 @@ async function openA(messages?: BoardChatEntry[], o?: Partial<PmChatData["chat"]
   if (messages) answers["GET /api/ops/pm/A"] = () => Response.json(chat("A", messages, o, capped));
   overview();
   fireEvent.click(opener("Board A"));
-  await waitFor(() => expect(screen.queryByText("Loading messages…")).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/^Loading /)).toBeNull());
 }
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
 
@@ -93,12 +96,12 @@ describe("the PM chat", () => {
   it("the board page has the same chat, and a classic project's has none", async () => {
     const page = (b: BoardOverview) => <KanbanPane key={b.id} initial={{ board: { board: b, jobs: {} }, boards: BOARDS, readAt: NOW }} />;
     const { rerender } = render(page(BOARDS[0]));
-    fireEvent.click(screen.getByRole("button", { name: "Message the PM of Board A" }));
+    fireEvent.click(screen.getByRole("button", { name: "PM log of Board A" }));
     expect(await screen.findByText("No messages yet.")).toBeTruthy();
     rerender(page(BOARDS[1]));
     expect(screen.queryByRole("log")).toBeNull();
     rerender(page(BOARDS[2]));
-    expect(screen.queryByRole("button", { name: /Message the PM/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /PM log/ })).toBeNull();
   });
 
   it("shows what the PM noted and did beside the messages", async () => {
@@ -115,7 +118,7 @@ describe("the PM chat", () => {
     answers["GET /api/ops/pm/A"] = () => new Promise(() => {});
     overview();
     fireEvent.click(opener("Board A"));
-    expect(screen.getByText("Loading messages…")).toBeTruthy();
+    expect(await screen.findByText("Loading messages…")).toBeTruthy();
     cleanup();
     await openA([entry(1, { read_at: NOW })]);
     expect(log()).toContain("The PM is working");

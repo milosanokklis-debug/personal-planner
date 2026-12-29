@@ -236,7 +236,7 @@ describe("the details above the columns", () => {
 
   it("the goal, the fast fixes and the PM chat open one at a time, and close again", () => {
     show();
-    const names = ["Goal", "Fast fixes (1)", "Message the PM of Billing"];
+    const names = ["Goal", "Fast fixes (1)", "PM log of Billing"];
     const open = () => names.filter((n) => button(n).getAttribute("aria-expanded") === "true");
     expect(open()).toEqual([]);
     expect(screen.queryByRole("region", { name: "Goal" })).toBeNull();
@@ -245,10 +245,10 @@ describe("the details above the columns", () => {
     fireEvent.click(button("Fast fixes (1)"));
     expect(open()).toEqual(["Fast fixes (1)"]);
     expect(screen.getByRole("region", { name: "Fast fixes" }).textContent).toContain("CI needs the new Node image");
-    fireEvent.click(button("Message the PM of Billing"));
-    expect(open()).toEqual(["Message the PM of Billing"]);
-    expect(screen.getByRole("log", { name: "Chat with the PM of Billing" })).toBeTruthy();
-    fireEvent.click(button("Message the PM of Billing"));
+    fireEvent.click(button("PM log of Billing"));
+    expect(open()).toEqual(["PM log of Billing"]);
+    expect(screen.getByRole("log", { name: "PM log of Billing" })).toBeTruthy();
+    fireEvent.click(button("PM log of Billing"));
     expect(open()).toEqual([]);
     expect(screen.queryByRole("log")).toBeNull();
   });
@@ -258,10 +258,10 @@ describe("the details above the columns", () => {
     let answer!: (r: Response) => void;
     vi.stubGlobal("fetch", (url: string) => new Promise<Response>((ok) => { if (url.startsWith("/api/ops/kanban/")) answer = ok; }));
     show();
-    fireEvent.click(button("Message the PM of Billing"));
+    fireEvent.click(button("PM log of Billing"));
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
     await act(async () => answer(Response.json(data([job("a", "building")], overview({ mode: "classic" })))));
-    expect(screen.queryByRole("button", { name: "Message the PM of Billing" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "PM log of Billing" })).toBeNull();
     expect(screen.queryByRole("log")).toBeNull();
   });
 
