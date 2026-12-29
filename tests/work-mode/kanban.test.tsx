@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { BoardJob, BoardOverview, FastFix } from "@ops-hub/client";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Loading from "@/app/(work-mode)/ops/work-mode/kanban/[id]/loading";
 import { KanbanPane, NoSuchBoard } from "@/components/work-mode/kanban-pane";
@@ -25,7 +25,7 @@ function data(jobs: BoardJob[], info: BoardOverview = overview()): KanbanData {
   const by: KanbanData["board"]["jobs"] = {};
   for (const j of jobs) (by[j.state] ??= []).push(j);
   const { id, lane, kind, name, mode, goal, state } = info;
-  return { board: { board: { id, lane, kind, name, mode, goal, state }, jobs: by }, boards: [GENERAL, info, overview({ id: "p2", name: "Search", mode: "classic" })], readAt: NOW };
+  return { board: { board: { id, lane, kind, name, mode, goal, state }, jobs: by }, boards: lane === "hub" ? [GENERAL] : [info, overview({ id: "p2", name: "Search", mode: "classic" })], readAt: NOW };
 }
 
 const fastFix = (o: Partial<FastFix> = {}): FastFix => ({
@@ -124,7 +124,7 @@ describe("KanbanPane", () => {
 
   it("a card has its title, state, need and age only: no priority and no PR", () => {
     render(<KanbanPane initial={data([job("a", "awaiting_approval", { pr_urls: ["https://github.com/acme/api/pull/7"] })])} />);
-    const card = screen.getByRole("listitem");
+    const card = within(screen.getByRole("region", { name: "Planned" })).getByRole("listitem");
     expect(within(card).queryByRole("combobox")).toBeNull();
     expect(within(card).getAllByRole("link").map((a) => a.textContent)).toEqual(["Job a"]);
     expect(card.textContent).toBe("Job aNeeds your approvalawaiting approvalWaiting 1h 30m");
@@ -255,7 +255,7 @@ describe("the details above the columns", () => {
 
 /** Lets the timer of a drag's start run, on the real clock or a fake one. */
 const settle = () => act(async () => { await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(1) : new Promise((r) => setTimeout(r, 1))); });
-const cardOf = (title: string) => screen.getByRole("link", { name: title }).closest("[draggable]");
+const cardOf = (title: string) => screen.getByRole("link", { name: title }).closest("div[draggable]");
 const targets = (within: ParentNode = document) => within.querySelectorAll("[data-drop-priority]");
 const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
 async function dragTo(title: string, priority: number) {

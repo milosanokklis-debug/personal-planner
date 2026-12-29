@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // The Kanban page against tests/e2e/mock-hub.mjs: one board per project and per standing board.
 const HUB = "http://127.0.0.1:4010";
@@ -18,6 +18,9 @@ const showColumn = async (page: Page, key: string) => {
   const choice = page.getByRole("combobox", { name: "Column" });
   if (await choice.isVisible()) await choice.selectOption(key);
 };
+/** The button that opens and closes a column; a phone has none. */
+const toggle = (page: Page, name: string) => column(page, name).getByRole("button");
+const boardLinks = (page: Page) => page.getByRole("navigation", { name: "Boards" }).getByRole("link");
 
 test.beforeEach(async ({ page, context }) => {
   await page.request.post(`${HUB}/__mock/reset`);
@@ -39,13 +42,14 @@ for (const [vp, size] of SIZES) {
     await showColumn(page, "in_progress");
     const login = column(page, "In progress").getByRole("listitem").filter({ hasText: "Fix login redirect" });
     await expect(login).toContainText("Running 30m");
-    await expect(login.getByRole("link", { name: "PR #12 of Fix login redirect" })).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
+    await expect(login.getByRole("link")).toHaveCount(1); // the PRs are on the job page
     await noSidewaysScroll(page);
     await page.screenshot({ path: `test-results/kanban/board-${vp}.png` });
 
     await page.getByText("Switch board", { exact: true }).click();
     const boards = page.getByRole("navigation", { name: "Boards" });
     await expect(boards.getByRole("link", { name: /^Billing/ })).toHaveAttribute("aria-current", "page");
+    await expect(boardLinks(page)).toHaveText(["General", /^Search/, /^Billing/, /^Payments/, /^Onboarding/]); // no other lane's General
     await noSidewaysScroll(page);
     await page.screenshot({ path: `test-results/kanban/switcher-${vp}.png` });
     await boards.locator('a[href$="/general-work"]').click();
@@ -69,76 +73,176 @@ for (const [vp, size] of SIZES) {
     if (vp === "phone") await page.getByRole("button", { name: "Open sidebar" }).click();
     await page.getByRole("link", { name: "Kanban", exact: true }).click();
     await expect(page).toHaveURL(/\/kanban\/general-personal$/);
-    await showColumn(page, "ideas");
-    await expect(column(page, "Ideas").getByRole("link", { name: "Tidy zshrc" })).toBeVisible();
+    await showColumn(page, "planned");
+    await expect(column(page, "Planned").getByRole("link", { name: "Rotate the backups" })).toBeVisible();
 
     await page.goto("/ops/work-mode/kanban/nope");
     await expect(page.getByText("No such board")).toBeVisible();
     await noSidewaysScroll(page);
     await page.getByText("Switch board", { exact: true }).click();
-    await page.getByRole("navigation", { name: "Boards" }).getByRole("link", { name: /^Billing/ }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+    await expect(boardLinks(page)).toHaveText(["General"]); // the lane the owner was in
+    await boardLinks(page).click();
+    await expect(page).toHaveURL(/\/kanban\/general-personal$/);
+    await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+  });
+
+  test(`another lane's board opens by its address under its own lane, with that lane's boards (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto(BILLING);
+    await expect(page.locator("#wm-main").getByText("work lane", { exact: true })).toBeVisible();
+    await page.goto("/ops/work-mode/kanban/general-hub");
+    await expect(page.locator("#wm-main").getByText("hub lane", { exact: true })).toBeVisible();
+    await page.getByText("Switch board", { exact: true }).click();
+    await expect(boardLinks(page)).toHaveText(["General"]);
+    await expect(boardLinks(page)).toHaveAttribute("aria-current", "page");
+    await noSidewaysScroll(page);
+  });
+}
+
+const CARDS = {
+  Ideas: "Invoices in more languages", Planned: "Move the invoice archive to the new storage", "In progress": "Round every currency the same way",
+  "In review": "Refunds from the invoice page", Done: "Section: Invoice schema", Stopped: "Connect the bank feed",
+};
+/** Presses Tab, or Shift+Tab, until the element has the focus. */
+const tabTo = async (page: Page, to: Locator, key = "Tab") => {
+  const there = () => to.evaluate((e) => e === document.activeElement);
+  for (let i = 0; i < 80 && !(await there()); i++) await page.keyboard.press(key);
+  await expect(to).toBeFocused();
+};
+const openFullBoard = async (page: Page) => {
+  await page.request.post(`${HUB}/__mock/full-board`);
+  await freshReads(page);
+  await page.goto(BILLING);
+  await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+};
+
+test("the keyboard alone reaches a card in all six columns, and an opened column stays open after a reload (desktop)", async ({ page }) => {
+  await page.setViewportSize(SIZES[0][1]);
+  await openFullBoard(page);
+  await expect(toggle(page, "Stopped")).toContainText("1 needs you");
+  await expect(column(page, "Stopped").getByRole("listitem")).toHaveCount(0);
+  for (const [name, title] of Object.entries(CARDS)) {
+    if (await toggle(page, name).count()) {
+      await tabTo(page, toggle(page, name));
+      await page.keyboard.press("Enter");
+      await expect(toggle(page, name)).toHaveAttribute("aria-expanded", "true");
+      await expect(toggle(page, name)).toBeFocused();
+    }
+    await tabTo(page, column(page, name).getByRole("link", { name: title, exact: true }));
+  }
+  await noSidewaysScroll(page);
+  await axe(page);
+  await page.reload();
+  for (const [name, title] of Object.entries(CARDS)) await expect(column(page, name).getByRole("link", { name: title, exact: true })).toBeVisible();
+  await toggle(page, "Done").click();
+  await page.goto(GENERAL);
+  await expect(toggle(page, "Ideas")).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle(page, "Done")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the keyboard alone reaches a card in all six columns (phone)", async ({ page }) => {
+  await page.setViewportSize(SIZES[1][1]);
+  await openFullBoard(page);
+  const choice = page.getByRole("combobox", { name: "Column" });
+  await expect(choice.getByRole("option", { name: "Stopped (4), 1 needs you" })).toBeAttached();
+  await tabTo(page, choice);
+  await page.keyboard.press("Home");
+  for (const [i, [name, title]] of Object.entries(CARDS).entries()) {
+    if (i) {
+      await tabTo(page, choice, "Shift+Tab");
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(column(page, name)).toBeVisible();
+    await tabTo(page, column(page, name).getByRole("link", { name: title, exact: true }));
+    await noSidewaysScroll(page);
+  }
+  await axe(page);
+});
+
+for (const [vp, size] of SIZES) {
+  test(`the columns start in the upper half of the first screen, and the goal opens in full (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openFullBoard(page);
+    const start = vp === "phone" ? page.getByRole("combobox", { name: "Column" }) : column(page, "Planned").getByRole("heading");
+    expect((await start.boundingBox())!.y).toBeLessThan(size.height / 2);
+    await page.getByRole("button", { name: "Goal", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Goal" })).toContainText("without anyone searching for it by hand.");
+    await page.getByRole("button", { name: "Fast fixes (1)" }).click();
+    await expect(page.getByRole("region", { name: "Goal" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Fast fixes" })).toContainText("CI needs the new Node image");
+    await noSidewaysScroll(page);
+    await axe(page);
   });
 }
 
 test("test_357b5ef1 a scheduled draft is in Planned and a plain draft in Ideas", async ({ page }) => {
   await page.setViewportSize(SIZES[0][1]);
   await page.goto("/ops/work-mode/kanban/general-personal");
-  await expect(column(page, "Ideas").getByRole("link", { name: "Tidy zshrc" })).toBeVisible();
   await expect(column(page, "Planned").getByRole("link", { name: "Rotate the backups" })).toBeVisible();
+  await toggle(page, "Ideas").click();
+  await expect(column(page, "Ideas").getByRole("link", { name: "Tidy zshrc" })).toBeVisible();
 });
 
 const GENERAL = "/ops/work-mode/kanban/general-work";
-const priority = (page: Page, title: string) => page.getByRole("combobox", { name: `Priority of ${title}`, exact: true });
+/** On the job page. */
+const priority = (page: Page) => page.getByRole("combobox", { name: "Priority", exact: true });
+const RATE_LIMITS = "/ops/work-mode/job/job-w1";
 const openPlanned = async (page: Page) => {
   await page.goto(GENERAL);
   await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
   await showColumn(page, "planned");
 };
 const saved = (page: Page) => page.waitForResponse((r) => r.url().endsWith("/priority") && r.request().method() === "POST");
-const plannedTitles = (page: Page) => column(page, "Planned").getByRole("link").filter({ hasNotText: /^PR/ });
+const plannedTitles = (page: Page) => column(page, "Planned").getByRole("link");
 
 for (const [vp, size] of SIZES) {
-  test(`the owner changes a priority with the keyboard and it stays after a reload (${vp})`, async ({ page }) => {
+  test(`the owner changes a priority with the keyboard on the job page, and the board has it (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
     await openPlanned(page);
-    await expect(plannedTitles(page)).toHaveText(["Plan the search page", "Add rate limiting"]);
-    await plannedTitles(page).nth(1).focus();
-    await page.keyboard.press("Tab");
-    await expect(priority(page, "Add rate limiting")).toBeFocused();
+    await plannedTitles(page).filter({ hasText: "Add rate limiting" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/job\/job-w1$/);
+    await expect(priority(page)).toHaveValue("2");
+    await priority(page).focus();
     const answer = saved(page);
     await page.keyboard.press("ArrowUp");
     expect((await answer).status()).toBe(200);
-    await expect(page.getByRole("status").filter({ hasText: "Priority of Add rate limiting is now P1." })).toBeAttached();
-    await expect(plannedTitles(page)).toHaveText(["Add rate limiting", "Plan the search page"]);
-    await expect(priority(page, "Add rate limiting")).toBeFocused();
+    await expect(priority(page)).toHaveValue("1");
+    await expect(priority(page)).toBeFocused();
     await noSidewaysScroll(page);
+    await axe(page);
 
     await page.reload();
-    await showColumn(page, "planned");
-    await expect(priority(page, "Add rate limiting")).toHaveValue("1");
-    await expect(priority(page, "Plan the search page")).toHaveValue("2");
+    await expect(priority(page)).toHaveValue("1");
 
     const again = saved(page);
-    await priority(page, "Add rate limiting").selectOption("3");
+    await priority(page).selectOption("3");
     await again;
-    await plannedTitles(page).filter({ hasText: "Add rate limiting" }).click();
-    await expect(page).toHaveURL(/\/job\/job-w1$/);
-    await page.goBack();
+    await page.goto(GENERAL);
     await showColumn(page, "planned");
-    await expect(priority(page, "Add rate limiting")).toHaveValue("3");
+    await plannedTitles(page).filter({ hasText: "Add rate limiting" }).click();
+    await expect(priority(page)).toHaveValue("3");
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    await page.goForward();
+    await expect(priority(page)).toHaveValue("3");
   });
 
   test(`a refused change shows the message and the old value (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await openPlanned(page);
+    await page.goto(RATE_LIMITS);
     await page.route("**/api/ops/jobs/*/priority", (r) => r.fulfill({ status: 409, json: { error: "bad_state" } }));
-    await priority(page, "Add rate limiting").selectOption("0");
+    await priority(page).selectOption("0");
     await expect(page.getByRole("alert").filter({ hasText: "Add rate limiting changed in the meantime, so it stays P2." })).toBeVisible();
-    await expect(priority(page, "Add rate limiting")).toHaveValue("2");
+    await expect(priority(page)).toHaveValue("2");
     await noSidewaysScroll(page);
-    await page.getByRole("button", { name: "Reload the board" }).click();
-    await expect(page.getByRole("button", { name: "Reload the board" })).toHaveCount(0);
+    await axe(page);
+  });
+
+  test(`the job page links the job's PR (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/ops/work-mode/job/job-w2");
+    await expect(page.locator("#wm-main").getByRole("link", { name: /^PR 12\b/ })).toHaveAttribute("href", "https://github.com/acme/api/pull/12");
   });
 }
 
@@ -163,18 +267,18 @@ test("the owner drags a card to another priority and it stays after a reload", a
 
   await pick();
   await expect(column(page, "Planned").locator("[data-drop-priority]")).toHaveCount(4);
+  await expect(targets.filter({ hasText: "now" })).toHaveText("P2now");
   await dropOn(column(page, "Done"));
-  await expect(priority(page, "Add rate limiting")).toHaveValue("2");
 
   await pick();
+  await expect(targets.filter({ hasText: "now" })).toHaveText("P2now"); // a drop outside the targets changed nothing
   await page.screenshot({ path: "test-results/kanban/drag-desktop.png" });
   const answer = saved(page);
   await dropOn(page.locator('[data-drop-priority="0"]'));
   expect((await answer).status()).toBe(200);
-  await expect(priority(page, "Add rate limiting")).toHaveValue("0");
-  await page.reload();
-  await expect(priority(page, "Add rate limiting")).toHaveValue("0");
-  await expect(plannedTitles(page).first()).toHaveText("Add rate limiting");
+  await expect(page.getByRole("status").filter({ hasText: "Priority of Add rate limiting is now P0." })).toBeAttached();
+  await page.goto(RATE_LIMITS);
+  await expect(priority(page)).toHaveValue("0");
 });
 
 const axe = async (page: Page) => {
@@ -188,18 +292,19 @@ for (const [vp, size] of SIZES) {
   test(`offline keeps the cards and recovers, and axe finds nothing (${vp})`, async ({ page, context }) => {
     await page.setViewportSize(size);
     await openPlanned(page);
+    const rateLimits = column(page, "Planned").locator("div[draggable]").filter({ hasText: "Add rate limiting" });
     await axe(page);
     await context.setOffline(true);
     const notice = page.getByRole("alert").filter({ hasText: "You are offline." });
     await expect(notice).toContainText("as read");
-    await expect(priority(page, "Add rate limiting")).toBeDisabled();
+    await expect(rateLimits).toHaveAttribute("draggable", "false");
     await expect(plannedTitles(page)).toHaveCount(2);
     await noSidewaysScroll(page);
     await axe(page);
     await page.screenshot({ path: `test-results/kanban/offline-${vp}.png` });
     await context.setOffline(false);
     await expect(notice).toHaveCount(0);
-    await expect(priority(page, "Add rate limiting")).toBeEnabled();
+    await expect(rateLimits).toHaveAttribute("draggable", "true");
 
     await page.getByText("Switch board", { exact: true }).click();
     await axe(page);

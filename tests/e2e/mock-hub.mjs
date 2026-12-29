@@ -13,7 +13,7 @@ const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
 
 function seed() {
   const job = (o) => ({
-    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null,
+    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null, priority: 2,
     flow: "v3", questions: [], flags: [], progress: [], created_by: "person:owner", ...o,
   });
   const jobs = [

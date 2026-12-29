@@ -88,7 +88,7 @@ describe("the job page's priority", () => {
 });
 
 describe("the job page's PRs", () => {
-  const prs = () => screen.getAllByRole("link", { name: /^PR/ }).map((a) => [a.textContent, a.getAttribute("href")]);
+  const prs = () => screen.getAllByRole("link", { name: /^PR/ }).map((a) => [a.textContent!.trim(), a.getAttribute("href")]);
 
   it("links every PR, with the repo when there are more", () => {
     show({ pr_url: "https://github.com/acme/api/pull/41", pr_urls: ["https://github.com/acme/api/pull/41", "https://github.com/acme/web/pull/42"] });
