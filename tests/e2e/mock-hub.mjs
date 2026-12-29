@@ -2,7 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
@@ -196,7 +196,7 @@ function seed() {
   const fastFixes = [{ id: "ff-1", project_id: "proj-2", job_id: "job-b2", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "e".repeat(40),
     permanent_pr: "https://github.com/acme/api/pull/32", permanent_sha: null, undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d2",
     created_at: ago(300), updated_at: ago(200), merged_at: ago(250), permanent_at: null, undo_at: null, ended_at: null }];
-  return { jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  return { boardChat: [], jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -310,6 +310,16 @@ async function handle(req, res) {
       commit_count: 3, commit_date: "2026-12-26T15:00:00Z", why: "A made-up address was committed.", device_name: "agent@hubbox", state: "open", note: null, backup_path: null, backup_sha256: null, deleted_at: null, lost: false, created_at: ago(2), updated_at: ago(2) };
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/managed-plan") {
+    addManagedPlan();
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/pm-reply") {
+    const asked = db.boardChat.findLast((x) => x.board_id === body.board && x.kind === "message");
+    if (!asked) return err(res, 409, "no_message");
+    asked.read_at = new Date().toISOString();
+    return send(res, 200, addBoardChat(body.board, "log", body.text, { actor: "device:work-pc", reply_to: asked.seq, proposal: body.proposal ?? null }));
+  }
   if (p === "/__mock/opened") return send(res, 200, opened);
   if (p === "/__mock/down") {
     db.down = true;
@@ -407,7 +417,7 @@ async function handle(req, res) {
     };
     const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
-      id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
+      id: x.id, lane: x.lane, title: x.title, state: x.state, mode: x.mode ?? "classic", drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
       sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
@@ -443,11 +453,16 @@ async function handle(req, res) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
     const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
-    if (!m[2] && !m[3] && req.method === "PATCH") {
+    if (!m[2] && !m[3] && req.method === "PATCH" && (body.goal !== undefined || body.limits)) {
+      if (body.goal !== undefined) pr.goal = body.goal;
+      if (body.limits) setLimits(pr, body.limits);
+    } else if (!m[2] && !m[3] && req.method === "PATCH") {
       log("note", `label ${pr.label ?? "none"} -> ${body.label ?? "none"}`);
       pr.label = body.label === null ? null : body.label.trim().toLowerCase();
     }
     if (m[2] === "state") {
+      // v3.108: the owner's start approves the drafted limits.
+      if (pr.state === "planning" && body.state === "active" && pr.limits_draft) setLimits(pr, pr.limits_draft);
       pr.state = body.state;
       log("scope", `State: ${body.state}`);
       for (const j of db.jobs) if (j.project_id === pr.id && j.project_role === "plan") Object.assign(j, { state: "done", note: "project started" });
@@ -515,6 +530,13 @@ async function handle(req, res) {
     const jobs = {};
     for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
     return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
+  }
+  // v3.113 the chat with a board's PM.
+  if ((m = p.match(/^\/v1\/boards\/([^/]+)\/(chat|messages)$/))) {
+    const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
+    if (!board) return err(res, 404, "not_found");
+    if (m[2] === "messages") return send(res, 201, addBoardChat(board.id, "message", body.text));
+    return send(res, 200, { board, messages: db.boardChat.filter((x) => x.board_id === board.id).slice(-30), memory: PM_MEMORY[board.id] ?? [], results: PM_RESULTS[board.id] ?? [] });
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/priority$/)) && req.method === "POST") {
     const j = findJob(decodeURIComponent(m[1]));
@@ -687,7 +709,29 @@ function kitUpdate(device, at, status) {
 function boardInfos() {
   const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
   return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
-    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.id === "proj-2" ? "Every invoice goes through the new provider." : null }))];
+    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.goal ?? (x.id === "proj-2" ? "Every invoice goes through the new provider." : null) }))];
+}
+/** What Billing's PM keeps in mind, and did last. */
+const PM_MEMORY = { "proj-2": [
+  { id: 1, kind: "decision", text: "The old provider stays until every invoice moved.", message_seq: null, actor: "device:work-pc", created_at: ago(2 * 1440) },
+  { id: 2, kind: "open", text: "Who tells the customers about the new invoices?", message_seq: null, actor: "device:work-pc", created_at: ago(1440) },
+] };
+const PM_RESULTS = { "proj-2": [{ seq: 5, job_id: "job-b2", text: "manager: retry: Provider webhooks failed on a timeout", actor: "device:work-pc", created_at: ago(11) }] };
+function addBoardChat(board_id, kind, text, o = {}) {
+  const entry = { seq: 100 + db.boardChat.length, board_id, kind, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), read_at: null, reply_to: null, proposal: null, ...o };
+  db.boardChat.push(entry);
+  return entry;
+}
+const setLimits = (pr, list) => Object.assign(pr, { limits: { rules: {}, notes: [], ...list, version: (pr.limits?.version ?? 0) + 1 }, limits_draft: null });
+/** A managed project whose PM wrote the plan and drafted the limits; it waits for the owner. */
+function addManagedPlan() {
+  const section = (key, title, position, depends_on) => ({ key, title, summary: `Build ${title.toLowerCase()}.`, repo: "acme/web", related_repos: [], depends_on, position, tries: 0, skipped_at: null, state: depends_on.length ? "blocked" : "ready", job: null });
+  const usage = { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 };
+  db.projects["proj-5"] = { id: "proj-5", lane: "work", title: "Reports", mode: "managed", goal: "The owner reads one report a week.", repos: ["acme/web"], state: "planning", drive: "auto", proposal: "A weekly report.",
+    doc: "# Reports\n\nOne page a week, from the numbers the site already has.\n\n- No new data is collected.", doc_version: 1, limits: null,
+    limits_draft: { rules: { publish: "ask", retry: "allow" }, notes: ["No mail to anyone but the owner."] },
+    estimate: { bucket: "M", reason: "Two sections in one repo", basis_job_ids: [], low_confidence: false }, idempotency_key: "proj-5", created_by: "person:owner", created_at: ago(120), updated_at: ago(20),
+    sections: [section("numbers", "The weekly numbers", 0, []), section("page", "The report page", 1, ["numbers"])], jobs: [], changes: [], usage, usage_manual: usage };
 }
 /** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
 function boardJobs(id) {
@@ -708,7 +752,8 @@ function boardOverview(b) {
     ...(j.state === "awaiting_approval" ? [{ job_id: j.id, title: j.title, kind: "approval" }] : []),
   ]);
   const count = (kind) => items.filter((i) => i.kind === kind).length;
-  return { ...b, pm: null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
+  const [last] = PM_RESULTS[b.id] ?? [];
+  return { ...b, pm: last ? { at: last.created_at, actor: last.actor, text: last.text } : null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
     progress: { open: open.length, running: open.filter((j) => ["claimed", "questions", "running", "building"].includes(j.state)).length, done,
       total: b.kind === "project" ? jobs.length : open.length + done, ...(sections ? { sections: { done: sections.filter((x) => x.state === "done").length, total: sections.length } } : {}) } };
 }
@@ -726,7 +771,10 @@ function openOwnerActions() {
     commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
 }
 // The check-site copy starts with these open: its port is not published, so nobody can call the hook there.
-if (!process.argv.includes("--no-owner-steps")) openOwnerActions();
+if (!process.argv.includes("--no-owner-steps")) {
+  openOwnerActions();
+  addManagedPlan();
+}
 
 createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));

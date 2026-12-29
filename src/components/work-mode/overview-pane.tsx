@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import type { BoardOverview } from "@ops-hub/client";
 import { openNeeds, overviewGroups, planToApprove, type OverviewData } from "@/lib/ops/overview-shape";
-import { canChat } from "@/lib/ops/pm-chat-shape";
+import { canChat, pmText } from "@/lib/ops/pm-chat-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, StatusChip } from "./controls";
 import { Summary } from "./kanban-pane";
@@ -70,7 +70,7 @@ function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatO
         <ul className={`grid gap-1 ${BODY}`}>
           {items.map((i) => (
             <li key={`${i.kind} ${i.job_id}`} className="[overflow-wrap:anywhere]">
-              <span className="text-wm-amber">{NEED[i.kind]}: </span><Link href={jobHref(i.job_id)} prefetch={false} className={LINK}>{i.title}</Link>
+              <span className="text-wm-amber">{NEED[i.kind]}: </span><Link href={jobHref(i.job_id)} prefetch={false} className={`underline ${LINK}`}>{i.title}</Link>
             </li>
           ))}
           {more > 0 ? <li className="text-wm-muted">and {more} more on the board</li> : null}
@@ -79,7 +79,7 @@ function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatO
       {b.pm ? (
         <div className="grid gap-0.5">
           <p className={LABEL}>PM, <time dateTime={b.pm.at}>{shortDateTime(b.pm.at)}</time></p>
-          <p className={`line-clamp-3 [overflow-wrap:anywhere] text-wm-muted ${BODY}`}>{b.pm.text}</p>
+          <p className={`line-clamp-3 [overflow-wrap:anywhere] text-wm-muted ${BODY}`}>{pmText(b.pm.text)}</p>
         </div>
       ) : <p className="text-[13px] text-wm-subtle">No PM activity yet</p>}
       {canChat(b) ? <PmChat heading="h4" board={b} open={chatOpen} onToggle={onChat} /> : null}

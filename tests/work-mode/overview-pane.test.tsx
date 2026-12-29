@@ -28,7 +28,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("OverviewPane", () => {
   it("shows each board of all three lanes once, with its lane, goal, progress, running count and PM activity, and links to it", () => {
     show([
-      board("a", { goal: "Invoices go through.", progress: { open: 3, running: 2, done: 4, total: 7, sections: { done: 1, total: 3 } }, pm: { at: "2026-12-28T11:00:00.000Z", actor: "pm", text: "Started the webhooks job." } }),
+      board("a", { goal: "Invoices go through.", progress: { open: 3, running: 2, done: 4, total: 7, sections: { done: 1, total: 3 } }, pm: { at: "2026-12-28T11:00:00.000Z", actor: "pm", text: "manager: Started the webhooks job." } }),
       board("b", { lane: "personal", mode: "classic" }), board("general-hub", { lane: "hub", kind: "standing", mode: null, state: null }),
     ]);
     expect(screen.getAllByRole("article")).toHaveLength(3);

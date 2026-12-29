@@ -10,6 +10,9 @@ const RUN_MS = 60 * 60_000;
 const SOON_MS = 30_000;
 const IDLE_MS = 5 * 60_000;
 
+/** A PM's log entry without the hub's mark for it. */
+export const pmText = (text: string) => text.replace(/^manager:\s*/, "");
+
 /** A classic project has no PM. */
 export const canChat = (b: BoardInfo) => b.kind === "standing" || (b.mode === "managed" && b.state !== "archived");
 

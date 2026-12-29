@@ -125,6 +125,10 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/plan` `{ dryRun?: true }` | `GET /v1/tasks` and `GET /v1/jobs`; then Google Calendar writes to the Planner calendar only |
 | `GET /api/ops/kanban/:id` | `GET /v1/boards/:id` and `GET /v1/boards`, each at most once per 30 s for every tab together |
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
+| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
+| `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
+| `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
+| `POST /api/ops/projects/:id/start` `{ review? }` | `GET /v1/projects/:id`, then the start; a managed project in planning starts only when `review` is its plan as it is now (else 409 `plan_changed`) |
 
 No hub route was missing from contract v1.
 
@@ -214,6 +218,17 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   it keeps the last board, says when it was read and disables priorities until a read works. **Fast fixes** lists a managed
   project's small early fixes with their state and PRs. A scheduled draft shows
   under Ideas, because the hub's board read does not say that it is scheduled.
+  **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
+  **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
+  shows. Such a project has a link to this panel where a classic one has Start.
+- **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
+  action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
+- **Chat with the PM** (**Message the PM** on a board and on its overview card; a classic project has no PM): a message
+  goes to that board's PM only, which answers in its next run. The chat shows what a message waits for, the PM's
+  decisions, preferences, open points and results. When the PM proposes a goal or limits, **Save** applies them; nothing
+  is applied without it. Only an open and visible chat reads: every 30 s while a message waits, else every 5 minutes.
+  "The PM reached today's 20 runs" comes from the flag a job got; without one the chat says the PM may be busy or at its
+  daily limit.
 - **Checks** (`/ops/work-mode/checks?lane=`): the lane's finished jobs by what the Taskmaster found: Waiting, Being checked,
   With problems, Waits for you, Cannot verify, Checked. A row opens to what was tested; a problem row also lists its fix
   jobs. First on the page is **Owner to-do**, the steps only the owner can do. **Done** makes the Taskmaster test the
@@ -270,7 +285,7 @@ the Origin, and the hub's error detail stays in the server log.
 both lane dashboards, opening a job, answering a question, sending a console message, Ask the console and the phone
 drawer, and the Checks page with its to-dos at both widths. It starts
 a production build of the site (`next build`, `next start`) on port 3100 and the mock hub on 4010, with a fresh SQLite file under `data/e2e/`, signed in as the local
-user. The mock hub starts with a branch repair and a credential request open (for the check-site copy) unless given
+user. The mock hub starts with a branch repair, a credential request and a managed plan open (for the check-site copy) unless given
 `--no-owner-steps`, as Playwright does. CI does not run it (no browsers there); run it locally after
 `npx playwright install chromium`.
 `SHOT=after npm run e2e -- screenshots` saves screenshots to `docs/screenshots/console-ui/`.
