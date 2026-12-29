@@ -8,12 +8,14 @@ vi.mock("@/lib/auth/session", () => ({
   requireApiUser: async () => s.user ?? Response.json({ error: "unauthorized" }, { status: 401 }),
 }));
 import { GET } from "@/app/api/ops/kanban/[id]/route";
+import { GET as overview } from "@/app/api/ops/overview/route";
 import { POST } from "@/app/api/ops/jobs/[id]/priority/route";
 import { clearKanban } from "@/lib/ops/kanban";
 
 const ORIGIN = "https://planner.example.com";
 const BOARD = { board: { id: "proj-2", lane: "work", kind: "project", name: "Billing", mode: "managed", goal: null, state: "active" }, jobs: {} };
 const LIST = [{ ...BOARD.board, progress: { open: 1, running: 0, done: 0, total: 1 }, needs_owner: { questions: 0, helpmee: 0, approvals: 0, items: [] }, pm: null }];
+const HUB_LIST = ["personal", "hub"].map((lane) => ({ ...LIST[0], id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null }));
 const no = (status: number, error: string) => () => Response.json({ error, detail: error }, { status });
 
 let calls: { method: string; path: string; body: unknown; owner: string | null }[];
@@ -27,7 +29,7 @@ const write = (body: unknown, origin = ORIGIN) =>
 beforeEach(() => {
   s.user = { id: "u1" };
   calls = [];
-  answers = { "/v1/boards": () => Response.json(LIST), "/v1/boards/proj-2": () => Response.json(BOARD), "/v1/jobs/j1/priority": () => Response.json({ id: "j1", priority: 1, prompt: "long" }) };
+  answers = { "/v1/boards": () => Response.json([...HUB_LIST, ...LIST]), "/v1/boards/proj-2": () => Response.json(BOARD), "/v1/jobs/j1/priority": () => Response.json({ id: "j1", priority: 1, prompt: "long" }) };
   vi.stubEnv("OPS_HUB_URL", "https://hub.test");
   vi.stubEnv("OPS_HUB_ACCESS_CLIENT_ID", "cid");
   vi.stubEnv("OPS_HUB_ACCESS_CLIENT_SECRET", "csecret");
@@ -49,7 +51,7 @@ describe("GET /api/ops/kanban/:id", () => {
     expect(calls).toEqual([]);
   });
 
-  it("answers the board, every board and when they were read", async () => {
+  it("answers the board, the boards of its lane only, and when they were read", async () => {
     const res = await read();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ board: BOARD, boards: LIST, readAt: "2026-12-28T12:00:00.000Z" });
@@ -72,6 +74,13 @@ describe("GET /api/ops/kanban/:id", () => {
     expect(count("/v1/boards")).toBe(1);
   });
 
+  it("a board of another lane comes with its own lane's boards, and the overview still gets all of them", async () => {
+    answers["/v1/boards/general-hub"] = () => Response.json({ board: { ...BOARD.board, id: "general-hub", lane: "hub" }, jobs: {} });
+    expect((await (await read("general-hub")).json()).boards.map((b: { id: string }) => b.id)).toEqual(["general-hub"]);
+    expect((await (await overview()).json()).boards.map((b: { id: string }) => b.id)).toEqual(["general-personal", "general-hub", "proj-2"]);
+    expect(count("/v1/boards")).toBe(1);
+  });
+
   it("does not cache an error", async () => {
     answers["/v1/boards/proj-2"] = no(503, "unavailable");
     expect((await read()).status).toBe(502);
@@ -85,9 +94,9 @@ describe("GET /api/ops/kanban/:id", () => {
     expect([res.status, await res.json()]).toEqual([503, { error: "old_hub" }]);
   });
 
-  it("an unknown board is 404, with the boards to choose from", async () => {
+  it("an unknown board is 404", async () => {
     const res = await read("nope");
-    expect([res.status, await res.json()]).toEqual([404, { error: "no_board", boards: LIST }]);
+    expect([res.status, await res.json()]).toEqual([404, { error: "no_board" }]);
   });
 
   it("a hub that is not configured or does not answer is 503", async () => {

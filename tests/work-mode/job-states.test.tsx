@@ -10,7 +10,7 @@ import { JobPane } from "@/components/work-mode/job-pane";
 const LONG = `Rate limits ${"for every endpoint and tenant ".repeat(12)}`.trim();
 const JOB: JobView = {
   id: "j1", lane: "work", repo: "acme/api", title: "Rate limits", state: "needs_answers", prompt: "Add limits", brief: null, note: null,
-  prUrl: null, lastActivity: null, step: null, progress: [], flags: [],
+  prUrls: [], priority: 2, lastActivity: null, step: null, progress: [], flags: [],
   questions: [{ id: "q1", text: "Per user or per IP?", asked_at: "2026-11-29T00:00:00Z", answer: null, answered_at: null, answered_by: null, audience: "owner" }],
   actions: { submit: false, approve: false, reject: false, cancel: false },
 };
