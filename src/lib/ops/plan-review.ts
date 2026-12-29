@@ -16,13 +16,7 @@ export function planOf(p: Project): Plan | null {
   return { id, title, goal, doc, doc_version, estimate, limits, limits_draft, sections: byPosition(p).map(({ key, title, summary, repo, depends_on }) => ({ key, title, summary, repo, depends_on })) };
 }
 
-/** What the owner saw, as sent with the approval. */
-export type Review = { goal: string | null; limits_draft: ProjectLimitsList | null; doc_version: number; sections: string[] };
+/** What the owner saw, as sent with the approval; the doc is known by its version. */
+export type Review = Omit<Plan, "id" | "title" | "doc" | "estimate">;
 
-export const reviewOf = (p: Plan): Review => ({ goal: p.goal ?? null, limits_draft: p.limits_draft ?? null, doc_version: p.doc_version, sections: p.sections.map((s) => s.key) });
-
-/** Equal as JSON, in any order of keys. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_k, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? "";
-
-export const sameReview = (p: Plan, shown: unknown) => canonical(reviewOf(p)) === canonical(shown);
+export const reviewOf = ({ goal, doc_version, limits, limits_draft, sections }: Plan): Review => ({ goal, doc_version, limits, limits_draft, sections });

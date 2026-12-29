@@ -71,7 +71,7 @@ function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
             <Transcript messages={data ? chatRows(data) : []} label={`Chat with the PM of ${board.name}`} empty="No messages yet." loading={!data && !stale}
               unavailable={!stale ? null : data ? `${stale} These are the messages as read ${shortDateTime(data.readAt)}.` : stale} />
           </div>
-          {data && board.kind === "project" ? <PmProposal heading={heading} projectId={board.id} goal={data.chat.board.goal} proposal={pendingProposal(data.chat.messages)} onSaved={reload} /> : null}
+          {data && board.kind === "project" ? <PmProposal heading={heading} projectId={board.id} goal={data.chat.board.goal} proposal={pendingProposal(data.chat.messages)} reload={reload} /> : null}
           <Composer id={`pm-message-${board.id}`} label={`Message to the PM of ${board.name}`} mic="message" placeholder="Write to the PM" value={text} onChange={setText}
             onSend={send} sending={sending} canSend={canSend} error={online ? error ?? tooLong : "You are offline. You can send when the network is back."} />
         </div>

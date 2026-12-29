@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import type { Project } from "@ops-hub/client";
 import { RULE_TEXT, limitChanges } from "@/lib/ops/limits";
 import type { Proposal } from "@/lib/ops/pm-chat-shape";
@@ -10,8 +11,9 @@ import type { SubHeading } from "./pm-chat";
 import { failure, refusal } from "./use-kanban";
 
 /** A goal or limits the PM proposed in the chat that differ from what the project has, for the owner to save. */
-export function PmProposal({ heading: Heading, projectId, goal, proposal, onSaved }: { heading: SubHeading; projectId: string; goal: string | null; proposal: Proposal; onSaved: () => Promise<boolean> }) {
+export function PmProposal({ heading: Heading, projectId, goal, proposal, reload }: { heading: SubHeading; projectId: string; goal: string | null; proposal: Proposal; /** Reads the chat, which has the goal. */ reload: () => Promise<boolean> }) {
   const url = `/api/ops/projects/${encodeURIComponent(projectId)}`;
+  const router = useRouter();
   /** The project's limits now; undefined until read. They are read only when the PM proposes others. */
   const [limits, setLimits] = React.useState<Project["limits"]>();
   const [error, setError] = React.useState("");
@@ -35,19 +37,23 @@ export function PmProposal({ heading: Heading, projectId, goal, proposal, onSave
   async function save() {
     setSaving(true);
     setError("");
-    if (newLimits) {
-      // Saving replaces the whole list, so it must still be the one the changes above were compared with.
-      const now = await getJson<Project>(url);
-      if (!now.ok || now.value.limits?.version !== limits?.version) {
-        show(now);
-        if (now.ok) setError("The limits changed meanwhile, so nothing was saved. Check the changes above and save again.");
-        setSaving(false);
-        return;
-      }
+    // Saving replaces the goal and the whole list of limits, so they must still be the ones shown above.
+    const now = await getJson<Project>(url);
+    const goalMoved = now.ok && newGoal !== undefined && (now.value.goal ?? null) !== goal;
+    const limitsMoved = now.ok && newLimits !== undefined && now.value.limits?.version !== limits?.version;
+    if (!now.ok || goalMoved || limitsMoved) {
+      show(now);
+      if (goalMoved) await reload();
+      if (now.ok) setError("This changed meanwhile, so nothing was saved. Check the changes above and save again.");
+      setSaving(false);
+      return;
     }
     const r = await postJson(url, { goal: newGoal, limits: newLimits }, "PATCH");
     if (!r.ok) setError(refusal(r));
-    else await Promise.all([onSaved(), newLimits ? read() : null]);
+    else {
+      await Promise.all([reload(), newLimits ? read() : null]);
+      router.refresh(); // the page's plan to approve shows them too
+    }
     setSaving(false);
   }
 

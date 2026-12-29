@@ -1,9 +1,13 @@
+import { isDeepStrictEqual } from "node:util";
 import { HubError } from "@ops-hub/client";
 import { json, originOk, readBody } from "@/lib/auth/origin";
 import { requireApiUser } from "@/lib/auth/session";
 import { clearKanban } from "@/lib/ops/kanban";
 import { ownerWrite } from "@/lib/ops/owner-write";
-import { planOf, sameReview } from "@/lib/ops/plan-review";
+import { planOf, reviewOf } from "@/lib/ops/plan-review";
+
+/** As JSON, in which `review` came: a field an older hub leaves out is left out there too. */
+const wasShown = (review: unknown, now: object) => isDeepStrictEqual(review, JSON.parse(JSON.stringify(now)));
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,7 +24,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const { id } = await params;
   const res = await ownerWrite(req, async (c) => {
     const plan = planOf(await c.getProject(id));
-    if (plan && !sameReview(plan, review)) throw new HubError(409, "plan_changed", "the plan is not the one that was reviewed");
+    if (plan && !wasShown(review, reviewOf(plan))) throw new HubError(409, "plan_changed", "the plan is not the one that was reviewed");
     return c.setProjectState(id, "active");
   });
   clearKanban();

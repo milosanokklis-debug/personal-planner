@@ -31,6 +31,18 @@ export function onNetwork(changed: () => void) {
   };
 }
 
+/** Reads on open and when the network comes back. */
+export function useReadNow(reload: () => unknown) {
+  React.useEffect(() => {
+    const read = () => {
+      if (!document.hidden) reload(); // a hidden tab reads when it shows again
+    };
+    read(); // the browser's Back shows the page with its first data, from before any change
+    window.addEventListener("online", read);
+    return () => window.removeEventListener("online", read);
+  }, [reload]);
+}
+
 /** One board's data in the browser: polled every 30 s while the tab shows, and changed at once by the owner. */
 export function useKanban(initial: KanbanData) {
   const id = initial.board.board.id;
@@ -59,14 +71,7 @@ export function useKanban(initial: KanbanData) {
     return true;
   }, [id, holdFocus]);
   useVisiblePoll(reload, POLL_MS);
-  React.useEffect(() => {
-    const read = () => {
-      if (!document.hidden) void reload(); // a hidden tab reads when it shows again
-    };
-    read(); // the browser's Back shows the page with its first data, from before any change
-    window.addEventListener("online", read);
-    return () => window.removeEventListener("online", read);
-  }, [reload]);
+  useReadNow(reload);
 
   /** The owner's own reload, from a notice; true when it worked and the notices are gone. */
   async function retry() {

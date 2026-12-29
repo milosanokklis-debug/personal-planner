@@ -8,13 +8,13 @@ import { canChat, pmText } from "@/lib/ops/pm-chat-shape";
 import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
 import { HubFailure, StatusChip } from "./controls";
 import { Summary } from "./kanban-pane";
+import { LINK } from "./job-check";
 import { ManagedMark, kanbanHref } from "./kanban-switcher";
 import { PmChat } from "./pm-chat";
 import { jobHref } from "./shell";
 import { useLive } from "./use-live";
 
 const POLL_MS = 30_000;
-const LINK = "text-wm-blue underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue";
 const NEED = { question: "Needs your answer", helpmee: "Needs your help", approval: "Needs your approval" } as const;
 
 /** Every project and standing board of the three lanes, the ones that wait for the owner first. */
@@ -48,7 +48,6 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
   );
 }
 
-
 function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatOpen: boolean; onChat: () => void }) {
   const { items } = b.needs_owner;
   const more = openNeeds(b) - items.length;
@@ -70,7 +69,7 @@ function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatO
         <ul className={`grid gap-1 ${BODY}`}>
           {items.map((i) => (
             <li key={`${i.kind} ${i.job_id}`} className="[overflow-wrap:anywhere]">
-              <span className="text-wm-amber">{NEED[i.kind]}: </span><Link href={jobHref(i.job_id)} prefetch={false} className={`underline ${LINK}`}>{i.title}</Link>
+              <span className="text-wm-amber">{NEED[i.kind]}: </span><Link href={jobHref(i.job_id)} prefetch={false} className={LINK}>{i.title}</Link>
             </li>
           ))}
           {more > 0 ? <li className="text-wm-muted">and {more} more on the board</li> : null}

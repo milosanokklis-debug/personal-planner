@@ -1,10 +1,11 @@
 import type { BoardOverview } from "@ops-hub/client";
+import { waitsForReview } from "./plan-review";
 
 /** What GET /api/ops/overview answers, and the overview page's rules. Client-safe. */
 export type OverviewData = { boards: BoardOverview[]; readAt: string };
 
 /** A managed project whose plan is written and waits for the owner's approval. */
-export const planToApprove = (b: BoardOverview) => b.mode === "managed" && b.state === "planning" && (b.progress.sections?.total ?? 0) > 0;
+export const planToApprove = (b: BoardOverview) => waitsForReview(b) && (b.progress.sections?.total ?? 0) > 0;
 
 /** How many jobs wait for the owner; more than `needs_owner.items`, which lists the oldest 10. */
 export const openNeeds = ({ needs_owner: n }: BoardOverview) => n.questions + n.helpmee + n.approvals;
