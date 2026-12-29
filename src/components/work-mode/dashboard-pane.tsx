@@ -15,6 +15,7 @@ import { Legend, LegendLine, LegendSquare, Sparkline, StackedBar, TrendChart, da
 import { Columns, LeadPlates } from "./columns";
 import { CHIP, DASH_H1, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { JobEta } from "./eta";
 import { jobHref, repoHref } from "./shell";
 
 const DASHBOARD_POLL_MS = 30_000;
@@ -143,7 +144,7 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
           {jobs.map((j) => {
             const [first, ...rest] = j.reasons;
             return (
-              <li key={j.id} className="grid h-14 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[32px_24px] items-center gap-x-2 px-3">
+              <li key={j.id} className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[32px_24px] items-center gap-x-2 px-3">
                 <StatusDot state={j.state} />
                 <span title={j.title} className={`min-w-0 truncate ${ROW}`}>{j.title}</span>
                 <Link href={jobHref(j.id)} aria-label={`${j.action}: ${j.title}`}
@@ -160,6 +161,7 @@ function NeedsYou({ lane, jobs, className }: { lane: Lane; jobs: LaneDashboard["
                     </span>
                   ) : null}
                 </span>
+                <JobEta id={j.id} state={j.state} className="col-span-2 col-start-2 pb-2" />
               </li>
             );
           })}

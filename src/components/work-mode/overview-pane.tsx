@@ -9,6 +9,7 @@ import { BODY, H1, H2, LABEL, MONO } from "./bits";
 import { When, useTimes } from "./display";
 import { HubFailure, StatusChip } from "./controls";
 import { Summary } from "./kanban-pane";
+import { EtaPlans, JobEta } from "./eta";
 import { LINK } from "./job-check";
 import { ManagedMark, kanbanHref } from "./kanban-switcher";
 import { PmChat } from "./pm-chat";
@@ -25,11 +26,12 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
   /** The board whose chat is open; one at a time. */
   const [chat, setChat] = React.useState<string | null>(null);
   const title = React.useRef<HTMLHeadingElement>(null);
-  const { boards, readAt } = data ?? initial;
+  const { boards, readAt, etas } = data ?? initial;
   const retry = async () => {
     if (await reload()) title.current?.focus(); // the button that had the focus is gone
   };
   return (
+    <EtaPlans value={etas ?? null}>
     <section aria-labelledby="overview-title" className="h-full overflow-y-auto">
       <header className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="overview-title" ref={title} tabIndex={-1} className={`outline-none ${H1}`}>Overview</h1>
@@ -48,6 +50,7 @@ export function OverviewPane({ initial }: { initial: OverviewData }) {
         ))}
       </div>
     </section>
+    </EtaPlans>
   );
 }
 
@@ -73,6 +76,7 @@ function BoardCard({ board: b, chatOpen, onChat }: { board: BoardOverview; chatO
           {items.map((i) => (
             <li key={`${i.kind} ${i.job_id}`} className="[overflow-wrap:anywhere]">
               <span className="text-wm-amber">{NEED[i.kind]}: </span><Link href={jobHref(i.job_id)} prefetch={false} className={LINK}>{i.title}</Link>
+              <JobEta id={i.job_id} />
             </li>
           ))}
           {more > 0 ? <li className="text-wm-muted">and {more} more on the board</li> : null}

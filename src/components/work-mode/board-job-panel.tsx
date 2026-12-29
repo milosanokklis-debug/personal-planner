@@ -12,6 +12,7 @@ import { When } from "./display";
 import { PrLinks, Repos } from "./board-columns";
 import { JobMark } from "./checked-mark";
 import { HubFailure } from "./controls";
+import { JobEta } from "./eta";
 import { ProjectDoc } from "./project-doc";
 import { jobHref } from "./shell";
 import { TIMELINE_STATUS } from "./timeline-status";
@@ -93,6 +94,7 @@ function JobStory({ card, version }: { card: Card; version: unknown }) {
         <Fact name="Status"><span className="flex flex-wrap items-center gap-x-3"><span className={`inline-flex items-center gap-1.5 ${cls}`}><Icon aria-hidden className="size-4" />{word}</span><JobMark job={card} /></span></Fact>
         {startedAt ? <Fact name="Started"><Time at={startedAt} /></Fact> : null}
         {added ? <Fact name="Added"><Time at={added} /></Fact> : null}
+        {ended ? null : <Fact name="ETA"><JobEta id={card.id} state={card.state} full /></Fact>}
         {ended ? <Fact name={card.state === "done" ? "Finished" : "Ended"}>{card.closedAt ? <Time at={card.closedAt} /> : "Date not recorded"}</Fact> : null}
         {card.repo ? <Fact name="Repos"><span className={`grid text-xs leading-5 ${MONO}`}><Repos card={card} /></span></Fact> : null}
         {card.prUrls.length ? <Fact name="Pull requests"><span className="flex flex-wrap gap-x-3"><PrLinks card={card} /></span></Fact> : null}

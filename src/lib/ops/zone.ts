@@ -13,6 +13,8 @@ export const zoneList = () => [...ZONES].sort();
 export const isZone = (v: unknown): v is string => typeof v === "string" && ZONES.has(v);
 
 const STYLE = {
+  /** "Dec 4" */
+  day: { month: "short", day: "numeric" },
   /** "2:55 PM" */
   time: { hour: "numeric", minute: "2-digit" },
   /** "Dec 4, 2:55 PM" */
@@ -43,6 +45,7 @@ export const zoneName = (zone: string, at: number) => format(zone, "name").forma
 export function formatIn(zone: string, at: string | number, style: TimeStyle, named = false): string {
   const ms = new Date(at).getTime();
   if (Number.isNaN(ms)) return "Invalid Date";
-  const text = format(zone, style).format(ms);
+  // Newer ICU puts U+202F before AM/PM, so a server and a browser would print different text: https://github.com/nodejs/node/issues/46123
+  const text = format(zone, style).format(ms).replace(/\u202f/g, " ");
   return named ? `${text} ${zoneName(zone, ms)}` : text;
 }

@@ -3,21 +3,27 @@
 import * as React from "react";
 import { DEFAULT_ZONE, formatIn, type TimeStyle } from "@/lib/ops/zone";
 
-type Display = {
-  /** The zone the signed-in user reads Work Mode in. */
-  zone: string;
-  /** The server's clock at the render, so the browser's first render prints the same text; null without a provider. */
-  now: number | null;
-};
-const DisplayContext = React.createContext<Display>({ zone: DEFAULT_ZONE, now: null });
+const TICK_MS = 60_000;
+const ZoneContext = React.createContext(DEFAULT_ZONE);
+const NowContext = React.createContext<number | null>(null);
 
-/** Work Mode's layout hands every pane the user's zone and the time of the render. */
+/** The user's zone and the clock. The first render uses the server's `now`, so the browser prints the same text; then it ticks each minute. */
 export function DisplayProvider({ zone, now, children }: { zone: string; now: number; children: React.ReactNode }) {
-  const value = React.useMemo(() => ({ zone, now }), [zone, now]);
-  return <DisplayContext value={value}>{children}</DisplayContext>;
+  const [clock, setClock] = React.useState(now);
+  React.useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return <ZoneContext value={zone}><NowContext value={clock}>{children}</NowContext></ZoneContext>;
 }
 
-export const useZone = () => React.useContext(DisplayContext).zone;
+export const useZone = () => React.useContext(ZoneContext);
+
+/** The provider's clock; without a provider, the time of the first render. */
+export function useNow(): number {
+  const [mounted] = React.useState(() => Date.now());
+  return React.useContext(NowContext) ?? mounted;
+}
 
 /** The time helpers in the user's zone, for text that is not JSX (else use `When`). */
 export function useTimes() {

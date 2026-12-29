@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
-import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, doneGate, hubDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { waitsForReview } from "@/lib/ops/plan-approval";
 import { isClosed } from "@/lib/ops/work-mode-stats";
@@ -18,13 +17,14 @@ import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
+import { JobEta, ProjectEta } from "./eta";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { PlanApprovalLink } from "./plan-approval";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
 import { ProjectSchedules } from "./project-schedules";
 import { LabelChip, LabelPicker } from "./project-label";
-import { ProjectEta, ShowClosedToggle } from "./projects-pane";
+import { ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
 type Run = (path: string, body?: unknown) => Promise<boolean>;
@@ -94,10 +94,10 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           <>
             {p.sections.length ? <span className="w-24 shrink-0"><StackedBar label="Sections" parts={sectionParts(p.sections)} legend={false} /></span> : null}
             <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
-            <ProjectEta id={p.id} input={etaInputFromProject(p)} />
             {waitsForReview(p) ? <PlanApprovalLink id={p.id} /> : stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
           </>
         ) : null}
+        <ProjectEta id={p.id} state={p.state} full />
         <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
           {coding ? (
             <>
@@ -120,6 +120,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                     <StatusDot state={j.state} decorative />
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                    <JobEta id={j.id} state={j.state} />
                   </Link>
                 </li>
               ))}
@@ -140,6 +141,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                     <Link href={jobHref(n.job.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
                       <StatusDot state={n.job.state} decorative />
                       <span title={n.job.title} className="min-w-0 flex-1 truncate font-medium">{n.job.title} · {stateLabel(n.job.state)}</span>
+                      <JobEta id={n.job.id} state={n.job.state} />
                     </Link>
                   </li>
                 ))}
@@ -182,6 +184,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
                     <JobMark job={j} compact />
+                    <JobEta id={j.id} state={j.state} />
                   </Link>
                   <PrLinks job={j} />
                 </li>
@@ -291,6 +294,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
           {open ? "Hide" : "Details"}<span className="sr-only"> {s.title}</span>
         </WmButton>
       </div>
+      {s.job ? <JobEta id={s.job.id} state={s.job.state} /> : null}
       {open ? (
         <div id={detailsId} className="grid gap-1.5">
           {s.summary ? <p className="break-words text-wm-muted">{s.summary}</p> : null}
@@ -336,6 +340,7 @@ function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; section
         <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
         <JobMark job={j} compact />
+        <JobEta id={j.id} state={j.state} />
       </Link>
       {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
       <PrLinks job={j} />

@@ -10,6 +10,7 @@ import { BODY, FIELD_BORDER, LABEL, MONO, StatusDot, stateLabel } from "./bits";
 import { When, useZone } from "./display";
 import { JobMark } from "./checked-mark";
 import { WmButton, WmInput, WmSelect } from "./controls";
+import { JobEta } from "./eta";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { jobHref } from "./shell";
 
@@ -114,6 +115,7 @@ export function RepoPane({ lane, repo }: { lane: Lane; repo: BoardRepo }) {
                 ))}
                 {j.openQuestions > 0 ? <span className={`rounded-tile bg-wm-amber-dim px-1.5 text-xs leading-4 text-wm-amber ${MONO}`}>{j.openQuestions} open question{j.openQuestions === 1 ? "" : "s"}</span> : null}
               </span>
+              <JobEta id={j.id} state={j.state} className="pl-4" />
               {j.lastProgress ? (
                 <span className={`min-w-0 truncate pl-4 text-sm leading-4 text-wm-muted ${MONO}`}>
                   <span aria-hidden>⎿ </span>

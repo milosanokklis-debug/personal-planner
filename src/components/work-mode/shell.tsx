@@ -13,6 +13,7 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
 import { CheckedJobs } from "./checked-mark";
 import { WmButton } from "./controls";
+import { EtaPlans, JobEta, ProjectEta } from "./eta";
 import { LabelChip } from "./project-label";
 import { KitUpdated } from "./kit-updated";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
@@ -93,6 +94,7 @@ export function WorkShell({ lane, board: initial, boardError, marks, activeProje
   const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebarProps = { lane, board, boardError, marks, activeProject, activeJob, activeView, view, onView: chooseView };
   return (
+    <EtaPlans value={board?.etas ?? null}>
     <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
@@ -115,6 +117,7 @@ export function WorkShell({ lane, board: initial, boardError, marks, activeProje
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
     </div>
+    </EtaPlans>
   );
 }
 
@@ -288,6 +291,7 @@ function ProjectItem({ project: p, active }: { project: BoardProject; active: bo
         <span className="min-w-0 flex-1">
           <span title={p.title} className="block break-words [overflow-wrap:anywhere] text-wm-text">{p.title}</span>
           <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state} · {p.drive}</span>
+          <ProjectEta id={p.id} state={p.state} />
           <LabelChip label={p.label} className="mt-0.5 h-5" />
         </span>
         <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">
@@ -309,6 +313,7 @@ function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
           <span translate="no" className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">
             {job.repo.split("/").pop()}{job.relatedRepos.length > 0 ? ` +${job.relatedRepos.length}` : ""}
           </span>
+          <JobEta id={job.id} state={job.state} />
         </span>
         {job.openQuestions > 0 ? <QuestionCount n={job.openQuestions} /> : null}
       </Link>

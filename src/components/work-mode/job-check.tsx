@@ -11,6 +11,7 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import { H2, LABEL, MONO, getJson } from "./bits";
 import { When } from "./display";
 import { HubFailure } from "./controls";
+import { JobEta } from "./eta";
 import { jobHref } from "./shell";
 
 const CHECK_POLL_MS = 120_000;
@@ -94,7 +95,7 @@ export function FixJobs({ fixes }: { fixes: JobCheckView["fixes"] }) {
   return (
     <div className="grid gap-1">
       <span className={LABEL}>Fix jobs</span>
-      <ul className="grid gap-1">{[...jobs].map(([id, title]) => <li key={id}><Link href={jobHref(id)} className={LINK}>{title}</Link></li>)}</ul>
+      <ul className="grid gap-1">{[...jobs].map(([id, title]) => <li key={id}><Link href={jobHref(id)} className={LINK}>{title}</Link><JobEta id={id} /></li>)}</ul>
     </div>
   );
 }

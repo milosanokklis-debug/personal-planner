@@ -16,6 +16,7 @@ import { DayBars, Legend, LegendSquare, LegendTick, SlotRow, SlotSquare, TrendCh
 import { Columns, LeadPlates } from "./columns";
 import { CHIP, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { JobEta } from "./eta";
 import { jobHref, repoHref } from "./shell";
 
 const USAGE_POLL_MS = 60_000;
@@ -317,6 +318,7 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
           ) : <span className="text-wm-dash-subtle">no job</span>}
           <span translate="no" className="text-wm-dash-subtle">{r.device}</span>
           <span className="text-wm-dash-subtle">{r.running ? <>since <When at={r.startedAt} style="time" /></> : <When at={r.startedAt} />}, {formatDuration(r.durationMs)}</span>
+          {r.running && r.jobId ? <JobEta id={r.jobId} /> : null}
           {r.running ? <span className={`${CHIP} bg-wm-green-dim text-wm-green`}>running</span>
             : r.outcome ? <span className={`${CHIP} ${r.outcome === "done" ? "bg-wm-dash-hover text-wm-dash-muted" : "bg-wm-amber-dim text-wm-amber"}`}>{r.outcome}</span> : null}
           {!r.running && r.tokens > 0 ? <span className="text-wm-dash-subtle">{formatTokens(r.tokens)} tokens{r.cost !== null ? ` · ${formatCost(r.cost)}` : ""}</span> : null}

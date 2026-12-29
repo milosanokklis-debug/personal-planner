@@ -8,6 +8,7 @@ import { KANBAN_COLUMNS, kanbanCards, type KanbanCard as Card, type KanbanColumn
 import { BODY, H1, H2, LABEL, MONO } from "./bits";
 import { useTimes } from "./display";
 import { HubFailure, WmSelect } from "./controls";
+import { ProjectEta } from "./eta";
 import { FastFixes } from "./fast-fixes";
 import { KanbanCard, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
@@ -69,6 +70,7 @@ export function Summary({ goal, overview }: { goal: string | null; overview: Boa
   return (
     <div className="grid max-w-3xl gap-2">
       <p className={`[overflow-wrap:anywhere] ${BODY} ${goal ? "" : "text-wm-subtle"}`}>{goal ?? "No goal"}</p>
+      {overview?.kind === "project" ? <ProjectEta id={overview.id} state={overview.state ?? undefined} /> : null}
       {p ? (
         <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted ${MONO}`}>
           <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />

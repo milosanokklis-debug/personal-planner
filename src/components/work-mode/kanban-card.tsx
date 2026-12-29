@@ -6,6 +6,7 @@ import type { Priority } from "@ops-hub/client";
 import { PRIORITIES, timeLabel, type KanbanCard as Card } from "@/lib/ops/kanban-shape";
 import { BODY, MONO } from "./bits";
 import { StatusChip, WmSelect } from "./controls";
+import { JobEta } from "./eta";
 import { jobHref } from "./shell";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-wm-blue";
@@ -35,6 +36,7 @@ export function KanbanCard({ card: c, now, disabled, onPriority, onDrag }: Props
       {/* not draggable itself: the card is what moves */}
       <Link href={jobHref(c.id)} draggable={false} className={`min-w-0 max-w-full hover:underline [overflow-wrap:anywhere] ${FOCUS} ${BODY}`}>{c.title}</Link>
       <StatusChip state={c.job.state} className="h-auto min-h-6" />
+      <JobEta id={c.id} state={c.job.state} />
       {c.need ? <span className={`text-[13px] leading-4 ${c.need.owner ? "font-semibold text-wm-amber" : "text-wm-muted"}`}>{c.need.text}</span> : null}
       <span className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
         {c.closed ? <span>P{c.priority}</span> : (

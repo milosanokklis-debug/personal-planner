@@ -11,13 +11,13 @@ import { ChatImages } from "@/components/attachments/chat-images";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { JobProofs } from "@/components/ops/job-proofs";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { etaLabel } from "@/lib/ops/estimate";
 import { BODY, DriveField, H1, MONO, Section, postJson } from "./bits";
 import { When } from "./display";
 import { BranchRepairs } from "./branch-repair";
 import { CheckedMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton } from "./controls";
 import { DirectionOptions } from "./direction-options";
+import { JobEta } from "./eta";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobCheck, useJobCheck } from "./job-check";
 import { JobChatPane } from "./job-chat-pane";
@@ -79,7 +79,6 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
   const open = job.questions.filter((q) => q.answer === null);
   const answered = job.questions.filter((q) => q.answer !== null);
   const enter = useEnter();
-  const eta = etaLabel({ state: job.state, estimate: job.estimate ?? null, progress: job.progress }, new Date());
   const panel = (i: number) => ({ className: enterCls(enter), style: stagger(i) });
   return (
     <article aria-labelledby="job-title" className="h-full scroll-pt-14 overflow-y-auto">
@@ -93,7 +92,7 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
         <StatusChip state={job.state} />
         {check?.view?.checked ? <CheckedMark /> : null}
         <EstimateBadge jobId={job.id} estimate={job.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
-        {eta ? <span data-testid={`eta-${job.id}`} className={`text-sm leading-4 text-wm-muted ${MONO}`}>{eta}</span> : null}
+        <JobEta id={job.id} state={job.state} full />
         {job.step ? <span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>step {job.step.step} of {job.step.of}</span> : null}
         {job.requestedAgent ? <span className={`text-sm leading-4 text-wm-muted ${MONO}`}>Requested agent: <span translate="no">{job.requestedAgent}</span></span> : null}
         <WmButton asChild className="ml-auto">

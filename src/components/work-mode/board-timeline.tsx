@@ -9,6 +9,7 @@ import { When, useZone } from "./display";
 import { BoardJobPanel } from "./board-job-panel";
 import { JobMark } from "./checked-mark";
 import { HubFailure, WmButton } from "./controls";
+import { JobEta } from "./eta";
 import { TIMELINE_STATUS } from "./timeline-status";
 
 const NEWEST = 30;
@@ -144,6 +145,7 @@ function JobRow({ card: c, open, onOpen }: { card: Card; open: boolean; onOpen: 
           <span className={`text-xs leading-4 md:w-44 md:shrink-0 ${cls}`}>{word}</span>
           <span className={`min-w-0 break-words max-md:w-full md:flex-1 ${BODY}`}>{c.title}</span>
           <JobMark job={c} compact />
+          <JobEta id={c.id} state={c.state} />
           {at ? <span className={`shrink-0 text-xs leading-4 text-wm-subtle ${MONO}`}>{c.column === "done" ? null : "Added "}<time dateTime={at}><When at={at} /></time></span> : null}
         </span>
       </button>
