@@ -43,7 +43,7 @@ export function Transcript({ messages, label, empty, unavailable, loading = fals
   }, [last, messages.length]);
   return (
     <div className={`relative min-h-0 flex-1 ${className}`}>
-    <div ref={box} role="log" aria-label={label} className={`h-full overflow-y-auto ${padded ? "px-4 py-4 md:px-6" : "px-4 py-3"}`}
+    <div ref={box} role="log" aria-label={label} tabIndex={0} className={`h-full overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue ${padded ? "px-4 py-4 md:px-6" : "px-4 py-3"}`}
       onScroll={(e) => {
         const b = e.currentTarget;
         setPin(b.scrollHeight - b.scrollTop - b.clientHeight <= 24);

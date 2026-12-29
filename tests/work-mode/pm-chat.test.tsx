@@ -160,6 +160,15 @@ describe("the PM chat", () => {
   });
 });
 
+describe("the PM chat log", () => {
+  it("can be focused with the keyboard and shows where the focus is", async () => {
+    await openA([entry(1)]);
+    const box = screen.getByRole("log");
+    expect(box.tabIndex).toBe(0);
+    expect(box.classList).toContain("focus-visible:outline-2");
+  });
+});
+
 describe("the PM's proposal", () => {
   const limits = { rules: { money: "allow" as const }, notes: ["Never on Fridays"] };
   const proposed = [entry(1, { read_at: NOW }), entry(2, { kind: "log", reply_to: 1, actor: "pm", text: "I suggest this.", proposal: { goal: "New goal", limits } })];
