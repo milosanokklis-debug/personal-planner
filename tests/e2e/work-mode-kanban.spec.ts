@@ -81,6 +81,13 @@ for (const [vp, size] of SIZES) {
   });
 }
 
+test("test_357b5ef1 a scheduled draft is in Planned and a plain draft in Ideas", async ({ page }) => {
+  await page.setViewportSize(SIZES[0][1]);
+  await page.goto("/ops/work-mode/kanban/general-personal");
+  await expect(column(page, "Ideas").getByRole("link", { name: "Tidy zshrc" })).toBeVisible();
+  await expect(column(page, "Planned").getByRole("link", { name: "Rotate the backups" })).toBeVisible();
+});
+
 const GENERAL = "/ops/work-mode/kanban/general-work";
 const priority = (page: Page, title: string) => page.getByRole("combobox", { name: `Priority of ${title}`, exact: true });
 const openPlanned = async (page: Page) => {

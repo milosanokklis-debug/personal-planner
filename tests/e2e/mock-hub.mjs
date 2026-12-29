@@ -47,6 +47,9 @@ function seed() {
     // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
     job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
+    // v3.57: a draft held until its start time.
+    job({ id: "job-p3", lane: "personal", repo: "me/dotfiles", title: "Rotate the backups", state: "draft", last_activity_at: ago(70),
+      scheduled: { start_at: ago(-1440), after_job_id: null, after_delay_min: null, trigger_failed: false, released_at: null, due_at: ago(-1440) } }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
     job({ id: "job-p2", lane: "personal", repo: "acme/api", title: "Personal fork notes", state: "done", last_activity_at: ago(300) }),
   ];
