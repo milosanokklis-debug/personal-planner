@@ -2,15 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import type { ProjectMode } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import { BODY, H2, LABEL, postJson } from "./bits";
 import { DictationField, WmButton, WmInput } from "./controls";
 import { projectHref } from "./shell";
 import { useDraft } from "./use-draft";
 
-const EMPTY = { title: "", proposal: "", repos: "", mode: "classic" };
-// The default check would never count this as blank (mode is set), so a stored draft would not load.
-const isBlank = (v: typeof EMPTY) => !v.title.trim() && !v.proposal.trim() && !v.repos.trim() && v.mode === EMPTY.mode;
+/** `mode` is empty until the first change, which stores the mode shown then: a later change of the default leaves the draft alone. */
+const EMPTY = { title: "", proposal: "", repos: "", mode: "" };
+const noText = (v: typeof EMPTY) => !v.title.trim() && !v.proposal.trim() && !v.repos.trim();
 
 const MODES = [
   ["classic", "Classic", "Runs as projects do today."],
@@ -19,14 +20,16 @@ const MODES = [
 
 const splitRepos = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
-/** A new project in the lane (POST /api/ops/projects); the hub's planner writes its doc and sections. */
-export function NewProjectForm({ lane }: { lane: Lane }) {
+/** A new project in the lane (POST /api/ops/projects); the hub's planner writes its doc and sections. `defaultMode` is the owner's. */
+export function NewProjectForm({ lane, defaultMode = "classic" }: { lane: Lane; defaultMode?: ProjectMode }) {
   const router = useRouter();
-  const [fields, setFields, clearFields] = useDraft(`new-project:${lane}`, EMPTY, isBlank);
+  const [fields, setFields, clearFields] = useDraft(`new-project:${lane}`, EMPTY, (v) => noText(v) && (v.mode === "" || v.mode === defaultMode));
   const { title, proposal, repos } = fields;
-  const mode = fields.mode === "managed" ? "managed" : "classic";
+  /** A draft with text but no mode is from before the mode existed, so classic. */
+  const modeOf = (f: typeof EMPTY): ProjectMode => (f.mode === "" && noText(f) ? defaultMode : f.mode === "managed" ? "managed" : "classic");
+  const mode = modeOf(fields);
   const setField = (k: keyof typeof EMPTY): React.Dispatch<React.SetStateAction<string>> => (v) =>
-    setFields((f) => ({ ...f, [k]: typeof v === "function" ? v(f[k]) : v }));
+    setFields((f) => ({ ...f, mode: modeOf(f), [k]: typeof v === "function" ? v(f[k]) : v }));
   const setTitle = setField("title");
   const setProposal = setField("proposal");
   const setRepos = setField("repos");
@@ -44,7 +47,7 @@ export function NewProjectForm({ lane }: { lane: Lane }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), ...(mode === "managed" ? { mode } : {}), idempotency_key: key });
+        const r = await postJson<{ id: string }>("/api/ops/projects", { lane, title: title.trim(), proposal: proposal.trim(), repos: splitRepos(repos), mode, idempotency_key: key });
         setBusy(false);
         if (!r.ok) return setError(r.error);
         clearFields();

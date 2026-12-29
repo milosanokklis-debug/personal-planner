@@ -4,17 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import type { ManagedMode, ReadinessCondition, ReadinessCost, ReadinessState } from "@ops-hub/client";
 import type { ManagedModeData } from "@/lib/ops/managed-mode";
-import { BODY, H1, H2, LABEL, getJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, getJson, postJson, shortDateTime } from "./bits";
 import { HubFailure, StatusChip, WmButton } from "./controls";
 import { LINK } from "./job-check";
 import { projectHref } from "./shell";
-import { failure } from "./use-kanban";
+import { failure, refusal } from "./use-kanban";
 
-const STATE: Record<ReadinessState, React.ReactNode> = {
-  pass: <StatusChip state="done" label="Pass" />,
-  fail: <StatusChip state="failed" label="Fail" />,
-  not_enough_data: <StatusChip status="idle" label="Not enough data" />,
-};
+const URL = "/api/ops/managed-mode";
+const STATE_TEXT: Record<ReadinessState, string> = { pass: "Pass", fail: "Fail", not_enough_data: "Not enough data" };
+const MODE_TEXT = { classic: "Classic", managed: "AI-managed" } as const;
 
 /** The four conditions for AI-managed mode as the main one, and how to use it. Nothing polls: the hub counts many rows per read. */
 export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
@@ -24,7 +22,7 @@ export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
   const [said, setSaid] = React.useState("");
   const refresh = async () => {
     setReading(true);
-    const r = await getJson<ManagedModeData>("/api/ops/managed-mode?refresh=1");
+    const r = await getJson<ManagedModeData>(`${URL}?refresh=1`);
     setReading(false);
     setError(r.ok ? "" : r.code === "old_hub" ? "The hub needs an update before this page works." : failure(r));
     setSaid(!r.ok ? "" : r.value.readAt === readAt ? "These numbers are under a minute old." : "The numbers are read again.");
@@ -47,11 +45,44 @@ export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
           </div>
           {error ? <HubFailure title={error} text={`These are the numbers as read ${shortDateTime(readAt)}.`} action="Try again" onRetry={() => void refresh()} /> : null}
         </div>
+        <DefaultMode managed={managed} onSaved={setData} />
         <div className="grid items-start gap-3 xl:grid-cols-2">
           {managed.conditions.map((c) => <Condition key={c.key} condition={c} managed={managed} />)}
         </div>
         <Guide />
       </div>
+    </section>
+  );
+}
+
+/** The mode new projects start with. Before every condition passes, AI-managed needs the owner's yes to a dialog that names the others. */
+function DefaultMode({ managed, onSaved }: { managed: ManagedMode; onSaved: (d: ManagedModeData) => void }) {
+  const [saving, setSaving] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const isManaged = managed.default_mode === "managed";
+  const change = async () => {
+    const unmet = managed.conditions.filter((c) => c.state !== "pass").map((c) => `- ${describe(c, managed).title}: ${STATE_TEXT[c.state]}`);
+    const early = !isManaged && !managed.ready;
+    if (early && !window.confirm(`AI-managed mode is not ready yet:\n${unmet.join("\n")}\n\nMake it the default for new projects anyway?`)) return;
+    setSaving(true);
+    setError("");
+    const r = await postJson<ManagedModeData>(URL, { default_mode: isManaged ? "classic" : "managed", ...(early ? { confirm_not_ready: true } : {}) }, "PUT");
+    if (r.ok) onSaved(r.value);
+    else if (r.code === "not_ready") {
+      setError("The conditions changed after you opened this page, so nothing was switched. Check them below and press the button again.");
+      const now = await getJson<ManagedModeData>(URL);
+      if (now.ok) onSaved(now.value);
+    } else if (r.status === undefined || r.code === "hub_unavailable") setError(`${failure(r)} The change may have arrived: press Refresh to see it.`);
+    else setError(refusal(r));
+    setSaving(false);
+  };
+  return (
+    <section aria-labelledby="default-mode-title" className="grid max-w-3xl justify-items-start gap-2">
+      <h2 id="default-mode-title" className={H2}>Default mode</h2>
+      <p role="status">New projects start as {MODE_TEXT[managed.default_mode]}.</p>
+      <p className="text-[13px] text-wm-muted">You can still pick the other mode in the New project form. Projects you already have do not change.</p>
+      <WmButton busy={saving} onClick={() => void change()}>{isManaged ? "Switch back to Classic" : "Make AI-managed the default"}</WmButton>
+      {error ? <p role="alert" className="text-md text-wm-red">{error}</p> : null}
     </section>
   );
 }
@@ -108,7 +139,7 @@ function Condition({ condition: c, managed }: { condition: ReadinessCondition; m
     <article aria-labelledby={id} className="grid min-w-0 gap-3 rounded-tile border border-wm-border bg-wm-card p-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id={id} className={H2}>{s.title}</h2>
-        {STATE[c.state]}
+        <StatusChip {...(c.state === "not_enough_data" ? { status: "idle" } : { state: c.state === "pass" ? "done" : "failed" })} label={STATE_TEXT[c.state]} />
       </div>
       <dl className="grid gap-2">
         <Fact term="Now"><span className="font-semibold">{s.number}</span></Fact>
@@ -143,6 +174,7 @@ const GUIDE = [
     "What only you can decide shows on the Overview under Needs you.",
   ]],
   ["Switch back", [
+    "For all new projects: press Switch back to Classic on this page, under Default mode.",
     "For one project: choose Classic under Mode when you create it.",
     "A project keeps the mode it was created with. To stop a managed one, open its page and press Pause, or Archive to end it.",
   ]],
