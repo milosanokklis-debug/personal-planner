@@ -37,3 +37,10 @@ it("AC-4.1 a build whose whole progress is listed is not read again to look for 
   await loadEtas({ getJob, jobHistory: vi.fn() } as unknown as PersonClient, [job({ progress_truncated: false })], []);
   expect(getJob).not.toHaveBeenCalled();
 });
+
+it("AC-3.14 a sized running build beside work that is not sized gives only a rough finish", () => {
+  const running = job({ progress: [{ id: "s", at: at(-20), text: "builder started on x" }] });
+  expect(line({}, [running])).toBe("ETA ~3:10-3:40 PM EST");
+  expect(line({}, [running, job({ id: "b", state: "approved", estimate: null })])).toBe("Rough ETA ~3:10-3:40 PM EST");
+  expect(line({ sections: { total: 3, active: 1, ready: 2 } }, [running])).toBe("Rough ETA ~3:10-3:40 PM EST");
+});
