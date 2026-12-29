@@ -8,11 +8,12 @@ import type { BoardLogData, LaneLogData } from "./pm-log-shape";
 
 /** A board's PM: the chat with it, its log, and the logs of a lane together. Server only. */
 
-// Resource budget (ops-hub budget/d1-budget.json): only an open and visible log reads: every 30 s while its PM works, an
-// event waits or a message was just sent, else every 5 min. A day: about 60 first and older pages and 400 reads after the
-// newest entry of a board, and at most 100 of a lane. The chat is read on open and after a change of the log, about 60
-// GET /boards/:id/chat a day; with a hub before v3.121 it polls as the log does. The cap check reads at most 10 jobs, and
-// only while a message is unread and the board has a job that asks for help. All are kept for 30 s.
+// Resource budget (ops-hub budget/d1-budget.json): only an open and visible log reads. A board's: every 30 s while its PM
+// works, an event waits or a message was just sent, else every 5 min; a lane's: every 5 min. A day: about 60 first and
+// older pages and 400 reads after the newest entry of a board, and at most 100 of a lane. The chat is read on open and
+// after a change of the log, about 60 GET /boards/:id/chat a day; with a hub before v3.121 it polls as the log does. The
+// cap check reads at most 10 jobs, and only while a message is unread and the board has a job that asks for help. All are
+// kept for 30 s.
 const MAX_CAP_JOBS = 10;
 
 const chatKey = (id: string) => `chat:${id}`;

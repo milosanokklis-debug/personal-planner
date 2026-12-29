@@ -255,7 +255,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   works, an event waits or a message was just sent, else every 5 minutes, and only what came after its newest entry. On an
   older hub the chat with the PM shows in its place.
 - **PM logs of a lane** (`/ops/work-mode/kanban/log?lane=`, linked on the Kanban page): the same list for all boards of
-  one lane together, each entry with a link to its board, and above it each board's health line.
+  one lane together, each entry with a link to its board, and above it each board's health line. It reads every 5 minutes, and when the tab shows again.
 - **Checks** (`/ops/work-mode/checks?lane=`): the lane's finished jobs by what the Taskmaster found: Waiting, Being checked,
   With problems, Waits for you, Cannot verify, Checked. A row opens to what was tested; a problem row also lists its fix
   jobs. First on the page is **Owner to-do**, the steps only the owner can do. **Done** makes the Taskmaster test the

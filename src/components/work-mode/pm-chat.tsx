@@ -43,6 +43,9 @@ function sendError(r: Extract<Answer<unknown>, { ok: false }>) {
   return lost ? `${failure(r)} Your message may have arrived: look at the chat before you send it again.` : refusal(r);
 }
 
+/** With a log the chat does not poll; a failed read is tried again, each time later. */
+const RETRY_MS = 30_000;
+
 /** Calls `then` when `value` changes, not for its first one. */
 function useOnChange(value: string | undefined, then: () => unknown) {
   const last = React.useRef(value);
@@ -59,7 +62,7 @@ export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading
   /** Messages the hub took: a read from before one lacks it. */
   const [sent, setSent] = React.useState<BoardChatEntry[]>([]);
   const all = (d: PmChatData | null) => d && withSent(d, sent);
-  const { data: read, online, stale, reload } = useLive<PmChatData>(url, null, (d) => (log.oldHub ? pollMs(all(d)) : null));
+  const { data: read, online, stale, reload } = useLive<PmChatData>(url, null, (d, failed) => (log.oldHub ? pollMs(all(d)) : failed ? RETRY_MS : null));
   useOnChange(log.data?.newest, reload);
   const data = all(read);
   const health = log.data?.health;
@@ -101,7 +104,10 @@ export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading
           {/* newest on top, so under the composer; Tab reaches that one before the log's links */}
           {log.oldHub ? null : <PmLog log={log} label={`PM log of ${board.name}`} className="h-96 overflow-y-auto" waits={health && data ? messageWaits(data.chat.messages, pmStatus(health, log.data!.readAt).key) : undefined} />}
         </div>
-        {data ? <Notes heading={heading} board={board} chat={data.chat} results={log.oldHub} /> : null}
+        <div className="grid min-w-0 content-start gap-4">
+          {stale && !log.oldHub ? <p className="text-[13px] leading-5 text-wm-amber">The PM&apos;s notes and proposal could not be read. {stale}</p> : null}
+          {data ? <Notes heading={heading} board={board} chat={data.chat} results={log.oldHub} /> : null}
+        </div>
       </div>
     </div>
   );

@@ -88,16 +88,14 @@ export function withNewer<T extends LogData>(d: T, next: T): T {
 /** `d` with the page before its oldest entry. */
 export const withOlder = <T extends LogData>(d: T, page: T): T => ({ ...d, entries: merged(page.entries, d.entries), older: page.older });
 
-const healths = (d: LogData) => ("boards" in d ? d.boards.map((b) => b.health) : [d.health]);
-
-/** Soon while something runs or waits that can move, or the owner's message was just sent. */
+/** Soon while something runs or waits that can move, or the owner's message was just sent. Never for a lane: at most 100 reads a day. */
 export function logPollMs(d: LogData | null): number {
-  if (!d) return IDLE_MS;
-  const keys = healths(d).map((h) => pmStatus(h, d.readAt).key);
-  if (keys.some((k) => k === "working" || k === "waiting")) return SOON_MS;
+  if (!d || "boards" in d) return IDLE_MS;
+  const { key } = pmStatus(d.health, d.readAt);
+  if (key === "working" || key === "waiting") return SOON_MS;
   const [last] = d.entries;
   const asked = last?.source === "message" && Date.parse(d.readAt) - Date.parse(last.at) < RUN_LIMIT_MS;
-  return asked && !keys.every((k) => k === "capped" || k === "silent") ? SOON_MS : IDLE_MS;
+  return asked && key !== "capped" && key !== "silent" ? SOON_MS : IDLE_MS;
 }
 
 /** What each unanswered message waits for, by the time it was sent: the log's entry of a message has another number than the chat's. */
