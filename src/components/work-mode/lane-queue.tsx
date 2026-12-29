@@ -46,7 +46,7 @@ function Groups({ queue }: { queue: Queue }) {
   if (!queue.jobs.length) return <p className={`text-wm-muted ${BODY}`}>No job waits in the {queue.lane} lane.</p>;
   return (
     <>
-      <p className={NOTE}>The first one starts next, unless its repo, branch or usage limit keeps it waiting.</p>
+      <p className={NOTE}>The first of each list starts next, unless its repo, branch or usage limit keeps it waiting.</p>
       {queue.total > queue.jobs.length ? <p className={NOTE}>The first {queue.jobs.length} of {queue.total} waiting jobs.</p> : null}
       {queueGroups(queue.jobs).map((g) => (
         <div key={g.title} className="grid gap-1">

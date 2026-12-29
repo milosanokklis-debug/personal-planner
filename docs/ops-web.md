@@ -127,6 +127,7 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
+| `GET /api/ops/lanes/:lane/queue` | `GET /v1/lanes/:lane/queue` (hub v3.120), at most once per 30 s for every tab together; 503 `old_hub` from a hub without it |
 | `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
@@ -215,7 +216,10 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
 - **Kanban** (`/ops/work-mode/kanban/:id`): one page per hub board (each project, and the standing boards of a lane),
   opened from the rail on the lane's General board; **Switch board** lists the boards of that board's own lane and marks
   the managed ones. A row at the top has the goal on one line, the jobs done, and buttons for the whole goal, the
-  **Fast fixes** (a managed project's small early fixes with their state and PRs) and the PM chat, one open at a time. A
+  **Fast fixes** (a managed project's small early fixes with their state and PRs), the lane's **Queue** and the PM chat,
+  one open at a time. **Queue** lists the lane's waiting jobs in the hub's order, those that wait to build apart from those
+  that wait for a Qualifier, each with the priority it was given and why it is where it is. It reads when it opens, after
+  the owner changes a priority there and every 5 minutes while it shows: about 100 hub reads in 8 visible hours. A
   plan that waits for approval shows in full under it. Of the six columns, Ideas, Done and Stopped are closed to a count
   that also says how many jobs need the owner; the `wm-kanban-open` cookie remembers the ones the owner opened, for every
   board. A phone shows one column at a time. In each column the jobs that wait for the owner come first, with an amber

@@ -522,9 +522,15 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   **Switch board**: only the boards of this lane, without lane headings. The open board is
   `bg-wm-lane-dim text-wm-lane font-semibold`.
 - **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
-  buttons Goal, Fast fixes (n) and Message the PM. One opens at a time, under the row and above the columns. The
+  buttons Goal, Fast fixes (n), Queue and Message the PM. One opens at a time, under the row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
+- **Queue** (`LaneQueue`): at most 768 wide. The h2 "Queue of the work lane", a muted 13 line that says the first job of each
+  list starts next, then a group per kind of wait: Waiting to build, Waiting for a Qualifier and, when there are any, Waiting
+  audits. A group is an h3 with its count and an `ol` on `--wm-card` with 1 px dividers. A row has the place in Martian
+  subtle, the title as a link, the set priority ("P3") in Martian at the right, and under the title the reason in words,
+  13 muted: "P3, up to P1 after 2 days", "Restarted, goes first in P2" or "Oldest first in P2". No colour carries meaning.
+  An empty queue and a hub without the route are one plain line; a failed read is the red error box, over the last list.
 - **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
   wrap). Ideas, Done and Stopped are 80 px buttons with the title, the count and a chevron until the owner opens them.
   A closed one with jobs that wait for the owner has an amber edge and says "1 needs you". On a phone the Column
