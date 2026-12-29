@@ -20,6 +20,7 @@ import { DirectionOptions } from "./direction-options";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { JobCheck, useJobCheck } from "./job-check";
 import { JobChatPane } from "./job-chat-pane";
+import { PlanReviewLink } from "./plan-approval";
 import { ProjectDoc } from "./project-doc";
 import { repoHref } from "./shell";
 
@@ -133,8 +134,10 @@ export function JobPane({ initial, repairs = [], isOwner = false }: { initial: J
           <Section title="Project plan" {...panel(1)}>
             <p className="text-wm-muted">The plan is stored. Starting the project begins its first section and closes this planning job.</p>
             <div>
-              <WmButton variant="primary" disabled={busy} busy={pending === startUrl}
-                onClick={() => void run(startUrl!)}>Start project</WmButton>
+              {job.startProject.managed ? <PlanReviewLink id={job.startProject.projectId} /> : (
+                <WmButton variant="primary" disabled={busy} busy={pending === startUrl}
+                  onClick={() => void run(startUrl!)}>Start project</WmButton>
+              )}
             </div>
           </Section>
         ) : null}

@@ -8,6 +8,7 @@ import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
+import { waitsForReview } from "@/lib/ops/plan-review";
 import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
@@ -16,6 +17,7 @@ import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
+import { PlanReviewLink } from "./plan-approval";
 import { LabelChip, LabelPicker } from "./project-label";
 import { NewWorkspaceForm } from "./new-workspace-form";
 import { jobHref, projectHref } from "./shell";
@@ -135,7 +137,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
           {next ? <span className="min-w-0 truncate text-[13px] leading-4 text-wm-muted" title={next}>Next: {next}</span> : null}
         </span>
       </Link>
-      {action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
+      {waitsForReview(p) ? <PlanReviewLink id={p.id} title={p.title} /> : action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
       <LabelPicker id={p.id} title={p.title} label={p.label} />
       {error ? <p role="status" className="w-full pb-2 pl-4 text-[13px] text-wm-red md:pl-6">{error}</p> : null}
     </div>

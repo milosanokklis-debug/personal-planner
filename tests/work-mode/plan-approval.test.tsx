@@ -45,7 +45,7 @@ describe("the plan's approval on the board", () => {
     render(page(plan()));
     const p = panel();
     expect(p.getByText("Invoices go through.")).toBeTruthy();
-    expect(within(p.getByRole("list", { name: "Sections" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual([expect.stringMatching(/Section a.*Do a/), expect.stringMatching(/Section b.*Do b.*after a/)]);
+    expect(within(p.getByRole("list", { name: "Sections" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual([expect.stringMatching(/Section a.*Do a/), expect.stringMatching(/Section b.*after a.*Do b/)]);
     expect(p.getByText("Step by step.")).toBeTruthy();
     expect(p.getByRole("img", { name: /^Estimate L/ })).toBeTruthy();
     expect(within(p.getByRole("list", { name: "Limits" })).getAllByRole("listitem").map((l) => l.textContent)).toEqual(["Spend money: allowed", "Start new jobs: asks you", "Never on Fridays"]);
