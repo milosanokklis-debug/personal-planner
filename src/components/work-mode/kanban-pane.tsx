@@ -73,7 +73,7 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
         <div className="flex flex-wrap items-center gap-2">
           {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
           {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
-          {/* last, so Tab goes from it into the chat */}
+          {/* last, so Tab goes from it into the log */}
           {has.chat ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
         </div>
       </div>
