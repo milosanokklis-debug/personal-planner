@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import type { PcAgent, PcAgentName, PcAgentRunRequest, PcAgentSchedule, PcAgentVersion } from "@ops-hub/client";
-import { BODY, H2, LABEL, MONO, hubError, shortDateTime } from "./bits";
+import { BODY, H2, LABEL, MONO, hubError } from "./bits";
+import { When } from "./display";
 import { DictationField, StatusChip, WmButton, WmInput } from "./controls";
 
 type Day = PcAgentSchedule["days"][number];
@@ -285,9 +286,9 @@ export function TimerAgentSection({ device, agent, row: given }: { device: strin
       </header>
       <dl className={`grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 ${BODY}`}>
         <dt className={LABEL}>Next run</dt>
-        <dd className={MONO}>{cur.paused ? "paused" : row?.status?.next_run_at ? shortDateTime(row.status.next_run_at) : "not reported yet"}</dd>
+        <dd className={MONO}>{cur.paused ? "paused" : row?.status?.next_run_at ? <When at={row.status.next_run_at} /> : "not reported yet"}</dd>
         <dt className={LABEL}>Last run</dt>
-        <dd className={MONO}>{row?.last_run ? `${shortDateTime(row.last_run.started_at)} (${row.last_run.outcome ?? "running"})` : row?.feed_health?.last_success_at ? shortDateTime(row.feed_health.last_success_at) : "none yet"}</dd>
+        <dd className={MONO}>{row?.last_run ? <><When at={row.last_run.started_at} /> ({row.last_run.outcome ?? "running"})</> : row?.feed_health?.last_success_at ? <When at={row.feed_health.last_success_at} /> : "none yet"}</dd>
         {row?.status && row.status.applied_version !== cur.version ? (
           <><dt className={LABEL}>On the PC</dt><dd className={MONO}>{row.status.applied_version ? `v${row.status.applied_version} (v${cur.version} not applied yet)` : "not applied yet"}</dd></>
         ) : null}
@@ -334,7 +335,7 @@ export function TimerAgentSection({ device, agent, row: given }: { device: strin
           {history.map((v) => (
             <li key={v.version} className={`flex flex-wrap items-center gap-2 border-t border-wm-border pt-1 text-[13px] ${MONO}`}>
               <span>v{v.version}</span>
-              <span>{shortDateTime(v.changed_at)}</span>
+              <span><When at={v.changed_at} /></span>
               <span className="text-wm-muted">{v.changed_by}</span>
               {v.note ? <span className="text-wm-subtle">{v.note}</span> : null}
               {v.paused ? <span className="text-wm-subtle">paused</span> : null}

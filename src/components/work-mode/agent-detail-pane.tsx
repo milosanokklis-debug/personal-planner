@@ -5,9 +5,11 @@ import type { AgentRun } from "@ops-hub/client";
 import type { Lane } from "@/lib/ops/lane";
 import type { Agent } from "@/lib/ops/agents";
 import { definitionHref, sourceHref, type AgentDefinition } from "@/lib/ops/agent-definition";
-import { BODY, H1, H2, LABEL, Section, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, Section } from "./bits";
+import { When } from "./display";
 import { LINK, MONO } from "./dash";
 import { AgentRunForm } from "./agent-run-form";
+import { JobEta } from "./eta";
 import { jobHref } from "./shell";
 
 /**
@@ -41,9 +43,10 @@ export function AgentDetailPane({ agent, lane, runs, definition }: { agent: Agen
             <ul className={`${BODY} grid gap-1`}>
               {runs.map((r) => (
                 <li key={r.id} className="flex flex-wrap gap-x-3">
-                  <span className={MONO}>{shortDateTime(r.started_at)}</span>
+                  <span className={MONO}><When at={r.started_at} /></span>
                   <span>{r.running ? "running" : r.outcome ?? "unknown"}</span>
                   {r.job_id ? <Link href={jobHref(r.job_id)} className={LINK}>{r.job_title ?? r.job_id}</Link> : null}
+                  {r.running && r.job_id ? <JobEta id={r.job_id} /> : null}
                 </li>
               ))}
             </ul>

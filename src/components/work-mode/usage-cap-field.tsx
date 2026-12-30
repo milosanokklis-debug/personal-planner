@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import type { Lane } from "@/lib/ops/lane";
-import { capKey, etDayTime, type WeeklyShare } from "@/lib/ops/projects-shape";
+import { capKey, type WeeklyShare } from "@/lib/ops/projects-shape";
 import { LABEL, MONO, hubError } from "./bits";
+import { When } from "./display";
 import { StackedBar } from "./charts";
 import { WmButton, WmInput } from "./controls";
 
@@ -57,7 +58,7 @@ function CapStatus({ share: { pct, cap, until } }: { share: WeeklyShare }) {
       )}
       {until ? (
         <>
-          <p className="text-wm-red">Project jobs are on hold until {etDayTime(until)}</p>
+          <p className="text-wm-red">Project jobs are on hold until <When at={until * 1000} style="week" named /></p>
           <p className="text-wm-muted">Your own and repeating jobs still run</p>
         </>
       ) : <p className="text-wm-muted">{used === null ? "No usage reading yet: the cap is not applied" : `Project jobs run: ${used}% of ${cap}% used`}</p>}

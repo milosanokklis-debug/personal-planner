@@ -3,6 +3,7 @@ import { type Attachment, splitImages } from "@/lib/attachments/shared";
 import type { Job, JobState } from "./job-state";
 import { activeFlags, canApprove, flagHref } from "./board";
 import { estimateOf, type Estimate } from "./estimate";
+import { loadEtas, type Etas } from "./etas";
 import { withHub, type HubResult, type PersonClient } from "./hub";
 import { gatedJobs } from "./jobs-gate";
 import { safeHref } from "./labels";
@@ -32,7 +33,7 @@ export type BoardJob = {
 export type BoardRepo = { repo: string; status: ProjectStatus; openQuestions: number; lastActivity: string | null; jobs: BoardJob[] };
 /** A project in the sidebar (hub v3.27): its state, the owner's label (v3.87) and finished sections. */
 export type BoardProject = { id: string; title: string; state: ProjectState; drive: Drive; label: string | null; done: number; total: number; unit: "jobs" | "sections" };
-export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[] };
+export type LaneBoard = { lane: Lane; repos: BoardRepo[]; projects: BoardProject[]; /** Of every open job and project of the lane, also those the label filter hides. */ etas?: Etas };
 
 type Images = { imageIds?: string[]; images?: Attachment[] };
 const textAndImages = (raw: string) => {
@@ -150,8 +151,14 @@ export const loadLaneBoard = (lane: Lane, labels: LabelFilter): Promise<HubResul
 
 /** The jobs come from the shared /changes-gated read, so an answer or approval still shows at the next refresh. */
 export async function fetchLaneBoard(c: PersonClient, lane: Lane, labels: LabelFilter): Promise<LaneBoard> {
-  const [all, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
-  return buildBoard(all, lane, projects, labels);
+  return (await readLane(c, lane, labels)).board;
+}
+
+/** The lane's board with its ETAs, and the job list it was built from. */
+export async function readLane(c: PersonClient, lane: Lane, labels: LabelFilter): Promise<{ jobs: Job[]; board: LaneBoard }> {
+  const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
+  const etas = await loadEtas(c, jobs, projects, (j) => j.lane === lane);
+  return { jobs, board: { ...buildBoard(jobs, lane, projects, labels), etas } };
 }
 
 /** A job for the job view; a project's plan job also reads its project, for Start project. */

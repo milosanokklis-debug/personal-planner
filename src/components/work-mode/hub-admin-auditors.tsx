@@ -5,7 +5,8 @@ import Link from "next/link";
 import type { Auditor, AuditorPatch, AuditorsResponse, FindingsResponse, Job, SweepReport } from "@ops-hub/client";
 import { AUDITOR_KEYS, CADENCES, TEST_RUN_KEYS, findingGroups, freedMbSince, prLabel, type FindingRow } from "@/lib/ops/hub-admin-stats";
 import { formatCost } from "@/lib/ops/work-mode-usage-stats";
-import { hubError, shortDateTime, stateLabel } from "./bits";
+import { hubError, stateLabel } from "./bits";
+import { When } from "./display";
 import { WmButton, WmInput } from "./controls";
 import { CHIP, FOCUS, HINT, LINK, MONO, NOTE } from "./dash";
 import { States, getValue, type Got } from "./hub-admin-panels";
@@ -76,7 +77,7 @@ function Switch({ label, on, disabled, onClick }: { label: string; on: boolean; 
 }
 
 const hubJob = (id: string) => `${jobHref(id)}?lane=hub`;
-const when = (iso: string | null, none: string) => (iso ? shortDateTime(iso) : none);
+const when = (iso: string | null, none: string) => (iso ? <When at={iso} /> : none);
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   return (
@@ -106,7 +107,7 @@ function SweepFacts({ s }: { s: SweepStats | null | undefined }) {
   const kinds = [`${s.scheduled} scheduled`, `${s.early} early`, ...(s.manual ? [`${s.manual} manual`] : [])].join(", ");
   return (
     <>
-      <Fact term="Last sweep">{shortDateTime(s.last_run_at)}</Fact>
+      <Fact term="Last sweep"><When at={s.last_run_at} /></Fact>
       <Fact term="Sweeps">
         {s.runs} runs ({kinds}) <span className="text-wm-dash-subtle">in {s.period_days} days</span>
       </Fact>
@@ -163,7 +164,7 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
         {a.last_skip_reason && (
           <Fact term="Skipped">
             {BLOCKED[a.last_skip_reason] ?? a.last_skip_reason}
-            {a.last_skip_at && <span className="text-wm-dash-subtle"> {shortDateTime(a.last_skip_at)}</span>}
+            {a.last_skip_at && <span className="text-wm-dash-subtle"> <When at={a.last_skip_at} /></span>}
           </Fact>
         )}
         <Fact term="Target">
@@ -181,7 +182,7 @@ function AuditorRow({ a, onAnswer }: { a: AuditorRowValue; onAnswer: (a: Auditor
           {t.state === null ? <span className="text-wm-dash-subtle">not run yet</span> : (
             <>
               <span className={SELFTEST[t.state]}>{t.state}</span>
-              {t.at && <span className="text-wm-dash-subtle"> {shortDateTime(t.at)}</span>}
+              {t.at && <span className="text-wm-dash-subtle"> <When at={t.at} /></span>}
               {details && <span className="block text-wm-dash-subtle">{details}</span>}
             </>
           )}
@@ -272,7 +273,7 @@ function Finding({ f }: { f: FindingRow }) {
       <span className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${HINT} ${MONO}`}>
         <span translate="no">{f.auditor}</span>
         <span className="text-wm-dash-muted">{f.state}</span>
-        <span>{shortDateTime(f.created_at)}</span>
+        <span><When at={f.created_at} /></span>
         {f.fix_job ? (
           <Link href={hubJob(f.fix_job.id)} className={`${LINK} inline-flex min-h-6 items-center text-wm-dash-text`}>
             {f.fix_job.id} <span className="text-wm-dash-muted">{stateLabel(f.fix_job.state)}</span>
@@ -305,7 +306,7 @@ export function FindingsList({ initial, className = "" }: { initial: Got<Finding
                   <h3 translate="no" className={`min-w-0 break-words text-xs leading-4 font-medium text-wm-dash-muted ${MONO}`}>{g.target}</h3>
                   {g.notes.map((n) => (
                     <p key={n.id} className="min-w-0 break-words border-l-2 border-wm-dash-line pl-2 text-xs leading-4 text-wm-dash-text">
-                      {n.text} <span className={`${HINT} ${MONO}`}>{n.auditor}, {shortDateTime(n.created_at)}</span>
+                      {n.text} <span className={`${HINT} ${MONO}`}>{n.auditor}, <When at={n.created_at} /></span>
                     </p>
                   ))}
                   {g.findings.length > 0 && <ul>{g.findings.map((f) => <Finding key={f.id} f={f} />)}</ul>}
@@ -350,7 +351,7 @@ export function SweepHistory({ initial, names, now, className = "" }: {
                 <tbody>
                   {r.sweeps.map((w) => (
                     <tr key={w.id} className="border-b border-wm-dash-line last:border-0">
-                      <td className={TD}>{shortDateTime(w.created_at)}</td>
+                      <td className={TD}><When at={w.created_at} /></td>
                       <td className={TD} translate="no" title={w.device_id}>
                         {device(w.device_id)}
                         {w.dry_run && <span className={`${CHIP} ml-2 bg-wm-dash-hover text-wm-dash-muted`}>dry run</span>}

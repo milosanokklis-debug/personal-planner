@@ -182,18 +182,20 @@ describe("JobDetail estimate (hub v3.32)", () => {
     expect(screen.queryByText("Estimate")).toBeNull();
   });
 
-  it("the Estimate row shows the ETA for a building job, none for done, no estimate when it has none", async () => {
+  it("the job shows its ETA in New York time with or without an estimate, none when done", async () => {
     const { JobDetail } = await import("@/components/ops/job-detail");
     const estimate = { bucket: "M", basis_job_ids: [], reason: "like a", low_confidence: false, min_minutes: 15, max_minutes: 30 };
-    const progress = [{ id: "p1", job_id: "j1", at: "2026-12-04T19:40:00.000Z", actor: "a", text: "builder started on x", issue_url: null, pr_url: null, step: null, of: null }];
-    render(<JobDetail job={job({ state: "building", estimate, progress } as Partial<Job>)} />);
-    expect((screen.getByText("Estimate").nextElementSibling as HTMLElement).textContent).toContain("ETA ~2:55-3:10 PM ET");
+    const eta = { kind: "clock", runs: [{ start: Date.now(), span: { lo: 0, hi: 60 } }], rest: { lo: 0, hi: 0 }, rough: false, basis: "sized at 15-30 min" };
+    const row = () => (screen.getByText("ETA").nextElementSibling as HTMLElement).textContent;
+    render(<JobDetail job={job({ state: "building", estimate, eta } as Partial<Job>)} />);
+    expect(row()).toMatch(/^ETA ~.+ E[SD]T · sized at 15-30 min$/);
+    expect(screen.getByText("Estimate")).toBeTruthy();
     cleanup();
-    render(<JobDetail job={job({ state: "done", estimate, progress } as Partial<Job>)} />);
-    expect((screen.getByText("Estimate").nextElementSibling as HTMLElement).textContent).not.toContain("ETA");
+    render(<JobDetail job={job({ state: "done", estimate, eta: null } as Partial<Job>)} />);
+    expect(screen.queryByText("ETA")).toBeNull();
     cleanup();
-    render(<JobDetail job={job({ state: "building" })} />);
-    expect(screen.getByText("no estimate")).toBeTruthy();
+    render(<JobDetail job={job({ state: "building", eta: { kind: "none", text: "No ETA yet · not sized, no history" } } as Partial<Job>)} />);
+    expect(row()).toBe("No ETA yet · not sized, no history");
   });
 });
 

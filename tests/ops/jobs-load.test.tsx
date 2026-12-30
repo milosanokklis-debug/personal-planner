@@ -70,6 +70,18 @@ describe("one job is read by id, never through the job list", () => {
     h.user = { id: "u1" };
   });
 
+  it("AC-5.5 GET /api/ops/jobs/:id?eta=1 adds the ETA; no session is 401 and no hub call", async () => {
+    const { GET } = await import("@/app/api/ops/jobs/[id]/route");
+    const ctx = { params: Promise.resolve({ id: "X" }) };
+    const ask = () => GET(new Request("http://planner.test/api/ops/jobs/X?eta=1"), ctx);
+    expect(((await (await ask()).json()) as { job: { eta: { kind: string } } }).job.eta.kind).toBeTypeOf("string");
+    urls = [];
+    h.user = null;
+    expect((await ask()).status).toBe(401);
+    expect(urls).toEqual([]);
+    h.user = { id: "u1" };
+  });
+
   it("the job page's live view polls /api/ops/jobs/:id, not the whole list", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
@@ -79,7 +91,7 @@ describe("one job is read by id, never through the job list", () => {
     } finally {
       vi.useRealTimers();
     }
-    await waitFor(() => expect(urls).toContain("/api/ops/jobs/X"));
+    await waitFor(() => expect(urls).toContain("/api/ops/jobs/X?eta=1"));
     expect(urls).not.toContain("/api/ops/jobs");
   });
 });

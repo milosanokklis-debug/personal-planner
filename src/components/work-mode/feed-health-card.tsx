@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { CardTone, FeedHealthCard as Card, FeedStatus } from "@/lib/ops/feed-health";
-import { shortDateTime } from "./bits";
+import { When } from "./display";
 import { CHIP, DASH_H2, HINT, LINK, MONO, NOTE, PLATE, ROW, TITLE_BAR } from "./dash";
 
 const TONE: Record<CardTone, { border: string; dot: string; label: string }> = {
@@ -40,7 +40,7 @@ export function FeedHealthCard({ health }: { health: Card | null }) {
               <div className="flex min-w-0 items-center gap-2">
                 <span className={`min-w-0 truncate ${ROW}`}>{r.label}</span>
                 <span className={`${CHIP} shrink-0 ${STATUS[r.status].cls}`}>{STATUS[r.status].text}</span>
-                <span className={`ml-auto shrink-0 ${HINT} ${MONO}`}>{r.lastOk ? `last ok ${shortDateTime(r.lastOk)}` : "no ok run yet"}</span>
+                <span className={`ml-auto shrink-0 ${HINT} ${MONO}`}>{r.lastOk ? <>last ok <When at={r.lastOk} /></> : "no ok run yet"}</span>
               </div>
               {r.task ? (
                 <div className="grid gap-0.5 text-xs leading-4">

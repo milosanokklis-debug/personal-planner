@@ -2,26 +2,26 @@ import type { HubEvent, Lane, Task, TaskKind, TaskStatus, UsageStateValue } from
 import type { Job, JobState } from "./job-state";
 import { activeFlags } from "./board";
 import { TASK_KINDS } from "./labels";
+import { DEFAULT_ZONE } from "./zone";
 
 /**
  * Work mode aggregation: pure functions of hub jobs, tasks, events, local usage samples and `now`. Client-safe (no
- * Node imports). Days are calendar days in the planner's time zone, so server and browser agree.
+ * Node imports). Days are calendar days in the zone the caller passes.
  */
-export const TZ = "America/New_York";
 const DAY_MS = 86_400_000;
 
 export type UsageSample = { lane: Lane; state: UsageStateValue; sampled_at: string };
 
 const dayFmt = new Map<string, Intl.DateTimeFormat>();
 /** "YYYY-MM-DD" of an instant in the time zone. */
-export function dayKey(t: string | number | Date, tz = TZ): string {
+export function dayKey(t: string | number | Date, tz = DEFAULT_ZONE): string {
   let f = dayFmt.get(tz);
   if (!f) dayFmt.set(tz, (f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })));
   return f.format(new Date(t));
 }
 
 /** The last n day keys, oldest first, ending with today. Steps on the date itself, so DST never skips a day. */
-export function lastDays(now: number, n: number, tz = TZ): string[] {
+export function lastDays(now: number, n: number, tz = DEFAULT_ZONE): string[] {
   const today = Date.parse(`${dayKey(now, tz)}T00:00:00Z`);
   return Array.from({ length: Math.max(0, n) }, (_, i) => new Date(today - (n - 1 - i) * DAY_MS).toISOString().slice(0, 10));
 }
@@ -57,7 +57,7 @@ export type PrDay = { day: string; opened: number; closed: number };
 export type PrStats = { series: PrDay[]; open: number; opened: number; closed: number };
 
 /** PRs opened and closed per day over the last `days` days, and the PRs open now. */
-export function prActivity(jobs: Job[], now: number, days = 30, tz = TZ): PrStats {
+export function prActivity(jobs: Job[], now: number, days = 30, tz = DEFAULT_ZONE): PrStats {
   const keys = lastDays(now, days, tz);
   const idx = new Map(keys.map((k, i) => [k, i]));
   const series = keys.map((day) => ({ day, opened: 0, closed: 0 }));
@@ -172,7 +172,7 @@ export type ActivityDay = { day: string; jobs: number | null; tasks: number | nu
  * Hub events per day (job.*, task.*, all) for the last `days` days. `coveredUntil` is set when the event window was
  * cut short (paging cap): days after it are unknown (null), not zero.
  */
-export function eventActivity(events: HubEvent[], now: number, days = 84, coveredUntil: string | null = null, tz = TZ): ActivityDay[] {
+export function eventActivity(events: HubEvent[], now: number, days = 84, coveredUntil: string | null = null, tz = DEFAULT_ZONE): ActivityDay[] {
   const keys = lastDays(now, days, tz);
   const limit = coveredUntil ? dayKey(coveredUntil, tz) : null;
   const out = keys.map((day): ActivityDay => (limit && day > limit ? { day, jobs: null, tasks: null, total: null } : { day, jobs: 0, tasks: 0, total: 0 }));
@@ -195,7 +195,7 @@ export const isCompletion = (e: HubEvent) =>
 export type DayValue = { day: string; value: number };
 
 /** Tasks completed per day over the last `days` days. */
-export function completionTrend(events: HubEvent[], now: number, days = 30, tz = TZ): DayValue[] {
+export function completionTrend(events: HubEvent[], now: number, days = 30, tz = DEFAULT_ZONE): DayValue[] {
   const keys = lastDays(now, days, tz);
   const idx = new Map(keys.map((k, i) => [k, i]));
   const out = keys.map((day) => ({ day, value: 0 }));
@@ -322,7 +322,7 @@ export function buildTime(jobs: Job[]): BuildTime {
 }
 
 /** The statistics strip: jobs per state, build time, PR pass rate, devops/HELPMEE counts and the last 7 days. */
-export function opsStats(jobs: Job[], now: number, tz = TZ): OpsStats {
+export function opsStats(jobs: Job[], now: number, tz = DEFAULT_ZONE): OpsStats {
   const counts = new Map<JobState, number>();
   for (const j of jobs) counts.set(j.state, (counts.get(j.state) ?? 0) + 1);
   const byState = JOB_STATE_ORDER.filter((k) => counts.has(k)).map((key) => ({ key, count: counts.get(key)! }));

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Loading from "@/app/(work-mode)/ops/work-mode/overview/loading";
 import { OverviewPane } from "@/components/work-mode/overview-pane";
 import { WorkShell } from "@/components/work-mode/shell";
-import { shortDateTime } from "@/components/work-mode/bits";
+import { DEFAULT_ZONE, formatIn } from "@/lib/ops/zone";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 
@@ -34,7 +34,7 @@ describe("OverviewPane", () => {
     expect(screen.getAllByRole("article")).toHaveLength(3);
     const a = card("Board a");
     expect(a.getByRole("link", { name: "Board a" }).getAttribute("href")).toBe("/ops/work-mode/kanban/a");
-    for (const t of ["work", "Invoices go through.", "4/7 jobs done", "1/3 sections done", "2 running", "Started the webhooks job.", shortDateTime("2026-12-28T11:00:00.000Z")]) expect(a.getByText(t), t).toBeTruthy();
+    for (const t of ["work", "Invoices go through.", "4/7 jobs done", "1/3 sections done", "2 running", "Started the webhooks job.", formatIn(DEFAULT_ZONE, "2026-12-28T11:00:00.000Z", "short")]) expect(a.getByText(t), t).toBeTruthy();
     expect(card("Board b").getByText("personal")).toBeTruthy();
     expect(card("Board b").getByText("No PM activity yet")).toBeTruthy();
     expect(card("Board general-hub").getByText("hub")).toBeTruthy();
@@ -66,7 +66,7 @@ describe("OverviewPane", () => {
     show([board("a")]);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The hub is unavailable.");
-    expect(alert.textContent).toContain(shortDateTime(NOW));
+    expect(alert.textContent).toContain(formatIn(DEFAULT_ZONE, NOW, "short"));
     expect(card("Board a")).toBeTruthy();
     answer = () => Response.json({ boards: [board("a"), board("new")], readAt: NOW });
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
@@ -79,7 +79,7 @@ describe("OverviewPane", () => {
     show([board("a")]);
     act(() => { window.dispatchEvent(new Event("offline")); });
     expect(screen.getByRole("alert").textContent).toContain("You are offline.");
-    expect(screen.getByRole("alert").textContent).toContain(shortDateTime(NOW));
+    expect(screen.getByRole("alert").textContent).toContain(formatIn(DEFAULT_ZONE, NOW, "short"));
     expect(card("Board a")).toBeTruthy();
   });
 

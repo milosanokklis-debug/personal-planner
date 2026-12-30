@@ -4,7 +4,8 @@ import * as React from "react";
 import type { AdminHealth, AdminUsage, DeviceUsage, MetricsSample, UsageBy, UsageRange } from "@ops-hub/client";
 import { HEALTH_GROUPS, NONE, USAGE_BY, USAGE_RANGES, agentRows, dailyCost, healthParts, sample, windowDays, type HealthGroup, type HealthTone } from "@/lib/ops/hub-admin-stats";
 import { formatCost, formatTokens } from "@/lib/ops/work-mode-usage-stats";
-import { hubError, shortDateTime } from "./bits";
+import { hubError } from "./bits";
+import { When } from "./display";
 import { DayBars, LegendSquare, Sparkline, TONE_FILL, dayLabel } from "./charts";
 import { FOCUS, HINT, MONO, NOTE, NO_DATA } from "./dash";
 import { Choice, Panel, Windows } from "./usage-panels";
@@ -211,7 +212,7 @@ export function PcPanel({ health, windows, now, className = "" }: { health: Got<
                     <span className={`flex flex-wrap items-baseline gap-x-2 text-xs leading-4 ${MONO}`}>
                       <span translate="no" className="text-wm-dash-text">{d.name}</span>
                       <span className="text-wm-dash-muted">{d.lane}</span>
-                      <span className="text-wm-dash-subtle">{d.last_heartbeat_at ? `heartbeat ${shortDateTime(d.last_heartbeat_at)}` : "no heartbeat"}</span>
+                      <span className="text-wm-dash-subtle">{d.last_heartbeat_at ? <>heartbeat <When at={d.last_heartbeat_at} /></> : "no heartbeat"}</span>
                     </span>
                     {d.metrics === null ? <p className={HINT}>No metrics yet.</p> : (
                       <dl className="grid">
@@ -250,7 +251,7 @@ const GROUP_EMPTY: Partial<Record<HealthGroup, string>> = {
 
 /** Red, amber or green per part of the hub, with the word and the reason (never colour alone). */
 export function HealthPanel({ health, now, className = "" }: { health: Got<AdminHealth> | null; now: number; className?: string }) {
-  const at = health && "value" in health && health.value ? <span className={`${HINT} ${MONO}`}>{shortDateTime(health.value.at)}</span> : null;
+  const at = health && "value" in health && health.value ? <span className={`${HINT} ${MONO}`}><When at={health.value.at} /></span> : null;
   return (
     <Panel title="Health" extra={at} className={className}>
       <States got={health} isEmpty={() => false}>

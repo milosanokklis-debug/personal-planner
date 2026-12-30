@@ -6,16 +6,17 @@ import { FeedHealthCard } from "@/components/work-mode/feed-health-card";
 import { PhoneDefault } from "@/components/work-mode/phone-default";
 import { UsagePanels } from "@/components/work-mode/usage-panels";
 import { WorkShell } from "@/components/work-mode/shell";
+import { getDb } from "@/lib/db";
 import { laneMarks } from "@/lib/ops/checks";
 import { loadConsoleSnapshot } from "@/lib/ops/console";
+import { readDisplayZone } from "@/lib/ops/display-zone";
 import { deriveFeedHealth } from "@/lib/ops/feed-health";
 import { loadAdminHealth } from "@/lib/ops/hub-admin";
 import { withHub } from "@/lib/ops/hub";
 import { loadPersonalTasks } from "@/lib/ops/tasks";
-import { buildBoard } from "@/lib/ops/work-mode-board";
+import { readLane } from "@/lib/ops/work-mode-board";
 import { buildDashboard } from "@/lib/ops/work-mode-dashboard";
 import { loadLaneUsage } from "@/lib/ops/work-mode-usage";
-import { gatedJobs } from "@/lib/ops/jobs-gate";
 import { FAILURE_TEXT, pageLabelFilter, pageLane, pageSidebarView, type SearchParams } from "@/lib/ops/work-mode-page";
 
 export const dynamic = "force-dynamic";
@@ -38,12 +39,13 @@ export default async function WorkModeHome({ searchParams }: { searchParams: Sea
   if (typeof about === "string" && about) redirect(`/ops/work-mode/console?lane=${lane}&about=${encodeURIComponent(about)}`);
   // One job list feeds both the sidebar and the dashboard.
   const now = requestTime();
+  const zone = readDisplayZone(getDb(), user.id);
   const labels = await pageLabelFilter();
   const personal = lane === "personal";
   const [views, snap, usage, health, marks] = await Promise.all([
     withHub(async (c) => {
-      const [jobs, projects] = await Promise.all([gatedJobs(c), c.listProjects({ lane })]);
-      return { board: buildBoard(jobs, lane, projects, labels), dash: buildDashboard(jobs, lane, now) };
+      const { jobs, board } = await readLane(c, lane, labels);
+      return { board, dash: buildDashboard(jobs, lane, now, zone) };
     }),
     withHub((c) => loadConsoleSnapshot(c, lane, user.id)),
     loadLaneUsage(lane, now),

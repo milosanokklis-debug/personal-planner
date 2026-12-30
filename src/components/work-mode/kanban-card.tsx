@@ -7,6 +7,7 @@ import type { Priority } from "@ops-hub/client";
 import { PRIORITIES, timeLabel, waitsForOwner, type KanbanCard as Card } from "@/lib/ops/kanban-shape";
 import { BODY, MONO } from "./bits";
 import { StatusChip } from "./controls";
+import { JobEta } from "./eta";
 import { jobHref } from "./shell";
 
 type Props = {
@@ -23,7 +24,7 @@ export function OwnerNeed({ children }: { children: ReactNode }) {
   return <span className="flex items-start gap-1 text-[13px] leading-4 font-semibold text-wm-amber"><Hand aria-hidden className="size-3.5 shrink-0" />{children}</span>;
 }
 
-/** Title, need, state and age; the rest is on the job page. */
+/** Title, need, state, age and ETA; the rest is on the job page. */
 export function KanbanCard({ card: c, now, disabled, onDrag }: Props) {
   const drag = c.closed ? {} : {
     draggable: !disabled,
@@ -43,6 +44,7 @@ export function KanbanCard({ card: c, now, disabled, onDrag }: Props) {
         <StatusChip state={c.job.state} className="h-auto min-h-6" />
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{timeLabel(c.job, now)}</span>
       </span>
+      <JobEta id={c.id} state={c.job.state} />
     </div>
   );
 }
