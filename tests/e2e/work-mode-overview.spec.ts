@@ -44,6 +44,7 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(/^Needs you/);
     await expect(page.getByRole("region", { name: /^Needs you/ }).getByRole("article", { name: "Reports" }).getByRole("link", { name: "Plan to approve" })).toBeVisible();
     await expect(card(page, "Search").getByRole("button", { name: /^Message the PM/ })).toHaveCount(0); // a classic project has no PM
+    expect((await card(page, "Billing").getByRole("progressbar", { name: "Jobs done" }).boundingBox())!.width).toBe(160);
     await noSidewaysScroll(page);
     await axe(page);
     await page.screenshot({ path: `test-results/overview/overview-${vp}.png`, fullPage: true });

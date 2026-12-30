@@ -178,8 +178,8 @@ function Progress({ overview }: { overview: BoardOverview | undefined }) {
   if (!overview) return null;
   const p = overview.progress;
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-muted @2xl:gap-x-4 ${MONO}`}>
-      <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-16 @2xl:w-40 appearance-none overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted @max-2xl:gap-x-3 ${MONO}`}>
+      <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none @max-2xl:w-16 overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
       <span>{p.done}/{p.total} jobs done{overview.kind === "standing" ? " (done in the last 7 days)" : ""}</span>
       {p.sections ? <span>{p.sections.done}/{p.sections.total} sections done</span> : null}
     </div>
