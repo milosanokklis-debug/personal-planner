@@ -1,4 +1,4 @@
-import type { BoardOverview, Drive } from "@ops-hub/client";
+import type { BoardOverview } from "@ops-hub/client";
 import { loadEtas } from "./etas";
 import { withHub, type HubFailure } from "./hub";
 import type { Job } from "./job-state";
@@ -7,11 +7,8 @@ import { cached, notFound } from "./kanban";
 import type { OverviewData } from "./overview-shape";
 import type { EtaProject } from "./project-eta";
 
-/** shortcut: hub v3.121 fields the vendored client 0.68.0 does not type, drop when client 0.69.0 is vendored. Absent from an older hub. */
-type ListedBoard = BoardOverview & { drive?: Drive | null; updated_at?: string | null; verify_requested_at?: string | null };
-
 /** The project behind a board as GET /projects would give it, its estimate from its newest plan job. */
-function projectOf(b: ListedBoard, jobs: Job[]): EtaProject[] {
+function projectOf(b: BoardOverview, jobs: Job[]): EtaProject[] {
   if (!b.state || !b.drive || !b.updated_at || !b.progress.sections) return [];
   const [plan] = jobs.filter((j) => j.project_id === b.id && j.project_role === "plan")
     .sort((x, y) => (y.created_at ?? "").localeCompare(x.created_at ?? "") || y.id.localeCompare(x.id));

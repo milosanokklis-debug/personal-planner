@@ -211,6 +211,7 @@ function Target({ r }: { r: RefDeletion }) {
 
 /** The owner approved this in his lane console instead of here (hub v3.112). */
 function ConsoleApproved({ approval }: { approval: ConsoleApproval }) {
+  const { fullDateTime } = useTimes();
   return (
     <div className="grid min-w-0 gap-1 text-[13px]">
       <p className="text-wm-muted">Approved through the lane console on {fullDateTime(approval.at)}:</p>
