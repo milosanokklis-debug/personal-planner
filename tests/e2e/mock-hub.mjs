@@ -121,7 +121,7 @@ function seed() {
         change(3, "job", "Owner started: Rename the invoice table", 3 * 1440, { job_id: "job-b3", actor: "person:owner" }),
         change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
       ],
-      usage: projectUsage(7, 12.4), usage_manual: projectUsage(1, 0.9) }),
+      usage: { ...projectUsage(7, 12.4), runs_without_cost: 2 }, usage_manual: { ...projectUsage(1, 0.9), runs_without_cost: 0 }, usage_incomplete: true }),
     // v3.39: an active project with two ready sections to start together and one section running a sized job.
     "proj-3": project({ id: "proj-3", lane: "work", title: "Payments", repos: ["acme/api"], state: "active", doc: "# Payments", doc_version: 1, created_at: ago(3 * 1440), updated_at: ago(30),
       sections: [

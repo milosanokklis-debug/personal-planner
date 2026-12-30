@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.67.0 (contract v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.68.0 (contract v3.120: `runs_without_cost` and `usage_incomplete`, a project's cost totals; v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.67.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.67.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from ops-hub PR 305 at 49821db. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.67.0` is cut. To update it:
+`vendor/ops-hub-client-0.68.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.68.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from ops-hub PR 310 at 6a083d2. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.68.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -227,6 +227,9 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
   **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
   shows. Such a project has a link to this panel where a classic one has Start.
+- **Usage** on a project's page: the runs, cost in USD and tokens as the hub counts them, never added up here. A row says how
+  many of its runs reported no cost, and a note says when earlier runs were deleted, so that the real total is higher. An
+  older hub sends neither (contract v3.120).
 - **Overview** (`/ops/work-mode/overview`): every board of the three lanes with its goal, progress and the PM's last
   action. The boards that need the owner come first, each with links to the jobs. It reads again every 30 s while it shows.
 - **Is AI-managed mode ready?** (`/ops/work-mode/readiness`, linked from the Overview): the four conditions for AI-managed
