@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { BranchRepair, RefDeletion } from "@ops-hub/client";
+import type { BranchRepair, ConsoleApproval, RefDeletion } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { H2, LABEL, MONO, fullDateTime, getJson, postJson } from "./bits";
 import { WmButton } from "./controls";
@@ -158,6 +158,7 @@ function Deletion({ initial, isOwner }: { initial: RefDeletion; isOwner: boolean
       <Why r={r} />
       <Target r={r} />
       <p className="text-[13px]">GitHub may still show this commit to anyone who has its exact link. If it holds a password or key, replace that too.</p>
+      {r.approval ? <ConsoleApproved approval={r.approval} /> : null}
       <DeletionOutcome r={r} />
       {r.state === "running" ? <Follow<RefDeletion> id={r.id} onRead={show} /> : null}
       <Refused error={error} />
@@ -203,6 +204,16 @@ function Target({ r }: { r: RefDeletion }) {
         </p>
       ) : null}
     </>
+  );
+}
+
+/** The owner approved this in his lane console instead of here (hub v3.112). */
+function ConsoleApproved({ approval }: { approval: ConsoleApproval }) {
+  return (
+    <div className="grid min-w-0 gap-1 text-[13px]">
+      <p className="text-wm-muted">Approved through the lane console on {fullDateTime(approval.at)}:</p>
+      <blockquote className="[overflow-wrap:anywhere]">{`“${approval.words}”`}</blockquote>
+    </div>
   );
 }
 

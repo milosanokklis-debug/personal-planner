@@ -39,7 +39,7 @@ for (const [vp, size] of SIZES) {
   });
 
   test(`the owner deletes one branch with the keyboard (${vp})`, async ({ page }) => {
-    await page.request.post(`${HUB}/__mock/ref-deletion`);
+    await page.request.post(`${HUB}/__mock/ref-deletion`, { data: {} });
     await page.setViewportSize(size);
     await page.goto(`${APP}/ops/work-mode/job/job-w2?lane=work`);
     await page.getByRole("link", { name: /^helpmee — ref deletion acme\/api/ }).click();
@@ -57,6 +57,20 @@ for (const [vp, size] of SIZES) {
     expect((await calls(page)).filter((c) => c.path.includes("branch-repairs"))).toEqual([{ method: "POST", path: "/v1/branch-repairs/rep-1/approve", body: { ref: "refs/heads/ops/job-w2", tip: "d".repeat(40), commit: "d".repeat(40) } }]);
     await noSidewaysScroll(page);
     await shot(page, "ref-deletion-done");
+  });
+
+  test(`the card names an approval through the lane console (${vp})`, async ({ page }) => {
+    const words = "Yes, delete the branch ops/job-w2 of acme/api. The made-up address in it must not stay public.";
+    await page.request.post(`${HUB}/__mock/ref-deletion`, { data: { approval: { via: "console", words, terminal: 1, turn_id: "t1", message_seq: 7, at: new Date().toISOString() } } });
+    await page.setViewportSize(size);
+    await page.goto(`${APP}/ops/work-mode/job/job-w2?lane=work#ref-deletion`);
+    const card = page.getByRole("region", { name: "Delete from GitHub" });
+    await expect(card.getByRole("status")).toContainText("Deleted ops/job-w2");
+    await expect(card).toContainText("Approved through the lane console");
+    await expect(card.getByText(`“${words}”`)).toBeVisible();
+    await noSidewaysScroll(page);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, "ref-deletion-console");
   });
 
   test(`the owner gives two devices the missing credential (${vp})`, async ({ page }) => {
