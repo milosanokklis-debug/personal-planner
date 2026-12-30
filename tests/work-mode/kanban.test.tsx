@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import type { BoardJob, BoardOverview, FastFix } from "@ops-hub/client";
+import type * as React from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Loading from "@/app/(work-mode)/ops/work-mode/kanban/[id]/loading";
 import { KanbanPane, NoSuchBoard } from "@/components/work-mode/kanban-pane";
 import { KANBAN_OPEN_COOKIE, kanbanCards, needsOf, openColumns, timeLabel, type KanbanData } from "@/lib/ops/kanban-shape";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const forget = () => { document.cookie = `${KANBAN_OPEN_COOKIE}=; path=/; max-age=0`; };
 afterEach(() => { cleanup(); forget(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -504,5 +506,103 @@ describe("fast fixes", () => {
     expect(show([])).toBeNull();
     cleanup();
     expect(show()).toBeNull();
+  });
+});
+
+describe("the project's controls above the board", () => {
+  const PROJECT = { label: "ongoing", state: "active", kind: "coding" } as const;
+  let sent: { url: string; method: string; body: unknown }[];
+  let answer: () => Response;
+  let asked: string[];
+  let yes: boolean;
+  beforeEach(() => {
+    sent = [];
+    asked = [];
+    yes = true;
+    answer = () => Response.json({});
+    router.push.mockClear();
+    router.refresh.mockClear();
+    vi.stubGlobal("confirm", (text: string) => (asked.push(text), yes));
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!init?.method) return new Promise(() => {}); // the board's own reads
+      sent.push({ url, method: init.method, body: JSON.parse(String(init.body)) });
+      return Promise.resolve(answer());
+    });
+  });
+  const board = (project: React.ComponentProps<typeof KanbanPane>["project"] = PROJECT, info = overview()) =>
+    render(<KanbanPane initial={data([job("a", "ready")], info)} project={project} />);
+  const close = () => screen.queryByRole("button", { name: "Close project" });
+  const tag = () => screen.queryByRole("combobox", { name: "Label of Billing" }) as HTMLSelectElement | null;
+  const press = async () => { await act(async () => { fireEvent.click(close()!); }); };
+
+  it("shows the current tag, a link to the project's page and Close project", () => {
+    board();
+    expect(tag()!.value).toBe("ongoing");
+    expect(screen.getByRole("link", { name: "Project page" }).getAttribute("href")).toBe("/ops/work-mode/project/p1");
+    expect(close()).toBeTruthy();
+  });
+
+  it("sends a changed tag as the Projects page does, and shows the new one when the page reads again", async () => {
+    const view = board();
+    await act(async () => { fireEvent.change(tag()!, { target: { value: "done" } }); });
+    expect(sent).toEqual([{ url: "/api/ops/projects/p1", method: "PATCH", body: { label: "done" } }]);
+    expect(router.refresh).toHaveBeenCalled();
+    view.rerender(<KanbanPane initial={data([job("a", "ready")])} project={{ ...PROJECT, label: "waiting on bank" }} />);
+    expect(tag()!.value).toBe("waiting on bank");
+  });
+
+  it("a standing board has none of the three", () => {
+    render(<KanbanPane initial={data([job("a", "ready", { lane: "hub" })], GENERAL)} />);
+    expect(tag()).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /^Label of/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Project page" })).toBeNull();
+    expect(close()).toBeNull();
+  });
+
+  it("without the project read the board still shows, with the link only", () => {
+    board(null);
+    expect(screen.getByRole("link", { name: "Job a" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Project page" })).toBeTruthy();
+    expect(tag()).toBeNull();
+    expect(close()).toBeNull();
+  });
+
+  it("offers no Close for an archived project or a workspace, as the project page offers no Archive", () => {
+    board({ ...PROJECT, state: "archived" });
+    expect(close()).toBeNull();
+    cleanup();
+    board({ ...PROJECT, kind: "workspace" });
+    expect(close()).toBeNull();
+    expect(tag()).toBeTruthy();
+  });
+
+  it.each([
+    [0, "It has no open jobs."],
+    [1, "Its 1 open job is not stopped: a running or approved one goes on, and one waiting for approval needs your own yes."],
+    [2, "Its 2 open jobs are not stopped: running and approved ones go on, and ones waiting for approval need your own yes."],
+  ])("asks first, naming the project and what happens to %i open jobs; Cancel sends nothing", async (open, jobs) => {
+    yes = false;
+    board(PROJECT, overview({ progress: { open, running: 0, done: 0, total: open } }));
+    await press();
+    expect(asked).toEqual([`Close "Billing"? No new sections start and its schedules end. ${jobs}`]);
+    expect(sent).toEqual([]);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("closes on yes and goes to the project's page", async () => {
+    board();
+    await press();
+    expect(sent).toEqual([{ url: "/api/ops/projects/p1/state", method: "POST", body: { state: "archived" } }]);
+    expect(router.push).toHaveBeenCalledWith("/ops/work-mode/project/p1?closed=1");
+  });
+
+  it("shows the hub's reason on a refusal and stays on the board", async () => {
+    answer = () => Response.json({ error: "bad_state", detail: "the project is no longer active" }, { status: 409 });
+    board();
+    await press();
+    expect(screen.getByRole("alert").textContent).toContain("The project was not closed.");
+    expect(screen.getByRole("alert").textContent).toContain("The hub refused this: the project is no longer active");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(close()).toHaveProperty("disabled", false);
   });
 });
