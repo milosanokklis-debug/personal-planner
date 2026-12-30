@@ -69,6 +69,12 @@ for (const [vp, size] of SIZES) {
   test(`AC-6.1 AC-6.2 AC-6.3 the logs of a lane are together, opened from the Kanban page (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(BILLING);
+    const button = page.getByRole("button", { name: "PM log of Billing" });
+    await page.waitForLoadState("networkidle");
+    const place = (await button.boundingBox())!;
+    await button.click();
+    await expect(button).toHaveText("Close the PM log");
+    expect(await button.boundingBox()).toMatchObject({ x: place.x, y: place.y });
     await page.getByRole("link", { name: "Lane's PM logs" }).click();
     await expect(page).toHaveURL(/\/kanban\/log\?lane=work$/);
     await expect(page.getByRole("heading", { level: 1, name: "PM logs" })).toBeVisible();
