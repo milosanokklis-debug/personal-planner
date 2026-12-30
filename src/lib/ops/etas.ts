@@ -7,13 +7,13 @@ import { projectPlan, sectionSpan, type EtaProject } from "./project-eta";
 /** The plans of all open jobs and projects by id, as the pages get them. */
 export type Etas = { jobs: Record<string, EtaPlan>; projects: Record<string, EtaPlan> };
 
-// Resource budget (ops-hub budget/d1-budget.json, GET /v1/jobs/history?limit=100): one read serves the three lanes, at most 8 a
+// Resource budget (ops-hub budget/d1-budget.json, GET /v1/jobs/history?limit=50): one read serves the three lanes, at most 4 a
 // day and one more per restart, failed ones too, and only while an open job or section has no size.
-const HISTORY_MS = 3 * 3_600_000;
+const HISTORY_MS = 6 * 3_600_000;
 // GET /jobs/:id (its own entry there): once per build, answer or new handoff whose start left the list's 20 progress entries;
 // a failed read is tried again after this long.
 const START_RETRY_MS = 3_600_000;
-const HISTORY_JOBS = 100;
+const HISTORY_JOBS = 50;
 
 /** `found`: 0 when the job has no start entry, null when it could not be read. */
 type Start = { claim: string; at: number; found: Promise<number | null> };

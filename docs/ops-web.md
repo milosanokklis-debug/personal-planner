@@ -238,7 +238,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   the same until a fact changes; past its slow end it says "Running late". Anything else with a time is marked "Rough":
   a job not sized (it takes the range of similar finished jobs) or one still in the queue, behind the open jobs of the
   same repo that the hub claims first. A project adds up its open jobs and unbuilt sections. The server sends the facts
-  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` at most every 3 hours
+  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` (50 jobs) at most every 6 hours
   for all lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the
   list's progress. The Overview takes its projects' facts from `GET /v1/boards` (hub v3.121; an older hub sends none, so its
   projects say "No ETA yet" there).
