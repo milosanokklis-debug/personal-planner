@@ -211,6 +211,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           </CollapsiblePanel>
           <CollapsiblePanel {...fold("usage", "Usage", 6, false)}>
             <UsageTable project={p} />
+            {p.usage_incomplete ? <p className="text-[13px] text-wm-muted">Earlier runs of this project were deleted before their cost was kept. The real total is higher.</p> : null}
             {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
           </CollapsiblePanel>
           {coding ? <MoreActions project={p} act={act} {...panel(0)} /> : null}
@@ -399,14 +400,17 @@ function UsageTable({ project }: { project: Project }) {
   return (
     <table aria-label="Usage" className={`w-full text-left text-[13px] tabular-nums ${MONO}`}>
       <thead className="text-wm-subtle">
-        <tr><th scope="col" className="py-1 font-medium">Jobs</th><th scope="col" className="py-1 font-medium">Runs</th><th scope="col" className="py-1 font-medium">Cost</th><th scope="col" className="py-1 font-medium">Tokens in / out</th></tr>
+        <tr><th scope="col" className="py-1 pr-3 font-medium">Jobs</th><th scope="col" className="py-1 pr-3 font-medium">Runs</th><th scope="col" className="py-1 pr-3 font-medium">Cost (USD)</th><th scope="col" className="py-1 font-medium">Tokens in / out</th></tr>
       </thead>
       <tbody>
         {usageRows(project).map((r) => (
           <tr key={r.label} className="border-t border-wm-border">
             <th scope="row" className="py-1.5 pr-3 font-normal">{r.label}</th>
             <td className="py-1.5 pr-3">{r.usage.runs}</td>
-            <td className="py-1.5 pr-3">${r.usage.cost_usd.toFixed(2)}</td>
+            <td className="py-1.5 pr-3">
+              ${r.usage.cost_usd.toFixed(2)}
+              {r.noCost ? <span className="block text-xs text-wm-muted">{r.noCost}</span> : null}
+            </td>
             <td className="py-1.5">{NUM.format(r.usage.input_tokens)} / {NUM.format(r.usage.output_tokens)}</td>
           </tr>
         ))}

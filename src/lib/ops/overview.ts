@@ -7,7 +7,7 @@ import { cached, notFound } from "./kanban";
 import type { OverviewData } from "./overview-shape";
 import type { EtaProject } from "./project-eta";
 
-/** shortcut: hub v3.120 fields the vendored client 0.67.0 does not type, drop when client 0.68.0 is vendored. Absent from an older hub. */
+/** shortcut: hub v3.121 fields the vendored client 0.68.0 does not type, drop when client 0.69.0 is vendored. Absent from an older hub. */
 type ListedBoard = BoardOverview & { drive?: Drive | null; updated_at?: string | null; verify_requested_at?: string | null };
 
 /** The project behind a board as GET /projects would give it, its estimate from its newest plan job. */

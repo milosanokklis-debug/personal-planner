@@ -91,11 +91,13 @@ export function stepEntries(p: Pick<Project, "sections" | "jobs">, showFinished:
   return showFinished ? all : all.filter((e) => !finished(e));
 }
 
+const noCost = ({ runs_without_cost: n }: ProjectUsage) => (n ? `${n} run${n === 1 ? "" : "s"} reported no cost` : null);
+
 /** Plan and section jobs count toward the cap; the owner's own change jobs are shown but never counted. */
-export function usageRows(p: Pick<Project, "usage" | "usage_manual">): { counted: boolean; label: string; usage: ProjectUsage }[] {
+export function usageRows(p: Pick<Project, "usage" | "usage_manual">): { counted: boolean; label: string; usage: ProjectUsage; noCost: string | null }[] {
   return [
-    { counted: true, label: "Counted (plan and section jobs)", usage: p.usage },
-    { counted: false, label: "Manual (your jobs, not counted)", usage: p.usage_manual },
+    { counted: true, label: "Counted (plan and section jobs)", usage: p.usage, noCost: noCost(p.usage) },
+    { counted: false, label: "Manual (your jobs, not counted)", usage: p.usage_manual, noCost: noCost(p.usage_manual) },
   ];
 }
 
