@@ -529,8 +529,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   to its open jobs, then opens the project page, which says "Project closed." in green under its header. A refusal shows
   under the details row with the hub's reason. No Close for a workspace or an archived project, as the project page has
   no Archive for them.
-- **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
-  buttons Goal, Fast fixes (n), Queue and Message the PM. One opens at a time, under the row and above the columns. The
+- **Details row:** the goal on one line (`truncate`), the progress bar (64 wide, 160 from a 672 px wide pane) with its counts in
+  Martian 12 muted, then the buttons Goal, Fast fixes (n), Queue and Message the PM. One opens at a time, under the row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
 - **Queue** (`LaneQueue`): at most 768 wide. The h2 "Queue of the work lane", a muted 13 line that says the first job of each
