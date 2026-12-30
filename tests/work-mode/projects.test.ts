@@ -10,7 +10,7 @@ const section = (key: string, state: ProjectSection["state"]): ProjectSection =>
   created_at: "", updated_at: "", state, job: null,
 });
 const T = (cost: number): RunTotals => ({ runs: 1, input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: cost, num_turns: 1 });
-const use = (runs: number, cost: number) => ({ runs, cost_usd: cost, input_tokens: runs * 10, output_tokens: runs });
+const totals = (runs: number, cost: number) => ({ runs, cost_usd: cost, input_tokens: runs * 10, output_tokens: runs });
 
 describe("project data helper", () => {
   it("step 3: done/total from a project's sections (done, running, skipped, failed)", () => {
@@ -25,8 +25,14 @@ describe("project data helper", () => {
   });
 
   it("step 3: counted and manual usage stay apart", () => {
-    const rows = usageRows({ usage: use(7, 12.4), usage_manual: use(1, 0.9) } as Pick<Project, "usage" | "usage_manual">);
+    const rows = usageRows({ usage: totals(7, 12.4), usage_manual: totals(1, 0.9) } as Pick<Project, "usage" | "usage_manual">);
     expect(rows.map((r) => [r.counted, r.usage.runs, r.usage.cost_usd])).toEqual([[true, 7, 12.4], [false, 1, 0.9]]);
+  });
+
+  it("cost totals: each row says how many runs reported no cost; none and an older hub say nothing", () => {
+    const rows = (counted?: number, manual?: number) => usageRows({ usage: { ...totals(7, 12.4), runs_without_cost: counted }, usage_manual: { ...totals(1, 0.9), runs_without_cost: manual } }).map((r) => r.noCost);
+    expect(rows(3, 1)).toEqual(["3 runs reported no cost", "1 run reported no cost"]);
+    expect(rows(0, undefined)).toEqual([null, null]);
   });
 
   it("step 1 (a): a 5% week with 51% on projects reads 2.6% and is under a 35% cap", () => {
