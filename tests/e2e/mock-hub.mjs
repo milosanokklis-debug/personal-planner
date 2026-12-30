@@ -28,8 +28,11 @@ function seed() {
     }),
     job({
       id: "job-w2", lane: "work", repo: "acme/api", project_id: "proj-2", title: "Fix login redirect", state: "building", agent: "ui-builder", last_activity_at: ago(30),
-      estimate: { bucket: "M", reason: "Like the session cookie fix: one route and its tests", basis_job_ids: ["job-w4", "a1", "a2", "a3"], low_confidence: false },
-      progress: [{ id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 }],
+      estimate: { bucket: "M", reason: "Like the session cookie fix: one route and its tests", basis_job_ids: ["job-w4", "a1", "a2", "a3"], low_confidence: false, min_minutes: 60, max_minutes: 120 },
+      progress: [
+        { id: "p3a", job_id: "job-w2", at: ago(45), actor: "device:pc", text: "Builder started on work-pc", issue_url: null, pr_url: null, step: null, of: null },
+        { id: "p3", job_id: "job-w2", at: ago(30), actor: "ops-builder", text: "Tests red", issue_url: null, pr_url: "https://github.com/acme/api/pull/12", step: 2, of: 5 },
+      ],
       pr_url: "https://github.com/acme/api/pull/12", handoff: "# Login redirect\n\n- Keep the return path", handoff_at: ago(60),
     }),
     job({ id: "job-w4", lane: "work", repo: "acme/api", title: "Old cleanup", state: "done", agent: "ops-builder", last_activity_at: ago(3 * 24 * 60),
@@ -37,7 +40,7 @@ function seed() {
     job({ id: "job-w3", lane: "work", repo: "acme/web", project_id: "proj-2", created_at: ago(200), title: "Dark mode", state: "awaiting_approval", last_activity_at: ago(90), brief: "Adds a dark theme.",
       agent: "ui-builder", tier: "sonnet", reasoning: "One theme file and a toggle",
       handoff: "# Dark mode\n\n- Add the theme file", handoff_at: ago(95),
-      estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true } }),
+      estimate: { bucket: "L", reason: "Touches every screen's colours; few similar jobs so far", basis_job_ids: ["job-w2"], low_confidence: true, min_minutes: 90, max_minutes: 180 } }),
     // v3.25 PLAN jobs: one the Qualifier asked about (with a chat), one in review waiting for the merge permission.
     job({
       id: "job-w5", lane: "work", repo: "acme/web", title: "Plan the search page", state: "needs_answers", drive: "plan", requested_agent: "ui-tokens", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(8),
@@ -46,6 +49,9 @@ function seed() {
     job({ id: "job-w6", lane: "work", repo: "acme/web", project_id: "proj-2", title: "Ship the search page", state: "review", drive: "plan", merge_allowed_at: null, merge_allowed_by: null, last_activity_at: ago(40), pr_url: "https://github.com/acme/web/pull/5" }),
     // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
     job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
+    job({ id: "job-s1", lane: "work", repo: "acme/api", project_id: "proj-3", project_role: "section", section_key: "api", title: "Payments: Payments API", state: "building", agent: "ops-builder", last_activity_at: ago(30),
+      estimate: { bucket: "M", reason: "Like the invoice API", basis_job_ids: [], low_confidence: false, min_minutes: 40, max_minutes: 80 },
+      progress: [{ id: "p-s1", job_id: "job-s1", at: ago(30), actor: "device:pc", text: "Builder started on work-pc", issue_url: null, pr_url: null, step: null, of: null }] }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
     // v3.57: a draft held until its start time.
     job({ id: "job-p3", lane: "personal", repo: "me/dotfiles", title: "Rotate the backups", state: "draft", last_activity_at: ago(70),
@@ -125,11 +131,11 @@ function seed() {
     // v3.39: an active project with two ready sections to start together and one section running a sized job.
     "proj-3": project({ id: "proj-3", lane: "work", title: "Payments", repos: ["acme/api"], state: "active", doc: "# Payments", doc_version: 1, created_at: ago(3 * 1440), updated_at: ago(30),
       sections: [
-        { ...sec("api", "Payments API", 0, []), repo: "acme/api", state: "active", tries: 1, job: { id: "job-p1", state: "building", title: "Payments: Payments API", pr_url: null, pr_urls: [] } },
+        { ...sec("api", "Payments API", 0, []), repo: "acme/api", state: "active", tries: 1, job: { id: "job-s1", state: "building", title: "Payments: Payments API", pr_url: null, pr_urls: [] } },
         sec("ledger", "Ledger export", 1, []),
         sec("receipts", "Receipt emails", 2, []),
       ],
-      jobs: [pjob("job-p1", "Payments: Payments API", "building", "section", { estimate: { bucket: "M", reason: "Like the invoice API", basis_job_ids: [], low_confidence: false, min_minutes: 40, max_minutes: 80 } })] }),
+      jobs: [pjob("job-s1", "Payments: Payments API", "building", "section", { estimate: { bucket: "M", reason: "Like the invoice API", basis_job_ids: [], low_confidence: false, min_minutes: 40, max_minutes: 80 } })] }),
     "proj-4": project({ id: "proj-4", lane: "work", title: "Onboarding", repos: ["acme/web"], state: "done", doc: "# Onboarding", doc_version: 3, created_at: ago(20 * 1440), updated_at: ago(5 * 1440),
       sections: [{ ...sec("tour", "Product tour", 0, []), state: "done", tries: 1 }] }),
   };
@@ -161,7 +167,8 @@ function seed() {
   const closed = [
     done("job-c1", 1, "Fix the session cookie", merged("acme/api", 31)),
     done("job-c2", 2, "Audit cycle: dependencies", { auditor: "deps" }),
-    done("job-b2", 2, "Section: Provider webhooks", { project_id: "proj-2", project_role: "section", state: "failed" }),
+    done("job-b2", 2, "Section: Provider webhooks", { project_id: "proj-2", project_role: "section", state: "failed", questions: [], flags: [], progress: [], last_activity_at: ago(2 * DAY),
+      estimate: { bucket: "M", reason: "Like the session cookie fix", basis_job_ids: [], low_confidence: false, min_minutes: 30, max_minutes: 60 } }),
     done("job-c3", 3, "Rename the invoice table", { project_id: "proj-2", project_role: "change" }),
     done("job-c4", 4, "Keyboard shortcuts for the editor", { ...merged("acme/web", 52), related_repos: ["acme/api"] }),
     done("job-b1", 5, "Section: Invoice schema", { ...merged("acme/api", 20), project_id: "proj-2", project_role: "section",
@@ -381,7 +388,7 @@ async function handle(req, res) {
   if (p === "/v1/admin/findings") return send(res, 200, findingsFixture(Date.now()));
   if (p === "/v1/admin/sweeps") return send(res, 200, sweepsFixture(Date.now()));
   if (p === "/v1/prs") return send(res, 200, inLane(db.prs));
-  if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, url.searchParams.get("open") === "1" ? db.jobs.filter((j) => !["done", "failed", "dead"].includes(j.state)) : db.jobs);
+  if (p === "/v1/jobs" && req.method === "GET") return send(res, 200, url.searchParams.get("open") === "1" ? db.jobs.filter((j) => !["done", "failed", "dead"].includes(j.state)) : [...db.jobs, ...db.closed.filter((j) => j.state === "failed")]);
   // v3.97 the Taskmaster's checks and the owner's to-dos.
   if ((/^\/v1\/(checks|owner-todos)(\/|$)/.test(p) || /^\/v1\/jobs\/[^/]+\/check$/.test(p)) && db.oldHub) return err(res, 404, "not_found");
   const inState = (r) => !url.searchParams.get("state") || r.state === url.searchParams.get("state");
@@ -405,6 +412,7 @@ async function handle(req, res) {
     else Object.assign(last, { outcome: "cannot_verify", settled_at: at });
     return send(res, 200, t);
   }
+  if (p === "/v1/jobs/history") return send(res, 200, []);
   if (p === "/v1/jobs/closed") {
     const q = url.searchParams;
     const since = q.get("since");
@@ -431,10 +439,9 @@ async function handle(req, res) {
       const sum = (k) => sized.reduce((t, j) => t + j.estimate[k], 0);
       return { open_jobs: open.length, sized_jobs: sized.length, min_minutes: sum("min_minutes"), max_minutes: sum("max_minutes") };
     };
-    const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
       id: x.id, lane: x.lane, title: x.title, state: x.state, mode: x.mode ?? "classic", drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
-      sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
+      sections: sectionCounts(x.sections),
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
   }
@@ -556,7 +563,7 @@ async function handle(req, res) {
     for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
     return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
   }
-  // v3.121 a lane's queue.
+  // v3.122 a lane's queue.
   if ((m = p.match(/^\/v1\/lanes\/(personal|work|hub)\/queue$/))) return db.oldHub ? err(res, 404, "not_found") : send(res, 200, laneQueue(m[1]));
   // v3.113 the chat with a board's PM.
   if ((m = p.match(/^\/v1\/boards\/([^/]+)\/(chat|messages)$/))) {
@@ -644,8 +651,8 @@ async function handle(req, res) {
     }
   }
   // 514dc962: the work-mode kit-updated badge (one device ok, one failed).
-  if (p === "/v1/updates") return send(res, 200, [{ id: 1, device_id: "d1", device_name: "agent@zeepo", received_at: "2026-12-09T21:56:00Z", result: kitUpdate("agent@zeepo", "2026-12-09T21:56:00Z", "ok") }]);
-  if (p === "/v1/commands") return send(res, 200, [{ id: "c1", kind: "update", device_id: "d2", device_name: "everydev@zeepo", state: "done", created_at: "", created_by: "", started_at: null, finished_at: "2026-12-09T22:10:00Z", result: kitUpdate("everydev@zeepo", "2026-12-09T22:10:00Z", "failed") }]);
+  if (p === "/v1/updates") return send(res, 200, [{ id: 1, device_id: "d1", device_name: "agent@work-pc", received_at: "2026-12-09T21:56:00Z", result: kitUpdate("agent@work-pc", "2026-12-09T21:56:00Z", "ok") }]);
+  if (p === "/v1/commands") return send(res, 200, [{ id: "c1", kind: "update", device_id: "d2", device_name: "everydev@work-pc", state: "done", created_at: "", created_by: "", started_at: null, finished_at: "2026-12-09T22:10:00Z", result: kitUpdate("everydev@work-pc", "2026-12-09T22:10:00Z", "failed") }]);
   // The old Work Mode dashboards (before screenshots) also read these.
   if (p === "/v1/connections") return send(res, 200, connectionsFixture().filter((c) => !lane || c.lane === lane));
   if (p === "/v1/claude-logins") return send(res, 200, (signIn = { id: "l1", device_id: body.device, device_name: "agent@hubbox", connection: body.connection ?? null, state: "open", url: "https://www.figma.com/oauth/mcp?state=e2e", created_at: new Date().toISOString(), result: null }));
@@ -819,11 +826,14 @@ function boardJobs(id) {
     priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null, scheduled: j.scheduled ?? null }));
   return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
 }
+const sectionCounts = (sections) => ({
+  total: sections.length, ...Object.fromEntries(["done", "failed", "active", "ready", "blocked", "skipped"].map((st) => [st, sections.filter((x) => x.state === st).length])),
+});
 function boardOverview(b) {
   const jobs = boardJobs(b.id).filter((j) => j.project_role !== "plan");
   const open = jobs.filter((j) => !["done", "failed", "dead", "cancelled"].includes(j.state));
   const done = jobs.filter((j) => j.state === "done" && (b.kind === "project" || j.state_since > ago(7 * 1440))).length;
-  const sections = db.projects[b.id]?.sections;
+  const project = db.projects[b.id];
   const items = boardJobs(b.id).flatMap((j) => [
     ...(findJob(j.id).questions ?? []).filter((q) => q.answer === null && q.audience === "owner").map(() => ({ job_id: j.id, title: j.title, kind: "question" })),
     ...j.flags.filter((f) => f === "helpmee").map((kind) => ({ job_id: j.id, title: j.title, kind })),
@@ -833,7 +843,8 @@ function boardOverview(b) {
   const [last] = PM_RESULTS[b.id] ?? [];
   return { ...b, pm: last ? { at: last.created_at, actor: last.actor, text: last.text } : null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
     progress: { open: open.length, running: open.filter((j) => ["claimed", "questions", "running", "building"].includes(j.state)).length, done,
-      total: b.kind === "project" ? jobs.length : open.length + done, ...(sections ? { sections: { done: sections.filter((x) => x.state === "done").length, total: sections.length } } : {}) } };
+      total: b.kind === "project" ? jobs.length : open.length + done, ...(project ? { sections: sectionCounts(project.sections) } : {}) },
+    drive: project?.drive ?? null, updated_at: project?.updated_at ?? null, verify_requested_at: null };
 }
 
 /** job-w2 waits for a branch repair, job-w1 for a credential. */

@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import type { Priority } from "@ops-hub/client";
 import { WEEKDAYS, type ProjectSchedule, type ScheduleInput } from "@/lib/ops/project-schedules";
 import { NORMAL } from "@/lib/ops/priority";
-import { etDayTime } from "@/lib/ops/projects-shape";
+import { hubDayTime } from "@/lib/ops/projects-shape";
+import { HUB_ZONE_LABEL } from "@/lib/ops/zone";
 import { LABEL, MONO, postJson } from "./bits";
 import { PriorityField, WmButton, WmInput, WmSelect, WmTextarea } from "./controls";
 
@@ -15,7 +16,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Daily 09:00 ET" or "Weekly Mon 09:00 ET". */
 const when = (s: Pick<ProjectSchedule, "cadence" | "weekday" | "at_hhmm">) =>
-  `${cap(s.cadence)}${s.weekday ? ` ${cap(s.weekday)}` : ""} ${s.at_hhmm} ET`;
+  `${cap(s.cadence)}${s.weekday ? ` ${cap(s.weekday)}` : ""} ${s.at_hhmm} ${HUB_ZONE_LABEL}`;
 
 /** The request body: every field for a new schedule (a weekday only for weekly, a priority only when it is not the hub's own 2), only the changed ones for an edit. */
 function bodyOf(f: Fields, before?: ProjectSchedule): ScheduleInput {
@@ -66,7 +67,7 @@ export function ProjectSchedules({ projectId, closed, schedules }: { projectId: 
           <li key={s.id} className="grid gap-2 py-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {line(s)}
-              <span className={`text-xs leading-4 text-wm-muted ${MONO}`}>Next {etDayTime(Date.parse(s.next_run_at) / 1000)}</span>
+              <span className={`text-xs leading-4 text-wm-muted ${MONO}`}>Next {hubDayTime(s.next_run_at)}</span>
               <WmButton aria-label={`Edit ${s.title}`} aria-expanded={editing === s.id} disabled={busy} onClick={() => setEditing(editing === s.id ? null : s.id)}>Edit</WmButton>
               <WmButton variant="danger" aria-label={`Stop ${s.title}`} disabled={busy}
                 onClick={() => window.confirm(`Stop "${s.title}"? It adds no more jobs.`) && void send(`${base}/${encodeURIComponent(s.id)}`, null, "DELETE")}>Stop</WmButton>
@@ -122,7 +123,7 @@ function ScheduleForm({ name, submit, initial, busy, reset = false, onSubmit }: 
             {WEEKDAYS.map((d) => <option key={d} value={d}>{cap(d)}</option>)}
           </WmSelect>
         )) : null}
-        {field("at_hhmm", "Time (ET)", <WmInput id={`${id}-at_hhmm`} type="time" required value={f.at_hhmm} onChange={set("at_hhmm")} className={`w-auto ${MONO}`} />)}
+        {field("at_hhmm", `Time (${HUB_ZONE_LABEL})`, <WmInput id={`${id}-at_hhmm`} type="time" required value={f.at_hhmm} onChange={set("at_hhmm")} className={`w-auto ${MONO}`} />)}
       </div>
       {field("title", "Title", <WmInput id={`${id}-title`} required maxLength={1000} value={f.title} onChange={set("title")} />)}
       {field("prompt", "Prompt", <WmTextarea id={`${id}-prompt`} required rows={3} maxLength={100_000} value={f.prompt} onChange={set("prompt")} placeholder="What each run should do…" />)}

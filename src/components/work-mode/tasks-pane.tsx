@@ -3,10 +3,11 @@
 import * as React from "react";
 import type { Task } from "@ops-hub/client";
 import { useOpsCall } from "@/components/ops/use-ops-call";
-import { formatDue } from "@/lib/ops/labels";
+import { formatIn } from "@/lib/ops/zone";
 import type { ProposalView } from "@/lib/ops/proposals";
 import type { WorkTaskGroup } from "@/lib/ops/tasks";
 import { BODY, H1, H2 } from "./bits";
+import { When, useZone } from "./display";
 import { WmButton } from "./controls";
 
 const APPLIED: Record<string, string> = {
@@ -65,7 +66,7 @@ function TaskPanel({ groups, error }: { groups: WorkTaskGroup[]; error?: string 
                   <span className={`break-words ${BODY} ${t.important ? "font-semibold" : ""}`}>
                     {t.url ? <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-wm-blue underline underline-offset-2">{t.title}</a> : t.title}
                   </span>
-                  {t.due_at ? <span className={META}>Due {formatDue(t.due_at)}</span> : null}
+                  {t.due_at ? <span className={META}>Due <When at={t.due_at} style="long" /></span> : null}
                   {text(t.meta?.error) ? <p className={`break-words ${META}`}>{text(t.meta.error)}</p> : null}
                   {text(t.meta?.next_step) ? <p className="text-[13px] text-wm-text">{text(t.meta.next_step)}</p> : null}
                 </div>
@@ -83,6 +84,7 @@ function TaskPanel({ groups, error }: { groups: WorkTaskGroup[]; error?: string 
 }
 
 function InvitePanel({ proposals, error }: { proposals: ProposalView[]; error?: string }) {
+  const zone = useZone();
   const { call, busy, error: actionError } = useOpsCall();
   const [gone, setGone] = React.useState<Set<string>>(new Set());
   const [said, setSaid] = React.useState<string | null>(null);
@@ -111,7 +113,7 @@ function InvitePanel({ proposals, error }: { proposals: ProposalView[]; error?: 
               <div className="grid min-w-0 gap-1">
                 <span className={`break-words ${BODY}`}>{p.title}</span>
                 <span className={`break-words ${META}`}>
-                  {[p.kind, p.start_at && formatDue(p.start_at), p.location, p.mailbox, !p.applicable && "apply by hand"].filter(Boolean).join(" · ")}
+                  {[p.kind, p.start_at && formatIn(zone, p.start_at, "long"), p.location, p.mailbox, !p.applicable && "apply by hand"].filter(Boolean).join(" · ")}
                 </span>
               </div>
               <div className="flex gap-2">

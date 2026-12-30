@@ -4,7 +4,8 @@ import type { Job, JobState } from "./job-state";
 import { withHub, type HubFailure, type HubResult, type PersonClient } from "./hub";
 import { safeHref } from "./labels";
 import { labelShown, type LabelFilter } from "./project-labels";
-import { TZ, dayKey, isUpdateNotice, prUrlOf } from "./work-mode-stats";
+import { dayKey, isUpdateNotice, prUrlOf } from "./work-mode-stats";
+import { DEFAULT_ZONE } from "./zone";
 
 /** The Board page's data: one lane's open and closed jobs as cards in columns, by project, by week or month. Client-safe types. */
 export const COLUMNS = [
@@ -120,9 +121,9 @@ export function boardProjects(ov: Overview): ProjectCard[] {
 export type Grouping = "week" | "month";
 export type ClosedGroup = { key: string; title: string; count: number; periods: { key: string; title: string; cards: Card[] }[] };
 
-/** The Monday of the instant's New York week, or its month, as a day key. */
-function periodKey(iso: string, by: Grouping): string {
-  const day = dayKey(iso, TZ);
+/** The Monday of the instant's week in `zone`, or its month, as a day key. */
+function periodKey(iso: string, by: Grouping, zone: string): string {
+  const day = dayKey(iso, zone);
   return by === "month" ? `${day.slice(0, 7)}-01` : mondayOf(day);
 }
 
@@ -132,11 +133,11 @@ const periodTitle = (key: string, by: Grouping) => {
 };
 
 /** Closed cards by project (newest close first), then by week or month, newest first; undated ones in a last group. */
-export function closedGroups(ov: Overview, cards: Card[], by: Grouping): ClosedGroup[] {
+export function closedGroups(ov: Overview, cards: Card[], by: Grouping, zone = DEFAULT_ZONE): ClosedGroup[] {
   const groups = groupBy(cards.filter((c) => c.column === "done"), (c) => c.group);
   return [...groups].map(([key, list]) => ({
     key, title: groupTitle(ov, key), count: list.length,
-    periods: [...groupBy(list, (c) => (c.closedAt ? periodKey(c.closedAt, by) : ""))].map(([k, cs]) => ({ key: k || "undated", title: k ? periodTitle(k, by) : "Date not recorded", cards: cs })),
+    periods: [...groupBy(list, (c) => (c.closedAt ? periodKey(c.closedAt, by, zone) : ""))].map(([k, cs]) => ({ key: k || "undated", title: k ? periodTitle(k, by) : "Date not recorded", cards: cs })),
   }));
 }
 

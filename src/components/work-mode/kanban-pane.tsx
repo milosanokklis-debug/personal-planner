@@ -11,8 +11,10 @@ import {
   KANBAN_COLUMNS, isCollapsible, kanbanCards, saveOpenColumns, savedOpenColumns, waitsForOwner,
   type CollapsibleColumn, type KanbanCard as Card, type KanbanColumn, type KanbanData,
 } from "@/lib/ops/kanban-shape";
-import { BODY, H1, H2, LABEL, MONO, postJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, MONO, postJson } from "./bits";
+import { useTimes } from "./display";
 import { HubFailure, WmButton, WmSelect } from "./controls";
+import { ProjectEta } from "./eta";
 import { FastFixes } from "./fast-fixes";
 import { KanbanCard, OwnerNeed, PriorityTargets } from "./kanban-card";
 import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
@@ -40,6 +42,7 @@ type Props = {
 
 /** One board: its goal and progress in a row, then its jobs in columns. */
 export function KanbanPane({ initial, project = null, plan = null, openColumns = [] }: Props) {
+  const { shortDateTime } = useTimes();
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
   const title = React.useRef<HTMLHeadingElement>(null);
   const [changes, setChanges] = React.useState(0);
@@ -182,6 +185,7 @@ function Progress({ overview }: { overview: BoardOverview | undefined }) {
       <progress aria-label="Jobs done" value={p.done} max={Math.max(1, p.total)} className="h-1.5 w-40 appearance-none @max-2xl:w-16 overflow-hidden rounded-full bg-wm-border [&::-moz-progress-bar]:bg-wm-lane [&::-webkit-progress-bar]:bg-wm-border [&::-webkit-progress-value]:bg-wm-lane" />
       <span>{p.done}/{p.total} jobs done{overview.kind === "standing" ? " (done in the last 7 days)" : ""}</span>
       {p.sections ? <span>{p.sections.done}/{p.sections.total} sections done</span> : null}
+      {overview.kind === "project" ? <ProjectEta id={overview.id} state={overview.state ?? undefined} /> : null}
     </div>
   );
 }

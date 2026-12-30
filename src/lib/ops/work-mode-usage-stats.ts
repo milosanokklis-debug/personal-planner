@@ -1,6 +1,7 @@
 import type { AgentRun, DeviceUsage, JobPr, Lane, RunRole, RunSummary, RunTotals, UsageWindowName } from "@ops-hub/client";
 import type { HubD1 } from "./hub-admin";
-import { TZ, dayKey, formatDuration, lastDays } from "./work-mode-stats";
+import { dayKey, formatDuration, lastDays } from "./work-mode-stats";
+import { DEFAULT_ZONE, formatIn } from "./zone";
 
 /**
  * The Work Mode dashboard's usage panels (hub contract v3.18): pure functions of the hub's usage windows, agent runs,
@@ -17,19 +18,11 @@ export type Tone = "green" | "amber" | "red" | "plain";
 export type WindowView = { key: UsageWindowName; label: string; pct: number | null; resets: string | null; status: string | null; tone: Tone };
 export type DeviceWindows = { deviceId: string; device: string; lane: Lane; source: string; observedAt: string; stale: boolean; windows: WindowView[] };
 
-const timeFmt = new Map<string, Intl.DateTimeFormat>();
-/** "Mon 2:30 PM" in the time zone. */
-function weekdayTime(ms: number, tz: string): string {
-  let f = timeFmt.get(tz);
-  if (!f) timeFmt.set(tz, (f = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" })));
-  return f.format(new Date(ms));
-}
-
 /** When a window resets (Unix seconds), in `tz`, with the time left: "Mon 2:30 PM (in 3h 5m)"; null when unknown. */
-export function formatReset(resetsAt: number | null, now: number, tz = TZ): string | null {
+export function formatReset(resetsAt: number | null, now: number, tz = DEFAULT_ZONE): string | null {
   if (resetsAt === null || !Number.isFinite(resetsAt)) return null;
   const at = resetsAt * 1000;
-  return at <= now ? `${weekdayTime(at, tz)} (passed)` : `${weekdayTime(at, tz)} (in ${formatDuration(at - now)})`;
+  return at <= now ? `${formatIn(tz, at, "week")} (passed)` : `${formatIn(tz, at, "week")} (in ${formatDuration(at - now)})`;
 }
 
 export function windowTone(pct: number | null, status: string | null): Tone {
@@ -40,7 +33,7 @@ export function windowTone(pct: number | null, status: string | null): Tone {
 
 /** One row per PC of the lane, with both windows (null numbers when the PC did not report one). */
 /** The PCs' windows in `lane`, or in every lane when it is null. */
-export function windowRows(rows: DeviceUsage[], lane: Lane | null, now: number, tz = TZ): DeviceWindows[] {
+export function windowRows(rows: DeviceUsage[], lane: Lane | null, now: number, tz = DEFAULT_ZONE): DeviceWindows[] {
   return rows
     .filter((r) => lane === null || r.lane === lane)
     .map((r) => ({
@@ -210,7 +203,7 @@ export type PrCounts = {
  * the webhook never closed but whose job is done counts as merged (not open), since repos without the webhook leave
  * their rows open.
  */
-export function prCounts(prs: JobPr[], lane: Lane, now: number, days = 14, tz = TZ): PrCounts {
+export function prCounts(prs: JobPr[], lane: Lane, now: number, days = 14, tz = DEFAULT_ZONE): PrCounts {
   const keys = lastDays(now, days, tz);
   const series = new Map(keys.map((day) => [day, { day, opened: 0, merged: 0, closed: 0 }]));
   const repos = new Map<string, PrRepoRow>();
@@ -248,7 +241,7 @@ const SPAN_DAYS = 14;
  * first, with days without runs at 0; a day whose runs all lack a cost has cost null. Empty when the lane has no
  * finished run.
  */
-export function costByDay(recent: AgentRun[], lane: Lane, now: number, tz = TZ): CostDay[] {
+export function costByDay(recent: AgentRun[], lane: Lane, now: number, tz = DEFAULT_ZONE): CostDay[] {
   const days = new Map<string, CostDay>(lastDays(now, SPAN_DAYS, tz).map((day) => [day, { day, cost: 0, tokens: 0, runs: 0 }]));
   let first: string | null = null;
   for (const r of recent) {

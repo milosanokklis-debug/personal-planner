@@ -5,6 +5,7 @@ import {
   JOB_STATE_ORDER, RUNNING, buildTime, dayKey, isClosed, isUpdateNotice, lastDays, opsStats, ownerQuestions, prOpenedAt, prUrlOf, projectRows, repoOrNone,
   type OpsStats, type ProjectStatus,
 } from "./work-mode-stats";
+import { DEFAULT_ZONE } from "./zone";
 
 /** The Work Mode home: one lane's statistics, active repos and the jobs that need the owner. Pure and client-safe. */
 export type DashboardStats = {
@@ -83,14 +84,13 @@ function needsYou(j: Job): { job: NeedsYouJob; rank: number } | null {
 }
 
 const asking = (s: JobState) => s === "awaiting_approval" || ASKING.includes(s);
-/** Day key of an instant, or null. */
-const dk = (iso: string | null | undefined) => (iso ? dayKey(iso) : null);
 /** Open at the end of `day`: an open question, an active flag set, a cleared one cleared after. */
 const openOn = (from: string | null, to: string | null, day: string) => from !== null && from <= day && (to === null || to > day);
 
 /** The lane's last `SERIES_DAYS` days, oldest first, today last; today's figures equal the stats. */
-function series(jobs: Job[], now: number): DashboardDay[] {
-  const keys = lastDays(now, SERIES_DAYS + 6);
+function series(jobs: Job[], now: number, zone: string): DashboardDay[] {
+  const dk = (iso: string | null | undefined) => (iso ? dayKey(iso, zone) : null);
+  const keys = lastDays(now, SERIES_DAYS + 6, zone);
   const today = keys.at(-1)!;
   const facts = jobs.map((j) => {
     const dated = [
@@ -99,7 +99,7 @@ function series(jobs: Job[], now: number): DashboardDay[] {
       ...(j.flags ?? []).flatMap((f) => [f.set_at, f.cleared_at]),
       j.last_activity_at,
     ].filter((t): t is string => !!t);
-    const days = [...new Set(dated)].map((t) => dayKey(t));
+    const days = [...new Set(dated)].map((t) => dayKey(t, zone));
     const last = dk(j.last_activity_at);
     return {
       j,
@@ -142,7 +142,7 @@ function series(jobs: Job[], now: number): DashboardDay[] {
 }
 
 /** Everything is filtered to `lane` first: a repo in both lanes shows only this lane's jobs and questions. */
-export function buildDashboard(jobs: Job[], lane: Lane, now: number): LaneDashboard {
+export function buildDashboard(jobs: Job[], lane: Lane, now: number, zone = DEFAULT_ZONE): LaneDashboard {
   const inLane = jobs.filter((j) => j.lane === lane && !isUpdateNotice(j));
   const open = inLane.filter((j) => !isClosed(j));
   const waiting = open
@@ -150,7 +150,7 @@ export function buildDashboard(jobs: Job[], lane: Lane, now: number): LaneDashbo
     .filter((n) => n !== null)
     .sort((a, b) => a.rank - b.rank || ms(b.job.lastActivity) - ms(a.job.lastActivity) || a.job.id.localeCompare(b.job.id))
     .map((n) => n.job);
-  const ops = opsStats(inLane, now);
+  const ops = opsStats(inLane, now, zone);
   return {
     lane,
     stats: {
@@ -178,6 +178,6 @@ export function buildDashboard(jobs: Job[], lane: Lane, now: number): LaneDashbo
         byState: JOB_STATE_ORDER.filter((s) => r.byState[s]).map((state) => ({ state, count: r.byState[state]! })),
       })),
     needsYou: waiting,
-    series: series(inLane, now),
+    series: series(inLane, now, zone),
   };
 }

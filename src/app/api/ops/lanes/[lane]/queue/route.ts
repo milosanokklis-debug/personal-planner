@@ -6,7 +6,7 @@ import { LANES } from "@/lib/ops/labels";
 
 type Ctx = { params: Promise<{ lane: string }> };
 
-/** The lane's waiting jobs in the order the lane works them (hub v3.121). Budget: the open view asks every 5 min, about 100 hub reads in 8 visible hours. */
+/** The lane's waiting jobs in the order the lane works them (hub v3.122). Budget: the open view asks every 5 min, about 100 hub reads in 8 visible hours. */
 export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireApiUser();
   if (user instanceof Response) return user;

@@ -7,24 +7,25 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { NORMAL } from "@/lib/ops/priority";
-import { etaInputFromProject } from "@/lib/ops/project-eta";
-import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { PROJECT_STATUS, doneGate, hubDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
 import { waitsForReview } from "@/lib/ops/plan-approval";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { BODY, H1, LABEL, LinkedText, MONO, StatusDot, postJson, shortDateTime, stateLabel } from "./bits";
+import { BODY, H1, LABEL, LinkedText, MONO, StatusDot, postJson, stateLabel } from "./bits";
+import { When, useZone } from "./display";
 import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
 import { DictationField, PriorityField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
+import { JobEta, ProjectEta } from "./eta";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { PlanApprovalLink } from "./plan-approval";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
 import { ProjectSchedules } from "./project-schedules";
 import { LabelChip, LabelPicker } from "./project-label";
-import { ProjectEta, ShowClosedToggle } from "./projects-pane";
+import { ShowClosedToggle } from "./projects-pane";
 import { jobHref } from "./shell";
 
 type Run = (path: string, body?: unknown) => Promise<boolean>;
@@ -36,6 +37,7 @@ const EMPTY = "text-[13px] text-wm-subtle";
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. A
  * workspace (hub v3.76) shows its console, jobs and log only: no sections, Start or drive. */
 export function ProjectPane({ initial, justClosed = false }: { initial: ProjectPage; justClosed?: boolean }) {
+  const zone = useZone();
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
   const busy = pending !== null;
@@ -67,7 +69,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
   const [showFinished, setShowFinished] = React.useState(false);
   const steps = stepEntries(p, showFinished);
   const running = runningJobs(p);
-  const gate = doneGate(p);
+  const gate = doneGate(p, zone);
   const allOwnJobs = p.jobs.filter((j) => !p.sections.some((s) => s.job?.id === j.id));
   const ownJobs = showClosed ? allOwnJobs : allOwnJobs.filter((j) => !isClosed(j));
   const estimates = new Map(p.jobs.map((j) => [j.id, j.estimate]));
@@ -93,10 +95,10 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
           <>
             {p.sections.length ? <span className="w-24 shrink-0"><StackedBar label="Sections" parts={sectionParts(p.sections)} legend={false} /></span> : null}
             <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
-            <ProjectEta id={p.id} input={etaInputFromProject(p)} />
             {waitsForReview(p) ? <PlanApprovalLink id={p.id} /> : stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
           </>
         ) : null}
+        <ProjectEta id={p.id} state={p.state} full />
         <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
           {coding ? (
             <>
@@ -111,7 +113,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
       </header>
       {running.length || needs.length || next || repeat || share?.until ? (
         <section aria-label="Now" className="grid gap-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:px-6">
-          {share?.until ? <p className="text-[13px] text-wm-red">Project jobs are on hold until {etDayTime(share.until)}</p> : null}
+          {share?.until ? <p className="text-[13px] text-wm-red">Project jobs are on hold until <When at={share.until * 1000} style="week" named /></p> : null}
           {running.length ? (
             <ul aria-label="Running jobs" className="flex flex-col divide-y divide-wm-border">
               {running.map((j) => (
@@ -120,6 +122,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
                     <StatusDot state={j.state} decorative />
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
+                    <JobEta id={j.id} state={j.state} />
                   </Link>
                 </li>
               ))}
@@ -140,6 +143,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
                     <Link href={jobHref(n.job.id)} className="wm-hover flex min-h-11 flex-wrap items-center gap-x-2 rounded-tile px-1 py-2 hover:bg-wm-card focus-visible:outline-2 focus-visible:outline-wm-blue">
                       <StatusDot state={n.job.state} decorative />
                       <span title={n.job.title} className="min-w-0 flex-1 truncate font-medium">{n.job.title} · {stateLabel(n.job.state)}</span>
+                      <JobEta id={n.job.id} state={n.job.state} />
                     </Link>
                   </li>
                 ))}
@@ -152,7 +156,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
               <WmButton aria-label={`Start ${next.title}`} {...act("/sections/start", { keys: [next.key] })}>Start</WmButton>
             </div>
           ) : null}
-          {repeat ? <p className="px-1 text-[13px] text-wm-muted">{`Next repeat: ${repeat.title} ${etDayTime(Date.parse(repeat.next_run_at) / 1000)}`}</p> : null}
+          {repeat ? <p className="px-1 text-[13px] text-wm-muted">{`Next repeat: ${repeat.title} ${hubDayTime(repeat.next_run_at)}`}</p> : null}
         </section>
       ) : null}
 
@@ -182,6 +186,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
                     <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{j.project_role} · {stateLabel(j.state)}</span>
                     <JobMark job={j} compact />
+                    <JobEta id={j.id} state={j.state} />
                   </Link>
                   <PrLinks job={j} />
                 </li>
@@ -200,7 +205,7 @@ export function ProjectPane({ initial, justClosed = false }: { initial: ProjectP
             <ol aria-label="Changes" className="grid gap-2">
               {p.changes.map((c) => (
                 <li key={c.seq} className="grid gap-0.5">
-                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.created_at)} · {c.actor} · {c.kind}{c.section_key ? ` · ${c.section_key}` : ""}</span>
+                  <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}><When at={c.created_at} /> · {c.actor} · {c.kind}{c.section_key ? ` · ${c.section_key}` : ""}</span>
                   <span className="whitespace-pre-wrap break-words"><LinkedText text={c.text} /></span>
                 </li>
               ))}
@@ -292,6 +297,7 @@ function SectionItem({ section: s, estimate, pending, run, picked, onPick }: {
           {open ? "Hide" : "Details"}<span className="sr-only"> {s.title}</span>
         </WmButton>
       </div>
+      {s.job ? <JobEta id={s.job.id} state={s.job.state} /> : null}
       {open ? (
         <div id={detailsId} className="grid gap-1.5">
           {s.summary ? <p className="break-words text-wm-muted">{s.summary}</p> : null}
@@ -337,6 +343,7 @@ function StepJob({ job: j, sectionKey }: { job: Project["jobs"][number]; section
         <span title={j.title} className="min-w-0 flex-1 truncate font-medium">{j.title}</span>
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
         <JobMark job={j} compact />
+        <JobEta id={j.id} state={j.state} />
       </Link>
       {sectionKey ? <span className={CHIP} translate="no">{sectionKey}</span> : null}
       <PrLinks job={j} />

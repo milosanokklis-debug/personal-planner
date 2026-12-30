@@ -5,6 +5,7 @@ import type { ProjectSummary } from "@ops-hub/client";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: nav.refresh }), useSearchParams: () => new URLSearchParams() }));
+import { EtaPlans } from "@/components/work-mode/eta";
 import { ProjectsPane } from "@/components/work-mode/projects-pane";
 
 const summary = (id: string, title: string, state: ProjectSummary["state"], drive: ProjectSummary["drive"], done: number, total: number): ProjectSummary => ({
@@ -37,13 +38,13 @@ afterEach(() => {
 });
 
 describe("Projects list page", () => {
-  it("AC-3.1 an active project's row shows its estimate; a row without sizes says No estimate yet", () => {
+  it("AC-3.1 an active project's row shows its estimate; a row without data says No ETA yet", () => {
     const sized = { ...summary("proj-3", "Sized", "active", "auto", 0, 1), sections: { total: 1, done: 0, failed: 0, active: 1, ready: 0, blocked: 0, skipped: 0 }, estimate: null, remaining: { open_jobs: 1, sized_jobs: 1, min_minutes: 30, max_minutes: 60 } };
-    render(<ProjectsPane initial={{ ...DATA, projects: [sized, summary("proj-1", "Search", "active", "auto", 0, 2)] }} labels={null} />);
+    const etas = { jobs: {}, projects: { "proj-3": { kind: "wait" as const, left: { lo: 30, hi: 60 }, waitsFor: "your approval", basis: "" } } };
+    render(<EtaPlans value={etas}><ProjectsPane initial={{ ...DATA, projects: [sized, summary("proj-1", "Search", "active", "auto", 0, 2)] }} labels={null} /></EtaPlans>);
     const eta = screen.getByTestId("project-eta-proj-3");
-    expect(eta.textContent).toMatch(/^Est\. ~30-60 min left/);
-    expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
-    expect(screen.getByTestId("project-eta-proj-1").textContent).toBe("No estimate yet");
+    expect(eta.textContent).toBe("~30-60 min left · waits for your approval");
+    expect(screen.getByTestId("project-eta-proj-1").textContent).toBe("No ETA yet");
   });
 
   it("26666eca: a row shows the hub's job counter, and the section count from an older hub", () => {

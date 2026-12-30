@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BadgeCheck, Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, LayoutList, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, SquareKanban, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Bot, Columns3, ConciergeBell, FolderKanban, Gauge, LayoutDashboard, LayoutList, ListChecks, ListTodo, ListTree, Menu, PanelLeftClose, PanelLeftOpen, PlugZap, Plus, Settings, SquareKanban, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import type { ConsoleKey, Lane } from "@/lib/ops/lane";
 import { LANE_COOKIE, SIDEBAR_VIEW_COOKIE, type SidebarView } from "@/lib/ops/console-view";
 import type { LaneMarks } from "@/lib/ops/checks";
@@ -13,6 +13,7 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import { StatusDot } from "./bits";
 import { CheckedJobs } from "./checked-mark";
 import { WmButton } from "./controls";
+import { EtaPlans, JobEta, ProjectEta } from "./eta";
 import { LabelChip } from "./project-label";
 import { KitUpdated } from "./kit-updated";
 import { MotionToggle, useWmMotion } from "./motion-toggle";
@@ -40,7 +41,7 @@ type Props = {
   activeProject?: string;
   activeJob?: string;
   /** The sidebar item of the current page, marked aria-current. */
-  activeView?: "dashboard" | "board" | "kanban" | "overview" | "checks" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin";
+  activeView?: "dashboard" | "board" | "kanban" | "overview" | "checks" | "concierge" | "console" | "new" | "projects" | "agents" | "connections" | "tasks" | "hub-repos" | "hub-admin" | "settings";
   /** What the sidebar lists, from the wm_sidebar cookie. */
   sidebarView?: SidebarView;
   children: React.ReactNode;
@@ -93,6 +94,7 @@ export function WorkShell({ lane, board: initial, boardError, marks, activeProje
   const live = board?.repos.some((r) => r.status === "running") ?? false;
   const sidebarProps = { lane, board, boardError, marks, activeProject, activeJob, activeView, view, onView: chooseView };
   return (
+    <EtaPlans value={board?.etas ?? null}>
     <div data-wm-frame="" data-wm-lane={lane} data-wm-motion={motion} data-wm-live={live} className="flex h-dvh bg-wm-panel text-wm-text">
       <a href="#wm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-tile focus:bg-wm-card focus:px-3 focus:py-1.5 focus:text-[13px]">
         Skip to content
@@ -115,6 +117,7 @@ export function WorkShell({ lane, board: initial, boardError, marks, activeProje
       </div>
       {drawer ? <Drawer onClose={closeDrawer}><Sidebar {...sidebarProps} /></Drawer> : null}
     </div>
+    </EtaPlans>
   );
 }
 
@@ -205,6 +208,7 @@ function Rail({ lane, marks, activeView, view, onView, fold }: { lane: ConsoleKe
           <span aria-hidden>{fold.collapsed ? "Expand" : "Collapse"}</span>
         </button>
       ) : null}
+      <RailLink href={at("/ops/work-mode/settings")} icon={Settings} label="Settings" current={activeView === "settings"} />
       <MotionToggle className={RAIL_ITEM} />
       <RailLink href="/ops/work-mode/concierge" icon={ConciergeBell} label="Concierge" current={activeView === "concierge"} narrow />
       <nav aria-label="Lane" className="grid">
@@ -288,6 +292,7 @@ function ProjectItem({ project: p, active }: { project: BoardProject; active: bo
         <span className="min-w-0 flex-1">
           <span title={p.title} className="block break-words [overflow-wrap:anywhere] text-wm-text">{p.title}</span>
           <span className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">{p.state} · {p.drive}</span>
+          <ProjectEta id={p.id} state={p.state} />
           <LabelChip label={p.label} className="mt-0.5 h-5" />
         </span>
         <span className="font-wm-mono text-xs leading-4 text-wm-subtle tabular-nums">
@@ -309,6 +314,7 @@ function LiveJobItem({ job, active }: { job: BoardJob; active: boolean }) {
           <span translate="no" className="block truncate font-wm-mono text-xs leading-[14px] font-stretch-[87.5%] text-wm-subtle">
             {job.repo.split("/").pop()}{job.relatedRepos.length > 0 ? ` +${job.relatedRepos.length}` : ""}
           </span>
+          <JobEta id={job.id} state={job.state} />
         </span>
         {job.openQuestions > 0 ? <QuestionCount n={job.openQuestions} /> : null}
       </Link>

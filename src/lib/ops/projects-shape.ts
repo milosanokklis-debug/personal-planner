@@ -1,6 +1,7 @@
 import type { DeviceUsage, JobState, Lane, Project, ProjectSection, ProjectState, ProjectSummary, ProjectUsage, RunSummary } from "@ops-hub/client";
 import type { BarPart } from "@/components/work-mode/charts";
-import { isClosed, RUNNING, TZ, type ProjectStatus } from "./work-mode-stats";
+import { isClosed, RUNNING, type ProjectStatus } from "./work-mode-stats";
+import { DEFAULT_ZONE, HUB_ZONE, HUB_ZONE_LABEL, formatIn } from "./zone";
 
 /** Client-safe project helpers (hub v3.27 to v3.32). */
 
@@ -120,9 +121,8 @@ export function weeklyShare(s: Pick<RunSummary, "totals" | "projects"> | null, c
   return { pct: share, cap, over, text, until: over && weekly ? weekly.resets_at : null };
 }
 
-/** "Thu 9:00 AM ET": a unix time as a weekday and time in the hub's time zone. */
-export const etDayTime = (sec: number) =>
-  `${new Date(sec * 1000).toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "2-digit" })} ET`;
+/** "Thu 9:00 AM ET": when a schedule next runs, in the zone the hub keeps its schedules in. */
+export const hubDayTime = (iso: string) => `${formatIn(HUB_ZONE, iso, "week")} ${HUB_ZONE_LABEL}`;
 
 /** The lane's newest seven_day reading whose reset is ahead (as the listener's Usage.weekly); null when there is none. */
 export function laneWeekly(rows: DeviceUsage[] | null, lane: Lane, nowSec: number): { pct: number; resets_at: number } | null {
@@ -141,9 +141,9 @@ const CAP_KEY = { personal: "project_usage_cap_pct", work: "project_usage_cap_pc
 export const capKey = (lane: Lane) => CAP_KEY[lane];
 
 /** Hub v3.77: an AUTO project waits at the done gate until the manager's final verification; an older hub omits both. */
-export function doneGate(p: Pick<Project, "state" | "drive" | "verify_requested_at" | "verified_at">): string | null {
+export function doneGate(p: Pick<Project, "state" | "drive" | "verify_requested_at" | "verified_at">, zone = DEFAULT_ZONE): string | null {
   if (p.state === "done" && p.verified_at)
-    return `Verified ${new Date(p.verified_at).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+    return `Verified ${formatIn(zone, p.verified_at, "short")}`;
   return p.state === "active" && p.drive === "auto" && p.verify_requested_at ? "Verifying before done" : null;
 }
 

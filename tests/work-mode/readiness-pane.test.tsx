@@ -6,7 +6,7 @@ import ReadinessPage from "@/app/(work-mode)/ops/work-mode/readiness/page";
 import Loading from "@/app/(work-mode)/ops/work-mode/readiness/loading";
 import { OverviewPane } from "@/components/work-mode/overview-pane";
 import { ReadinessPane } from "@/components/work-mode/readiness-pane";
-import { shortDateTime } from "@/components/work-mode/bits";
+import { DEFAULT_ZONE, formatIn } from "@/lib/ops/zone";
 
 const load = vi.hoisted(() => ({ managed: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -84,7 +84,7 @@ describe("ReadinessPane: reading again", () => {
   it("does not poll, says when the numbers were read, and reads again on Refresh", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     show(mode());
-    expect(screen.getByText(`Read ${shortDateTime(NOW)}.`)).toBeTruthy();
+    expect(screen.getByText(`Read ${formatIn(DEFAULT_ZONE, NOW, "short")}.`)).toBeTruthy();
     vi.advanceTimersByTime(3_600_000);
     expect(sent).toEqual([]);
     vi.useRealTimers();

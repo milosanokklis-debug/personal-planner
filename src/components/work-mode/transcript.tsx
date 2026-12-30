@@ -8,7 +8,8 @@ import { ChatImages } from "@/components/attachments/chat-images";
 import type { Attachment } from "@/lib/attachments/shared";
 import { isDetach } from "@/lib/ops/concierge-route";
 import { displayOf, type Display, type TranscriptMessage } from "@/lib/ops/console-view";
-import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, fullDateTime, shortDateTime, stateLabel } from "./bits";
+import { BODY, CONSOLE_BODY, CONSOLE_MONO, FIELD_BORDER, MONO, appendPhrase, stateLabel } from "./bits";
+import { When, useTimes } from "./display";
 import { MicButton, WmButton } from "./controls";
 import { jobHref } from "./shell";
 
@@ -78,7 +79,8 @@ export function Transcript({ messages, label, empty, unavailable, loading = fals
 
 
 function Stamp({ at, className }: { at: string; className: string }) {
-  return <time dateTime={at} title={fullDateTime(at)} className={className}>{shortDateTime(at)}</time>;
+  const { fullDateTime } = useTimes();
+  return <time dateTime={at} title={fullDateTime(at)} className={className}><When at={at} /></time>;
 }
 
 function Entry({ d, at, files, variant }: { d: Display; at: string; files?: Attachment[]; variant: Variant }) {

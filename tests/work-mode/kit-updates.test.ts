@@ -85,10 +85,4 @@ describe("latestKitUpdates (514dc962)", () => {
     expect(await at(62_000)).toEqual(["2026-12-21T20:03:35Z"]);
     expect(h.client.listUpdates).toHaveBeenCalledWith({ lane });
   });
-
-  it("formats a time in US Eastern time", async () => {
-    const { formatEastern } = await import("@/lib/ops/kit-updates-shape");
-    expect(formatEastern("2026-12-09T21:56:00Z")).toBe("Dec 9, 4:56 PM EST");
-    expect(formatEastern("2026-07-04T16:05:00Z")).toBe("Jul 4, 12:05 PM EDT");
-  });
 });
