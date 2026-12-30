@@ -96,6 +96,18 @@ describe("a job that has not started", () => {
     expect(line(own, { jobs: [other({ repo: "o/other", priority: 0 })] })).toBe(alone);
   });
 
+  it("AC-8.1 counts the jobs ahead in the hub's queue order: the risen level, then restarted jobs, then age", () => {
+    const own = job({ state: "approved", handoff_at: at(0), queue_priority: 2, queue_restarted: 0 });
+    const other = (over: object) => job({ id: "b", state: "approved", estimate: est(10, 20), queue_priority: 2, queue_restarted: 0, created_at: at(-1), ...over });
+    const alone = "Rough ETA ~3:30-4:00 PM EST";
+    const behind = "Rough ETA ~3:40-4:20 PM EST";
+    expect(line(own, { jobs: [other({ priority: 3, queue_priority: 1 })] })).toBe(behind);
+    expect(line({ ...own, priority: 3, queue_priority: 1 }, { jobs: [other({ created_at: at(-900) })] })).toBe(alone);
+    expect(line(own, { jobs: [other({ queue_restarted: 1 })] })).toBe(behind);
+    expect(line({ ...own, queue_restarted: 1 }, { jobs: [other({ created_at: at(-900) })] })).toBe(alone);
+    expect(line(own, { jobs: [other({ priority: 3, queue_priority: 3, queue_restarted: 1 })] })).toBe(alone);
+  });
+
   it("AC-3.4 a job of the same repo that just finished moves the start", () => {
     expect(line(job({ state: "approved" }), { jobs: [doneJob("d", { last_activity_at: at(-5) })] })).toBe("Rough ETA ~3:25-3:55 PM EST");
   });
