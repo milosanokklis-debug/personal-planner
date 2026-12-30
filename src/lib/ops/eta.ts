@@ -2,6 +2,7 @@ import type { JobHistoryItem } from "@ops-hub/client";
 import { activeFlags } from "./board";
 import { estimateOf } from "./estimate";
 import type { Job } from "./job-state";
+import { NORMAL } from "./priority";
 import { ownerQuestions } from "./work-mode-stats";
 import { formatIn, zoneName } from "./zone";
 
@@ -135,8 +136,10 @@ export function leftOf(span: Span, used: number): Span {
   return { lo: Math.max(0, Math.round(w.lo / MIN - used)), hi: Math.round(w.hi / MIN - used) };
 }
 
-/** The hub claims by priority, then age. */
-const claimedBefore = (a: Job, b: Job) => (a.priority ?? 2) - (b.priority ?? 2) || ms(a.created_at) - ms(b.created_at) || a.id.localeCompare(b.id);
+/** The hub's queue order; a hub before v3.122 sends no queue level and claims by the set priority. */
+const queueLevel = (j: Job) => j.queue_priority ?? j.priority ?? NORMAL;
+const claimedBefore = (a: Job, b: Job) => queueLevel(a) - queueLevel(b) || (b.queue_restarted ?? 0) - (a.queue_restarted ?? 0)
+  || ms(a.created_at) - ms(b.created_at) || a.id.localeCompare(b.id);
 
 /** A job's finish as far as the facts go; null for a closed job. */
 export function jobPlan(j: Job, facts: EtaFacts): EtaPlan | null {
