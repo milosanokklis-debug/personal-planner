@@ -118,6 +118,27 @@ describe("the deletion card", () => {
     expect(card().textContent).toContain("Only the owner");
   });
 
+  // Job 1ff85a05, hub v3.112: the owner told his lane console to approve it.
+  const APPROVAL = { via: "console", words: "yes, delete <b>that</b> branch", terminal: 1, turn_id: "t1", message_seq: 7, at: "2026-12-27T10:01:00Z" } as const;
+  const said = () => screen.queryByText(/Approved through the lane console/);
+
+  it.each([
+    ["running", {}], ["done", DONE], ["failed", { note: "GitHub refused the deletion" }],
+    ["failed", { lost: true, note: "the device did not answer in time" }], ["outdated", { note: "it is at d4d4d4d4d4d4 now" }],
+  ] as const)("%s names an approval through the lane console, with the time and the owner's words as plain text", (state, over) => {
+    show({ ...over, state, approval: APPROVAL });
+    expect(said()?.textContent).toContain("Dec 27, 2026");
+    const quote = card().querySelector("blockquote")!;
+    expect(quote.textContent).toBe("“yes, delete <b>that</b> branch”");
+    expect(quote.children).toHaveLength(0);
+  });
+
+  it.each([["null", { approval: null }], ["missing (an older hub)", {}]])("nothing is said of the console when approval is %s", (_name, over) => {
+    show({ ...DONE, ...over });
+    expect(said()).toBeNull();
+    expect(card().querySelector("blockquote")).toBeNull();
+  });
+
   it("a branch repair keeps its own card beside it", () => {
     const move: BranchRepair = { id: "r1", kind: "move", job_id: "j1", repo: "acme/api", branch: "ops/j1", tip: TIP, target: "b2".repeat(20), why: "w", state: "open", note: null, commits: [], created_at: "2026-12-27T10:00:00Z", updated_at: "2026-12-27T10:00:00Z" };
     render(<BranchRepairs repairs={[move, deletion()]} isOwner />);
