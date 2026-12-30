@@ -455,6 +455,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - The token window buttons are 28 high. The active one is `border-wm-lane text-wm-text bg-wm-lane-dim`.
   - Agents rows: the role name Archivo 100% width 500 13 `--wm-text`; the job link Archivo 100% 400 13
     `text-wm-blue`, underlined (`decoration-wm-blue/50`); device, times and tokens stay Martian 12 subtle.
+- **Project usage table:** the cost header names its unit, "Cost (USD)". What is unknown is said in words: `text-xs
+  text-wm-muted` under the cost for runs without one, 13 px `text-wm-muted` under the table for deleted runs. No icon or colour.
 - **Embedded console:** 384 high, `bg-wm-card`, header 48 with the h2 at 16.
 - **Phone:** h1 18; the stats are 2 columns with Last 7 days full width, brackets kept; then everything stacks with
   16 px gaps and gutters.

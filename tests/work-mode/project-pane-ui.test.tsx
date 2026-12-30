@@ -151,6 +151,29 @@ describe("project page", () => {
     expect(screen.getByText("30% of the week, cap 50%")).toBeTruthy();
   });
 
+  const usagePanel = (over: Partial<Project>) => {
+    openPanels();
+    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, ...over } }} />);
+    return screen.getByRole("table", { name: "Usage" });
+  };
+  const HIGHER = "Earlier runs of this project were deleted before their cost was kept. The real total is higher.";
+
+  it("cost totals: the table names the unit, the runs without a cost and that earlier runs are missing", () => {
+    const usage = usagePanel({ usage: { ...PROJECT.usage, runs_without_cost: 2 }, usage_manual: { ...PROJECT.usage_manual, runs_without_cost: 0 }, usage_incomplete: true });
+    expect(within(usage).getByRole("columnheader", { name: "Cost (USD)" })).toBeTruthy();
+    expect(within(usage).getByRole("row", { name: /Counted.*7.*\$12\.40.*2 runs reported no cost/ })).toBeTruthy();
+    expect(within(usage).getByRole("row", { name: /Manual/ }).textContent).not.toMatch(/reported no cost/);
+    expect(screen.getByText(HIGHER)).toBeTruthy();
+  });
+
+  it("cost totals: complete numbers and an older hub without the fields show no note", () => {
+    expect(usagePanel({ usage_incomplete: false }).textContent).not.toMatch(/reported no cost/);
+    expect(screen.queryByText(HIGHER)).toBeNull();
+    cleanup();
+    expect(usagePanel({}).textContent).not.toMatch(/reported no cost/);
+    expect(screen.queryByText(HIGHER)).toBeNull();
+  });
+
   it("step 6: switching to AUTO asks first and only then POSTs drive auto", async () => {
     const ask = confirmWith(false);
     render(<ProjectPane initial={PAGE} />);

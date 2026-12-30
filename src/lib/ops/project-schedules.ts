@@ -9,7 +9,7 @@ export type Weekday = (typeof WEEKDAYS)[number];
 export type ProjectSchedule = {
   id: string; project_id: string; cadence: "daily" | "weekly"; at_hhmm: string; weekday: Weekday | null;
   title: string; prompt: string; next_run_at: string; ended_at: string | null;
-  /** Hub v3.120, of each job it adds; absent from an older hub. */ priority?: Priority;
+  /** Hub v3.121, of each job it adds; absent from an older hub. */ priority?: Priority;
 };
 export type ScheduleInput = Partial<Pick<ProjectSchedule, "cadence" | "at_hhmm" | "weekday" | "title" | "prompt" | "priority">>;
 
