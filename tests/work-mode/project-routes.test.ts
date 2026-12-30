@@ -1,7 +1,9 @@
 process.env.DATABASE_PATH = ":memory:";
 process.env.APP_URL = "https://planner.example.com";
 
+import { HubError } from "@ops-hub/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cached, clearKanban } from "@/lib/ops/kanban";
 
 // Projects phase 4, step 2: the site's project routes check origin and session, validate the body, then call the hub.
 const h = vi.hoisted(() => ({
@@ -13,7 +15,14 @@ vi.mock("@/lib/auth/session", () => ({
   requireApiUser: async () => h.user ?? Response.json({ error: "unauthorized" }, { status: 401 }),
 }));
 vi.mock("@/lib/ops/hub", () => ({
-  withHub: async (fn: (c: unknown) => Promise<unknown>) => ({ ok: true, value: await fn(h.client) }),
+  withHub: async (fn: (c: unknown) => Promise<unknown>) => {
+    try {
+      return { ok: true, value: await fn(h.client) };
+    } catch (e) {
+      if (!(e instanceof HubError)) throw e;
+      return { ok: false, reason: "hub_error", status: e.status, error: e.error, detail: e.detail };
+    }
+  },
   hubFailureResponse: () => Response.json({ error: "hub" }, { status: 502 }),
 }));
 
@@ -160,5 +169,26 @@ describe("project API routes", () => {
     expect(ok.status).toBe(200);
     expect(h.client.startSections).toHaveBeenCalledWith("P1", ["a", "b"]);
     expect(await ok.json()).toEqual(P);
+  });
+
+  const archive = async () => (await routes()).state.POST(req("POST", "/api/ops/projects/P1/state", { state: "archived" }), id);
+
+  it("a refused state change answers with the hub's own reason", async () => {
+    h.client.setProjectState.mockRejectedValue(new HubError(409, "bad_state", "the project is no longer active"));
+    const res = await archive();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "bad_state", detail: "the project is no longer active" });
+  });
+
+  it("a state change drops the kept board reads", async () => {
+    clearKanban();
+    h.client.listBoards = vi.fn(async () => []);
+    const read = () => cached("boards", (c) => c.listBoards()).value;
+    await read();
+    await read();
+    expect(h.client.listBoards).toHaveBeenCalledTimes(1);
+    expect((await archive()).status).toBe(200);
+    await read();
+    expect(h.client.listBoards).toHaveBeenCalledTimes(2);
   });
 });
