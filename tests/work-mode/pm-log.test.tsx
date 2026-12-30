@@ -202,6 +202,6 @@ describe("AC-6.2 the way to the lane's logs", () => {
     const { KanbanPane } = await import("@/components/work-mode/kanban-pane");
     const b: BoardOverview = { ...boardInfo("A"), lane: "personal", pm: null, needs_owner: { questions: 0, helpmee: 0, approvals: 0, items: [] }, progress: { open: 0, running: 0, done: 0, total: 0 } };
     render(<KanbanPane initial={{ board: { board: b, jobs: {} }, boards: [b], readAt: NOW }} />);
-    expect(screen.getByRole("link", { name: "PM logs of the lane" }).getAttribute("href")).toBe("/ops/work-mode/kanban/log?lane=personal");
+    expect(screen.getByRole("link", { name: "Lane's PM logs" }).getAttribute("href")).toBe("/ops/work-mode/kanban/log?lane=personal");
   });
 });

@@ -69,7 +69,7 @@ for (const [vp, size] of SIZES) {
   test(`AC-6.1 AC-6.2 AC-6.3 the logs of a lane are together, opened from the Kanban page (${vp})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(BILLING);
-    await page.getByRole("link", { name: "PM logs of the lane" }).click();
+    await page.getByRole("link", { name: "Lane's PM logs" }).click();
     await expect(page).toHaveURL(/\/kanban\/log\?lane=work$/);
     await expect(page.getByRole("heading", { level: 1, name: "PM logs" })).toBeVisible();
     const boards = page.getByRole("list", { name: "Is each PM working?" }).getByRole("listitem");
