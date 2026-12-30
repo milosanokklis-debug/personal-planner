@@ -122,7 +122,7 @@ function DetailsRow({ board, overview, fixes, changes }: { board: KanbanData["bo
         {/* keeps its place, so the buttons do not move from under the pointer */}
         <p className={`max-w-full min-w-0 truncate @2xl:flex-1 @2xl:basis-60 ${BODY} ${board.goal ? "" : "text-wm-subtle"} ${open === "goal" ? "invisible" : ""}`}>{board.goal ?? "No goal"}</p>
         <Progress overview={overview} />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${has.fixes ? "@max-2xl:gap-1.5 @max-2xl:[&>button]:px-2" : ""}`}>
           {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
           {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
           <WmButton {...toggle("queue")}>Queue</WmButton>

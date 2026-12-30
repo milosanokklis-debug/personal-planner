@@ -332,6 +332,7 @@ test("the owner drags a card to another priority and it stays after a reload", a
 });
 
 const axe = async (page: Page) => {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a instanceof CSSAnimation && a.animationName === "wm-enter" && a.playState !== "finished"));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), "axe").toEqual([]);
 };

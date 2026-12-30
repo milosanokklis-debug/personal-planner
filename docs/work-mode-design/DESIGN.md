@@ -534,7 +534,7 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   under the details row with the hub's reason. No Close for a workspace or an archived project, as the project page has
   no Archive for them.
 - **Details row:** the goal on one line (`truncate`), the progress bar (64 wide, 160 from a 672 px wide pane) with its counts in
-  Martian 12 muted, a project's ETA line, then the buttons Goal, Fast fixes (n), Queue and Message the PM. One opens at a time, under the row and above the columns. The
+  Martian 12 muted, a project's ETA line, then the buttons Goal, Fast fixes (n), Queue and Message the PM (with Fast fixes among them 8 px sides and 6 px apart below 672, so all four fit one row at 390). One opens at a time, under the row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
 - **Queue** (`LaneQueue`): at most 768 wide. The h2 "Queue of the work lane", a muted 13 line that says the first job of each
