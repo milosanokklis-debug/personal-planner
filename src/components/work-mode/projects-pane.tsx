@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import type { ProjectMode, ProjectSummary } from "@ops-hub/client";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
-import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
 import { waitsForReview } from "@/lib/ops/plan-approval";
 import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-shape";
@@ -15,6 +14,7 @@ import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
 import { StackedBar } from "./charts";
 import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton } from "./controls";
+import { JobEta, ProjectEta } from "./eta";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
 import { PlanApprovalLink } from "./plan-approval";
@@ -130,7 +130,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
         <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(p.state)} · {p.drive}</span>
         <LabelChip label={p.label} />
         <span className={`ml-auto ${small}`}>{done}/{total} {unit} done</span>
-        <ProjectEta id={p.id} input={etaInputFromSummary(p)} />
+        <ProjectEta id={p.id} state={p.state} />
         <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-4.5">
           {p.sections.total ? <span className="w-24 shrink-0"><StackedBar label={`Sections of ${p.title}`} parts={sectionParts(p.sections)} legend={false} /></span> : null}
           {running ? <span className={small}>{running} running</span> : null}
@@ -196,6 +196,7 @@ function Subjobs({ title, groups: all, showClosed }: { title: string; groups: Su
                     <span className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{stateLabel(j.state)}</span>
                     <JobMark job={j} compact />
                     <EstimateBadge jobId={j.id} estimate={j.estimate} className="border border-wm-border py-0.5 text-wm-muted" />
+                    <JobEta id={j.id} state={j.state} />
                   </Link>
                 </li>
               ))}
@@ -204,16 +205,5 @@ function Subjobs({ title, groups: all, showClosed }: { title: string; groups: Su
         </li>
       ))}
     </ul>
-  );
-}
-
-/** A project's estimated time left and finish; nothing for a done or archived project. */
-export function ProjectEta({ id, input }: { id: string; input: EtaInput }) {
-  const eta = projectEta(input, new Date());
-  if (!eta) return null;
-  return (
-    <span role="note" data-testid={`project-eta-${id}`} title={eta.label} aria-label={eta.label} suppressHydrationWarning className={`text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>
-      {eta.text}
-    </span>
   );
 }

@@ -3,9 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { COLUMNS, groupTitle, type Card, type ColumnKey, type Overview } from "@/lib/ops/work-mode-overview";
-import { BODY, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { BODY, H2, LABEL, MONO } from "./bits";
+import { When } from "./display";
 import { JobMark } from "./checked-mark";
 import { StatusChip, WmSelect } from "./controls";
+import { JobEta } from "./eta";
 import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
 
@@ -42,11 +44,12 @@ function BoardCard({ ov, card: c }: { ov: Overview; card: Card }) {
       <Link href={jobHref(c.id)} className={`min-w-0 max-w-full break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue ${BODY}`}>{c.title}</Link>
       <StatusChip state={c.state} />
       <JobMark job={c} />
+      <JobEta id={c.id} state={c.state} />
       <span className={`grid gap-0.5 text-xs leading-4 text-wm-subtle ${MONO}`}>
         {c.group !== c.repo ? <span className="break-words">{groupTitle(ov, c.group)}</span> : null}
         <Repos card={c} />
         <PrLinks card={c} />
-        {at ? <span>{c.column === "done" ? "Closed" : "Added"} <time dateTime={at}>{shortDateTime(at)}</time></span> : null}
+        {at ? <span>{c.column === "done" ? "Closed" : "Added"} <time dateTime={at}><When at={at} /></time></span> : null}
       </span>
       {c.column === "ideas" ? <Link href={jobHref(c.id)} aria-label={`Turn into a job: ${c.title}`} className="text-[13px] leading-5 text-wm-blue hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue">Turn into a job</Link> : null}
     </div>

@@ -4,10 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { MAX_CLOSED, groupBy, groupTitle, type Card, type Overview } from "@/lib/ops/work-mode-overview";
 import { OLD_HUB_TIMELINE_TEXT, buildTimeline, byDay, statusOf, type EndedJobs, type StatusKey } from "@/lib/ops/work-mode-timeline";
-import { BODY, H2, MONO, getJson, shortDateTime } from "./bits";
+import { BODY, H2, MONO, getJson } from "./bits";
+import { When, useZone } from "./display";
 import { BoardJobPanel } from "./board-job-panel";
 import { JobMark } from "./checked-mark";
 import { HubFailure, WmButton } from "./controls";
+import { JobEta } from "./eta";
 import { TIMELINE_STATUS } from "./timeline-status";
 
 const NEWEST = 30;
@@ -50,6 +52,7 @@ export function BoardTimeline({ ov, project, routine, back, ...open }: { ov: Ove
 }
 
 function TimelineBody({ ov, project, title, ended, job, onJob }: { ov: Overview; project: string; title: string; ended: EndedJobs } & OpenJob) {
+  const zone = useZone();
   const [older, showOlder] = React.useState(false);
   const endedHead = React.useRef<HTMLHeadingElement>(null);
   const nowHead = React.useRef<HTMLHeadingElement>(null);
@@ -84,7 +87,7 @@ function TimelineBody({ ov, project, title, ended, job, onJob }: { ov: Overview;
             <>
               <Part name="Finished" head={endedHead} empty="Nothing finished yet.">
                 {hidden ? <li className="pb-3 pl-10"><WmButton onClick={() => { showOlder(true); endedHead.current?.focus({ preventScroll: true }); }}>Show older jobs ({hidden})</WmButton></li> : null}
-                {byDay(t.ended.slice(hidden)).map((d) => (
+                {byDay(t.ended.slice(hidden), zone).map((d) => (
                   <li key={d.key}>
                     <h4 className={`pt-2 pb-1 pl-10 text-xs leading-4 text-wm-muted ${MONO}`}>{d.title}</h4>
                     <ol>{d.cards.map(row)}</ol>
@@ -142,7 +145,8 @@ function JobRow({ card: c, open, onOpen }: { card: Card; open: boolean; onOpen: 
           <span className={`text-xs leading-4 md:w-44 md:shrink-0 ${cls}`}>{word}</span>
           <span className={`min-w-0 break-words max-md:w-full md:flex-1 ${BODY}`}>{c.title}</span>
           <JobMark job={c} compact />
-          {at ? <span className={`shrink-0 text-xs leading-4 text-wm-subtle ${MONO}`}>{c.column === "done" ? null : "Added "}<time dateTime={at}>{shortDateTime(at)}</time></span> : null}
+          <JobEta id={c.id} state={c.state} />
+          {at ? <span className={`shrink-0 text-xs leading-4 text-wm-subtle ${MONO}`}>{c.column === "done" ? null : "Added "}<time dateTime={at}><When at={at} /></time></span> : null}
         </span>
       </button>
     </li>

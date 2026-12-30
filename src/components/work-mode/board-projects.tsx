@@ -3,8 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { boardProjects, type Overview, type ProjectCard } from "@/lib/ops/work-mode-overview";
-import { BODY, H2, MONO, shortDateTime } from "./bits";
+import { BODY, H2, MONO } from "./bits";
+import { When } from "./display";
 import { JobMark } from "./checked-mark";
+import { ProjectEta } from "./eta";
 import { LabelChip } from "./project-label";
 import { IdeaForm } from "./idea-form";
 import { jobHref } from "./shell";
@@ -36,6 +38,7 @@ function ProjectTile({ card: p, timelineLink, children }: { card: ProjectCard; t
         </h2>
         <LabelChip label={p.label} />
       </div>
+      {p.kind === "repo" ? null : <ProjectEta id={p.key} />}
       <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-xs leading-4 text-wm-muted tabular-nums ${MONO}`}>
         {counts.map(([n, name]) => <li key={name}>{n} {name}</li>)}
       </ul>
@@ -46,7 +49,7 @@ function ProjectTile({ card: p, timelineLink, children }: { card: ProjectCard; t
               <Link href={jobHref(c.id)} className={`min-w-0 break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue ${BODY}`}>{c.title}</Link>
               <span className="flex shrink-0 items-center gap-1.5">
                 <JobMark job={c} compact />
-                {c.closedAt ? <time dateTime={c.closedAt} className={`text-xs leading-4 text-wm-subtle ${MONO}`}>{shortDateTime(c.closedAt)}</time> : null}
+                {c.closedAt ? <time dateTime={c.closedAt} className={`text-xs leading-4 text-wm-subtle ${MONO}`}><When at={c.closedAt} /></time> : null}
               </span>
             </li>
           ))}

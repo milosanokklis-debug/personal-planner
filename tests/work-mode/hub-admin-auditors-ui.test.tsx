@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auditor } from "@ops-hub/client";
 import { AuditorsPanel, FindingsList, SweepHistory } from "@/components/work-mode/hub-admin-auditors";
-import { shortDateTime } from "@/components/work-mode/bits";
+import { DEFAULT_ZONE, formatIn } from "@/lib/ops/zone";
 import { NOW, auditorsFixture, findingsFixture, sweepsFixture } from "../fixtures/hub-admin";
 
 type Sent = { url: string; method: string; body: unknown };
@@ -47,8 +47,8 @@ describe("Auditors panel", () => {
     expect(within(hub).getByRole("button", { name: "daily" }).getAttribute("aria-pressed")).toBe("true");
     expect(within(item("lane-sweep")).getByRole("button", { name: "hourly" }).getAttribute("aria-pressed")).toBe("true");
     const text = hub.textContent!;
-    expect(text).toContain(shortDateTime(byKey("hub-audit").last_run_at!));
-    expect(text).toContain(shortDateTime(byKey("hub-audit").next_run_at!));
+    expect(text).toContain(formatIn(DEFAULT_ZONE, byKey("hub-audit").last_run_at!, "short"));
+    expect(text).toContain(formatIn(DEFAULT_ZONE, byKey("hub-audit").next_run_at!, "short"));
     expect(text).toContain("agent:ops-builder");
     expect(text).toContain("3 started / 2 merged");
     expect(text).toContain("$14.75");
@@ -76,7 +76,7 @@ describe("Auditors panel", () => {
     const lane = byKey("lane-sweep");
     render(<AuditorsPanel initial={{ value: fixture }} />);
     const text = item("lane-sweep").textContent!;
-    expect(text).toContain(shortDateTime(lane.last_run_at!));
+    expect(text).toContain(formatIn(DEFAULT_ZONE, lane.last_run_at!, "short"));
     expect(text).toContain("3 runs (2 scheduled, 1 early)");
     expect(text).toContain("3 items, 150.5 MB");
     expect(text).toContain("54% to 54%");
@@ -158,7 +158,7 @@ describe("Auditors panel", () => {
     render(<AuditorsPanel initial={{ value: skipped }} />);
     const text = within(item("hub-audit")).getByText("Skipped").parentElement!.textContent!;
     expect(text).toContain("its self-test failed");
-    expect(text).toContain(shortDateTime(at));
+    expect(text).toContain(formatIn(DEFAULT_ZONE, at, "short"));
     expect(within(item("agent-audit")).queryByText("Skipped")).toBeNull();
   });
 
@@ -319,7 +319,7 @@ describe("Sweep history", () => {
     const region = screen.getByRole("region", { name: "Sweep history" });
     const rows = within(region).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(5);
-    expect(rows[0].textContent).toContain(shortDateTime(sweepsFixture(NOW).sweeps[0].created_at));
+    expect(rows[0].textContent).toContain(formatIn(DEFAULT_ZONE, sweepsFixture(NOW).sweeps[0].created_at, "short"));
     expect(rows[0].textContent).toContain("zeepo");
     expect(rows[0].textContent).toContain("4");
     expect(rows[0].textContent).toContain("513 MB");

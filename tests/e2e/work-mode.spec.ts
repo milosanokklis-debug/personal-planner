@@ -264,7 +264,7 @@ test("repo filter: Live hides done jobs, All shows them, State = Done leaves onl
   await pane.getByLabel("State").selectOption("done");
   await expect(pane.getByText("Old cleanup")).toBeVisible();
   await expect(pane.getByText("Fix login redirect")).toHaveCount(0);
-  await expect(pane.getByText("Showing 1 of 3 jobs")).toBeVisible();
+  await expect(pane.getByText("Showing 1 of 5 jobs")).toBeVisible();
 });
 
 test("repo filter: phone shows the selects behind Filters and does not scroll sideways", async ({ page }) => {

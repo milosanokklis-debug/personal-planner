@@ -1,7 +1,8 @@
 import type { HubSend } from "./hub";
 import { orMissing } from "./work-mode-usage";
+import { HUB_ZONE_LABEL } from "./zone";
 
-/** Project schedules (hub v3.57): a daily or weekly run that adds one change job to the project; times are the hub's (Eastern). */
+/** Project schedules (hub v3.57): a daily or weekly run that adds one change job to the project; times are in the hub's zone. */
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 export type ProjectSchedule = {
@@ -25,7 +26,7 @@ export function validateSchedule(b: Record<string, unknown>, partial: boolean): 
     out.cadence = b.cadence;
   }
   if (has("at_hhmm")) {
-    if (typeof b.at_hhmm !== "string" || !HHMM.test(b.at_hhmm)) return { ok: false, error: "at_hhmm must be a time HH:MM (24 h, Eastern)" };
+    if (typeof b.at_hhmm !== "string" || !HHMM.test(b.at_hhmm)) return { ok: false, error: `at_hhmm must be a time HH:MM (24 h, ${HUB_ZONE_LABEL})` };
     out.at_hhmm = b.at_hhmm;
   }
   if (b.weekday !== undefined && b.weekday !== null) {

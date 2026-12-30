@@ -4,7 +4,8 @@ import * as React from "react";
 import type { Connection, ConnectionState, ConnectionTestResult, Lane, PcAgentRunRequest } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
 import { CANVAS_LABEL } from "@/lib/ops/labels";
-import { BODY, H1, H2, MONO, hubError, postJson, shortDateTime, visibleDelay } from "./bits";
+import { BODY, H1, H2, MONO, hubError, postJson, visibleDelay } from "./bits";
+import { When } from "./display";
 import { SignIn } from "./claude-sign-in";
 import { WmButton, WmInput } from "./controls";
 import { CredentialForm } from "./credential-form";
@@ -159,7 +160,7 @@ export function ConnectionsPane({ initial, isOwner, focus }: { initial: Connecti
                             <span translate="no" className={`break-all ${BODY} ${MONO}`}>{r.name}</span>
                             {agentLabel(r) ? <span className="text-xs text-wm-muted">{agentLabel(r)}</span> : null}
                             <span className={`rounded-full px-2 py-0.5 text-xs leading-4 font-medium ${BADGE[r.state]}`}>{r.state === "expired" && isLaneServer(r) ? "needs login" : r.state}</span>
-                            <span className="text-xs text-wm-subtle">checked {shortDateTime(r.checked_at)}</span>
+                            <span className="text-xs text-wm-subtle">checked <When at={r.checked_at} /></span>
                           </div>
                           {r.last_error ? <p className={`break-words text-[13px] text-wm-muted ${MONO}`}>{r.last_error}</p> : null}
                           <p className="text-[13px] text-wm-text">

@@ -5,6 +5,7 @@ import type { Project, ProjectSection } from "@ops-hub/client";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: nav.push, replace: vi.fn(), refresh: nav.refresh }), useSearchParams: () => new URLSearchParams() }));
+import { EtaPlans } from "@/components/work-mode/eta";
 import { ProjectPane } from "@/components/work-mode/project-pane";
 
 const section = (key: string, position: number, state: ProjectSection["state"], extra: Partial<ProjectSection> = {}): ProjectSection => ({
@@ -62,10 +63,10 @@ describe("project page", () => {
       { ...job("job-b2", "Webhooks", "section"), state: "building" as const, estimate: { bucket: "M" as const, reason: "r", basis_job_ids: [], low_confidence: false, min_minutes: 45, max_minutes: 90 } },
     ];
     const sections = [section("schema", 0, "done", { job: { id: "job-b1", state: "done", title: "Schema", pr_url: null, pr_urls: [] } }), section("webhooks", 1, "active", { job: { id: "job-b2", state: "building", title: "Webhooks", pr_url: null, pr_urls: [] } })];
-    render(<ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections, jobs } }} />);
+    const etas = { jobs: {}, projects: { "proj-2": { kind: "wait" as const, left: { lo: 45, hi: 90 }, waitsFor: "your answer", basis: "1 not sized" } } };
+    render(<EtaPlans value={etas}><ProjectPane initial={{ ...PAGE, project: { ...PROJECT, sections, jobs } }} /></EtaPlans>);
     const eta = within(screen.getByRole("heading", { level: 1 }).parentElement!).getByTestId("project-eta-proj-2");
-    expect(eta.textContent).toMatch(/^Est\. ~45-90 min left/);
-    expect(eta.getAttribute("aria-label")).toMatch(/^Estimate:/);
+    expect(eta.textContent).toBe("~45-90 min left · waits for your answer · 1 not sized");
   });
 
   it("26666eca: the header shows the job counter: every non-plan job and those done", () => {

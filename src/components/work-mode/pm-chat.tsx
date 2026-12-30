@@ -4,7 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import type { BoardChat, BoardChatEntry, BoardInfo } from "@ops-hub/client";
 import { MAX_MESSAGE, chatRows, pendingProposal, pmText, pollMs, withSent, type PmChatData } from "@/lib/ops/pm-chat-shape";
-import { H2, LABEL, LinkedText, postJson, shortDateTime, type Answer } from "./bits";
+import { H2, LABEL, LinkedText, postJson, type Answer } from "./bits";
+import { When, useTimes } from "./display";
 import { WmButton } from "./controls";
 import { PmProposal } from "./pm-proposal";
 import { jobHref } from "./shell";
@@ -42,6 +43,7 @@ function sendError(r: Extract<Answer<unknown>, { ok: false }>) {
 }
 
 export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
+  const { shortDateTime } = useTimes();
   const url = `/api/ops/pm/${encodeURIComponent(board.id)}`;
   /** Messages the hub took: a read from before one lacks it. */
   const [sent, setSent] = React.useState<BoardChatEntry[]>([]);
@@ -102,7 +104,7 @@ function Notes({ heading, board, chat }: { heading: SubHeading; board: BoardInfo
         <NoteList heading={heading} id={`results-${board.id}`} title="PM results">
           {chat.results.map((r) => (
             <li key={r.seq}>
-              <span className={LABEL}>{shortDateTime(r.created_at)}</span> {pmText(r.text)}
+              <span className={LABEL}><When at={r.created_at} /></span> {pmText(r.text)}
               {r.job_id ? <> <Link href={jobHref(r.job_id)} prefetch={false} aria-label={`Job of: ${pmText(r.text)}`} className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">Job</Link></> : null}
             </li>
           ))}

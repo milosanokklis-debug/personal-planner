@@ -1,15 +1,16 @@
 "use client";
 
 import * as React from "react";
-import type { Job } from "@ops-hub/client";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { splitImages } from "@/lib/attachments/shared";
 import { formatDue, safeHref } from "@/lib/ops/labels";
 import { activeFlags, canApprove } from "@/lib/ops/board";
-import { estimateLabel, estimateOf, etaLabel } from "@/lib/ops/estimate";
+import { estimateLabel, estimateOf } from "@/lib/ops/estimate";
+import type { JobWithEta } from "@/lib/ops/jobs";
 import { repoOrNone } from "@/lib/ops/work-mode-stats";
 import { PLAN_OPEN_STATES } from "@/lib/ops/work-mode-board";
+import { EtaText } from "@/components/work-mode/eta";
 import { ProjectDoc } from "@/components/work-mode/project-doc";
 import { AnswerBox } from "./answer-box";
 import { JobProofs } from "./job-proofs";
@@ -18,21 +19,19 @@ import { ReadAloud } from "./read-aloud";
 import { useOpsCall } from "./use-ops-call";
 import { usePoll } from "./use-poll";
 
-function EstimateRow({ job }: { job: Job }) {
+function EstimateRow({ job }: { job: JobWithEta }) {
   const e = estimateOf(job);
-  const eta = etaLabel({ state: job.state, estimate: e, progress: job.progress ?? [] }, new Date());
-  if (!e) return eta ? <><dt className="text-muted">ETA</dt><dd>{eta}</dd></> : null;
   return (
     <>
-      <dt className="text-muted">Estimate</dt>
-      <dd>{estimateLabel(e)}{eta ? <span className="block">{eta}</span> : null}<span className="block text-muted">{e.reason}</span></dd>
+      {job.eta ? <><dt className="text-muted">ETA</dt><dd><EtaText plan={job.eta} full /></dd></> : null}
+      {e ? <><dt className="text-muted">Estimate</dt><dd>{estimateLabel(e)}<span className="block text-muted">{e.reason}</span></dd></> : null}
     </>
   );
 }
 
 const field = "rounded-tile border border-input bg-surface px-3 py-2 text-md text-foreground";
 
-function Approval({ job }: { job: Job }) {
+function Approval({ job }: { job: JobWithEta }) {
   const { call, busy, error } = useOpsCall();
   const [note, setNote] = React.useState("");
   const [local, setLocal] = React.useState<string | null>(null);
@@ -79,7 +78,7 @@ function Handoff({ handoff, at }: { handoff: string; at: string | null }) {
   );
 }
 
-function Submit({ job }: { job: Job }) {
+function Submit({ job }: { job: JobWithEta }) {
   const { call, busy, error } = useOpsCall();
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -89,7 +88,7 @@ function Submit({ job }: { job: Job }) {
   );
 }
 
-export function JobDetail({ job }: { job: Job }) {
+export function JobDetail({ job }: { job: JobWithEta }) {
   const questions = job.questions ?? [];
   const flags = activeFlags(job);
   const progress = job.progress ?? [];
@@ -102,7 +101,7 @@ export function JobDetail({ job }: { job: Job }) {
         {safeHref(job.pr_url) ? <a href={safeHref(job.pr_url)!} target="_blank" rel="noreferrer" className="text-sm underline">PR</a> : null}
       </header>
       {job.note ? <p className="text-sm text-muted">{job.note}</p> : null}
-      {!canApprove(job) && (estimateOf(job) || !["done", "dead", "cancelled"].includes(job.state)) ? (
+      {!canApprove(job) && (estimateOf(job) || job.eta) ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><EstimateRow job={job} /></dl>
       ) : null}
       {flags.length ? (
@@ -162,8 +161,8 @@ export function JobDetail({ job }: { job: Job }) {
 }
 
 /** The job page: re-reads the job every 30 s so the Builder's progress shows as it is posted. */
-export function JobLive({ initial }: { initial: Job }) {
-  const { data: job, down } = usePoll<Job>(`/api/ops/jobs/${encodeURIComponent(initial.id)}`, "job", initial);
+export function JobLive({ initial }: { initial: JobWithEta }) {
+  const { data: job, down } = usePoll<JobWithEta>(`/api/ops/jobs/${encodeURIComponent(initial.id)}?eta=1`, "job", initial);
   return (
     <>
       {down ? <p role="status" className="mb-3 text-sm text-danger">Hub unavailable: showing the last state.</p> : null}

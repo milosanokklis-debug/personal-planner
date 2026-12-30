@@ -15,11 +15,11 @@ test("open Projects, open a project, pause it, skip a section and switch to AUTO
   await page.goto("/ops/work-mode?lane=work");
   await page.getByRole("navigation", { name: "Projects" }).first().getByRole("link", { name: "All projects and new" }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/projects\?lane=work/);
-  await expect(page.getByTestId("project-eta-proj-2")).toHaveText(/^Est\. ~30-60 min left · ETA ~.+ ET · 1 unsized$/);
+  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T$/);
   await page.getByRole("list", { name: "Projects in the work lane" }).getByRole("link", { name: /Billing/ }).click();
   await expect(page).toHaveURL(/\/ops\/work-mode\/project\/proj-2/);
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
-  await expect(page.getByTestId("project-eta-proj-2")).toHaveText(/^Est\. ~30-60 min left · ETA ~.+ ET · 1 unsized$/);
+  await expect(page.getByRole("main").getByTestId("project-eta-proj-2").first()).toHaveText(/^Rough ETA ~.+ E[SD]T · 2 jobs wait, 2 not sized$/);
 
   await page.getByRole("button", { name: "Doc" }).click();
   const doc = page.getByRole("region", { name: "Doc" });
@@ -92,7 +92,7 @@ test("v3.39: tick two ready sections, Start selected, see them as subjobs; a pan
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/ops/work-mode/projects?lane=work");
   const payments = page.getByRole("list", { name: "Jobs of Payments" });
-  await expect(payments.getByRole("group", { name: "Payments API" }).getByRole("link", { name: /Payments: Payments API/ })).toHaveAttribute("href", "/ops/work-mode/job/job-p1");
+  await expect(payments.getByRole("group", { name: "Payments API" }).getByRole("link", { name: /Payments: Payments API/ })).toHaveAttribute("href", "/ops/work-mode/job/job-s1");
 
   await page.goto("/ops/work-mode/project/proj-3");
   const side = page.getByTestId("project-side");

@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { GROUPS, type ChecksData, type CheckView, type GroupKey, type JobCheckView } from "@/lib/ops/checks";
 import type { Lane } from "@/lib/ops/lane";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { BODY, H1, H2, MONO, getJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, MONO, getJson } from "./bits";
+import { When } from "./display";
 import { HubFailure, WmButton } from "./controls";
 import { CheckEvidence, FixJobs, LINK, TodoLinks } from "./job-check";
 import { OwnerTodos, closeTodo } from "./owner-todos";
@@ -103,7 +104,7 @@ function CheckRow({ lane, check: c, readFixes, todos }: { lane: Lane; check: Row
     <li className="grid min-w-0 gap-1.5 py-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <Link href={jobHref(c.jobId)} className="min-w-0 break-words hover:underline focus-visible:outline-2 focus-visible:outline-wm-blue">{c.jobTitle}</Link>
-        {c.at ? <span className={`text-xs leading-4 text-wm-subtle md:ml-auto ${MONO}`}>{AT_LABEL[c.status] ?? "Checked"} <time dateTime={c.at}>{shortDateTime(c.at)}</time></span> : null}
+        {c.at ? <span className={`text-xs leading-4 text-wm-subtle md:ml-auto ${MONO}`}>{AT_LABEL[c.status] ?? "Checked"} <time dateTime={c.at}><When at={c.at} /></time></span> : null}
       </div>
       {c.reason ? <p className="break-words whitespace-pre-wrap text-wm-muted">{c.reason}</p> : null}
       {c.status === "waits_owner" ? <TodoLinks lane={lane} todos={todos} /> : null}
