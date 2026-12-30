@@ -24,7 +24,7 @@ describe("cap status: held or not, and until when", () => {
   it("over the cap: a bar of share against cap, on hold until the reset in red, own and repeating jobs still run", () => {
     render(<UsageCapField lane="work" cap={50} share={weeklyShare({ totals: T(100), projects: T(62) }, 50, { pct: 100, resets_at: RESET })} />);
     expect(screen.getByRole("img", { name: /^Project share against the 50% cap: Projects 62/ })).toBeTruthy();
-    const held = screen.getByText("Project jobs are on hold until Thu 9:00 AM ET");
+    const held = screen.getByText("Project jobs are on hold until Thu 9:00 AM EST");
     expect(held.className).toContain("text-wm-red");
     expect(screen.getByText("Your own and repeating jobs still run")).toBeTruthy();
   });

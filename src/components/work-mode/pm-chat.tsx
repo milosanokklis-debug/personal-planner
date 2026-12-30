@@ -5,7 +5,8 @@ import Link from "next/link";
 import type { BoardChat, BoardChatEntry, BoardInfo } from "@ops-hub/client";
 import { MAX_MESSAGE, chatRows, pendingProposal, pmText, pollMs, withSent, type PmChatData } from "@/lib/ops/pm-chat-shape";
 import { messageWaits, pmStatus, type BoardLogData } from "@/lib/ops/pm-log-shape";
-import { H2, LABEL, LinkedText, postJson, shortDateTime, type Answer } from "./bits";
+import { H2, LABEL, LinkedText, postJson, type Answer } from "./bits";
+import { When, useTimes } from "./display";
 import { WmButton } from "./controls";
 import { PmHealthLine, PmLog, usePmLog } from "./pm-log";
 import { PmProposal } from "./pm-proposal";
@@ -55,8 +56,9 @@ function useOnChange(value: string | undefined, then: () => unknown) {
   }, [value, then]);
 }
 
-/** The PM's log with its health, the composer, and what the PM keeps in mind. A hub before v3.121 has no log: the chat takes its place. */
+/** The PM's log with its health, the composer, and what the PM keeps in mind. A hub before v3.122 has no log: the chat takes its place. */
 export function Chat({ board, heading }: { board: BoardInfo; heading: SubHeading }) {
+  const { shortDateTime } = useTimes();
   const url = `/api/ops/pm/${encodeURIComponent(board.id)}`;
   const log = usePmLog<BoardLogData>(`${url}/log`, null);
   /** Messages the hub took: a read from before one lacks it. */
@@ -128,7 +130,7 @@ function Notes({ heading, board, chat, results }: { heading: SubHeading; board: 
         <NoteList heading={heading} id={`results-${board.id}`} title="PM results">
           {chat.results.map((r) => (
             <li key={r.seq}>
-              <span className={LABEL}>{shortDateTime(r.created_at)}</span> {pmText(r.text)}
+              <span className={LABEL}><When at={r.created_at} /></span> {pmText(r.text)}
               {r.job_id ? <> <Link href={jobHref(r.job_id)} prefetch={false} aria-label={`Job of: ${pmText(r.text)}`} className="text-wm-blue underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-wm-blue">Job</Link></> : null}
             </li>
           ))}

@@ -28,7 +28,7 @@ let sent: { path: string; method: string; body: unknown }[];
 beforeEach(() => {
   localStorage.clear();
   sent = [];
-  // a hub before v3.121: the chat as it was. The log: pm-log.test.tsx.
+  // a hub before v3.122: the chat as it was. The log: pm-log.test.tsx.
   const oldHub = () => Response.json({ error: "old_hub" }, { status: 503 });
   answers = { "GET /api/ops/pm/A/log": oldHub, "GET /api/ops/pm/B/log": oldHub, "GET /api/ops/pm/S/log": oldHub,
     "GET /api/ops/pm/A": () => Response.json(chat("A")), "GET /api/ops/pm/B": () => Response.json(chat("B")), "GET /api/ops/pm/S": () => Response.json(chat("S")) };

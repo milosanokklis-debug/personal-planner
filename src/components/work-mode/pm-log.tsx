@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import type { PmHealth, PmLogEntry } from "@ops-hub/client";
 import { entryWords, logPollMs, pmStatus, runsToday, withNewer, withOlder, type LaneLogData, type LogData, type PmStatus } from "@/lib/ops/pm-log-shape";
-import { BODY, H1, H2, LinkedText, MONO, fullDateTime, getJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, LinkedText, MONO, getJson } from "./bits";
 import { StatusChip, WmButton } from "./controls";
+import { When, useTimes } from "./display";
 import { LINK } from "./job-check";
 import { kanbanHref } from "./kanban-switcher";
 import { jobHref } from "./shell";
@@ -38,7 +39,8 @@ const CHIP: Record<PmStatus["key"], React.ComponentProps<typeof StatusChip>> = {
 const RUN = { done: "done", failed: "failed", stopped: "stopped", unknown: "result unknown" } as Partial<Record<string, string>>;
 
 function Time({ iso, className }: { iso: string; className?: string }) {
-  return <time dateTime={iso} title={fullDateTime(iso)} className={className}>{shortDateTime(iso)}</time>;
+  const { fullDateTime } = useTimes();
+  return <time dateTime={iso} title={fullDateTime(iso)} className={className}><When at={iso} /></time>;
 }
 
 /** Whether the PM works, its last run and the runs of today, all as recorded. */
@@ -83,6 +85,7 @@ function Entry({ entry: e, wait }: { entry: PmLogEntry; /** What a message witho
 /** The entries of a log, the newest on top. `waits`: by the time a message was sent. */
 export function PmLog({ log, label, waits, className = "" }: { log: ReturnType<typeof usePmLog>; label: string; waits?: Map<string, string>; className?: string }) {
   const { data, stale, older } = log;
+  const { shortDateTime } = useTimes();
   return (
     <div role="log" aria-label={label} tabIndex={0} className={`min-w-0 rounded-tile border border-wm-border bg-wm-panel px-4 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-wm-blue ${className}`}>
       {stale ? <p className="py-1 text-[13px] leading-5 text-wm-amber">{data ? `${stale} This is the log as read ${shortDateTime(data.readAt)}.` : stale}</p> : null}

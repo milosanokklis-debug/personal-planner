@@ -11,11 +11,12 @@ import { useVisiblePoll } from "@/components/ops/use-poll";
 import {
   agentsView, costByDay, d1View, formatCost, formatTokens, prCounts, slotRows, tokenView, windowRows, type AgentRow, type Tone, type TokenRow,
 } from "@/lib/ops/work-mode-usage-stats";
-import { shortDateTime, shortTime } from "./bits";
+import { When, useZone } from "./display";
 import { DayBars, Legend, LegendSquare, LegendTick, SlotRow, SlotSquare, TrendChart, dayLabel } from "./charts";
 import { Columns, LeadPlates } from "./columns";
 import { CHIP, DASH_H2, MONO, FOCUS, HINT, LINK, NOTE, NO_DATA, PLATE, ROW, TITLE_BAR } from "./dash";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { JobEta } from "./eta";
 import { jobHref, repoHref } from "./shell";
 
 const USAGE_POLL_MS = 60_000;
@@ -145,7 +146,8 @@ export function D1Reads({ d1, className = "" }: { d1: HubD1 | null | undefined; 
 
 /** Each PC's Claude usage windows in `lane`, or in every lane (with the lane named) when `lane` is null. */
 export function Windows({ lane, windows, now, className }: { lane: Lane | null; windows: DeviceUsage[] | null; now: number; className: string }) {
-  const rows = windows ? windowRows(windows, lane, now) : [];
+  const zone = useZone();
+  const rows = windows ? windowRows(windows, lane, now, zone) : [];
   return (
     <Panel title="Claude usage per PC" className={className}>
       {rows.length === 0 ? <p className={NOTE}>{NO_DATA}</p> : (
@@ -155,7 +157,7 @@ export function Windows({ lane, windows, now, className }: { lane: Lane | null; 
               <span className="flex min-h-7 flex-wrap items-center gap-x-2">
                 <span translate="no" className={`text-xs leading-4 text-wm-dash-text ${MONO}`}>{d.device}</span>
                 {lane === null ? <span className={`text-xs leading-4 text-wm-dash-muted ${MONO}`}>{d.lane}</span> : null}
-                <span className={`text-xs leading-4 text-wm-dash-subtle ${MONO}`}>{d.source}, {shortDateTime(d.observedAt)}</span>
+                <span className={`text-xs leading-4 text-wm-dash-subtle ${MONO}`}>{d.source}, <When at={d.observedAt} /></span>
                 {d.stale ? <span className={`${CHIP} bg-wm-amber-dim text-wm-amber`} title="No reading in the last 30 minutes">stale</span> : null}
               </span>
               {d.windows.map((w) => (
@@ -214,7 +216,8 @@ function Slots({ lane, data, className }: { lane: Lane; data: LaneUsage; classNa
 }
 
 function CostTrend({ lane, data, now, enter }: { lane: Lane; data: LaneUsage; now: number; enter: boolean }) {
-  const days = data.recent ? costByDay(data.recent, lane, now) : [];
+  const zone = useZone();
+  const days = data.recent ? costByDay(data.recent, lane, now, zone) : [];
   if (!days.length) return null;
   const today = days.at(-1)!;
   const cost = (v: number | null) => (v === null ? "–" : formatCost(v));
@@ -314,7 +317,8 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
             <Link href={jobHref(r.jobId)} className={`min-w-0 font-wm-sans text-[13px] leading-[18px] font-normal font-stretch-100% break-words text-wm-dash-text ${LINK}`}>{r.job}</Link>
           ) : <span className="text-wm-dash-subtle">no job</span>}
           <span translate="no" className="text-wm-dash-subtle">{r.device}</span>
-          <span className="text-wm-dash-subtle">{r.running ? `since ${shortTime(r.startedAt)}` : shortDateTime(r.startedAt)}, {formatDuration(r.durationMs)}</span>
+          <span className="text-wm-dash-subtle">{r.running ? <>since <When at={r.startedAt} style="time" /></> : <When at={r.startedAt} />}, {formatDuration(r.durationMs)}</span>
+          {r.running && r.jobId ? <JobEta id={r.jobId} /> : null}
           {r.running ? <span className={`${CHIP} bg-wm-green-dim text-wm-green`}>running</span>
             : r.outcome ? <span className={`${CHIP} ${r.outcome === "done" ? "bg-wm-dash-hover text-wm-dash-muted" : "bg-wm-amber-dim text-wm-amber"}`}>{r.outcome}</span> : null}
           {!r.running && r.tokens > 0 ? <span className="text-wm-dash-subtle">{formatTokens(r.tokens)} tokens{r.cost !== null ? ` · ${formatCost(r.cost)}` : ""}</span> : null}
@@ -325,7 +329,8 @@ function AgentList({ rows }: { rows: AgentRow[] }) {
 }
 
 function Prs({ lane, data, now, enter, className }: { lane: Lane; data: LaneUsage; now: number; enter: boolean; className: string }) {
-  const c = data.prs ? prCounts(data.prs, lane, now) : null;
+  const zone = useZone();
+  const c = data.prs ? prCounts(data.prs, lane, now, undefined, zone) : null;
   const days = c ? c.series.filter((d) => d.opened + d.merged + d.closed > 0).reverse() : [];
   const info = <span title={PR_NOTE} aria-label={PR_NOTE} className="cursor-help text-xs leading-4 text-wm-dash-subtle">ⓘ</span>;
   if (!c || c.repos.length === 0) return <Panel title="Pull requests" extra={info} className={className}><p className={NOTE}>{NO_DATA}</p></Panel>;

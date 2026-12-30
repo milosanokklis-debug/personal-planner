@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { JobState } from "@/lib/ops/job-state";
-import { TZ, type ProjectStatus } from "@/lib/ops/work-mode-stats";
+import type { ProjectStatus } from "@/lib/ops/work-mode-stats";
 
 /** Small shared pieces of the Work Mode console UI. */
 
@@ -79,14 +79,6 @@ export const BODY = "text-body leading-[22px]";
 /** The Work Mode console reads like Claude's: system sans prose, plain monospace for status lines (12px). */
 export const CONSOLE_BODY = "font-wm-console-sans text-[14px] leading-5";
 export const CONSOLE_MONO = "font-wm-console-mono text-xs leading-4 tabular-nums";
-
-/** Times in the planner's time zone, so the server render and the browser agree. */
-export const shortTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
-export const shortDateTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-export const fullDateTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { timeZone: TZ, dateStyle: "medium", timeStyle: "long" });
 
 /** Appends a dictated phrase to a text value. */
 export const appendPhrase = (v: string, t: string) => (v.trim() ? `${v.trimEnd()} ${t}` : t);

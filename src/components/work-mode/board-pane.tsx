@@ -7,7 +7,8 @@ import { DEFAULT_PERIOD, MAX_CLOSED, NO_REPO_KEY, PERIODS, closedGroups, groupTi
 import { BoardColumns, PrLinks, Repos } from "./board-columns";
 import { BoardProjects } from "./board-projects";
 import { BoardTimeline } from "./board-timeline";
-import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, MONO } from "./bits";
+import { When, useZone } from "./display";
 import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton, WmSelect } from "./controls";
 import { ShowClosedToggle } from "./projects-pane";
@@ -123,7 +124,8 @@ function ProjectOptions({ ov, chosen }: { ov: Overview; chosen: string | null })
 }
 
 function DoneView({ ov, cards, by }: { ov: Overview; cards: Card[]; by: Grouping }) {
-  const groups = closedGroups(ov, cards, by);
+  const zone = useZone();
+  const groups = closedGroups(ov, cards, by, zone);
   if (groups.length === 0) return <p className="px-4 py-5 text-[13px] text-wm-subtle md:px-6">No finished jobs for this choice.</p>;
   return groups.map((g) => (
     <section key={g.key} aria-label={g.title} className="border-b border-wm-border px-4 py-4 md:px-6">
@@ -147,7 +149,7 @@ function DoneRow({ card: c }: { card: Card }) {
       <span className={`flex min-w-0 flex-wrap items-center gap-x-3 text-xs leading-4 text-wm-subtle md:ml-auto ${MONO}`}>
         <Repos card={c} />
         <PrLinks card={c} />
-        {c.closedAt ? <time dateTime={c.closedAt}>{shortDateTime(c.closedAt)}</time> : null}
+        {c.closedAt ? <time dateTime={c.closedAt}><When at={c.closedAt} /></time> : null}
       </span>
     </li>
   );

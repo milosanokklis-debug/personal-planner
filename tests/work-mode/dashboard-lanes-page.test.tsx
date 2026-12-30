@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+process.env.DATABASE_PATH = ":memory:";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDb, migrate } from "@/lib/db";
 import type { Lane } from "@/lib/ops/lane";
 
 vi.mock("next/navigation", () => ({
@@ -18,6 +20,7 @@ const ENV = { OPS_HUB_URL: "https://hub.test", OPS_HUB_ACCESS_CLIENT_ID: "cid", 
 
 let paths: string[] = [];
 beforeEach(() => {
+  migrate(getDb()); // the page reads the user's time zone
   Object.assign(process.env, ENV);
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async (u: string | URL | Request) => {

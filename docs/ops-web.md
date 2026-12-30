@@ -89,14 +89,14 @@ hub accepts it only after the owner sets three hub Worker secrets (ops-hub `docs
 The planner and the hub must be in the same Access team. Until the secrets are set, or in local mode (no Access JWT),
 the hub records `service:*` as before.
 
-`@ops-hub/client` 0.69.0 (contract v3.121: `getBoardPmLog` and `getLanePmLog`, the live log of a board's project manager; v3.120: `runs_without_cost` and `usage_incomplete`, a project's cost totals; v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
+`@ops-hub/client` 0.70.0 (contract v3.122: `getBoardPmLog` and `getLanePmLog`, the live log of a board's project manager; v3.121: what a project's finish depends on, on `BoardOverview`; v3.120: `runs_without_cost` and `usage_incomplete`, a project's cost totals; v3.118: `getManagedMode` and `setDefaultMode`; v3.119: `scheduled` on a board's jobs; v3.115: `fast_fixes` on `Board` and `Project`; v3.113: `getBoardChat`, the chat with a board's project manager; v3.109: `sendBoardMessage` and `Board.log`; v3.108: `limits` and `limits_draft` on `Project`; v3.111: `RefDeletion` and `approveRefDeletion`; v3.110: `startCredential`, `credential`, `sendCredential` and `cancelCredential` with `seal` from `@ops-hub/client/seal`, and `branchRepairs`, `branchRepair`, `approveBranchRepair` and `declineBranchRepair`; v3.107: `startMcpLogin` and `ClaudeLogin.connection`, the sign-in to a lane's MCP server; v3.105: `startClaudeLogin`, `claudeLogin`, `sendClaudeLoginCode` and `cancelClaudeLogin`, the Connections page's Claude sign-in; v3.99: `closedJobs` filters `group` and `failed`; v3.97: the Taskmaster's checks, `listChecks`, `jobCheck`, `listOwnerTodos`, `completeOwnerTodo` and `dismissOwnerTodo`; v3.95: `closedJobs`, a lane's closed jobs by completion date; v3.92: the Concierge's own console, `postConciergeMessage`, `conciergeConsole` and `conciergeMessages`; v3.87: `setProjectLabel` and the project `label`; v3.63: `Job.handoff_at`, when the handoff was last stored; v3.47: `listJobs` filters `open` and `progress_since`, `Job.progress_truncated` and
 `changes()`, on top of the hub lane and `HubRepos`, v3.39's start of several project sections at once, v3.37's project
 estimate rows, projects with their doc, sections, changes and usage, the per-lane project usage cap, job estimates, the
 job drive, the Qualifier chat, the lane console, usage windows, agent runs and the PR record) is vendored as
-`vendor/ops-hub-client-0.69.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
-0.69.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
-builds first) from the ops-hub branch `ops/acf4b434-b503-4724-af65-69769a5961bf` at e8fca92. Treat a missing `handoff_at` or `label` as null (an older hub).
-Replace it with the release asset once `client-v0.69.0` is cut. To update it:
+`vendor/ops-hub-client-0.70.0.tgz`. The release is on a private repo, so CI and the Docker build cannot download it.
+0.70.0 has no release yet; it was packed (`npm ci` at the repo root, then `cd packages/client && npm pack`, which
+builds first) from the ops-hub branch `ops/acf4b434-b503-4724-af65-69769a5961bf` at 7159071. Treat a missing `handoff_at` or `label` as null (an older hub).
+Replace it with the release asset once `client-v0.70.0` is cut. To update it:
 
 ```bash
 gh release download client-v<version> -R milosanokklis-debug/ops-hub -p 'ops-hub-client-*.tgz' -D vendor --clobber
@@ -129,7 +129,8 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
 | `GET /api/ops/kanban/:id` page load | a project's board also reads `GET /v1/projects/:id` once, never in the 30 s poll |
 | `POST /api/ops/projects/:id/state` `{ state }` | `POST /v1/projects/:id/state`; a refusal comes with the hub's reason in `detail`, and the kept board reads are dropped |
-| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
+| `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's, and `GET /v1/jobs` for the ETAs |
+| `PUT /api/ops/display-zone` `{ timeZone }` | none (saved in `user_settings.prefs.ops.displayTimezone`) |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, read when the log opens and after it changes, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `GET /api/ops/pm/:id/log` `?before=` or `?after=` | `GET /v1/boards/:id/pm-log`, the same read at most once per 30 s for every tab together |
 | `GET /api/ops/pm/log` `?lane=` and `&before=` or `&after=` | `GET /v1/pm-log?lane=`, kept the same way; only that lane's boards |
@@ -236,6 +237,20 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   **Plan to approve** shows on a managed project in planning: goal, sections, plan doc and the limits the PM drafted.
   **Approve and start** sends what was shown; if the plan or the limits changed meanwhile, nothing starts and the new plan
   shows. Such a project has a link to this panel where a classic one has Start.
+- **Settings** (`/ops/work-mode/settings`, from the rail and the phone's drawer): the time zone Work Mode shows its times in.
+  It is saved per user in `user_settings.prefs.ops.displayTimezone` by `PUT /api/ops/display-zone`; without one it is
+  America/New_York. It changes neither the hub's `timezone` nor the planner's `user_settings.timezone`. Schedules, quiet
+  hours and the daily summary run in the hub's zone, so their times stay in it, marked "ET". The older `/ops` pages keep New
+  York time. More Work Mode settings go on this page.
+- **ETAs.** Every open job and project shows when it should finish, or the work left and what it waits for
+  (`src/lib/ops/eta.ts`, `project-eta.ts`). A started, sized job counts from its "Builder started" entry, so its ETA stays
+  the same until a fact changes; past its slow end it says "Running late". Anything else with a time is marked "Rough":
+  a job not sized (it takes the range of similar finished jobs) or one still in the queue, behind the open jobs of the
+  same repo that the hub claims first. A project adds up its open jobs and unbuilt sections. The server sends the facts
+  (`etas.ts`) and the browser writes the text in the user's zone. Reads: `GET /v1/jobs/history` (50 jobs) at most every 6 hours
+  for all lanes together and only while something is not sized; one `GET /v1/jobs/:id` per build whose start left the
+  list's progress. The Overview takes its projects' facts from `GET /v1/boards` (hub v3.121; an older hub sends none, so its
+  projects say "No ETA yet" there).
 - **Usage** on a project's page: the runs, cost in USD and tokens as the hub counts them, never added up here. A row says how
   many of its runs reported no cost, and a note says when earlier runs were deleted, so that the real total is higher. An
   older hub sends neither (contract v3.120).
@@ -259,7 +274,7 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   - **Idle**.
 
   Then the last run and "n of 20 runs today" (UTC). What the hub did not record shows as not recorded or unknown.
-  The list starts when the hub and the PC were updated (hub v3.121); older actions and messages are there too.
+  The list starts when the hub and the PC were updated (hub v3.122); older actions and messages are there too.
   With it: write to the PM (it answers in its next run), what it proposes (**Save** applies it; nothing is applied
   without it), and its decisions, preferences and open points. Only an open and visible log reads: every 30 s while the PM
   works, an event waits or a message was just sent, else every 5 minutes, and only what came after its newest entry. On an

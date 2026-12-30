@@ -4,7 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import type { ManagedMode, ReadinessCondition, ReadinessCost, ReadinessState } from "@ops-hub/client";
 import type { ManagedModeData } from "@/lib/ops/managed-mode";
-import { BODY, H1, H2, LABEL, getJson, postJson, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, getJson, postJson } from "./bits";
+import { When, useTimes } from "./display";
 import { HubFailure, StatusChip, WmButton } from "./controls";
 import { LINK } from "./job-check";
 import { projectHref } from "./shell";
@@ -16,6 +17,7 @@ const MODE_TEXT = { classic: "Classic", managed: "AI-managed" } as const;
 
 /** The four conditions for AI-managed mode as the main one, and how to use it. Nothing polls: the hub counts many rows per read. */
 export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
+  const { shortDateTime } = useTimes();
   const [{ managed, readAt }, setData] = React.useState(initial);
   const [reading, setReading] = React.useState(false);
   const [error, setError] = React.useState("");
@@ -39,7 +41,7 @@ export function ReadinessPane({ initial }: { initial: ManagedModeData }) {
         <div className="grid justify-items-start gap-2">
           <p className="font-semibold">{managed.ready ? `Ready: all ${total} conditions pass.` : `Not ready yet: ${passed} of ${total} conditions pass.`}</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-wm-muted">
-            <span>Read {shortDateTime(readAt)}.</span>
+            <span>Read <When at={readAt} />.</span>
             <WmButton busy={reading} onClick={() => void refresh()}>Refresh</WmButton>
             <span role="status">{said}</span>
           </div>

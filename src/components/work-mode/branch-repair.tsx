@@ -4,7 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { BranchRepair, RefDeletion } from "@ops-hub/client";
 import { useVisiblePoll } from "@/components/ops/use-poll";
-import { H2, LABEL, MONO, fullDateTime, getJson, postJson } from "./bits";
+import { H2, LABEL, MONO, getJson, postJson } from "./bits";
+import { When, useTimes } from "./display";
 import { WmButton } from "./controls";
 
 type Request = BranchRepair | RefDeletion;
@@ -175,6 +176,7 @@ function Deletion({ initial, isOwner }: { initial: RefDeletion; isOwner: boolean
 }
 
 function Target({ r }: { r: RefDeletion }) {
+  const { fullDateTime } = useTimes();
   const more = r.others_total - r.others.length;
   return (
     <>
@@ -213,7 +215,7 @@ function DeletionOutcome({ r }: { r: RefDeletion }) {
   if (r.state === "done") {
     return (
       <div role="status" className="grid gap-1 break-words">
-        <p className="text-wm-green">Deleted {nameOf(r)} on {fullDateTime(r.deleted_at ?? r.updated_at)}.</p>
+        <p className="text-wm-green">Deleted {nameOf(r)} on <When at={r.deleted_at ?? r.updated_at} style="full" />.</p>
         <p className="text-[13px]">Backup on {r.device_name}: <span translate="no" className={`break-all ${MONO}`}>{r.backup_path}</span></p>
       </div>
     );

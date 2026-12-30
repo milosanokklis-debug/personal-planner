@@ -300,6 +300,7 @@ x=0                56 57                                   280
 │  ≡ Jobs          ││ › ○ …                                 ─┤
 │                  ││                (about 33 rows at 900)   │
 │        ⋮ flex    ││                                         │
+│  ⚙ Settings      ││                                         │
 │  ∿ Motion        ││                                         │
 │  Personal        ││                                         │ 32
 │ ▌Work            ││                                         │ 32  active lane: lane-dim fill + bar
@@ -321,9 +322,10 @@ the top:
 | 5 | Repos | `button aria-pressed` inside `div role="group" aria-label="Sidebar view"`, name "Repos" | `FolderGit2` | 56 × 44 |
 | 6 | Jobs | the same group, name "Jobs" | `ListTree` | 56 × 44 |
 | - | `flex-1` spacer | | | |
-| 7 | Motion (new) | `button type="button" role="switch" aria-checked`, name "Motion" | `WavesHorizontal` (the brief's `Waves` under its 1.72.0 name; `dynamicIconImports` maps `"waves"` to it) | 56 × 44 |
-| 8 | Personal | `Link` inside `nav aria-label="Lane"`, `aria-current` as today; word only | none | 56 × 32 |
-| 9 | Work | the same | none | 56 × 32 |
+| 7 | Settings | `Link href="/ops/work-mode/settings?lane=…"`, name "Settings", `aria-current` as the other links | `Settings` | 56 × 44 |
+| 8 | Motion (new) | `button type="button" role="switch" aria-checked`, name "Motion" | `WavesHorizontal` (the brief's `Waves` under its 1.72.0 name; `dynamicIconImports` maps `"waves"` to it) | 56 × 44 |
+| 9 | Personal | `Link` inside `nav aria-label="Lane"`, `aria-current` as today; word only | none | 56 × 32 |
+| 10 | Work | the same | none | 56 × 32 |
 
 **Rail item anatomy.**
 - `flex flex-col items-center` with padding-top 8 and padding-bottom 6.
@@ -382,6 +384,8 @@ Focus on any rail item: the outline sits inset (`outline-offset: -2px`) so the r
 │  +   │                           │       │
 │ New  │                           │       │
 │  ⌂ ≡ │                           │       │  rail items 56 × 52
+│  ⚙   │                           │       │
+│Settin│                           │       │
 │  ∿   │                           │       │
 │Person│ (rail foot within thumb   │       │  lane items 56 × 40
 │ Work │  reach)                   │       │
@@ -392,8 +396,8 @@ Focus on any rail item: the outline sits inset (`outline-offset: -2px`) so the r
   scrim button becomes `bg-wm-scrim` (no `bg-black`).
 - **Close button.** It stays `absolute top-2 right-2`, which now lands in the list header's right end. That header
   gets `h-12 pr-12`, so in the drawer the signal rail and the pulse wrapper start at `top-12` (48), not `top-10`. Box 32 × 32, `X` icon 14 px, `--wm-muted`, hover `--wm-text`.
-- **Rail items** are 56 × 52 (icon 12, label 12/14) and the lane words 56 × 40. The fixed items total about 456 px, so
-  the rail is `overflow-y-auto` and scrolls on short or landscape screens. The Motion and lane items sit at the foot.
+- **Rail items** are 56 × 52 (icon 12, label 12/14) and the lane words 56 × 40. The fixed items total about 508 px, so
+  the rail is `overflow-y-auto` and scrolls on short or landscape screens. The Settings, Motion and lane items sit at the foot.
 - **List rows** are 32 for repo rows and sub-rows and 40 for live jobs. The chevron button is 32 × 32 here. About 25
   repo rows fit at 844.
 - **The phone top bar** is 48 high, on `--wm-frame`. It has the menu button (32 box, `Menu` 14 px), then
@@ -529,9 +533,9 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   to its open jobs, then opens the project page, which says "Project closed." in green under its header. A refusal shows
   under the details row with the hub's reason. No Close for a workspace or an archived project, as the project page has
   no Archive for them.
-- **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
-  buttons Goal, Fast fixes (n) and PM log, then the link "Lane's PM logs". One opens at a time, under the
-  row and above the columns. The
+- **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, a project's
+  ETA line, then the buttons Goal, Fast fixes (n) and PM log, then the link "Lane's PM logs". One opens at a time, under
+  the row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
 - **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
@@ -539,8 +543,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   A closed one with jobs that wait for the owner has an amber edge and says "1 needs you". On a phone the Column
   select shows one column at a time, with the same words in its options; a line above it says what waits for the owner in
   the other columns ("Waiting for you: 2 in Planned").
-- **Card:** the title, what it needs, then the state chip and the age on one line. No select and no PR link: those are
-  on the job page. What waits for the owner comes first in its column and has a 2 px `--wm-amber` border, the hand
+- **Card:** the title, what it needs, then the state chip and the age on one line, and the ETA line under them. No
+  select and no PR link: those are on the job page. What waits for the owner comes first in its column and has a 2 px `--wm-amber` border, the hand
   icon and the words in Archivo 600 13, so it does not depend on colour. Every other card has a 1 px border.
 - **Drag:** P0 to P3 show above the cards of the card's own column, the current one marked "now".
 
@@ -582,6 +586,21 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   place, so all three fields end on one edge.
 - Then the Drive field, the error line (Archivo 13 red), and the submit (`BUTTON_PRIMARY`, "Create draft").
 - **Brackets:** none here. Brackets mark live numbers and live input (the stat strip and the composers) only.
+
+**Settings** (`settings-pane.tsx`, `/ops/work-mode/settings`), the user's own Work Mode settings, one column of at most 768 px:
+- **Header** as every page: "Settings" in `H1`.
+- **One `section` per group**, titled in `H2`, 24 px apart. A new setting is a field in its group here, never a second page.
+  The first group is **Times**.
+- **Time zone** is a combobox with a list popup (the APG pattern). The field is `WmInput`, at most 448 px wide, and opens on
+  click or the arrow keys. The popup is `bg-wm-panel border-wm-border-strong` and at most 288 px high, with options 44 px
+  tall on a phone and 32 px from `md`. The active option has `bg-wm-card-2` and the blue outline; the saved one is 600 in
+  `--wm-lane`. Picking an option saves it.
+- **Under the field**, 13/20: the time there now in `--wm-muted`, then "Saved. …" in `--wm-green` (`role="status"`) or the
+  reason it was not saved in `--wm-red` (`role="alert"`, and the field turns invalid).
+
+**The ETA line** (`eta.tsx`): Martian 12/16, tabular, in `--wm-muted`; amber only when the work runs late. It wraps, and is
+never cut or hidden. It stands on every open job and project: sidebar, Dashboard, Overview, Projects, Board, Kanban cards,
+repo, project and job pages. The full form, with what the time is based on, is on the project and job pages only.
 
 **Loading** (`loading.tsx`):
 - It renders inside the layout, not inside WorkShell. It shows a frame skeleton so the sidebar does not vanish while a
