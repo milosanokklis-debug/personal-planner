@@ -2,7 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
@@ -13,7 +13,7 @@ const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
 
 function seed() {
   const job = (o) => ({
-    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null,
+    path: ".", prompt: "", idempotency_key: o.id, lease_expires_at: null, attempts: 0, pr_url: null, note: null, priority: 2,
     flow: "v3", questions: [], flags: [], progress: [], created_by: "person:owner", ...o,
   });
   const jobs = [
@@ -47,6 +47,9 @@ function seed() {
     // v3.27/v3.30: a project's plan job; its project is planning with a section, so the page offers Start project.
     job({ id: "job-w7", lane: "work", repo: "acme/web", title: "Plan project: Search", state: "needs_answers", drive: "plan", project_id: "proj-1", project_role: "plan", section_key: null, last_activity_at: ago(6) }),
     job({ id: "job-p1", lane: "personal", repo: "me/dotfiles", title: "Tidy zshrc", state: "draft", last_activity_at: ago(60) }),
+    // v3.57: a draft held until its start time.
+    job({ id: "job-p3", lane: "personal", repo: "me/dotfiles", title: "Rotate the backups", state: "draft", last_activity_at: ago(70),
+      scheduled: { start_at: ago(-1440), after_job_id: null, after_delay_min: null, trigger_failed: false, released_at: null, due_at: ago(-1440) } }),
     // Same repo in both lanes: the work sidebar must not count the personal job.
     job({ id: "job-p2", lane: "personal", repo: "acme/api", title: "Personal fork notes", state: "done", last_activity_at: ago(300) }),
   ];
@@ -97,7 +100,7 @@ function seed() {
   const projects = {
     "proj-1": project({ id: "proj-1", lane: "work", title: "Search", repos: ["acme/web"], state: "planning", proposal: "Full-text search for the docs.", doc: "# Search", doc_version: 2, created_at: ago(60), updated_at: ago(6),
       sections: [sec("index", "The search index", 0, []), sec("page", "The search page", 1, ["index"])], jobs: [pjob("job-w7", "Plan project: Search", "needs_answers", "plan", { repo: "acme/web" })] }),
-    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", label: "ongoing", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
+    "proj-2": project({ id: "proj-2", lane: "work", title: "Billing", goal: "Every invoice goes through the new provider.", repos: ["acme/api", "acme/web"], state: "active", drive: "plan", label: "ongoing", doc_version: 5, created_at: ago(9 * 1440), updated_at: ago(12),
       proposal: "Move invoices to the new billing provider, with a usage page in the web app.",
       doc: "# Billing\n\nInvoices move to the **new provider** in three parts. See [the provider docs](https://example.com/billing).\n\n## Order\n\n1. Schema\n2. Webhooks\n3. Usage page\n\n<script>alert(1)</script> <img src=x onerror=alert(1)>",
       estimate: { bucket: "L", reason: "Three sections over two repos, like the auth move", basis_job_ids: [], low_confidence: false },
@@ -118,7 +121,7 @@ function seed() {
         change(3, "job", "Owner started: Rename the invoice table", 3 * 1440, { job_id: "job-b3", actor: "person:owner" }),
         change(4, "section", "Provider webhooks failed: CI red twice", 12, { section_key: "webhooks", job_id: "job-b2" }),
       ],
-      usage: projectUsage(7, 12.4), usage_manual: projectUsage(1, 0.9) }),
+      usage: { ...projectUsage(7, 12.4), runs_without_cost: 2 }, usage_manual: { ...projectUsage(1, 0.9), runs_without_cost: 0 }, usage_incomplete: true }),
     // v3.39: an active project with two ready sections to start together and one section running a sized job.
     "proj-3": project({ id: "proj-3", lane: "work", title: "Payments", repos: ["acme/api"], state: "active", doc: "# Payments", doc_version: 1, created_at: ago(3 * 1440), updated_at: ago(30),
       sections: [
@@ -192,7 +195,11 @@ function seed() {
     todo("todo-1", "job-c6", { job_title: of("job-c6").job_title, title: "Turn on the CDN", blocks: "Pages load from one server only" }),
     todo("todo-2", "job-c7", { job_title: of("job-c7").job_title, title: "Give the export its folder", blocks: "The nightly export is not saved" }),
   ];
-  return { jobs, closed, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  // v3.115: one fast fix on Billing, merged, with its permanent PR.
+  const fastFixes = [{ id: "ff-1", project_id: "proj-2", job_id: "job-b2", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "e".repeat(40),
+    permanent_pr: "https://github.com/acme/api/pull/32", permanent_sha: null, undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d2",
+    created_at: ago(300), updated_at: ago(200), merged_at: ago(250), permanent_at: null, undo_at: null, ended_at: null }];
+  return { boardChat: [], jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
 }
 let db;
 function reset() {
@@ -306,6 +313,20 @@ async function handle(req, res) {
       commit_count: 3, commit_date: "2026-12-26T15:00:00Z", why: "A made-up address was committed.", device_name: "agent@hubbox", state: "open", note: null, backup_path: null, backup_sha256: null, deleted_at: null, lost: false, created_at: ago(2), updated_at: ago(2) };
     return send(res, 200, { ok: true });
   }
+  if (p === "/__mock/managed-plan") {
+    addManagedPlan();
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/full-board") {
+    addFullBoard();
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/pm-reply") {
+    const asked = db.boardChat.findLast((x) => x.board_id === body.board && x.kind === "message");
+    if (!asked) return err(res, 409, "no_message");
+    asked.read_at = new Date().toISOString();
+    return send(res, 200, addBoardChat(body.board, "log", body.text, { actor: "device:work-pc", reply_to: asked.seq, proposal: body.proposal ?? null }));
+  }
   if (p === "/__mock/opened") return send(res, 200, opened);
   if (p === "/__mock/down") {
     db.down = true;
@@ -403,14 +424,22 @@ async function handle(req, res) {
     };
     const states = ["done", "failed", "active", "ready", "blocked", "skipped"];
     return send(res, 200, inLane(Object.values(db.projects)).filter((x) => !url.searchParams.get("state") || x.state === url.searchParams.get("state")).map((x) => ({
-      id: x.id, lane: x.lane, title: x.title, state: x.state, drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
+      id: x.id, lane: x.lane, title: x.title, state: x.state, mode: x.mode ?? "classic", drive: x.drive, label: x.label ?? null, doc_version: x.doc_version, updated_at: x.updated_at,
       sections: { total: x.sections.length, ...Object.fromEntries(states.map((st) => [st, x.sections.filter((y) => y.state === st).length])) },
       estimate: x.estimate, remaining: remaining(x.jobs),
     })));
   }
+  if (p === "/v1/managed-mode") {
+    if (db.oldHub) return err(res, 404, "not_found");
+    if (req.method === "PUT") {
+      if (body.default_mode === "managed" && !body.confirm_not_ready) return err(res, 409, "not_ready");
+      db.defaultMode = body.default_mode;
+    }
+    return send(res, 200, managedMode());
+  }
   if (p === "/v1/projects" && req.method === "POST") {
     const id = "proj-new" + Object.keys(db.projects).length;
-    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, state: "planning", drive: "plan", doc: "", doc_version: 0,
+    db.projects[id] = { id, lane: body.lane, title: body.title, proposal: body.proposal, repos: body.repos, mode: body.mode ?? db.defaultMode ?? "classic", state: "planning", drive: "plan", doc: "", doc_version: 0,
       idempotency_key: body.idempotency_key, created_by: "person:owner", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
       estimate: null, sections: [], jobs: [], changes: [], usage: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 }, usage_manual: { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 } };
     return send(res, 201, db.projects[id]);
@@ -439,11 +468,16 @@ async function handle(req, res) {
     const pr = db.projects[decodeURIComponent(m[1])];
     if (!pr) return err(res, 404, "not_found");
     const log = (kind, text, o = {}) => pr.changes.push({ seq: pr.changes.length + 1, kind, section_key: null, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), ...o });
-    if (!m[2] && !m[3] && req.method === "PATCH") {
+    if (!m[2] && !m[3] && req.method === "PATCH" && (body.goal !== undefined || body.limits)) {
+      if (body.goal !== undefined) pr.goal = body.goal;
+      if (body.limits) setLimits(pr, body.limits);
+    } else if (!m[2] && !m[3] && req.method === "PATCH") {
       log("note", `label ${pr.label ?? "none"} -> ${body.label ?? "none"}`);
       pr.label = body.label === null ? null : body.label.trim().toLowerCase();
     }
     if (m[2] === "state") {
+      // v3.108: the owner's start approves the drafted limits.
+      if (pr.state === "planning" && body.state === "active" && pr.limits_draft) setLimits(pr, pr.limits_draft);
       pr.state = body.state;
       log("scope", `State: ${body.state}`);
       for (const j of db.jobs) if (j.project_id === pr.id && j.project_role === "plan") Object.assign(j, { state: "done", note: "project started" });
@@ -501,6 +535,29 @@ async function handle(req, res) {
     if (!j) return err(res, 404, "not_found");
     j.state = { submit: "qualifying", approve: "approved", reject: "draft", cancel: "dead" }[m[2]];
     return send(res, 200, j);
+  }
+  // v3.104 boards.
+  if (p.startsWith("/v1/boards") && db.oldHub) return err(res, 404, "not_found");
+  if (p === "/v1/boards") return send(res, 200, inLane(boardInfos()).map(boardOverview));
+  if ((m = p.match(/^\/v1\/boards\/([^/]+)$/))) {
+    const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
+    if (!board) return err(res, 404, "not_found");
+    const jobs = {};
+    for (const j of boardJobs(board.id)) (jobs[j.state] ??= []).push(j);
+    return send(res, 200, { board, jobs, log: [], fast_fixes: db.fastFixes.filter((f) => f.project_id === board.id) });
+  }
+  // v3.113 the chat with a board's PM.
+  if ((m = p.match(/^\/v1\/boards\/([^/]+)\/(chat|messages)$/))) {
+    const board = boardInfos().find((b) => b.id === decodeURIComponent(m[1]));
+    if (!board) return err(res, 404, "not_found");
+    if (m[2] === "messages") return send(res, 201, addBoardChat(board.id, "message", body.text));
+    return send(res, 200, { board, messages: db.boardChat.filter((x) => x.board_id === board.id).slice(-30), memory: PM_MEMORY[board.id] ?? [], results: PM_RESULTS[board.id] ?? [] });
+  }
+  if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/priority$/)) && req.method === "POST") {
+    const j = findJob(decodeURIComponent(m[1]));
+    if (!j) return err(res, 404, "not_found");
+    if (["done", "failed", "cancelled"].includes(j.state)) return err(res, 409, "bad_state");
+    return send(res, 200, Object.assign(j, { priority: body.priority }));
   }
   if ((m = p.match(/^\/v1\/jobs\/([^/]+)\/(chat|drive)$/))) {
     const j = findJob(decodeURIComponent(m[1]));
@@ -663,6 +720,91 @@ function kitUpdate(device, at, status) {
   return { command_id: null, trigger: "timer", device, status, started_at: at, finished_at: at, repos: [], steps, summary: `${status}: 4 current` };
 }
 
+/** v3.118: a mixed result, so AI-managed as the default needs the confirmation. */
+function managedMode() {
+  return {
+    default_mode: db.defaultMode ?? "classic", ready: false, done_jobs: 24,
+    targets: { projects: 2, done_jobs: 20, settled_share: 0.8, ended_cases: 5, cost_jobs: 10, cost_days: 30, sample_jobs: 100 },
+    conditions: [
+      { key: "finished_work", state: "not_enough_data", projects: [{ id: "proj-2", title: "Billing" }] },
+      { key: "settled_by_pm", state: "pass", settled: 9, ended: 10, open: 1, share: 0.9, jobs: 31 },
+      { key: "cost_per_job", state: "fail", managed: { cost_usd: 60, done_jobs: 24, jobs: 26, without_cost: 1, cost_per_job: 2.5 }, classic: { cost_usd: 60, done_jobs: 30, jobs: 33, without_cost: 2, cost_per_job: 2 } },
+      { key: "fast_fixes", state: "pass", open: 1, merged: 0, closed: 4, undone: 1, dropped: 0 },
+    ],
+  };
+}
+
+/** Hub v3.104: the standing boards, then every project that is not archived; Billing is AI-managed and has a goal. */
+function boardInfos() {
+  const standing = ["hub", "personal", "work"].map((lane) => ({ id: `general-${lane}`, lane, kind: "standing", name: "General", mode: null, goal: null, state: null }));
+  return [...standing, ...Object.values(db.projects).filter((x) => x.state !== "archived").map((x) => ({ id: x.id, lane: x.lane, kind: "project", name: x.title, state: x.state,
+    mode: x.mode ?? (x.id === "proj-2" ? "managed" : "classic"), goal: x.goal ?? null }))];
+}
+/** What Billing's PM keeps in mind, and did last. */
+const PM_MEMORY = { "proj-2": [
+  { id: 1, kind: "decision", text: "The old provider stays until every invoice moved.", message_seq: null, actor: "device:work-pc", created_at: ago(2 * 1440) },
+  { id: 2, kind: "open", text: "Who tells the customers about the new invoices?", message_seq: null, actor: "device:work-pc", created_at: ago(1440) },
+] };
+const PM_RESULTS = { "proj-2": [{ seq: 5, job_id: "job-b2", text: "manager: retry: Provider webhooks failed on a timeout", actor: "device:work-pc", created_at: ago(11) }] };
+function addBoardChat(board_id, kind, text, o = {}) {
+  const entry = { seq: 100 + db.boardChat.length, board_id, kind, job_id: null, text, actor: "person:owner", created_at: new Date().toISOString(), read_at: null, reply_to: null, proposal: null, ...o };
+  db.boardChat.push(entry);
+  return entry;
+}
+const setLimits = (pr, list) => Object.assign(pr, { limits: { rules: {}, notes: [], ...list, version: (pr.limits?.version ?? 0) + 1 }, limits_draft: null });
+/** A managed project whose PM wrote the plan and drafted the limits; it waits for the owner. */
+function addManagedPlan() {
+  const section = (key, title, position, depends_on) => ({ key, title, summary: `Build ${title.toLowerCase()}.`, repo: "acme/web", related_repos: [], depends_on, position, tries: 0, skipped_at: null, state: depends_on.length ? "blocked" : "ready", job: null });
+  const usage = { runs: 0, cost_usd: 0, input_tokens: 0, output_tokens: 0 };
+  db.projects["proj-5"] = { id: "proj-5", lane: "work", title: "Reports", mode: "managed", goal: "The owner reads one report a week.", repos: ["acme/web"], state: "planning", drive: "auto", proposal: "A weekly report.",
+    doc: "# Reports\n\nOne page a week, from the numbers the site already has.\n\n- No new data is collected.", doc_version: 1, limits: null,
+    limits_draft: { rules: { publish: "ask", retry: "allow" }, notes: ["No mail to anyone but the owner."] },
+    estimate: { bucket: "M", reason: "Two sections in one repo", basis_job_ids: [], low_confidence: false }, idempotency_key: "proj-5", created_by: "person:owner", created_at: ago(120), updated_at: ago(20),
+    sections: [section("numbers", "The weekly numbers", 0, []), section("page", "The report page", 1, ["numbers"])], jobs: [], changes: [], usage, usage_manual: usage };
+}
+/** Billing with cards in all six columns, three of them waiting for the owner, and the empty project Newsletter beside it. */
+function addFullBoard() {
+  const add = (id, title, state, o = {}) => db.jobs.push({ ...findJob("job-w6"), id, title, state, idempotency_key: id, pr_url: null, drive: "auto", created_at: ago(o.age ?? 600), last_activity_at: ago(o.age ?? 600), ...o });
+  const help = (id) => [{ id: `f-${id}`, job_id: id, kind: "helpmee", reason: "The bank's test account is locked.", set_by: "device:d2", set_at: ago(20), cleared_at: null, cleared_by: null }];
+  add("job-f1", "Invoices in more languages", "draft", { age: 4000 });
+  add("job-f2", "Yearly statement as one PDF", "draft", { age: 2000 });
+  add("job-f3", "Move the invoice archive to the new storage", "ready", { priority: 0, age: 300 });
+  add("job-f4", "Send a receipt when a payment arrives", "approved", { priority: 1, age: 500 });
+  add("job-f5", "Show the tax number on every invoice", "awaiting_approval", { priority: 3, age: 100 });
+  add("job-f6", "Round every currency the same way", "running", { priority: 1, age: 45 });
+  add("job-f7", "Import last year's invoices", "building", { age: 150, open_questions: 1, questions: [{ id: "q-f7", job_id: "job-f7", text: "Which folder holds them?", answer: null, asked_at: ago(9), answered_at: null, audience: "steven" }] });
+  add("job-f8", "Refunds from the invoice page", "review", { age: 80, pr_url: "https://github.com/acme/api/pull/41", pr_urls: ["https://github.com/acme/api/pull/41", "https://github.com/acme/web/pull/42"] });
+  add("job-f9", "Connect the bank feed", "failed", { age: 200, flags: help("job-f9") });
+  add("job-f10", "Print invoices in colour", "cancelled", { age: 3000 });
+  const billing = db.projects["proj-2"];
+  billing.goal = "Every invoice goes through the new provider, the old one is switched off, and a customer who asks about any invoice of the last seven years gets the right document within a minute, without anyone searching for it by hand.";
+  db.projects["proj-6"] = { ...billing, id: "proj-6", title: "Newsletter", mode: "managed", goal: "Readers get one short letter a month.", doc: null, idempotency_key: "proj-6", sections: [], jobs: [], changes: [] };
+}
+/** A board's jobs in the hub's summary shape, most urgent then oldest first, closed ones newest first. */
+function boardJobs(id) {
+  const rows = [...db.jobs, ...db.closed].filter((j) => (j.project_id ?? `general-${j.lane}`) === id).map((j) => ({
+    id: j.id, lane: j.lane, repo: j.repo, title: j.title, state: j.state, pr_url: j.pr_url, pr_urls: j.pr_urls ?? [], lease_expires_at: null, estimate: j.estimate ?? null,
+    flags: (j.flags ?? []).filter((f) => !f.cleared_at).map((f) => f.kind), open_questions: (j.questions ?? []).filter((q) => q.answer === null).length,
+    priority: j.priority ?? 2, board_id: id, created_at: j.created_at ?? j.last_activity_at, state_since: j.closed_at ?? j.last_activity_at ?? j.created_at, project_role: j.project_role ?? null, scheduled: j.scheduled ?? null }));
+  return rows.sort((a, b) => a.priority - b.priority || a.created_at.localeCompare(b.created_at));
+}
+function boardOverview(b) {
+  const jobs = boardJobs(b.id).filter((j) => j.project_role !== "plan");
+  const open = jobs.filter((j) => !["done", "failed", "dead", "cancelled"].includes(j.state));
+  const done = jobs.filter((j) => j.state === "done" && (b.kind === "project" || j.state_since > ago(7 * 1440))).length;
+  const sections = db.projects[b.id]?.sections;
+  const items = boardJobs(b.id).flatMap((j) => [
+    ...(findJob(j.id).questions ?? []).filter((q) => q.answer === null && q.audience === "owner").map(() => ({ job_id: j.id, title: j.title, kind: "question" })),
+    ...j.flags.filter((f) => f === "helpmee").map((kind) => ({ job_id: j.id, title: j.title, kind })),
+    ...(j.state === "awaiting_approval" ? [{ job_id: j.id, title: j.title, kind: "approval" }] : []),
+  ]);
+  const count = (kind) => items.filter((i) => i.kind === kind).length;
+  const [last] = PM_RESULTS[b.id] ?? [];
+  return { ...b, pm: last ? { at: last.created_at, actor: last.actor, text: last.text } : null, needs_owner: { questions: count("question"), helpmee: count("helpmee"), approvals: count("approval"), items: items.slice(0, 10) },
+    progress: { open: open.length, running: open.filter((j) => ["claimed", "questions", "running", "building"].includes(j.state)).length, done,
+      total: b.kind === "project" ? jobs.length : open.length + done, ...(sections ? { sections: { done: sections.filter((x) => x.state === "done").length, total: sections.length } } : {}) } };
+}
+
 /** job-w2 waits for a branch repair, job-w1 for a credential. */
 function openOwnerActions() {
   const ask = (id, reason) => {
@@ -676,7 +818,10 @@ function openOwnerActions() {
     commits: [{ sha: sha("a"), subject: "Remove the key from the config" }, { sha: sha("c"), subject: "Add the config for the login redirect" }], created_at: ago(2), updated_at: ago(2) };
 }
 // The check-site copy starts with these open: its port is not published, so nobody can call the hook there.
-if (!process.argv.includes("--no-owner-steps")) openOwnerActions();
+if (!process.argv.includes("--no-owner-steps")) {
+  openOwnerActions();
+  addManagedPlan();
+}
 
 createServer((req, res) => {
   handle(req, res).catch((e) => err(res, 500, String(e)));

@@ -455,6 +455,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - The token window buttons are 28 high. The active one is `border-wm-lane text-wm-text bg-wm-lane-dim`.
   - Agents rows: the role name Archivo 100% width 500 13 `--wm-text`; the job link Archivo 100% 400 13
     `text-wm-blue`, underlined (`decoration-wm-blue/50`); device, times and tokens stay Martian 12 subtle.
+- **Project usage table:** the cost header names its unit, "Cost (USD)". What is unknown is said in words: `text-xs
+  text-wm-muted` under the cost for runs without one, 13 px `text-wm-muted` under the table for deleted runs. No icon or colour.
 - **Embedded console:** 384 high, `bg-wm-card`, header 48 with the h2 at 16.
 - **Phone:** h1 18; the stats are 2 columns with Last 7 days full width, brackets kept; then everything stacks with
   16 px gaps and gutters.
@@ -495,7 +497,9 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   - "Ask the console about this" as `BUTTON`, `ml-auto`.
 - **Body:** `max-w-3xl` (768), `px-6 py-6`, sections 24 apart. Section h2s are Archivo 75% 650 16 `--wm-text`, with
   the same copy.
-- **Flags and PR row:** the flags are Martian 12 chips in red or amber dim. The PR button is `BUTTON`.
+- **Flags, priority and PR row:** the flags are Martian 12 chips in red or amber dim. An open job has a "Priority"
+  select (P0 to P3, `INPUT`, its label beside it in Archivo 500 12 muted); a refused change shows above the row in the
+  red error box and the old value comes back. Every PR is a `BUTTON`: "PR 41", or "PR api 41" when there are more.
 - **Qualifier chat** (`JobChatPane`): a panel 448 high, `bg-wm-card`.
   - The header is 40 with the h2 "❯ Qualifier chat" at 16.
   - The transcript is as on the console.
@@ -514,6 +518,24 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - **Brief and description:** `details` with a 2 px radius and `border-wm-border`. The summary is Archivo 500 13,
   muted, hover text.
 - **Phone:** the header wraps, h1 18, body `px-4`, chat 448.
+
+**Kanban** (`kanban/[id]/page.tsx`, `KanbanPane`):
+- **Header:** the shared page header with the board's name, "work lane" in Martian subtle, the "AI-managed" mark and
+  **Switch board**: only the boards of this lane, without lane headings. The open board is
+  `bg-wm-lane-dim text-wm-lane font-semibold`.
+- **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
+  buttons Goal, Fast fixes (n) and Message the PM. One opens at a time, under the row and above the columns. The
+  columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
+  down: that one shows in full.
+- **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
+  wrap). Ideas, Done and Stopped are 80 px buttons with the title, the count and a chevron until the owner opens them.
+  A closed one with jobs that wait for the owner has an amber edge and says "1 needs you". On a phone the Column
+  select shows one column at a time, with the same words in its options; a line above it says what waits for the owner in
+  the other columns ("Waiting for you: 2 in Planned").
+- **Card:** the title, what it needs, then the state chip and the age on one line. No select and no PR link: those are
+  on the job page. What waits for the owner comes first in its column and has a 2 px `--wm-amber` border, the hand
+  icon and the words in Archivo 600 13, so it does not depend on colour. Every other card has a 1 px border.
+- **Drag:** P0 to P3 show above the cards of the card's own column, the current one marked "now".
 
 **Repo** (`repo/[repo]/page.tsx`, `RepoPane`):
 - **Sticky header** 56: the mark, the h1 slug in Martian 87.5% 500 18 (`truncate`), then the meta in Martian 12.5

@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { ProjectSummary } from "@ops-hub/client";
+import type { ProjectMode, ProjectSummary } from "@ops-hub/client";
 import type { LaneProjects, SubjobGroup } from "@/lib/ops/projects";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
 import { etaInputFromSummary, projectEta, type EtaInput } from "@/lib/ops/project-eta";
 import { NO_LABEL, labelOptions, labelShown, saveLabelFilter, selectedLabels, type LabelFilter } from "@/lib/ops/project-labels";
+import { waitsForReview } from "@/lib/ops/plan-approval";
 import { PROJECT_STATUS, jobCounter, sectionParts } from "@/lib/ops/projects-shape";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { BODY, H1, H2, MONO, StatusDot, postJson, stateLabel } from "./bits";
@@ -16,13 +17,14 @@ import { JobMark } from "./checked-mark";
 import { StatusChip, WmButton } from "./controls";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
 import { NewProjectForm } from "./new-project-form";
+import { PlanApprovalLink } from "./plan-approval";
 import { LabelChip, LabelPicker } from "./project-label";
 import { NewWorkspaceForm } from "./new-workspace-form";
 import { jobHref, projectHref } from "./shell";
 import { UsageCapField } from "./usage-cap-field";
 
 /** The lane's coding projects and its workspaces (hub v3.76), both under the owner's label filter, each with its New form, and the lane's usage cap. */
-export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs, next, running }, labels }: { initial: LaneProjects; labels: LabelFilter }) {
+export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjobs, next, running }, labels, defaultMode }: { initial: LaneProjects; labels: LabelFilter; defaultMode?: ProjectMode }) {
   const enter = enterCls(useEnter());
   const coding = all.filter((p) => p.kind !== "workspace");
   const [showClosed, setShowClosed] = React.useState(false);
@@ -64,7 +66,7 @@ export function ProjectsPane({ initial: { lane, projects: all, cap, share, subjo
         <UsageCapField lane={lane} cap={cap} share={share} />
       </div>
       <div style={stagger(2)} className={`px-4 py-6 md:px-6 ${enter}`}>
-        <NewProjectForm lane={lane} />
+        <NewProjectForm lane={lane} defaultMode={defaultMode} />
       </div>
       <section aria-labelledby="workspaces-title" style={stagger(3)} className={`border-t-4 border-wm-border ${enter}`}>
         <h2 id="workspaces-title" className={`px-4 pt-6 pb-1 md:px-6 ${H2}`}>Workspaces</h2>
@@ -135,7 +137,7 @@ function ProjectRow({ project: p, next, running }: { project: ProjectSummary; ne
           {next ? <span className="min-w-0 truncate text-[13px] leading-4 text-wm-muted" title={next}>Next: {next}</span> : null}
         </span>
       </Link>
-      {action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
+      {waitsForReview(p) ? <PlanApprovalLink id={p.id} title={p.title} /> : action ? <WmButton busy={busy} aria-label={`${action.label} ${p.title}`} onClick={() => void act()}>{action.label}</WmButton> : null}
       <LabelPicker id={p.id} title={p.title} label={p.label} />
       {error ? <p role="status" className="w-full pb-2 pl-4 text-[13px] text-wm-red md:pl-6">{error}</p> : null}
     </div>

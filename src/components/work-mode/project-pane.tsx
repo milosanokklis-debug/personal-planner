@@ -8,6 +8,7 @@ import type { ProjectPage } from "@/lib/ops/projects";
 import type { Estimate } from "@/lib/ops/estimate";
 import { etaInputFromProject } from "@/lib/ops/project-eta";
 import { PROJECT_STATUS, doneGate, etDayTime, needsYou, nextSection, projectJobCount, projectProgress, runningJobs, sectionParts, stepEntries, usageRows } from "@/lib/ops/projects-shape";
+import { waitsForReview } from "@/lib/ops/plan-approval";
 import { isClosed } from "@/lib/ops/work-mode-stats";
 import { safeHref } from "@/lib/ops/labels";
 import { EstimateBadge } from "@/components/ops/estimate-badge";
@@ -17,6 +18,7 @@ import { JobMark } from "./checked-mark";
 import { DictationField, StatusChip, WmButton, WmSelect } from "./controls";
 import { CollapsiblePanel } from "./collapsible-panel";
 import { enterCls, stagger, useEnter } from "./motion-toggle";
+import { PlanApprovalLink } from "./plan-approval";
 import { ProjectConsole } from "./project-console";
 import { ProjectDoc } from "./project-doc";
 import { ProjectSchedules } from "./project-schedules";
@@ -91,7 +93,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
             {p.sections.length ? <span className="w-24 shrink-0"><StackedBar label="Sections" parts={sectionParts(p.sections)} legend={false} /></span> : null}
             <span className={`text-sm leading-4 text-wm-muted tabular-nums ${MONO}`}>{done}/{total} done</span>
             <ProjectEta id={p.id} input={etaInputFromProject(p)} />
-            {stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
+            {waitsForReview(p) ? <PlanApprovalLink id={p.id} /> : stateAction ? <WmButton variant={p.state === "planning" ? "primary" : "secondary"} {...act(stateAction.path, stateAction.body)}>{stateAction.label}</WmButton> : null}
           </>
         ) : null}
         <div data-testid="project-meta" className={`flex basis-full flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-wm-subtle ${MONO}`}>
@@ -204,6 +206,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           </CollapsiblePanel>
           <CollapsiblePanel {...fold("usage", "Usage", 6, false)}>
             <UsageTable project={p} />
+            {p.usage_incomplete ? <p className="text-[13px] text-wm-muted">Earlier runs of this project were deleted before their cost was kept. The real total is higher.</p> : null}
             {share ? <p className={`text-[13px] ${share.over ? "text-wm-red" : "text-wm-muted"} ${MONO}`}>{share.text}</p> : null}
           </CollapsiblePanel>
           {coding ? <MoreActions project={p} act={act} {...panel(0)} /> : null}
@@ -390,14 +393,17 @@ function UsageTable({ project }: { project: Project }) {
   return (
     <table aria-label="Usage" className={`w-full text-left text-[13px] tabular-nums ${MONO}`}>
       <thead className="text-wm-subtle">
-        <tr><th scope="col" className="py-1 font-medium">Jobs</th><th scope="col" className="py-1 font-medium">Runs</th><th scope="col" className="py-1 font-medium">Cost</th><th scope="col" className="py-1 font-medium">Tokens in / out</th></tr>
+        <tr><th scope="col" className="py-1 pr-3 font-medium">Jobs</th><th scope="col" className="py-1 pr-3 font-medium">Runs</th><th scope="col" className="py-1 pr-3 font-medium">Cost (USD)</th><th scope="col" className="py-1 font-medium">Tokens in / out</th></tr>
       </thead>
       <tbody>
         {usageRows(project).map((r) => (
           <tr key={r.label} className="border-t border-wm-border">
             <th scope="row" className="py-1.5 pr-3 font-normal">{r.label}</th>
             <td className="py-1.5 pr-3">{r.usage.runs}</td>
-            <td className="py-1.5 pr-3">${r.usage.cost_usd.toFixed(2)}</td>
+            <td className="py-1.5 pr-3">
+              ${r.usage.cost_usd.toFixed(2)}
+              {r.noCost ? <span className="block text-xs text-wm-muted">{r.noCost}</span> : null}
+            </td>
             <td className="py-1.5">{NUM.format(r.usage.input_tokens)} / {NUM.format(r.usage.output_tokens)}</td>
           </tr>
         ))}
