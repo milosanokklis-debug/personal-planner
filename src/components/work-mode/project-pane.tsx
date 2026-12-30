@@ -34,7 +34,7 @@ const EMPTY = "text-[13px] text-wm-subtle";
 
 /** One project: proposal, estimate, doc (read-only), sections, jobs, changes and usage, with the owner's controls. A
  * workspace (hub v3.76) shows its console, jobs and log only: no sections, Start or drive. */
-export function ProjectPane({ initial }: { initial: ProjectPage }) {
+export function ProjectPane({ initial, justClosed = false }: { initial: ProjectPage; justClosed?: boolean }) {
   const router = useRouter();
   const [pending, setPending] = React.useState<string | null>(null);
   const busy = pending !== null;
@@ -106,6 +106,7 @@ export function ProjectPane({ initial }: { initial: ProjectPage }) {
           ) : null}
           <span>{p.lane}{coding ? "" : " · workspace"} · {jobCount.done}/{jobCount.total} jobs done</span>
         </div>
+        {justClosed ? <p role="status" className="basis-full text-md text-wm-green">Project closed.</p> : null}
       </header>
       {running.length || needs.length || next || repeat || share?.until ? (
         <section aria-label="Now" className="grid gap-1 border-b border-wm-border bg-wm-panel px-4 py-2 md:px-6">

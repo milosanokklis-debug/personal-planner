@@ -9,12 +9,6 @@ import { FAILURE_TEXT, pageLane, pageOpenColumns, pageSidebarView, sidebarBoard,
 
 export const dynamic = "force-dynamic";
 
-/** The plan that waits for the owner; read with the page only, never polled. */
-async function loadPlan(id: string) {
-  const r = await withHub((c) => c.getProject(id));
-  return r.ok ? planOf(r.value) : "failed";
-}
-
 /** One Kanban board by its id; the lane is the board's own. */
 export default async function KanbanBoardPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SearchParams }) {
   // Each page checks the session itself: a layout does not re-run on client navigation.
@@ -22,10 +16,14 @@ export default async function KanbanBoardPage({ params, searchParams }: { params
   const { id } = await params;
   const r = await loadKanban(id);
   const lane = r.ok ? r.value.board.board.lane : await pageLane(searchParams);
-  const [side, plan] = await Promise.all([sidebarBoard(lane), r.ok && waitsForReview(r.value.board.board) ? loadPlan(id) : null]);
+  const board = r.ok ? r.value.board.board : null;
+  // A project board's project: for its tag and Close, and the plan that waits. Read with the page only, never polled.
+  const [side, read] = await Promise.all([sidebarBoard(lane), board?.kind === "project" ? withHub((c) => c.getProject(id)) : null]);
+  const project = read?.ok ? { label: read.value.label, state: read.value.state, kind: read.value.kind } : null;
+  const plan = board && waitsForReview(board) ? (read?.ok ? planOf(read.value) : "failed") : null;
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeView="kanban">
-      {r.ok ? <KanbanPane key={id} initial={r.value} plan={plan} openColumns={await pageOpenColumns()} />
+      {r.ok ? <KanbanPane key={id} initial={r.value} plan={plan} project={project} openColumns={await pageOpenColumns()} />
         : r.reason === "no_board" ? <NoSuchBoard boards={r.boards.filter((b) => b.lane === lane)} />
         : <div className="px-4 py-5 md:px-6"><HubFailure text={r.reason === "old_hub" ? "The hub needs an update before the Kanban boards work." : FAILURE_TEXT[r.reason]} /></div>}
     </WorkShell>
