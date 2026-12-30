@@ -14,13 +14,14 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // Each page checks the session itself: a layout does not re-run on client navigation.
   await requireUser();
   const { id } = await params;
+  const { closed } = await searchParams; // set by the board's Close project
   const r = await withHub((c, send) => fetchProjectPage(c, id, send));
   if (!r.ok && r.reason === "hub_error" && r.status === 404) notFound();
   const lane = r.ok ? r.value.project.lane : await pageLane(searchParams);
   const side = await sidebarBoard(lane);
   return (
     <WorkShell lane={lane} sidebarView={await pageSidebarView()} {...side} activeProject={id}>
-      {r.ok ? <ProjectPane initial={r.value} /> : <div className="px-4 py-5 md:px-6"><HubFailure text={FAILURE_TEXT[r.reason]} /></div>}
+      {r.ok ? <ProjectPane initial={r.value} justClosed={closed === "1" && r.value.project.state === "archived"} /> : <div className="px-4 py-5 md:px-6"><HubFailure text={FAILURE_TEXT[r.reason]} /></div>}
     </WorkShell>
   );
 }

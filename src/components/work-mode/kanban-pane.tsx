@@ -1,15 +1,17 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import type { BoardOverview, FastFix, Priority } from "@ops-hub/client";
+import type { BoardOverview, FastFix, Priority, Project } from "@ops-hub/client";
 import type { Plan } from "@/lib/ops/plan-approval";
 import { canChat } from "@/lib/ops/pm-chat-shape";
 import {
   KANBAN_COLUMNS, isCollapsible, kanbanCards, saveOpenColumns, savedOpenColumns, waitsForOwner,
   type CollapsibleColumn, type KanbanCard as Card, type KanbanColumn, type KanbanData,
 } from "@/lib/ops/kanban-shape";
-import { BODY, H1, H2, LABEL, MONO, shortDateTime } from "./bits";
+import { BODY, H1, H2, LABEL, MONO, postJson, shortDateTime } from "./bits";
 import { HubFailure, WmButton, WmSelect } from "./controls";
 import { FastFixes } from "./fast-fixes";
 import { KanbanCard, OwnerNeed, PriorityTargets } from "./kanban-card";
@@ -17,12 +19,19 @@ import { BoardSwitcher, ManagedMark } from "./kanban-switcher";
 import { LaneQueue } from "./lane-queue";
 import { PlanApproval } from "./plan-approval";
 import { Chat, PmChatButton } from "./pm-chat";
-import { useKanban } from "./use-kanban";
+import { LabelPicker } from "./project-label";
+import { projectHref } from "./shell";
+import { refusal as hubRefusal, useKanban } from "./use-kanban";
 
 type Details = "goal" | "fixes" | "queue" | "chat";
 
+/** What the controls need of a project board's project. */
+type ProjectFacts = Pick<Project, "label" | "state" | "kind">;
+
 type Props = {
   initial: KanbanData;
+  /** Null for a standing board, or when the project could not be read. Not kept in state: a new tag arrives here. */
+  project?: ProjectFacts | null;
   /** The plan that waits for the owner. */
   plan?: Plan | "failed" | null;
   /** The columns the owner opened, for the server's render. */
@@ -30,7 +39,7 @@ type Props = {
 };
 
 /** One board: its goal and progress in a row, then its jobs in columns. */
-export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
+export function KanbanPane({ initial, project = null, plan = null, openColumns = [] }: Props) {
   const { data, now, said, refusal, stale, retry, setPriority } = useKanban(initial);
   const title = React.useRef<HTMLHeadingElement>(null);
   const [changes, setChanges] = React.useState(0);
@@ -42,16 +51,56 @@ export function KanbanPane({ initial, plan = null, openColumns = [] }: Props) {
   };
   const { board, fast_fixes } = data.board;
   const cards = kanbanCards(data);
+  const overview = data.boards.find((b) => b.id === board.id);
+  const closing = useCloseProject(board, overview?.progress.open);
   return (
     <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane} lane</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
-      switcher={<BoardSwitcher boards={data.boards} current={board.id} />}>
-      <DetailsRow board={board} overview={data.boards.find((b) => b.id === board.id)} fixes={fast_fixes ?? []} changes={changes} />
+      switcher={<BoardSwitcher boards={data.boards} current={board.id} />}
+      controls={board.kind === "project" ? <ProjectControls board={board} project={project} busy={closing.busy} onClose={overview ? closing.close : undefined} /> : null}>
+      <DetailsRow board={board} overview={overview} fixes={fast_fixes ?? []} changes={changes} />
       <PlanApproval plan={plan} />
       <p role="status" className="sr-only">{said}</p>
       {stale ? <HubFailure title={stale} text={`This is the board as read ${shortDateTime(data.readAt)}. Priorities can change again after the next good read; the page keeps trying.`} action="Try again" onRetry={reload} /> : null}
       {refusal ? <HubFailure title="The priority was not changed." text={refusal} action="Reload the board" onRetry={reload} /> : null}
+      {closing.error ? <HubFailure title="The project was not closed." text={closing.error} action="Reload the board" onRetry={() => { closing.clear(); void reload(); }} /> : null}
       {cards.length ? <Columns cards={cards} now={now} disabled={stale !== ""} openAtFirst={openColumns} onPriority={changePriority} /> : <p className={`text-wm-muted ${BODY}`}>No jobs on this board yet.</p>}
     </Frame>
+  );
+}
+
+/** What happens to the open jobs when the hub archives a project: it changes only the project's state. */
+function openJobs(n: number) {
+  if (n === 0) return "It has no open jobs.";
+  if (n === 1) return "Its 1 open job is not stopped: a running or approved one goes on, and one waiting for approval needs your own yes.";
+  return `Its ${n} open jobs are not stopped: running and approved ones go on, and ones waiting for approval need your own yes.`;
+}
+
+/** "Close project": the project page's Archive, asked first; then on to that page. */
+function useCloseProject(board: KanbanData["board"]["board"], open = 0) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const close = async () => {
+    if (!window.confirm(`Close "${board.name}"? No new sections start and its schedules end. ${openJobs(open)}`)) return;
+    setBusy(true);
+    setError("");
+    const r = await postJson(`/api/ops/projects/${encodeURIComponent(board.id)}/state`, { state: "archived" });
+    if (r.ok) return router.push(`${projectHref(board.id)}?closed=1`); // stays busy until the page is gone
+    setBusy(false);
+    setError(hubRefusal(r));
+  };
+  return { busy, error, close, clear: () => setError("") };
+}
+
+/** A project's tag, its own page and Close; a standing board is no project and has none. */
+function ProjectControls({ board, project, busy, onClose }: { board: KanbanData["board"]["board"]; project: ProjectFacts | null; busy: boolean; onClose?: () => void }) {
+  return (
+    <div role="group" aria-label="Project" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-1.5 @2xl:ml-auto">
+      {project ? <LabelPicker id={board.id} title={board.name} label={project.label} /> : null}
+      <Link href={projectHref(board.id)} className="inline-flex min-h-11 items-center text-md text-wm-blue underline focus-visible:outline-2 focus-visible:outline-wm-blue md:min-h-8">Project page</Link>
+      {/* offered as the project page offers Archive */}
+      {project && onClose && project.kind !== "workspace" && project.state !== "archived" ? <WmButton variant="danger" busy={busy} onClick={onClose}>Close project</WmButton> : null}
+    </div>
   );
 }
 
@@ -101,13 +150,14 @@ export function NoSuchBoard({ boards }: { boards: BoardOverview[] }) {
   );
 }
 
-function Frame({ title, titleRef, mark, switcher, children }: { title: string; titleRef?: React.Ref<HTMLHeadingElement>; mark?: React.ReactNode; switcher: React.ReactNode; children: React.ReactNode }) {
+function Frame({ title, titleRef, mark, switcher, controls, children }: { title: string; titleRef?: React.Ref<HTMLHeadingElement>; mark?: React.ReactNode; switcher: React.ReactNode; controls?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby="kanban-title" className="h-full overflow-y-auto">
       <header className="flex min-h-12 flex-wrap items-center gap-x-3 border-b border-wm-border bg-wm-panel px-4 md:min-h-14 md:px-6">
         <h1 id="kanban-title" ref={titleRef} tabIndex={-1} className={`min-w-0 outline-none [overflow-wrap:anywhere] ${H1}`}>{title}</h1>
         {mark}
         {switcher}
+        {controls}
       </header>
       <div className="@container grid gap-4 px-4 py-4 md:px-6">{children}</div>
     </section>

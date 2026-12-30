@@ -2,7 +2,7 @@
 // Run: node tests/e2e/mock-hub.mjs [port] [--no-owner-steps]. It starts with a branch repair (job-w2) and a credential request (job-w1) open,
 // unless --no-owner-steps is given; /__mock/reset returns to the seed data without them. It runs from this file and tests/fixtures alone
 // (the check-site copy has no node_modules), so import only node: modules and tests/fixtures. Test hooks: GET /__mock/calls (every POST the planner sent),
-// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/lane-queue (the full board with jobs that rose, restarted or wait for a Qualifier), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
+// POST /__mock/art-direction (job-w1 gets an answered and an open art-direction round), POST /__mock/reset (back to the seed data), POST /__mock/refuse-state (a project state change answers 409 with a reason until the next reset), POST /__mock/old-hub (the v3.18, v3.41 and v3.42 admin routes answer 404 until the next reset), POST /__mock/handoff {id, handoff} (a re-qualify: new handoff and handoff_at), POST /__mock/agent-images (messages and a progress entry that name the images seed-db.ts stored), POST /__mock/owner-actions (job-w2 waits for a branch repair, job-w1 for a credential), GET /__mock/opened (what the mock device opened), POST /__mock/lane-queue (the full board with jobs that rose, restarted or wait for a Qualifier), POST /__mock/down (every /v1 route answers 503 until the next reset), POST /__mock/managed-plan (the managed project proj-5 waits with a plan and drafted limits; open from the start without --no-owner-steps), POST /__mock/full-board (Billing gets a long goal and jobs in every state, and the work lane a project without jobs), POST /__mock/pm-reply {board, text, proposal?} (the PM read the board's newest message and answers it). It answers only on 127.0.0.1 and checks no auth.
 import { createServer } from "node:http";
 import { check, settled, todo } from "../fixtures/checks.ts";
 import { auditorsFixture, findingsFixture, healthFixture, sweepsFixture, usageFixture } from "../fixtures/hub-admin.ts";
@@ -199,7 +199,7 @@ function seed() {
   const fastFixes = [{ id: "ff-1", project_id: "proj-2", job_id: "job-b2", lane: "work", repo: "acme/api", reason: "CI needs the new Node image", fast_pr: "https://github.com/acme/api/pull/31", fast_sha: "e".repeat(40),
     permanent_pr: "https://github.com/acme/api/pull/32", permanent_sha: null, undo_pr: null, undo_sha: null, undo_reason: null, state: "merged", starter: "devops", started_by: "device:d2",
     created_at: ago(300), updated_at: ago(200), merged_at: ago(250), permanent_at: null, undo_at: null, ended_at: null }];
-  return { boardChat: [], jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false };
+  return { boardChat: [], jobs, closed, fastFixes, closedPages: closed.map(job), checks, ownerTodos, projects, schedules, settings, consoles, terminals, messages, chat, seq: 0, calls: [], tasks, proposals, usage, runs, summary, prs, auditors: auditorsFixture(Date.now()), pcAgents: pcAgentsFixture(), oldHub: false, down: false, refuseState: false };
 }
 let db;
 function reset() {
@@ -280,6 +280,10 @@ async function handle(req, res) {
   if (p === "/__mock/feeds-ok") {
     // The planner's Canvas sync reported to the hub: the canvas feed is fresh and its failing feed-health task is closed.
     db.feedsOk = true;
+    return send(res, 200, { ok: true });
+  }
+  if (p === "/__mock/refuse-state") {
+    db.refuseState = true;
     return send(res, 200, { ok: true });
   }
   if (p === "/__mock/old-hub") {
@@ -481,6 +485,7 @@ async function handle(req, res) {
       pr.label = body.label === null ? null : body.label.trim().toLowerCase();
     }
     if (m[2] === "state") {
+      if (db.refuseState) return send(res, 409, { error: "bad_state", detail: "the project is no longer active" });
       // v3.108: the owner's start approves the drafted limits.
       if (pr.state === "planning" && body.state === "active" && pr.limits_draft) setLimits(pr, pr.limits_draft);
       pr.state = body.state;

@@ -383,3 +383,93 @@ for (const [vp, size] of SIZES) {
     await expect(page.getByText("The hub needs an update before the Kanban boards work.")).toBeVisible();
   });
 }
+
+const projectControls = (page: Page) => page.getByRole("group", { name: "Project" });
+const tagOf = (page: Page) => page.getByRole("combobox", { name: "Label of Billing" });
+const closeButton = (page: Page) => page.getByRole("button", { name: "Close project" });
+/** The dialog's words, after the owner's answer. */
+const answerDialog = (page: Page, yes: boolean) => new Promise<string>((done) => {
+  page.once("dialog", async (d) => {
+    done(d.message());
+    await (yes ? d.accept() : d.dismiss());
+  });
+});
+
+for (const [vp, size] of SIZES) {
+  test(`the owner tags a project on its board, with the keyboard, and the Projects page shows the same (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openFullBoard(page);
+    await expect(tagOf(page)).toHaveValue("ongoing");
+    const start = vp === "phone" ? page.getByRole("combobox", { name: "Column" }) : column(page, "Planned").getByRole("heading");
+    expect((await start.boundingBox())!.y).toBeLessThan(size.height / 2);
+    await tabTo(page, tagOf(page));
+    await page.keyboard.press("ArrowDown"); // ongoing to paused
+    await expect(tagOf(page)).toHaveValue("paused");
+    await expect(tagOf(page)).toBeEnabled();
+    await noSidewaysScroll(page);
+    await axe(page);
+    await page.goto("/ops/work-mode/projects?lane=work");
+    await expect(page.getByRole("combobox", { name: "Label of Billing" })).toHaveValue("paused");
+
+    await page.goto(BILLING);
+    await hydrated(tagOf(page));
+    page.once("dialog", (d) => d.accept("waiting on bank"));
+    await tagOf(page).selectOption({ label: "Custom…" });
+    await expect(tagOf(page)).toHaveValue("waiting on bank");
+    await noSidewaysScroll(page);
+    await page.goto("/ops/work-mode/projects?lane=work");
+    await expect(page.getByRole("combobox", { name: "Label of Billing" })).toHaveValue("waiting on bank");
+  });
+
+  test(`Close project asks first; a refusal and Cancel change nothing, yes closes it (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openFullBoard(page);
+    await tabTo(page, projectControls(page).getByRole("link", { name: "Project page" }));
+    await tabTo(page, closeButton(page));
+    const cancelled = answerDialog(page, false);
+    await page.keyboard.press("Enter");
+    expect(await cancelled).toMatch(/^Close "Billing"\? No new sections start and its schedules end\. Its \d+ open jobs are not stopped/);
+    expect(((await (await page.request.get(`${HUB}/__mock/calls`)).json()) as { path: string }[]).filter((c) => c.path.endsWith("/state"))).toEqual([]);
+
+    await page.request.post(`${HUB}/__mock/refuse-state`);
+    const refused = answerDialog(page, true);
+    await page.keyboard.press("Enter");
+    await refused;
+    await expect(page.getByRole("alert").filter({ hasText: "The project was not closed." })).toContainText("the project is no longer active");
+    await expect(page).toHaveURL(new RegExp(`${BILLING}$`));
+    await expect(closeButton(page)).toBeEnabled();
+    await noSidewaysScroll(page);
+    await axe(page);
+
+    await page.request.post(`${HUB}/__mock/reset`);
+    await freshReads(page);
+    await page.goto(BILLING);
+    await hydrated(closeButton(page));
+    await closeButton(page).focus();
+    const accepted = answerDialog(page, true);
+    await page.keyboard.press("Enter");
+    await accepted;
+    await expect(page).toHaveURL(/\/project\/proj-2\?closed=1$/);
+    await expect(page.getByRole("status").filter({ hasText: "Project closed." })).toBeVisible();
+    await noSidewaysScroll(page);
+    await axe(page);
+    await page.goto(GENERAL);
+    await page.getByText("Switch board", { exact: true }).click();
+    await expect(boardLinks(page).first()).toBeVisible();
+    await expect(boardLinks(page).filter({ hasText: "Billing" })).toHaveCount(0);
+  });
+
+  test(`the link opens the project's page, and a standing board has no project controls (${vp})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto(BILLING);
+    await projectControls(page).getByRole("link", { name: "Project page" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/project\/proj-2$/);
+    await expect(page.getByText("Project closed.")).toHaveCount(0);
+    await page.goto(GENERAL);
+    await expect(page.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    await expect(projectControls(page)).toHaveCount(0);
+    await expect(closeButton(page)).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: /^Label of/ })).toHaveCount(0);
+  });
+}
