@@ -127,6 +127,8 @@ state-changing route checks the Origin. Only the server talks to the hub.
 | `POST /api/ops/jobs/:id/priority` `{ priority: 0..3 }` | `POST /v1/jobs/:id/priority`; it also drops the kept board reads |
 | `GET /api/ops/managed-mode` | `GET /v1/managed-mode`, kept 10 minutes for every tab together; `?refresh=1` reads again at most once a minute |
 | `PUT /api/ops/managed-mode` `{ default_mode, confirm_not_ready? }` | `PUT /v1/managed-mode`, only the owner; it also drops the kept read |
+| `GET /api/ops/kanban/:id` page load | a project's board also reads `GET /v1/projects/:id` once, never in the 30 s poll |
+| `POST /api/ops/projects/:id/state` `{ state }` | `POST /v1/projects/:id/state`; a refusal comes with the hub's reason in `detail`, and the kept board reads are dropped |
 | `GET /api/ops/overview` | `GET /v1/boards`, the same kept read as the Kanban page's |
 | `GET, POST /api/ops/pm/:id` `{ text }` | `GET /v1/boards/:id/chat`, at most once per 30 s; at most 10 `GET /v1/jobs/:id` while a message is unread; `POST /v1/boards/:id/messages` |
 | `PATCH /api/ops/projects/:id` `{ goal?, limits? }` or `{ label }` | `PATCH /v1/projects/:id` |
@@ -214,7 +216,11 @@ dashboards (overview, personal tasks, charts) and the concierge-backed thread ar
   timeline works." and the rest of the Board works.
 - **Kanban** (`/ops/work-mode/kanban/:id`): one page per hub board (each project, and the standing boards of a lane),
   opened from the rail on the lane's General board; **Switch board** lists the boards of that board's own lane and marks
-  the managed ones. A row at the top has the goal on one line, the jobs done, and buttons for the whole goal, the
+  the managed ones. A project's board also has, at the top, the project's label menu (the Projects view's: ongoing,
+  paused, done, archived or an own one), the link **Project page** and **Close project**. Close does what **Archive**
+  on the project page does: after a yes it archives the project and opens the project page. It stops no job: running and
+  approved ones go on, ones waiting for approval need the owner's own yes, and no new section or scheduled job starts.
+  The label "archived" is only a label and closes nothing. A standing board has none of the three. A row under the header has the goal on one line, the jobs done, and buttons for the whole goal, the
   **Fast fixes** (a managed project's small early fixes with their state and PRs) and the PM chat, one open at a time. A
   plan that waits for approval shows in full under it. Of the six columns, Ideas, Done and Stopped are closed to a count
   that also says how many jobs need the owner; the `wm-kanban-open` cookie remembers the ones the owner opened, for every
