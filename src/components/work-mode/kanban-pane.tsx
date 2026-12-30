@@ -51,10 +51,7 @@ export function KanbanPane({ initial, project = null, plan = null, openColumns =
   const closing = useCloseProject(board, overview?.progress.open);
   return (
     <Frame title={board.name} titleRef={title} mark={<><span className={`text-sm leading-4 text-wm-subtle ${MONO}`}>{board.lane} lane</span>{board.mode === "managed" ? <ManagedMark /> : null}</>}
-      switcher={<>
-        <Link href={`/ops/work-mode/kanban/log?lane=${board.lane}`} prefetch={false} className={`inline-flex min-h-11 items-center text-md md:min-h-8 ${LINK}`}>PM logs of the lane</Link>
-        <BoardSwitcher boards={data.boards} current={board.id} />
-      </>}
+      switcher={<BoardSwitcher boards={data.boards} current={board.id} />}
       controls={board.kind === "project" ? <ProjectControls board={board} project={project} busy={closing.busy} onClose={overview ? closing.close : undefined} /> : null}>
       <DetailsRow board={board} overview={overview} fixes={fast_fixes ?? []} />
       <PlanApproval plan={plan} />
@@ -121,8 +118,9 @@ function DetailsRow({ board, overview, fixes }: { board: KanbanData["board"]["bo
         <div className="flex flex-wrap items-center gap-2">
           {has.goal ? <WmButton {...toggle("goal")}>Goal</WmButton> : null}
           {has.fixes ? <WmButton {...toggle("fixes")}>Fast fixes ({fixes.length})</WmButton> : null}
-          {/* last, so Tab goes from it into the log */}
           {has.chat ? <PmChatButton board={board} controls={id} open={open === "chat"} onToggle={toggle("chat").onClick} /> : null}
+          {/* after the buttons: open, one has a longer text and must not move to the next line */}
+          <Link href={`/ops/work-mode/kanban/log?lane=${board.lane}`} prefetch={false} className={`inline-flex min-h-11 items-center text-md md:min-h-8 ${LINK}`}>Lane&apos;s PM logs</Link>
         </div>
       </div>
       {open ? (

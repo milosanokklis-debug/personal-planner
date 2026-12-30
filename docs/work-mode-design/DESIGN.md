@@ -520,8 +520,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
 - **Phone:** the header wraps, h1 18, body `px-4`, chat 448.
 
 **Kanban** (`kanban/[id]/page.tsx`, `KanbanPane`):
-- **Header:** the shared page header with the board's name, "work lane" in Martian subtle, the "AI-managed" mark, the
-  link "PM logs of the lane" and **Switch board**: only the boards of this lane, without lane headings. The open board is
+- **Header:** the shared page header with the board's name, "work lane" in Martian subtle, the "AI-managed" mark
+  and **Switch board**: only the boards of this lane, without lane headings. The open board is
   `bg-wm-lane-dim text-wm-lane font-semibold`.
 - **Project controls** (a project's board only, never a standing board): at the header's right end from a 672 px wide
   pane, else on their own row. The label menu of the Projects view (`LabelPicker`), the link **Project page** in blue,
@@ -530,7 +530,8 @@ Panels are `PANEL = "min-w-0 rounded-tile border border-wm-border bg-wm-card"`. 
   under the details row with the hub's reason. No Close for a workspace or an archived project, as the project page has
   no Archive for them.
 - **Details row:** the goal on one line (`truncate`), the progress bar with its counts in Martian 12 muted, then the
-  buttons Goal, Fast fixes (n) and PM log. One opens at a time, under the row and above the columns. The
+  buttons Goal, Fast fixes (n) and PM log, then the link "Lane's PM logs". One opens at a time, under the
+  row and above the columns. The
   columns' first heading stays in the upper half of the first screen. Only a plan that waits for approval pushes it
   down: that one shows in full.
 - **Columns**, from a 672 px wide pane: Planned, In progress and In review share the width (168 minimum, then they
